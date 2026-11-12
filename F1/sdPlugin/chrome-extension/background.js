@@ -19,7 +19,10 @@ async function handle(cmd) {
     case 'open': {
       const url = new URL(cmd.value);
       const tabs = await chrome.tabs.query({});
-      const same = tabs.find(t => { try { return new URL(t.url).host === url.host; } catch { return false; } });
+      // Only a tab already on that page (not just the same site, such as a news article) is reused.
+      const same = tabs.find(t => {
+        try { const u = new URL(t.url); return u.host === url.host && u.pathname.startsWith(url.pathname); } catch { return false; }
+      });
       if (same) {
         await chrome.tabs.update(same.id, { active: true });
         await chrome.windows.update(same.windowId, { focused: true });

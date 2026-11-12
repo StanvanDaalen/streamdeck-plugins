@@ -52,7 +52,6 @@ internal sealed partial class Plugin
                 switch (c.Action)
                 {
                     case Race or Quali: HoldToClose(c, s); break;
-                    case Session: _sessionView = 0; break;
                     case Flags: await ToggleFlags(); break;
                     case Live: if (v == null || !await Browser.GoLiveAsync(v)) await Alert(c); break;
                     case Pause: if (v == null || !await Browser.SetPausedAsync(v, !v.Paused)) await Alert(c); break;
@@ -147,7 +146,8 @@ internal sealed partial class Plugin
                 if (click.IsCancellationRequested) return;
                 c.Click = null;
                 var s = Series.Current;
-                if (s == SeriesId.F1)
+                if (_hidden) await ToggleHiddenAsync(c); // hidden with the F1 page's Mode key: bring it back
+                else if (s == SeriesId.F1)
                 {
                     if (_f1ModeOn && _f1Running) await Ok(c); else Background(c, "F1 Mode", StartF1Async);
                 }
@@ -239,10 +239,10 @@ internal sealed partial class Plugin
     // ------------------------------------------------------------ polling
 
     /// <summary>The chosen series' public feed, polled with MultiViewer (not for F1, which uses MultiViewer's timing).</summary>
-    private async Task PollSeriesAsync()
+    private static async Task<(SeriesId, RaceData)> PollSeriesAsync()
     {
         var s = Series.Current;
-        _race = s == SeriesId.F1 ? RaceData.Offline : await RaceFeeds.GetAsync(s);
+        return (s, s == SeriesId.F1 ? RaceData.Offline : await RaceFeeds.GetAsync(s));
     }
 
     // ------------------------------------------------------------ drawing
@@ -285,19 +285,21 @@ internal sealed partial class Plugin
         {
             case Mode:
             {
-                string? pill = IsWorking(Mode) ? "…" : null;
+                string? pill = IsWorkingFollow(Mode) ? "…" : null;
                 var label = $"{Short(s)} Mode";
                 return Art.KeyWithLogoFile(Art.LogoFileFor(LogoName(s)), label, pill, Art.Amber, accent)
                        ?? Art.DataUrl(Art.Recolor(Art.Key(Art.SeriesMark(Short(s), Art.Red), label, pill, Art.Amber), accent));
             }
             case Race:
-                return Styled(Art.Key(Art.Chequered(), "Race", IsWorking(Race) ? "…" : null, Art.Amber), s, !mv || MvSetupName(s, "race") != null);
+                return Styled(Art.Key(Art.Chequered(), "Race", IsWorkingFollow(Race) ? "…" : null, Art.Amber), s, !mv || MvSetupName(s, "race") != null);
             case Quali:
-                return Styled(Art.Key(Art.Stopwatch(), "Quali", IsWorking(Quali) ? "…" : null, Art.Amber), s, !mv || MvSetupName(s, "quali") != null);
+                return Styled(Art.Key(Art.Stopwatch(), "Quali", IsWorkingFollow(Quali) ? "…" : null, Art.Amber), s, !mv || MvSetupName(s, "quali") != null);
             case Session:
                 return mv ? Styled(Art.InfoKey("Session", "–", "No data", Art.Grey), s, false) : Styled(RaceSessionKey(), s, true);
             case Flags:
                 if (mv) return Styled(Art.Key(Art.Flag(Art.Grey), "Flags", "OFF", Art.Grey), s, false);
+                // A red flag keeps its red (recolouring would turn it into the series colour).
+                if (_flags.Current == Flag.Red && S.FlagsEnabled && Hue.Paired) return Art.DataUrl(FlagsKey());
                 return Styled(FlagsKey(), s, _race.Flag != null || !_race.HasSession);
             case Sync:
                 return mv ? Styled(Art.Key(Art.Sync(), "Sync"), s, true) : Styled(Art.Key(Art.Sync(), "Sync"), s, false);
@@ -403,12 +405,13 @@ internal sealed partial class Plugin
         }
 
         var svgIcon = Art.Icon(icon);
+        bool keepRed = c.Action == Flags && _flags.Current == Flag.Red && works;
         var payload = new JsonObject
         {
             ["accent"] = new JsonObject { ["value"] = 100, ["bar_fill_c"] = works ? accent : Art.Dim },
-            ["icon"] = Art.Png(works ? Art.Recolor(svgIcon, accent) : Art.Disabled(svgIcon), 72),
+            ["icon"] = Art.Png(keepRed ? svgIcon : works ? Art.Recolor(svgIcon, accent) : Art.Disabled(svgIcon), 72),
             ["title"] = title,
-            ["value"] = new JsonObject { ["value"] = value, ["color"] = works ? (valueColor == Art.Red ? accent : valueColor) : Art.Grey },
+            ["value"] = new JsonObject { ["value"] = value, ["color"] = works ? (valueColor == Art.Red && !keepRed ? accent : valueColor) : Art.Grey },
             ["detail"] = detail,
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = works ? bar_c : Art.Dim },
         };

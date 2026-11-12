@@ -75,6 +75,7 @@ public static class Browser
                     r = await ws.ReceiveAsync(buffer, CancellationToken.None);
                     if (r.MessageType == WebSocketMessageType.Close) break;
                     ms.Write(buffer, 0, r.Count);
+                    if (ms.Length > 256 * 1024) throw new InvalidOperationException("bericht te groot");
                 } while (!r.EndOfMessage);
                 if (r.MessageType == WebSocketMessageType.Close) break;
                 Receive(JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length)) as JsonObject);

@@ -123,7 +123,7 @@ internal sealed partial class Plugin
                 return;
             }
             _busy = true;
-            _running = c.Action; _runningWhat = what;
+            _running = c.Action; _runningWhat = what; _runningCtx = c;
         }
         _ = Task.Run(() => RunJobsAsync(c, what, job));
     }
@@ -138,10 +138,10 @@ internal sealed partial class Plugin
             await (ok ? Ok(c) : Alert(c));
             lock (_jobLock)
             {
-                if (_pending is not { } next) { _busy = false; _running = null; _runningWhat = null; return; }
+                if (_pending is not { } next) { _busy = false; _running = null; _runningWhat = null; _runningCtx = null; return; }
                 _pending = null;
                 (c, what, job) = next;
-                _running = c.Action; _runningWhat = what;
+                _running = c.Action; _runningWhat = what; _runningCtx = c;
             }
         }
     }
@@ -149,11 +149,22 @@ internal sealed partial class Plugin
     private readonly object _jobLock = new();
     private (Ctx Ctx, string What, Func<Task<bool>> Job)? _pending;
     private string? _running, _runningWhat;
+    private Ctx? _runningCtx;
 
     /// <summary>The key's job is running or waiting: show "…" on it.</summary>
     private bool IsWorking(string action)
     {
-        lock (_jobLock) return _running == action || _pending?.Ctx.Action == action;
+        lock (_jobLock)
+            return (_running == action && (_runningCtx is not { Follow: true } || Series.Current == SeriesId.F1)) ||
+                   (_pending?.Ctx.Action == action && (!_pending.Value.Ctx.Follow || Series.Current == SeriesId.F1));
+    }
+
+    /// <summary>For keys of another series: only their own (follow) jobs.</summary>
+    private bool IsWorkingFollow(string action)
+    {
+        lock (_jobLock)
+            return (_running == action && _runningCtx is { Follow: true }) ||
+                   (_pending?.Ctx.Action == action && _pending.Value.Ctx.Follow);
     }
 
     private async Task SendAsync(JsonObject msg)
@@ -172,9 +183,10 @@ internal sealed partial class Plugin
         while (_ws.State == WebSocketState.Open)
         {
             var state = await MultiViewer.StateAsync();
-            await PollSeriesAsync();
+            var (polledSeries, polled) = await PollSeriesAsync();
             await WithGate(async () =>
             {
+                if (polledSeries == Series.Current) _race = polled;
                 bool wasOnline = _mv.Online;
                 _mv = state;
                 if (Series.Current != SeriesId.F1)
@@ -706,6 +718,7 @@ internal sealed partial class Plugin
         S.FlagsEnabled = !S.FlagsEnabled;
         Store.Save();
         if (!S.FlagsEnabled) await _flags.BackToNormalAsync();
+        else if (Series.Current != SeriesId.F1) await _flags.UpdateAsync(_race);
         else await _flags.UpdateAsync(_mv);
     }
 
@@ -889,7 +902,9 @@ internal sealed partial class Plugin
                 case "LayoutCloseCurrent": S.LayoutCloseCurrent = B(v); break;
                 case "FlagsEnabled":
                     S.FlagsEnabled = B(v);
-                    if (!S.FlagsEnabled) await _flags.BackToNormalAsync(); else await _flags.UpdateAsync(_mv);
+                    if (!S.FlagsEnabled) await _flags.BackToNormalAsync();
+                    else if (Series.Current != SeriesId.F1) await _flags.UpdateAsync(_race);
+                    else await _flags.UpdateAsync(_mv);
                     break;
             }
         }
