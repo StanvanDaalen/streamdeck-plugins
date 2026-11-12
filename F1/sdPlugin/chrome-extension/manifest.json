@@ -1,10 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Stream Deck Racing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lets the F1 Stream Deck plugin pause, seek, go live and change the volume of MotoGP, Moto2 and IndyCar streams in Chrome.",
-  "permissions": ["tabs", "alarms"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "tabs",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -15,9 +20,15 @@
         "*://*.ziggogo.tv/*",
         "*://*.indycar.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "ws://127.0.0.1/*"
   ]
 }

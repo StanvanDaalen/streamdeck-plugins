@@ -95,7 +95,9 @@ public static class Browser
                 var v = new WebVideo((int?)m["tab"] ?? 0, (int?)m["frame"] ?? 0, (string?)m["url"] ?? "", (string?)m["title"] ?? "",
                     (bool?)m["paused"] ?? true, (bool?)m["muted"] ?? false, (double?)m["volume"] ?? 1,
                     (bool?)m["live"] ?? false, (double?)m["behind"], (bool?)m["fullscreen"] ?? false, DateTime.UtcNow);
-                lock (Lock) _videos[(v.Tab, v.Frame)] = v;
+                bool isNew;
+                lock (Lock) { isNew = !_videos.ContainsKey((v.Tab, v.Frame)); _videos[(v.Tab, v.Frame)] = v; }
+                if (isNew) Store.Log($"video in chrome: {v.Host} ({(v.Live ? "live" : "replay")}, {(v.Paused ? "pauze" : "speelt")})");
                 break;
             case "gone":
                 lock (Lock) _videos.Remove(((int?)m["tab"] ?? 0, (int?)m["frame"] ?? 0));
