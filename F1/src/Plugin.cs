@@ -11,12 +11,14 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required string Action { get; init; }
     public bool Encoder;
+    /// <summary>Follows the series chosen on the Mode key (settings.series = "follow"); otherwise always F1.</summary>
+    public bool Follow;
     public string? Hash;
     public CancellationTokenSource? Hold, Click;
     public bool HoldFired;
 }
 
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private const string P = "com.stan.f1.";
     private const string Mode = P + "mode", Flags = P + "flags", Zone = P + "zone",
@@ -66,6 +68,7 @@ internal sealed class Plugin
     {
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
+        Browser.Start();
         _ = Task.Run(PollLoop);
         _ = Task.Run(HandleLoop);
         _ = Task.Run(RestLoop);
@@ -169,11 +172,18 @@ internal sealed class Plugin
         while (_ws.State == WebSocketState.Open)
         {
             var state = await MultiViewer.StateAsync();
+            await PollSeriesAsync();
             await WithGate(async () =>
             {
                 bool wasOnline = _mv.Online;
                 _mv = state;
-                if (!state.Online)
+                if (Series.Current != SeriesId.F1)
+                {
+                    // Another series: its own feed drives the lights; MultiViewer's timing is F1's.
+                    if (!state.Online && wasOnline) { _latency = 0; _pausedAt = null; _latencyPlayer = null; MvSetups.Active = false; }
+                    if (!_closing) await _flags.UpdateAsync(_race);
+                }
+                else if (!state.Online)
                 {
                     if (wasOnline) { _latency = 0; _pausedAt = null; _latencyPlayer = null; MvSetups.Active = false; }
                     if (_flags.Active) await _flags.BackToNormalAsync();
@@ -223,7 +233,11 @@ internal sealed class Plugin
 
         if (ev == "willAppear" && ctxId != null && action != null)
         {
-            _contexts[ctxId] = new Ctx { Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder" };
+            _contexts[ctxId] = new Ctx
+            {
+                Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder",
+                Follow = (string?)payload?["settings"]?["series"] == "follow",
+            };
             if (action == Zone && _zones.Count == 0) await LoadZonesAsync();
             await RenderAsync(_contexts[ctxId]);
             return;
@@ -235,6 +249,12 @@ internal sealed class Plugin
             return;
         }
         if (ctxId == null || !_contexts.TryGetValue(ctxId, out var c)) return;
+
+        if (c.Follow && ev is "keyDown" or "keyUp" or "dialRotate" or "dialDown" or "touchTap" && await SeriesEventAsync(c, ev, payload))
+        {
+            await RenderAllAsync();
+            return;
+        }
 
         switch (ev)
         {
@@ -931,6 +951,7 @@ internal sealed class Plugin
 
     private async Task RenderAsync(Ctx c)
     {
+        if (c.Follow && await SeriesRenderAsync(c)) return;
         if (c.Encoder) await RenderDial(c);
         else await RenderKey(c);
     }
@@ -1028,7 +1049,8 @@ internal sealed class Plugin
             : Art.Key(Art.Expand(), "Fullscreen");
     }
 
-    private async Task RenderDial(Ctx c)
+    /// <param name="recolor">Another series' colour in place of F1 red (F2/F3 dials); null = F1 as always.</param>
+    private async Task RenderDial(Ctx c, string? recolor = null)
     {
         string icon, title, value, detail, valueColor = Art.White, accent = Art.Red;
         int bar;
@@ -1102,6 +1124,12 @@ internal sealed class Plugin
                 return;
         }
 
+        if (recolor != null)
+        {
+            icon = Art.Recolor(icon, recolor);
+            if (accent == Art.Red) accent = recolor;
+            if (valueColor == Art.Red) valueColor = recolor;
+        }
         var payload = new JsonObject
         {
             ["accent"] = new JsonObject { ["value"] = 100, ["bar_fill_c"] = accent },

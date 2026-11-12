@@ -109,6 +109,37 @@ public sealed class FlagEngine
         }
     }
 
+    private Flag? _lastFeedFlag;
+    private bool _feedSeen;
+
+    /// <summary>
+    /// The other series (MotoGP, IndyCar …): their feed gives the flag itself. The finish is shown once,
+    /// when the feed changes to it while watching (not when the plugin starts after a session ended).
+    /// </summary>
+    public async Task UpdateAsync(RaceData data)
+    {
+        if (!S.FlagsEnabled || !Hue.Paired) return;
+        if (!data.HasSession || data.Flag is not { } flag)
+        {
+            _lastFeedFlag = null; _feedSeen = false;
+            if (Active) await BackToNormalAsync();
+            return;
+        }
+        bool first = !_feedSeen;
+        _feedSeen = true;
+        var prev = _lastFeedFlag;
+        _lastFeedFlag = flag;
+        if (flag == Flag.Chequered)
+        {
+            if (!first && prev != Flag.Chequered && S.ShowChequered) await ShowAsync(Flag.Chequered);
+            return;
+        }
+        if (Current != Flag.Chequered) await ShowAsync(Wanted(flag));
+    }
+
+    /// <summary>Starting over, for example when the Series key picks another series.</summary>
+    public void ResetFeed() { _lastFeedFlag = null; _feedSeen = false; _seenChequered = -1; }
+
     public async Task ShowAsync(Flag flag)
     {
         if (flag == Current) return;

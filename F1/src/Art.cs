@@ -54,22 +54,29 @@ public static class Art
         $"<text x='72' y='112' font-family='{Font}' font-size='13' font-weight='700' text-anchor='middle' fill='{Grey}'>{E((captionLead != null ? captionLead + " · " : "") + caption)}</text>" +
         "</svg>";
 
-    private static string? LogoFile => new[] { "f1-logo.svg", "f1-logo.png" }.Select(f => Path.Combine(Store.Dir, f)).FirstOrDefault(File.Exists);
+    private static string? LogoFile => LogoFileFor("f1");
     public static bool HasLogo => LogoFile != null;
+
+    /// <summary>The user's own logo for a series (&lt;name&gt;-logo.svg or .png in the settings folder), or null.</summary>
+    public static string? LogoFileFor(string name) =>
+        new[] { $"{name}-logo.svg", $"{name}-logo.png" }.Select(f => Path.Combine(Store.Dir, f)).FirstOrDefault(File.Exists);
 
     /// <summary>
     /// A key with the user's own logo file (for example the official F1 logo) instead of a glyph,
     /// as PNG. The logo stays on this PC: it is read from the settings folder, never shipped.
     /// </summary>
-    public static string? KeyWithLogo(string label, string? pill = null, string pillColor = Green)
+    public static string? KeyWithLogo(string label, string? pill = null, string pillColor = Green) =>
+        KeyWithLogoFile(LogoFile, label, pill, pillColor);
+
+    /// <summary>As <see cref="KeyWithLogo"/>, with another logo file and the corner in <paramref name="accent"/>.</summary>
+    public static string? KeyWithLogoFile(string? file, string label, string? pill = null, string pillColor = Green, string accent = Red)
     {
-        var file = LogoFile;
         if (file == null) return null;
         try
         {
-            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}";
+            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}|{accent}";
             if (PngCache.TryGetValue(key, out var hit)) return hit;
-            var tile = Frame(pill, pillColor) +
+            var tile = (accent == Red ? Frame(pill, pillColor) : Recolor(Frame(pill, pillColor), accent)) +
                 $"<text x='72' y='124' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{White}'>{E(label.ToUpperInvariant())}</text></svg>";
             using var bmp = new SKBitmap(144, 144);
             using (var canvas = new SKCanvas(bmp))
@@ -116,6 +123,34 @@ public static class Art
     public static string F1Mark() =>
         $"<path d='M-46 -10 H-22 M-50 0 H-26 M-46 10 H-30' stroke='{White}' stroke-width='4' stroke-linecap='round'/>" +
         $"<text x='12' y='17' font-family='{Font}' font-size='50' font-weight='900' font-style='italic' text-anchor='middle' fill='{Red}' letter-spacing='-2'>F1</text>";
+
+    /// <summary>
+    /// The mark of another series in the F1 mark's style (heavy italic with speed lines), in the series'
+    /// colour. Not an official logo: those can be added by the user as a logo file.
+    /// </summary>
+    public static string SeriesMark(string text, string color)
+    {
+        int size = text.Length switch { <= 2 => 50, 3 => 40, _ => 32 };
+        return $"<path d='M-46 -10 H-22 M-50 0 H-26 M-46 10 H-30' stroke='{White}' stroke-width='4' stroke-linecap='round'/>" +
+               $"<text x='{(text.Length <= 2 ? 12 : 16)}' y='{size / 3}' font-family='{Font}' font-size='{size}' font-weight='900' font-style='italic' text-anchor='middle' fill='{color}' letter-spacing='-2'>{E(text)}</text>";
+    }
+
+    /// <summary>The same artwork with F1 red swapped for another accent colour (other series).</summary>
+    public static string Recolor(string svg, string accent) =>
+        accent == Red ? svg : svg.Replace(Red, accent, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Greyed out: a function this series cannot do. Everything except the tile and its edge turns dim
+    /// grey, so the key keeps its shape but clearly does nothing.
+    /// </summary>
+    public static string Disabled(string svg)
+    {
+        foreach (var c in new[] { Red, White, Green, Amber, Grey, "#050507", "#2D9CDB", "#F5C400", "#FF8A00", "#1DB954" })
+            svg = svg.Replace($"'{c}'", $"'{Dim}'", StringComparison.OrdinalIgnoreCase);
+        return svg;
+    }
+
+    public const string Dim = "#47474F";
 
     /// <summary>Action-list / dial icon: only the glyph, on a transparent background.</summary>
     public static string Icon(string glyph, int size = 72) =>

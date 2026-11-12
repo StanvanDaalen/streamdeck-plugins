@@ -66,6 +66,12 @@ public sealed class F1Settings
     public string? QualiMvSetup { get; set; }
     /// <summary>Remote-debugging port MultiViewer is started with, to open its setups.</summary>
     public int MvPort { get; set; } = 9334;
+    // Other series: the one the Series key picked, where they are watched, and the Chrome extension's port.
+    public string Series { get; set; } = "F1";
+    public string MotoGpUrl { get; set; } = "https://www.motogp.com/en/videopass";
+    public string IndyCarUrl { get; set; } = "https://www.odido.nl/tv";
+    public int BrowserPort { get; set; } = 9336;
+
     // Where the apps are, when the plugin cannot find them itself (mainly Linux: an AppImage or zip anywhere).
     public string? MultiViewerPath { get; set; }
     public string? Uf1Path { get; set; }
