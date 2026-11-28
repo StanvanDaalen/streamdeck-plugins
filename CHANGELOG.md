@@ -12,6 +12,18 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.57 (2026-11-28)
+
+### Improved
+
+- **Volume & Launcher**: the small white service logos on the dial now have the real shapes (the Paramount+ mountain, the MotoGP M, the Disney+ D, …). The plugin makes them on your PC from each service's own logo, once, and keeps them in `%APPDATA%\StanGameVolume\logos\services`; no brand logo ships with the plugin. With **Look up pictures online** off, the simple drawings stay.
+
+- **Volume & Launcher**: live streams show a red **LIVE** instead of a running clock, and how far behind live you watch once you rewind (for example −5:20). A video of an hour or more gets a slightly smaller time, so 1:23:45 is no longer cut off.
+
+### Fixed
+
+- **Volume & Launcher**: MotoGP showed the page heading ("Live Timing & Tracking") instead of the race. The dial now reads the player's own title, for example *Valencia GP* with *Sprint* below. Reload the extension in `chrome://extensions` after the update.
+
 ## 1.1.56 (2026-11-28)
 
 ### New

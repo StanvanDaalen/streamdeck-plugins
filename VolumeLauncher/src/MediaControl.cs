@@ -12,6 +12,12 @@ public sealed record MediaInfo(
 {
     public bool HasTimeline => Duration > TimeSpan.FromSeconds(1);
 
+    /// <summary>A live stream: its timeline grows with the clock (the part you can rewind into).</summary>
+    public bool Live { get; init; }
+
+    /// <summary>Live: how far behind the live edge you watch.</summary>
+    public TimeSpan BehindLive => Live && Duration > Position ? Duration - Position : TimeSpan.Zero;
+
     /// <summary>The video service this is from (YouTube, Netflix, …), when known.</summary>
     public StreamingService? Service { get; init; }
 

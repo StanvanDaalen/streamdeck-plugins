@@ -26,6 +26,8 @@ internal static class Program
             File.WriteAllBytes(closedPng, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
+        if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
+        ServiceLogos.Prepare(SettingsStore.Current.EpisodeArt);
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
         if (Arg("--media-list") is { } mediaOut)
         {

@@ -248,8 +248,8 @@ internal sealed class Plugin
     /// or Spotify. Apple TV has a logo but no colour, so its play button and timeline stay white.
     /// </summary>
     private static (string? Color, string? Badge) AppIdentity(string app, MediaInfo m) =>
-        m.Service is { } s ? (s.Color, s.Badge)
-        : app.Equals("spotify", StringComparison.OrdinalIgnoreCase) ? ("#1ED760", "images/media/badge-spotify.svg")
+        m.Service is { } s ? (s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
+        : app.Equals("spotify", StringComparison.OrdinalIgnoreCase) ? ("#1ED760", ServiceLogos.TryGet("spotify", G.EpisodeArt) ?? "images/media/badge-spotify.svg")
         : (null, null);
 
     /// <summary>
@@ -375,6 +375,11 @@ internal sealed class Plugin
             _contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.VolumeUntil ? RenderDial(c) : Task.CompletedTask));
     }
 
+    private const string LiveRed = "#FF3B30", TimeWhite = "#FFFFFF";
+
+    /// <summary>The time's letter: 16 like the rest, 13 once it shows hours (the field is 50 pixels wide).</summary>
+    private static JsonObject TimeFont(TimeSpan t) => new() { ["size"] = t.TotalHours >= 1 ? 13 : 16, ["weight"] = 400 };
+
     private static string Clock(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
@@ -401,6 +406,7 @@ internal sealed class Plugin
         bool timeline = m.HasTimeline && !showVolume;
         var position = seeking ? c.SeekTarget : m.Position;
         int progress = m.HasTimeline ? (int)Math.Round(100 * position.TotalSeconds / m.Duration.TotalSeconds) : 0;
+        var behind = seeking && m.Live ? (m.Duration > position ? m.Duration - position : TimeSpan.Zero) : m.BehindLive;
         double timeOpacity = timeline ? (style == "compact" ? 0.7 : 1) : 0;
 
         string line = m.Title;
@@ -413,8 +419,14 @@ internal sealed class Plugin
         var items = new Dictionary<string, JsonObject>
         {
             ["playIcon"] = new() { ["value"] = Icons.Get(m.Playing ? "pause" : "play", show.Play ? appColor : null) },
-            ["time"] = new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["opacity"] = timeOpacity },
-            ["duration"] = new() { ["value"] = m.HasTimeline ? Clock(m.Duration) : "", ["opacity"] = timeOpacity },
+            // Live: a red "LIVE" instead of the time, and how far behind live you watch once you rewound.
+            // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
+            ["time"] = m.Live
+                ? new() { ["value"] = "● LIVE", ["color"] = LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
+                : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
+            ["duration"] = m.Live
+                ? new() { ["value"] = behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
+                : new() { ["value"] = m.HasTimeline ? Clock(m.Duration) : "", ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["progress"] = new()
             {
                 ["value"] = Math.Clamp(progress, 0, 100),
@@ -662,12 +674,37 @@ internal sealed class Plugin
     // (also while paused or when another tab is in front).
     private readonly Dictionary<string, (string Key, StreamingService Service)> _services = new(StringComparer.OrdinalIgnoreCase);
 
+    // Per app: the timeline length last seen, to tell a live stream (whose length grows with the clock) from a video.
+    private readonly Dictionary<string, (string Title, TimeSpan Duration, DateTime At, bool Live)> _timelines = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsLive(string app, MediaInfo info)
+    {
+        var now = DateTime.UtcNow;
+        lock (_timelines)
+        {
+            if (!info.HasTimeline) { _timelines.Remove(app); return false; }
+            if (!_timelines.TryGetValue(app, out var seen) || seen.Title != info.Title || info.Duration < seen.Duration - TimeSpan.FromSeconds(5))
+            {
+                _timelines[app] = (info.Title, info.Duration, now, false);
+                return false;
+            }
+            if (seen.Live) return true; // stays live while the same stream plays, also while paused
+            var waited = now - seen.At;
+            if (waited < TimeSpan.FromSeconds(4)) return false;
+            // Grown by (about) the time that passed: live. Otherwise measure again from now.
+            bool live = info.Duration - seen.Duration >= waited * 0.6;
+            _timelines[app] = (info.Title, info.Duration, now, live);
+            return live;
+        }
+    }
+
     /// <summary>What the app plays, with its video service, tidied text and picture (episode still or flag).</summary>
     private async Task<MediaInfo?> FetchMedia(string app)
     {
         var info = await MediaControl.GetAsync(app);
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
+        info = info with { Live = IsLive(app, info) };
         var key = info.Title + "|" + info.Artist;
         StreamingService? service;
         lock (_services)

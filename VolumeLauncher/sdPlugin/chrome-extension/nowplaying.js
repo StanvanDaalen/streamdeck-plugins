@@ -96,6 +96,25 @@
     return s && s !== t ? { title: s, artist: t } : { title: t, artist: '' };
   }
 
+  // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
+  const MOTOGP_SESSIONS = {
+    SPR: 'Sprint', RAC: 'Race', Q1: 'Qualifying 1', Q2: 'Qualifying 2', Q: 'Qualifying', WUP: 'Warm Up',
+    FP1: 'Practice 1', FP2: 'Practice 2', FP3: 'Practice 3', P1: 'Practice 1', P2: 'Practice 2', PR: 'Practice',
+  };
+  const titleCase = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
+
+  function motogp() {
+    const feed = clean(document.querySelector('.vjs-controlbar-top-title')?.textContent);
+    if (!feed) return null;
+    const [eventPart, cls = '', code = ''] = feed.split('_').map(clean);
+    // Sponsors come before "Grand Prix": "MOTUL GRAND PRIX OF VALENCIA" -> "Valencia GP".
+    const m = eventPart.match(/grand\s+prix\s+(?:of\s+)?(?:the\s+)?(.+)$/i) || eventPart.match(/^(.+?)\s+(?:grand\s+prix|gp)\b/i);
+    const event = m ? `${titleCase(m[1])} GP` : titleCase(eventPart);
+    let session = MOTOGP_SESSIONS[code.toUpperCase()] || (code ? titleCase(code) : '');
+    if (cls && !/^motogp$/i.test(cls)) session = clean(`${cls} ${session}`); // Moto2 and Moto3 keep their class
+    return { title: session ? `${event} - ${session}` : event, artist: '', exact: true };
+  }
+
   // Schema.org data some sites put in the page (TV episode, movie, sports event).
   function fromJsonLd() {
     for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -130,6 +149,7 @@
   async function describe(video) {
     // Netflix: only while watching (its home page plays trailers too).
     if (host.endsWith('netflix.com')) return location.pathname.startsWith('/watch') ? netflix() : null;
+    if (host.endsWith('motogp.com')) { const feed = motogp(); if (feed) return feed; }
     const found = fromOverlay() || nearVideo(video) || fromJsonLd();
     const title = found?.title || usable(meta('og:title')) || usable(document.title);
     if (!title) return null;
@@ -149,7 +169,7 @@
     if (!MOTORSPORT && siteReportsEnough()) return;
     const info = await describe(video);
     if (!info) return;
-    if (MOTORSPORT) {
+    if (MOTORSPORT && !info.exact) {
       // The plugin turns the text into the event (top), the session (below) and the country's flag; here the
       // page's titles are combined so both parts are in it, e.g. "Spanish Grand Prix" + "Race".
       const own = navigator.mediaSession.metadata && navigator.mediaSession.metadata !== ours ? clean(navigator.mediaSession.metadata.title) : '';
@@ -312,5 +332,5 @@
     if (!MOTORSPORT && playing() && !playing().paused) returnToVideo();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.2.2'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.3.0'; // to check which version runs in a tab
 })();
