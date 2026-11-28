@@ -267,6 +267,17 @@ public static class WindowControl
         return titles;
     }
 
+    /// <summary>Every main window of a process (also minimized ones), for example each Chrome window.</summary>
+    public static List<IntPtr> AppWindows(string process)
+    {
+        var list = new List<IntPtr>();
+        ForEachAppWindow((hwnd, _, path) =>
+        {
+            if (Path.GetFileNameWithoutExtension(path).Equals(process, StringComparison.OrdinalIgnoreCase)) list.Add(hwnd);
+        });
+        return list;
+    }
+
     public static AppWindow? FindApp(string process)
     {
         AppWindow? found = null;
@@ -326,10 +337,10 @@ public static class WindowControl
     /// Fullscreen on or off for the video in this window, the way the video sites do it: F toggles fullscreen,
     /// Esc leaves it. The window comes to the front first, since the keys go to the window in front.
     /// </summary>
-    public static async Task ToggleFullscreen(IntPtr hwnd)
+    public static async Task ToggleFullscreen(IntPtr hwnd, bool refocus = false)
     {
         bool full = Native.FillsMonitor(hwnd) && !Native.IsIconic(hwnd);
-        bool wasFront = Native.GetForegroundWindow() == hwnd;
+        bool wasFront = Native.GetForegroundWindow() == hwnd && !refocus; // refocus: the caller just switched tabs
         if (!wasFront) { Activate(hwnd); await Task.Delay(120); }
         if (Native.GetForegroundWindow() != hwnd) return; // never send keys to another window
         if (full) { Native.Tap(0x1B); return; }           // Esc

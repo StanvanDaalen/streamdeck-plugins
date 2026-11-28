@@ -61,11 +61,21 @@ internal sealed class Plugin
     {
         var app = Str(c, "app", "");
         if (app.Length == 0) return;
-        // A browser has many windows: aim at the one with the playing video (its title is the active tab), and
-        // bring back exactly the window this dial minimized, not whichever window of the app is in front.
-        var hwnd = c.MinimizedWindow != IntPtr.Zero && Native.IsWindow(c.MinimizedWindow) && Native.IsIconic(c.MinimizedWindow)
-            ? c.MinimizedWindow
-            : _media.GetValueOrDefault(app) is { } playing ? WindowControl.FindWindow(app, playing.RawTitle ?? playing.Title ?? "") : IntPtr.Zero;
+        // A browser has many windows and tabs: aim at the one with the playing video, and bring back exactly the
+        // window this dial minimized, not whichever window of the app is in front.
+        bool restore = c.MinimizedWindow != IntPtr.Zero && Native.IsWindow(c.MinimizedWindow) && Native.IsIconic(c.MinimizedWindow);
+        var playing = _media.GetValueOrDefault(app);
+        var tab = !restore && playing != null ? BrowserTabs.Find(app, playing) : null;
+        if (tab is { Selected: false })
+        {
+            // The video plays in a tab behind another one: bring its window forward and switch to that tab.
+            WindowControl.Activate(tab.Window);
+            tab.Select();
+            c.MinimizedWindow = IntPtr.Zero;
+            return;
+        }
+        var hwnd = restore ? c.MinimizedWindow
+            : tab?.Window ?? (playing != null ? WindowControl.FindWindow(app, playing.RawTitle ?? playing.Title ?? "") : IntPtr.Zero);
         if (hwnd != IntPtr.Zero)
         {
             if (Native.GetForegroundWindow() == hwnd && !Native.IsIconic(hwnd)) { WindowControl.Minimize(hwnd); c.MinimizedWindow = hwnd; }
@@ -613,8 +623,19 @@ internal sealed class Plugin
         var app = Str(c, "app", "");
         if (app.Length == 0) return;
         var playing = _media.GetValueOrDefault(app);
+        var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
+        if (tab is { Selected: false })
+        {
+            // The video plays in a tab behind another one: switch to it first, then it goes fullscreen.
+            WindowControl.Activate(tab.Window);
+            tab.Select();
+            await Task.Delay(250);
+            await WindowControl.ToggleFullscreen(tab.Window, refocus: true);
+            return;
+        }
         // The tab's title carries what the service reported (before tidying), e.g. "FBI" in "Watch FBI Season 5 …".
-        var hwnd = WindowControl.FindWindow(app, playing?.RawTitle ?? playing?.Title ?? "");        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd);
+        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.RawTitle ?? playing?.Title ?? "");
+        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd);
     }
 
     // ---------- the game a Game Volume dial controls: its chosen game, or the game in front ----------

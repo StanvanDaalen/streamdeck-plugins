@@ -272,15 +272,45 @@
     else video.currentTime = 0;
   }
 
+  // ---------- Back to the big player ----------
+  // Paramount+ (and some others) shrink the video into a mini player with "Jump to Video" once you look elsewhere.
+  // Whatever the dial does (play, fullscreen, bringing the window or tab back), the video should be big again.
+  const RETURN_SELECTORS = ['.pause-panel-return-button', '.mini-player-jump-to-video'];
+  const RETURN_TEXT = /^(click to )?(return|jump|back|go back) to (the )?video$|^terug naar (de )?video$/i;
+
+  function returnToVideo() {
+    if (document.hidden) return;
+    let el = null;
+    for (const s of RETURN_SELECTORS) el = el || [...document.querySelectorAll(s)].find(visible);
+    el = el || [...document.querySelectorAll('button, [role="button"], a, div, span')]
+      .find(e => e.children.length <= 3 && RETURN_TEXT.test(clean(e.innerText || e.getAttribute('aria-label') || '')) && visible(e));
+    if (el) el.click();
+  }
+  const returnSoon = () => { returnToVideo(); setTimeout(returnToVideo, 400); };
+
+  if (!MOTORSPORT) {
+    document.addEventListener('visibilitychange', returnSoon);
+    window.addEventListener('focus', returnSoon);
+    document.addEventListener('fullscreenchange', returnSoon);
+    document.addEventListener('play', returnSoon, true); // media events do not bubble, so listen while capturing
+  }
+
   function claimButtons() {
     if (MOTORSPORT || !('mediaSession' in navigator)) return; // live races have no next episode
     try {
-      navigator.mediaSession.setActionHandler('nexttrack', () => { next().catch(() => {}); });
-      navigator.mediaSession.setActionHandler('previoustrack', previous);
+      navigator.mediaSession.setActionHandler('nexttrack', () => { returnSoon(); next().catch(() => {}); });
+      navigator.mediaSession.setActionHandler('previoustrack', () => { returnSoon(); previous(); });
     } catch {}
   }
 
   // These sites change pages without reloading (and play the next episode by themselves), so check now and then.
   // The buttons are claimed again each time, because a site may set its own (empty) handlers later.
-  setInterval(() => { claimButtons(); update().catch(() => {}); }, 2000);
+  // A playing video never needs the "return to the video" panel (Paramount+ shows an advert over a paused video and
+  // keeps it up after playing again), so it is clicked away whenever the video plays.
+  setInterval(() => {
+    claimButtons();
+    if (!MOTORSPORT && playing() && !playing().paused) returnToVideo();
+    update().catch(() => {});
+  }, 1000);
+  document.documentElement.dataset.streamDeckNowPlaying = '1.2.2'; // to check which version runs in a tab
 })();

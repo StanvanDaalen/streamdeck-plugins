@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.56 (2026-11-28)
+
+### New
+
+- **Volume & Launcher**: **Minimize / open** switches to the browser tab with the playing video when another tab of that window is in front (it finds the tab through Windows accessibility). A press after that minimizes the window, as before.
+- **Volume & Launcher**: **Fullscreen on / off** does the same: when the video plays in a tab behind another one, it switches to that tab and makes it fullscreen right away.
+- **Volume & Launcher**: Paramount+ covers a paused video with an advert and "Click to return to the video", and kept it up after playing again. The extension now clicks it away whenever the video plays and when you use the dial (fullscreen, next, previous, bringing the tab or window back); the same goes for its mini player ("Jump to Video").
+
 ## 1.1.55 (2026-11-28)
 
 ### Fixed
