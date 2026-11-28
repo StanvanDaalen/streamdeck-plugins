@@ -8,7 +8,7 @@ namespace GameVolume;
 /// </summary>
 public static class BrowserTabs
 {
-    private const int ControlTypeProperty = 30003, TabItemControl = 50019, SelectionItemPattern = 10010;
+    private const int ControlTypeProperty = 30003, ClassNameProperty = 30012, TabItemControl = 50019, SelectionItemPattern = 10010;
 
     private static CUIAutomation? _uia;
 
@@ -37,7 +37,9 @@ public static class BrowserTabs
         var title = (media.RawTitle ?? media.Title ?? "").Trim();
         var services = media.Service?.TitleNames ?? Array.Empty<string>();
         _uia ??= new CUIAutomation();
-        var isTab = _uia.CreatePropertyCondition(ControlTypeProperty, TabItemControl);
+        // Chrome's own tabs (class "Tab"), not tab-like parts of a web page such as YouTube's "All / Recent" chips.
+        var isTab = _uia.CreateAndCondition(_uia.CreatePropertyCondition(ControlTypeProperty, TabItemControl),
+                                            _uia.CreatePropertyCondition(ClassNameProperty, "Tab"));
 
         Tab? byTitle = null, byService = null;
         foreach (var hwnd in WindowControl.AppWindows(process))

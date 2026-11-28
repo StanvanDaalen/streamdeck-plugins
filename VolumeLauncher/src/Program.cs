@@ -27,6 +27,18 @@ internal static class Program
             return 0;
         }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
+        if (Arg("--tidy-test") is { } tidyOut)
+        {
+            // Diagnostic: how titles of a service come out on the dial ("--service f1tv", then one title per line on stdin-like args).
+            var svc = StreamingServices.All.First(x => x.Id == (Arg("--service") ?? "f1tv"));
+            var lines = (Arg("--titles") ?? "").Split('|').Select(t => t.Replace("~", " | "));
+            File.WriteAllLines(tidyOut, lines.Select(t =>
+            {
+                var m = StreamingServices.Tidy(new MediaInfo(t, "", true, TimeSpan.Zero, TimeSpan.Zero, null, null, null, false, false, false), svc);
+                return $"{t}  =>  {m.Title}  /  {m.Artist}  ({m.Country})";
+            }));
+            return 0;
+        }
         ServiceLogos.Prepare(SettingsStore.Current.EpisodeArt);
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
         if (Arg("--media-list") is { } mediaOut)

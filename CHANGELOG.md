@@ -12,6 +12,15 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.58 (2026-11-28)
+
+### Fixed
+
+- **Volume & Launcher**: F1 TV showed menu text ("Instellingen …") and no race. The dial now shows the race and session, also from F1 TV in Dutch: *GP Qatar 2026 - Vrije training 3* becomes *Qatar GP* with *Practice 3*. F2, F3, Moto2 and Moto3 keep their class with the session (*F2 Sprint*, *Moto3 Race*).
+- **Volume & Launcher**: a live stream without a timeline (F1 TV) showed no **LIVE** and no bar. It now shows **LIVE** with a full bar, like MotoGP.
+- **Volume & Launcher**: colours: MotoGP uses its own brand red (#C80502), and on F1 TV, Formula 2 is blue and Formula 3 orange, from their logos.
+- **Volume & Launcher**: with a paused episode in one tab and another service's tab in front (F1 TV), the dial mixed the two: the episode's title with the other service's colour and logo. The service now comes from the tab that plays, wherever it is.
+
 ## 1.1.57 (2026-11-28)
 
 ### Improved

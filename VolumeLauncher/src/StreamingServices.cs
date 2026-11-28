@@ -30,7 +30,7 @@ public static class StreamingServices
         new("videoland", "Videoland", "#E4002B", new[] { "Videoland" }, new[] { "videoland" }),
         new("skyshowtime", "SkyShowtime", "#8A4DFF", new[] { "SkyShowtime" }, new[] { "skyshowtime" }),
         new("f1tv", "F1 TV", "#E10600", new[] { "F1 TV", "F1TV" }, new[] { "f1tv" }),
-        new("motogp", "MotoGP", "#D7192D", new[] { "MotoGP VideoPass", "MotoGP™ VideoPass", "MotoGP™", "MotoGP" }, new[] { "motogp" }),
+        new("motogp", "MotoGP", "#C80502", new[] { "MotoGP VideoPass", "MotoGP™ VideoPass", "MotoGP™", "MotoGP" }, new[] { "motogp" }),
         new("wec", "WEC", "#00A3E0", new[] { "FIA WEC TV", "WEC TV", "FIA WEC", "WEC" }, new[] { "wec" }),
         new("disney", "Disney+", "#1F80E0", new[] { "Disney+", "Disney Plus" }, new[] { "disneyplus", "disney" }),
         new("appletv", "Apple TV", null, new[] { "Apple TV+", "Apple TV" }, new[] { "appletv" }),
@@ -58,16 +58,18 @@ public static class StreamingServices
     /// Which service the app is playing. A browser is matched on its window titles (the active tab), preferring the
     /// window that shows what is playing; without a match it stays YouTube, which is what browsers mostly play.
     /// </summary>
-    public static StreamingService? Detect(string app, MediaInfo m)
+    public static StreamingService? Detect(string app, MediaInfo m, string? playingTab = null)
     {
         if (ForProcess(app) is { } own) return own;
         if (!IsBrowser(app)) return null;
         var titles = WindowControl.WindowTitles(app);
         var playing = titles.FirstOrDefault(t => m.Title.Length > 3 && t.Contains(m.Title, StringComparison.OrdinalIgnoreCase));
-        // 1. The window showing what plays. 2. A title that signs with the service ("… - Paramount+", "Netflix: …"),
-        // even when another service's tab is in front. 3. Any window's tab. 4. The service named anywhere in the text,
+        // 1. The window showing what plays. 2. The tab that plays it, also when another tab of its window is in front
+        // (so F1 TV in front does not make a paused Paramount+ episode look like F1). 3. A title that signs with the
+        // service ("… - Paramount+", "Netflix: …"). 4. Any window's tab. 5. The service named anywhere in the text,
         // last so an episode called "Max" is not HBO Max.
         return (playing != null ? InText(playing) : null)
+            ?? (playingTab != null ? InText(playingTab) : null)
             ?? Signed(m.Title) ?? Signed(m.Artist)
             ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
             ?? InText(m.Artist) ?? InText(m.Title)
@@ -85,12 +87,12 @@ public static class StreamingServices
     /// "Watch FBI Season 5 Episode 1: Hero's Journey - Paramount+". Then the tab's title is used instead,
     /// but only when it names a season or episode, so a film or a site's own good report is left alone.
     /// </summary>
-    public static MediaInfo FromTab(string app, MediaInfo m, StreamingService s)
+    public static MediaInfo FromTab(string app, MediaInfo m, StreamingService s, string? playingTab = null)
     {
         if (!IsBrowser(app) || s == YouTube || s.Motorsport || m.Artist.Length > 0) return m;
         var reported = m.Title.Trim();
         if (reported.Length < 2 || Regex.IsMatch(reported, Code, RegexOptions.IgnoreCase)) return m;
-        var tab = WindowControl.WindowTitles(app)
+        var tab = WindowControl.WindowTitles(app).Append(playingTab ?? "")
             .Select(t => BrowserName.Replace(t, "").Trim())
             .FirstOrDefault(t => t.Length > reported.Length && t.Contains(reported, StringComparison.OrdinalIgnoreCase)
                                  && Regex.IsMatch(t, Code, RegexOptions.IgnoreCase));
@@ -142,18 +144,29 @@ public static class StreamingServices
         return m with { Title = title, Artist = artist, Season = season, Episode = number };
     }
 
+    /// <summary>F1 TV also streams Formula 2 and 3: those get their own colour (F2 blue, F3 orange, from their logos).</summary>
+    public static string? SeriesColor(StreamingService s, MediaInfo m)
+    {
+        if (s.Id != "f1tv") return null;
+        var text = $"{m.RawTitle} {m.Title} {m.Artist}";
+        if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "#0098D8";
+        if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "#E05000";
+        return null;
+    }
+
     // Sessions, most specific first: "Sprint Qualifying" before "Sprint" and "Qualifying", "Race" last.
+    // Also the Dutch names F1 TV uses in Dutch ("Vrije training 3", "Kwalificatie", "Sprintkwalificatie").
     private static readonly (Regex Pattern, string Name)[] Sessions =
     {
-        (new(@"sprint\s*(qualifying|shootout)|\bSQ\b", RegexOptions.IgnoreCase), "Sprint Qualifying"),
+        (new(@"sprint\s*(qualifying|shootout|kwalificatie)|\bSQ\b", RegexOptions.IgnoreCase), "Sprint Qualifying"),
         (new(@"\bsprint\b", RegexOptions.IgnoreCase), "Sprint"),
         (new(@"\bhyperpole\b", RegexOptions.IgnoreCase), "Hyperpole"),
         (new(@"\b(pre[\s-]?(race|qualifying|sprint)(\s*show)?|grid\s*walk|build[\s-]?up)\b", RegexOptions.IgnoreCase), "Pre-race"),
         (new(@"\b(post[\s-]?race(\s*show)?|press\s*conference)\b", RegexOptions.IgnoreCase), "Post-race"),
         (new(@"\bhighlights\b", RegexOptions.IgnoreCase), "Highlights"),
         (new(@"\bwarm[\s-]?up\b", RegexOptions.IgnoreCase), "Warm Up"),
-        (new(@"\b(qualifying|quali|Q[12])\b", RegexOptions.IgnoreCase), "Qualifying"),
-        (new(@"\b(?:free\s*)?practice\s*(?<n>\d)|\bFP\s*(?<n>\d)\b|\bpractice\b", RegexOptions.IgnoreCase), "Practice"),
+        (new(@"\b(qualifying|quali|kwalificatie|Q[12])\b", RegexOptions.IgnoreCase), "Qualifying"),
+        (new(@"\b(?:free\s*)?practice\s*(?<n>\d)|\bvrije\s*training\s*(?<n>\d)|\bFP\s*(?<n>\d)\b|\b(?:practice|vrije\s*training)\b", RegexOptions.IgnoreCase), "Practice"),
         (new(@"\b(race|feature\s*race)\b", RegexOptions.IgnoreCase), "Race"),
     };
 
@@ -205,6 +218,9 @@ public static class StreamingServices
     private static MediaInfo Race(MediaInfo m, StreamingService s)
     {
         var text = $"{Strip(m.Title, s)} - {Strip(m.Artist, s)}".Trim(' ', '-');
+        // Dutch titles put GP first: "GP Qatar 2026", "GP van Abu Dhabi" -> "Qatar GP 2026", "Abu Dhabi GP".
+        text = Regex.Replace(text, @"(^|[-|:–]\s*)GP\s+(?:van\s+|de\s+|of\s+)?(?<place>\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*)?)",
+            g => $"{g.Groups[1].Value}{g.Groups["place"].Value} GP");
         // Sponsor and series names in official event names only make it longer ("FORMULA 1 ARAMCO GRAN PREMIO …").
         text = Regex.Replace(text, @"\b(FORMULA\s*1|F1|MotoGP™?|FIA\s*WEC|WEC|FIA)\b", " ", RegexOptions.IgnoreCase);
         text = Regex.Replace(text, @"\s{2,}", " ").Trim();
@@ -216,6 +232,10 @@ public static class StreamingServices
                 session = name == "Practice" && sm.Groups["n"].Success ? $"Practice {sm.Groups["n"].Value}" : name;
                 break;
             }
+
+        // Support series on the same service keep their name with the session: "F2 Sprint", "Moto3 Race".
+        if (session.Length > 0 && Regex.Match(text, @"\b(?:(?<c>Moto[23])|(?:Formula|Formule|FIA)\s*(?<n>[23])|F(?<n>[23]))\b", RegexOptions.IgnoreCase) is { Success: true } cls)
+            session = (cls.Groups["c"].Success ? cls.Groups["c"].Value.Replace("moto", "Moto") : $"F{cls.Groups["n"].Value}") + " " + session;
 
         string evt = "";
         if (Event.Match(text) is { Success: true } em)
@@ -233,7 +253,7 @@ public static class StreamingServices
         {
             var region = Regions.FirstOrDefault(r => official.Value.Contains(r.Word, StringComparison.OrdinalIgnoreCase)).Name;
             if (region != null) evt = $"{region} GP";
-            else if (Regex.Match(official.Groups["rest"].Value, @"^\s*of\s+(the\s+)?(?<place>[\p{L}\s]+)$", RegexOptions.IgnoreCase) is { Success: true } of)
+            else if (Regex.Match(official.Groups["rest"].Value, @"^\s*(?:of|van)\s+(?:the\s+|de\s+)?(?<place>[\p{L}\s]+)$", RegexOptions.IgnoreCase) is { Success: true } of)
                 evt = $"{of.Groups["place"].Value.Trim()} GP";
             else if (country != null && Demonyms.TryGetValue(country, out var demonym))
                 evt = $"{demonym} GP";

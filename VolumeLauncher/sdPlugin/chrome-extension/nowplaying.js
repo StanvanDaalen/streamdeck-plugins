@@ -150,6 +150,12 @@
     // Netflix: only while watching (its home page plays trailers too).
     if (host.endsWith('netflix.com')) return location.pathname.startsWith('/watch') ? netflix() : null;
     if (host.endsWith('motogp.com')) { const feed = motogp(); if (feed) return feed; }
+    // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
+    // overlay holds menus ("Instellingen", audio languages) that are no title at all.
+    if (host === 'f1tv.formula1.com') {
+      const t = clean(document.title.replace(/^\s*F1\s*TV\s*[|\-–]\s*/i, ''));
+      if (t && !/^F1\s*TV$/i.test(t)) return { title: t, artist: '', exact: true };
+    }
     const found = fromOverlay() || nearVideo(video) || fromJsonLd();
     const title = found?.title || usable(meta('og:title')) || usable(document.title);
     if (!title) return null;
@@ -332,5 +338,5 @@
     if (!MOTORSPORT && playing() && !playing().paused) returnToVideo();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.3.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.3.1'; // to check which version runs in a tab
 })();

@@ -248,7 +248,7 @@ internal sealed class Plugin
     /// or Spotify. Apple TV has a logo but no colour, so its play button and timeline stay white.
     /// </summary>
     private static (string? Color, string? Badge) AppIdentity(string app, MediaInfo m) =>
-        m.Service is { } s ? (s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
+        m.Service is { } s ? (StreamingServices.SeriesColor(s, m) ?? s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
         : app.Equals("spotify", StringComparison.OrdinalIgnoreCase) ? ("#1ED760", ServiceLogos.TryGet("spotify", G.EpisodeArt) ?? "images/media/badge-spotify.svg")
         : (null, null);
 
@@ -403,9 +403,9 @@ internal sealed class Plugin
         bool muted = sessions.Count > 0 && AudioSessions.Muted(sessions);
         bool seeking = DateTime.UtcNow < c.SeekUntil;
         bool showVolume = !seeking && (muted || DateTime.UtcNow < c.VolumeUntil);
-        bool timeline = m.HasTimeline && !showVolume;
+        bool timeline = (m.HasTimeline || m.Live) && !showVolume;
         var position = seeking ? c.SeekTarget : m.Position;
-        int progress = m.HasTimeline ? (int)Math.Round(100 * position.TotalSeconds / m.Duration.TotalSeconds) : 0;
+        int progress = m.HasTimeline ? (int)Math.Round(100 * position.TotalSeconds / m.Duration.TotalSeconds) : m.Live ? 100 : 0;
         var behind = seeking && m.Live ? (m.Duration > position ? m.Duration - position : TimeSpan.Zero) : m.BehindLive;
         double timeOpacity = timeline ? (style == "compact" ? 0.7 : 1) : 0;
 
@@ -672,7 +672,7 @@ internal sealed class Plugin
 
     // Per app: the media last seen and its service, so a service stays the same while the same thing plays
     // (also while paused or when another tab is in front).
-    private readonly Dictionary<string, (string Key, StreamingService Service)> _services = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Key, StreamingService Service, string? Tab)> _services = new(StringComparer.OrdinalIgnoreCase);
 
     // Per app: the timeline length last seen, to tell a live stream (whose length grows with the clock) from a video.
     private readonly Dictionary<string, (string Title, TimeSpan Duration, DateTime At, bool Live)> _timelines = new(StringComparer.OrdinalIgnoreCase);
@@ -682,6 +682,8 @@ internal sealed class Plugin
         var now = DateTime.UtcNow;
         lock (_timelines)
         {
+            // An endless video (a live stream without rewind, such as F1 TV) comes through as a negative length.
+            if (info.Duration < TimeSpan.Zero) { _timelines.Remove(app); return true; }
             if (!info.HasTimeline) { _timelines.Remove(app); return false; }
             if (!_timelines.TryGetValue(app, out var seen) || seen.Title != info.Title || info.Duration < seen.Duration - TimeSpan.FromSeconds(5))
             {
@@ -707,20 +709,26 @@ internal sealed class Plugin
         info = info with { Live = IsLive(app, info) };
         var key = info.Title + "|" + info.Artist;
         StreamingService? service;
+        string? tabName = null;
+        bool knownKey;
         lock (_services)
         {
-            if (_services.TryGetValue(app, out var known) && known.Key == key) service = known.Service;
-            else
-            {
-                service = StreamingServices.Detect(app, info);
-                if (service != null) _services[app] = (key, service);
-            }
+            knownKey = _services.TryGetValue(app, out var known) && known.Key == key;
+            if (knownKey) { service = known.Service; tabName = known.Tab; }
+            else service = null;
+        }
+        if (!knownKey)
+        {
+            // Looked up once per thing that plays: the browser tab that plays it (by its name), wherever it is.
+            if (StreamingServices.IsBrowser(app)) tabName = BrowserTabs.Find(app, info)?.Name;
+            service = StreamingServices.Detect(app, info, tabName);
+            if (service != null) lock (_services) _services[app] = (key, service, tabName);
         }
         if (service == null) return info;
         // A browser that reports only the service's name ("Netflix") is a sign the Chrome extension is not loaded.
         if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
             ChromeExtension.NeedsLoading = info.Artist.Length == 0 && service.TitleNames.Any(n => n.Equals(info.Title.Trim(), StringComparison.OrdinalIgnoreCase));
-        info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service), service) with { Service = service };
+        info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
         // Motorsport: the flag of the race weekend's country.
         if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
