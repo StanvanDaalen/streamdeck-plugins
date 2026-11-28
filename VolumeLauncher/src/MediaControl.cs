@@ -15,6 +15,13 @@ public sealed record MediaInfo(
     /// <summary>A live stream: its timeline grows with the clock (the part you can rewind into).</summary>
     public bool Live { get; init; }
 
+    /// <summary>
+    /// A race stream that plays muted: Chrome does not report it to Windows, so it is read from the browser window
+    /// (its title and address). Window is that browser window.
+    /// </summary>
+    public bool Muted { get; init; }
+    public IntPtr Window { get; init; }
+
     /// <summary>Live: how far behind the live edge you watch.</summary>
     public TimeSpan BehindLive => Live && Duration > Position ? Duration - Position : TimeSpan.Zero;
 

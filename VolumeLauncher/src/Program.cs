@@ -27,6 +27,15 @@ internal static class Program
             return 0;
         }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
+        if (Arg("--muted-test") is { } mutedOut)
+        {
+            // Diagnostic: the muted race stream the dial would show for this browser, read from its windows.
+            var found = Plugin.MutedRace(Arg("--app") ?? "chrome", null);
+            var svc = found == null ? null : StreamingServices.Detect(Arg("--app") ?? "chrome", found);
+            var shown = found != null && svc != null ? StreamingServices.Tidy(found, svc) : found;
+            File.WriteAllText(mutedOut, found == null ? "none" : $"{found.Title}  =>  {shown?.Title} / {shown?.Artist}  ({svc?.Name})");
+            return 0;
+        }
         if (Arg("--tidy-test") is { } tidyOut)
         {
             // Diagnostic: how titles of a service come out on the dial ("--service f1tv", then one title per line on stdin-like args).

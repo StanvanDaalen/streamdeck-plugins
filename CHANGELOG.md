@@ -12,6 +12,22 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.59 (2026-11-28)
+
+### New
+
+- **Volume & Launcher**: a race stream that plays muted (F1 TV, MotoGP, WEC TV) shows on the App Volume dial with **Muted**: Chrome tells Windows nothing about muted video, so the plugin reads the race from the browser window that shows the player. Your gestures work on it as usual: play/pause pauses or plays it and mute turns its sound on, through the extension's own keys (Ctrl+Alt+Shift+K and Ctrl+Alt+Shift+M) in that window.
+
+### Improved
+
+- **Volume & Launcher**: F1 TV, MotoGP and WEC start their stream muted, and Chrome tells Windows nothing about muted video, so the dial did not see it. The extension now turns the sound on once when such a stream starts; when Chrome does not allow that, the stream keeps playing muted.
+- **Volume & Launcher**: a paused live stream shows no **LIVE** (the play icon already shows it is paused).
+- **Volume & Launcher**: a live stream (F1, F2, MotoGP, …) shows no previous and next buttons, as there is nothing before or after it.
+
+### Fixed
+
+- **Volume & Launcher**: **LIVE** disappeared as soon as a paused F1 TV stream played again: while playing, F1 TV reports no timeline at all. A race stream that plays without a timeline now counts as live, as does a stream whose time left does not shrink while it plays.
+
 ## 1.1.58 (2026-11-28)
 
 ### Fixed

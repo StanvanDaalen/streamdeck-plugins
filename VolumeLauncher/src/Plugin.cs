@@ -419,13 +419,14 @@ internal sealed class Plugin
         var items = new Dictionary<string, JsonObject>
         {
             ["playIcon"] = new() { ["value"] = Icons.Get(m.Playing ? "pause" : "play", show.Play ? appColor : null) },
-            // Live: a red "LIVE" instead of the time, and how far behind live you watch once you rewound.
+            // Live: a red "LIVE" while it plays (nothing while paused: the play icon already says so), and how far
+            // behind live you watch once you rewound.
             // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
             ["time"] = m.Live
-                ? new() { ["value"] = "● LIVE", ["color"] = LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
+                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["duration"] = m.Live
-                ? new() { ["value"] = behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
+                ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(m.Duration) : "", ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["progress"] = new()
             {
@@ -441,8 +442,9 @@ internal sealed class Plugin
             items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null ? 1 : 0 };
         if (style is "player" or "background")
         {
-            items["prevIcon"] = new() { ["value"] = Icons.Get("previous"), ["opacity"] = m.CanPrevious ? 1 : 0.35 };
-            items["nextIcon"] = new() { ["value"] = Icons.Get("next"), ["opacity"] = m.CanNext ? 1 : 0.35 };
+            // A live stream has nothing before or after it: no previous and next there.
+            items["prevIcon"] = new() { ["value"] = Icons.Get("previous"), ["opacity"] = m.Live ? 0 : m.CanPrevious ? 1 : 0.35 };
+            items["nextIcon"] = new() { ["value"] = Icons.Get("next"), ["opacity"] = m.Live ? 0 : m.CanNext ? 1 : 0.35 };
         }
         switch (style)
         {
@@ -675,38 +677,84 @@ internal sealed class Plugin
     private readonly Dictionary<string, (string Key, StreamingService Service, string? Tab)> _services = new(StringComparer.OrdinalIgnoreCase);
 
     // Per app: the timeline length last seen, to tell a live stream (whose length grows with the clock) from a video.
-    private readonly Dictionary<string, (string Title, TimeSpan Duration, DateTime At, bool Live)> _timelines = new(StringComparer.OrdinalIgnoreCase);
+    // Per app: the timeline last measured, to tell a live stream from a video, and the title known to be live.
+    private readonly Dictionary<string, (string Title, TimeSpan Duration, TimeSpan Remaining, bool Playing, DateTime At)> _timelines = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _liveTitles = new(StringComparer.OrdinalIgnoreCase);
 
-    private bool IsLive(string app, MediaInfo info)
+    /// <summary>
+    /// A live stream, seen in one of three ways: an endless length (Chrome reports it as negative, F1 TV while paused),
+    /// a length that grows with the clock (MotoGP), or a rewind window of fixed length that moves along (F1 TV while
+    /// playing): then the time left does not shrink while it plays, where a video loses a second every second.
+    /// Once seen live, the same stream stays live, also while paused.
+    /// </summary>
+    private bool IsLive(string app, MediaInfo info, StreamingService? service)
     {
         var now = DateTime.UtcNow;
         lock (_timelines)
         {
-            // An endless video (a live stream without rewind, such as F1 TV) comes through as a negative length.
-            if (info.Duration < TimeSpan.Zero) { _timelines.Remove(app); return true; }
+            if (_liveTitles.TryGetValue(app, out var liveTitle) && liveTitle != info.Title) _liveTitles.Remove(app);
+            if (info.Duration < TimeSpan.Zero) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
+            if (_liveTitles.ContainsKey(app)) return true;
+            // A race service playing without any timeline (F1 TV live reports none while it plays) is live.
+            if (!info.HasTimeline && info.Playing && service is { Motorsport: true }) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
             if (!info.HasTimeline) { _timelines.Remove(app); return false; }
-            if (!_timelines.TryGetValue(app, out var seen) || seen.Title != info.Title || info.Duration < seen.Duration - TimeSpan.FromSeconds(5))
+
+            var remaining = info.Duration - info.Position;
+            if (!_timelines.TryGetValue(app, out var seen) || seen.Title != info.Title)
             {
-                _timelines[app] = (info.Title, info.Duration, now, false);
+                _timelines[app] = (info.Title, info.Duration, remaining, info.Playing, now);
                 return false;
             }
-            if (seen.Live) return true; // stays live while the same stream plays, also while paused
             var waited = now - seen.At;
             if (waited < TimeSpan.FromSeconds(4)) return false;
-            // Grown by (about) the time that passed: live. Otherwise measure again from now.
-            bool live = info.Duration - seen.Duration >= waited * 0.6;
-            _timelines[app] = (info.Title, info.Duration, now, live);
-            return live;
+            bool grew = info.Duration - seen.Duration >= waited * 0.6;
+            bool playedThrough = seen.Playing && info.Playing;
+            var shrunk = seen.Remaining - remaining;
+            // A jump (a seek) says nothing: only a steady stretch counts.
+            bool steady = shrunk > -TimeSpan.FromSeconds(10) && shrunk < waited + TimeSpan.FromSeconds(10);
+            bool keepsLeft = playedThrough && steady && shrunk < waited * 0.4;
+            _timelines[app] = (info.Title, info.Duration, remaining, info.Playing, now);
+            if (grew || keepsLeft) { _liveTitles[app] = info.Title; return true; }
+            return false;
         }
+    }
+
+    // Pages of a race service's player: F1 TV's video pages, MotoGP's race centre and VideoPass, WEC TV.
+    private static readonly System.Text.RegularExpressions.Regex RacePlayer = new(
+        @"f1tv\.formula1\.com/detail/|motogp\.com/.*(?:race-centre|videopass/(?:watch|video))|fiawec\.tv/.*(?:watch|live)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// A race stream that plays muted (F1 TV and MotoGP start that way). Chrome tells Windows only about video with
+    /// sound, so it is read from the browser window that shows the player: its title, and for MotoGP the race from
+    /// its address ("/event/valencia/" -> Valencia GP).
+    /// </summary>
+    internal static MediaInfo? MutedRace(string app, MediaInfo? reported)
+    {
+        foreach (var page in BrowserTabs.ActivePages(app))
+        {
+            if (!RacePlayer.IsMatch(page.Url)) continue;
+            var title = System.Text.RegularExpressions.Regex.Replace(page.Title, @"\s+[-–—]\s+(?:Google Chrome|Microsoft\s?Edge|Brave|Opera|Vivaldi)\s*$", "").Trim();
+            // The paused video Windows knows is this same stream (paused with sound on): that one is right.
+            if (reported != null && reported.Title.Length > 3
+                && (title.Contains(reported.Title, StringComparison.OrdinalIgnoreCase) || reported.Title.Contains(title, StringComparison.OrdinalIgnoreCase)))
+                return null;
+            if (System.Text.RegularExpressions.Regex.Match(page.Url, @"motogp\.com/.*/event/(?<e>[a-z-]+)/", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } ev)
+                title = $"{System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(ev.Groups["e"].Value.Replace('-', ' '))} GP - {title}";
+            return new MediaInfo(title, "", true, TimeSpan.Zero, TimeSpan.Zero, null, null, null, false, false, false)
+            { Muted = true, Window = page.Window };
+        }
+        return null;
     }
 
     /// <summary>What the app plays, with its video service, tidied text and picture (episode still or flag).</summary>
     private async Task<MediaInfo?> FetchMedia(string app)
     {
         var info = await MediaControl.GetAsync(app);
+        // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
+        if (StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
-        info = info with { Live = IsLive(app, info) };
         var key = info.Title + "|" + info.Artist;
         StreamingService? service;
         string? tabName = null;
@@ -724,6 +772,7 @@ internal sealed class Plugin
             service = StreamingServices.Detect(app, info, tabName);
             if (service != null) lock (_services) _services[app] = (key, service, tabName);
         }
+        info = info with { Live = IsLive(app, info, service) };
         if (service == null) return info;
         // A browser that reports only the service's name ("Netflix") is a sign the Chrome extension is not loaded.
         if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
@@ -761,6 +810,13 @@ internal sealed class Plugin
     {
         var process = c.Action == AppAction ? Str(c, "app", "") : DialGame(c)?.ExePath is { } exe ? Path.GetFileNameWithoutExtension(exe) : "";
         if (process.Length == 0) return;
+        if (_media.GetValueOrDefault(process) is { Muted: true } muted)
+        {
+            // A muted race stream has no media session for play/pause: the Now Playing extension's own key
+            // (Ctrl+Alt+Shift+K) pauses or plays it in its window.
+            if (action == "playpause") await MutedStreamKey(c, process, muted, 0x4B);
+            return;
+        }
         var status = await MediaControl.RunAsync(process, action);
         if (status != null && c.Action == AppAction && MediaStyle(c) != "off")
         {
@@ -1021,8 +1077,31 @@ internal sealed class Plugin
             _contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.OverlayUntil ? RenderDial(c) : Task.CompletedTask));
     }
 
+    /// <summary>
+    /// Sends one of the Now Playing extension's keys (Ctrl+Alt+Shift+M = sound on/off, +K = pause/play) to the window
+    /// of a muted race stream. A key press counts as you using the page, so Chrome allows its sound; once it plays
+    /// with sound, Chrome reports it to Windows and the dial controls it as usual.
+    /// </summary>
+    private async Task MutedStreamKey(Ctx c, string process, MediaInfo muted, byte key)
+    {
+        if (muted.Window == IntPtr.Zero) return;
+        WindowControl.Activate(muted.Window);
+        await Task.Delay(150);
+        if (Native.GetForegroundWindow() != muted.Window) return; // never send keys to another window
+        Native.Chord(0x11, 0x12, 0x10, key);
+        await Task.Delay(700);
+        _media[process] = await FetchMedia(process);
+        if (c.Action == AppAction) await RenderDial(c);
+    }
+
     private async Task ToggleMute(Ctx c)
     {
+        var app = c.Action == AppAction ? Str(c, "app", "") : "";
+        if (app.Length > 0 && _media.GetValueOrDefault(app) is { Muted: true } muted)
+        {
+            await MutedStreamKey(c, app, muted, 0x4D); // the player itself is muted, not the app: sound on there
+            return;
+        }
         var sessions = SessionsFor(c);
         if (sessions.Count == 0) return;
         AudioSessions.SetMute(sessions, !AudioSessions.Muted(sessions));

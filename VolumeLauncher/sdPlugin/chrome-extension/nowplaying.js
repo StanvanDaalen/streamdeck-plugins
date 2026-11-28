@@ -321,6 +321,50 @@
     document.addEventListener('play', returnSoon, true); // media events do not bubble, so listen while capturing
   }
 
+  // ---------- Sound on when a stream starts muted ----------
+  // F1 TV, MotoGP and others start their player muted. Chrome only tells Windows (and so the dial) about video that
+  // plays with sound, so a muted stream stays invisible. Once per video, in its first seconds, the sound goes on;
+  // muting it yourself later stays as it is. Should Chrome refuse sound (the video pauses), it goes back to muted.
+  const unmuted = new WeakMap(); // video -> the source it was handled for
+
+  function soundOn() {
+    if (!MOTORSPORT) return; // only the race sites; elsewhere a muted video is often a trailer on a home page
+    for (const video of document.querySelectorAll('video')) {
+      if (video.paused || video.currentTime <= 0 || video.currentTime > 15) continue;
+      const src = video.currentSrc || video.src || 'stream';
+      if (unmuted.get(video) === src) continue;
+      unmuted.set(video, src);
+      if (!video.muted && video.volume > 0) continue;
+      video.muted = false;
+      if (video.volume === 0) video.volume = 1;
+      setTimeout(() => {
+        if (video.paused) { video.muted = true; video.play().catch(() => {}); } // Chrome did not allow sound
+      }, 500);
+    }
+  }
+
+  // ---------- The Stream Deck's own keys ----------
+  // Chrome tells Windows nothing about muted video, so for a stream that started muted the dial presses one of these
+  // keys in its window instead: Ctrl+Alt+Shift+M = sound on/off, Ctrl+Alt+Shift+K = pause/play. A key press counts
+  // as using the page, so Chrome allows the sound.
+  const mainVideo = () => playing() || [...document.querySelectorAll('video')]
+    .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+
+  window.addEventListener('keydown', e => {
+    if (!(e.ctrlKey && e.altKey && e.shiftKey) || (e.code !== 'KeyM' && e.code !== 'KeyK')) return;
+    const video = mainVideo();
+    if (!video) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === 'KeyM') {
+      const on = video.muted || video.volume === 0;
+      video.muted = !on;
+      if (on && video.volume === 0) video.volume = 1;
+      if (on && video.paused) video.play().catch(() => {});
+    } else if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  }, true);
+
   function claimButtons() {
     if (MOTORSPORT || !('mediaSession' in navigator)) return; // live races have no next episode
     try {
@@ -336,7 +380,8 @@
   setInterval(() => {
     claimButtons();
     if (!MOTORSPORT && playing() && !playing().paused) returnToVideo();
+    soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.3.1'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.4.1'; // to check which version runs in a tab
 })();

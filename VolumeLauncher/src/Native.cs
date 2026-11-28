@@ -44,6 +44,13 @@ internal static class Native
         return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
     }
 
+    /// <summary>Presses keys together (modifiers first) and lets go in reverse, e.g. Ctrl+Alt+Shift+M.</summary>
+    public static void Chord(params byte[] keys)
+    {
+        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+    }
+
     public static void Tap(byte vk)
     {
         keybd_event(vk, 0, 0, UIntPtr.Zero);
