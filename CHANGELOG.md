@@ -8,11 +8,22 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.60 (2026-11-29)
+
+### New
+
+- **F1 Race Control**: a **Refresh** key of its own, for those with room for it: the same as holding Hide.
 - **F1 Race Control**: hold the **Hide** key 1 s to fix the streams in MultiViewer: only the ones that are stuck (loading circle, frozen or broken) reload, each in its own place with its own sound, and every empty place of your saved MultiViewer setup gets its stream again (a stream that crashed or closed by itself; an empty best-of-the-rest place gets the best driver outside the top teams who is not on screen yet). A stream without a driver that you made big elsewhere (F1 LIVE) counts as there. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop nothing new is started, as it would open in the wrong place. F1 Party and other apps can ask for it too (`POST /f1/refresh` on 127.0.0.1:9335).
 - **F1 Race Control**: the volume dial remembers your volume of the F1 stream: a new session or a refreshed stream starts at your last level instead of 100%.
 
 ### Improved
 
+- **F1 Race Control**: the **Hide** key shows it can refresh too: a small refresh arrow on its monitor, its edge fills up while you hold it (the refresh starts when it is full), the arrows turn while it works and then it says what it did (All OK, 2 fixed, Synced) for a moment.
+- **F1 Race Control**: holding the **Hide** key as a guest in an F1 Party also syncs you to the host afterwards, to the host's moment (also when the host is well behind live, +40 s in MultiViewer).
 - **F1 Race Control**: Race, Quali and Session (with F1 Party) first go to the F1 desktop and put MultiViewer's and Ultimate F1 Viewer's own windows in their saved place on your main screen (also when the apps had hidden them), and only then is the session opened with its streams.
 - **F1 Race Control**: the best of the rest no longer swaps onboards while F1 is hidden with the Hide key (its new windows popped up over what you were doing); it catches up when F1 shows again.
 
@@ -20,6 +31,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **F1 Race Control**: the Live delay dial no longer stays on "Paused" (and keeps counting) when you play again outside the dial, in MultiViewer or through F1 Party; it follows MultiViewer's own pause.
 - **F1 Race Control**: the **Hide** key switches between the F1 desktop and desktop 1 again when Windows doesn't know the F1 desktop by its name (Task View shows "Desktop 2"): it now finds the desktop by MultiViewer's and Ultimate F1 Viewer's windows. Before, it minimised everything instead.
 
 ## 1.1.59 (2026-11-28)

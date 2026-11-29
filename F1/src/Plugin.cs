@@ -14,6 +14,7 @@ internal sealed class Ctx
     public string? Hash;
     public CancellationTokenSource? Hold, Click;
     public bool HoldFired;
+    public DateTime? HoldStart; // Hide: held since (its edge fills up until the hold counts)
     public int Clicks;
     public bool DialImageSet;
     public string Device = "";
@@ -25,7 +26,8 @@ internal sealed class Plugin
     private const string Mode = P + "mode", Flags = P + "flags", Zone = P + "zone",
         Volume = P + "volume", Latency = P + "latency", Live = P + "live", Sync = P + "sync",
         Pause = P + "pause", Race = P + "race", Quali = P + "quali", Fullscreen = P + "fullscreen", Session = P + "session", Close = P + "close", Start = P + "start",
-        Replay = P + "replay", Hide = P + "hide", Invite = P + "invite", Back = P + "back", Profile = P + "profile";
+        Replay = P + "replay", Hide = P + "hide", Invite = P + "invite", Back = P + "back", Profile = P + "profile",
+        RefreshKey = P + "refresh";
 
     /// <summary>
     /// The profiles this plugin brings along (manifest "Profiles"), by Stream Deck device type: 0 Stream Deck,
@@ -315,6 +317,7 @@ internal sealed class Plugin
                 }
                 else if (!_closing) await _flags.UpdateAsync(state);
                 TrackNewStream(state.Main);
+                FollowPause(state.Main);
                 _f1Running = state.Online || Desktops.IsRunning(Uf1.Process);
                 if (!_f1Running && _hidden) { _hidden = false; _hiddenWindows = new(); _mutedBefore = new(); }
                 await RenderAllAsync();
@@ -426,6 +429,20 @@ internal sealed class Plugin
             c.Hold?.Cancel();
             var cts = c.Hold = new CancellationTokenSource();
             const double hold = 1.0;
+            if (c.Action == Hide)
+            {
+                // the key's edge fills up while you hold it, so you see when the refresh will start
+                c.HoldStart = DateTime.UtcNow;
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(150); // a short press shows nothing
+                    while (!cts.IsCancellationRequested && !c.HoldFired && c.HoldStart != null)
+                    {
+                        await WithGate(() => RenderKey(c));
+                        await Task.Delay(50);
+                    }
+                });
+            }
             _ = Task.Run(async () =>
             {
                 try { await Task.Delay(TimeSpan.FromSeconds(hold), cts.Token); }
@@ -435,6 +452,7 @@ internal sealed class Plugin
                 {
                     if (cts.IsCancellationRequested) return;
                     c.HoldFired = true;
+                    c.HoldStart = null;
                     c.Click?.Cancel();
                     c.Clicks = 0;
                     if (c.Action == Sync) _ = Task.Run(async () => await (await F1Party.CommandAsync("leave") ? Ok(c) : Alert(c)));
@@ -473,6 +491,9 @@ internal sealed class Plugin
                 if (!F1Party.Installed) { await Alert(c); break; }
                 _ = Task.Run(async () => await (await F1Party.CommandAsync("start") ? Ok(c) : Alert(c)));
                 break;
+            case RefreshKey:
+                _ = Task.Run(() => RefreshStreamsKeyAsync(c));
+                break;
             case Replay:
                 // 10 s back on the main stream; the onboards follow (F1 Party), and as the host the party too
                 if (_mv.Main is not { } rp || !await MultiViewer.SeekRelativeAsync(rp.Id, -10)) { await Alert(c); break; }
@@ -508,6 +529,7 @@ internal sealed class Plugin
         if (c.Action is not (Race or Quali or Mode or Sync or Hide)) return;
         c.Hold?.Cancel();
         c.Hold = null;
+        c.HoldStart = null;
         if (c.HoldFired) return;
         if (c.Action == Hide) { await HideKeyAsync(c); return; }
         if (c.Action == Sync) { PartyClick(c); return; }
@@ -691,8 +713,39 @@ internal sealed class Plugin
     /// <summary>Refresh running (the Hide key shows … meanwhile).</summary>
     private volatile bool _refreshing;
 
-    /// <summary>Hold Hide: the stuck streams in MultiViewer reload and missing ones start again.</summary>
-    private async Task RefreshStreamsKeyAsync(Ctx c) => await (await RefreshStreamsAsync() == "failed" ? Alert(c) : Ok(c));
+    /// <summary>Hold Hide: the stuck streams in MultiViewer reload and missing ones start again. A guest in an F1
+    /// Party then syncs to the host's moment (also when the host is far behind live), like the Sync key.</summary>
+    private async Task RefreshStreamsKeyAsync(Ctx c)
+    {
+        var done = await RefreshStreamsAsync();
+        if (done != "failed" && await F1Party.ModeAsync() == "guest")
+        {
+            var synced = await F1Party.SyncAsync();
+            Store.Log("Hide vasthouden: " + done + (synced ? ", sync met de host" : ", sync met de host mislukt"));
+            if (synced && _refreshNote == "All OK") _refreshNote = "Synced";
+        }
+        _refreshNoteUntil = DateTime.UtcNow.AddSeconds(3);
+        await WithGate(RenderAllAsync);
+        _ = Task.Run(async () => { await Task.Delay(3100); await WithGate(RenderAllAsync); }); // back to Hide / Refresh
+        await (done == "failed" ? Alert(c) : Ok(c));
+    }
+
+    /// <summary>What the last refresh did, shown on the key for a moment ("All OK", "2 fixed", "Synced").</summary>
+    private string _refreshNote = "";
+    private DateTime _refreshNoteUntil;
+    private int _spin; // the refresh arrows' turn while it is busy
+
+    /// <summary>The Hide key: Show / Hide with the refresh arrow; while held its edge fills up; refreshing: the
+    /// arrows turn; then what it did. The Refresh key alike, without the Show / Hide part.</summary>
+    private string RefreshStateKey(Ctx c, string idle)
+    {
+        if (_refreshing) return Art.Key(Art.Refresh(_spin * 30), "Refresh", labelColor: Art.Amber);
+        if (DateTime.UtcNow < _refreshNoteUntil)
+            return Art.Key(Art.Refresh(), _refreshNote, labelColor: _refreshNote == "Failed" ? Art.Red : Art.Green);
+        if (c.HoldStart is { } held && DateTime.UtcNow - held > TimeSpan.FromMilliseconds(150))
+            return Art.WithEdgeProgress(idle, (DateTime.UtcNow - held).TotalSeconds / 1.0);
+        return idle;
+    }
 
     /// <summary>F1 is out of sight: hidden (minimised) or its own desktop is not the one showing.</summary>
     private bool OutOfSight => _hidden || (F1Desktop() is { } fd && !fd.OnIt);
@@ -702,14 +755,25 @@ internal sealed class Plugin
     {
         if (_refreshing) return "busy";
         _refreshing = true;
+        _refreshNote = "";
         await WithGate(RenderAllAsync);
+        _ = Task.Run(async () => // the arrows turn while it works
+        {
+            while (_refreshing)
+            {
+                await Task.Delay(120);
+                _spin++;
+                await WithGate(async () => { foreach (var k in _contexts.Values.Where(k => k.Action is Hide or RefreshKey).ToList()) await RenderKey(k); });
+            }
+        });
         try
         {
             // out of sight (hidden, or on another desktop): new windows would land in the wrong place, so
             // missing streams and the best of the rest wait until F1 shows again
             bool away = await WithGateResult(() => Task.FromResult(OutOfSight));
             var (online, n, restarted) = await MultiViewer.RefreshStreamsAsync(restartMissing: !away);
-            if (!online) return "failed";
+            if (!online) { _refreshNote = "Failed"; return "failed"; }
+            _refreshNote = n + restarted == 0 ? "All OK" : $"{n + restarted} fixed";
             var what = $"reloaded {n} stuck, restarted {restarted} missing";
             if (away) return what + " (F1 out of sight: nothing new started)";
             // and the best of the rest picked again (the setup Race/Quali opened, not while it is still opening)
@@ -1209,6 +1273,7 @@ internal sealed class Plugin
             foreach (var p in _mv.Players.Where(p => p.Id != main.Id)) await MultiViewer.SetPausedAsync(p.Id, paused);
         if (paused) _pausedAt = DateTime.UtcNow;
         else if (_pausedAt is { } at) { _latency += (DateTime.UtcNow - at).TotalSeconds; _pausedAt = null; }
+        if (!paused) _playedAt = DateTime.UtcNow;
         for (int i = 0; i < _mv.Players.Count; i++) _mv.Players[i] = _mv.Players[i] with { Paused = paused };
     }
 
@@ -1224,6 +1289,27 @@ internal sealed class Plugin
         _latency = main.Live ? S.BaseLatency : 0;
         _pausedAt = null;
     }
+
+    /// <summary>
+    /// The dial follows MultiViewer's own pause: paused or played elsewhere (in MultiViewer itself, or by F1
+    /// Party for the party) it would otherwise stay on "Paused" and keep counting. A pause counts towards the
+    /// distance to live from when it was seen; a moment after the dial's own press is left alone (MultiViewer
+    /// reports the change a little later).
+    /// </summary>
+    private void FollowPause(PlayerInfo? main)
+    {
+        if (main == null) return;
+        if (_pausedAt is { } at && !main.Paused && DateTime.UtcNow - at > TimeSpan.FromSeconds(2))
+        {
+            _latency += (DateTime.UtcNow - at).TotalSeconds;
+            _pausedAt = null;
+        }
+        else if (_pausedAt == null && main.Paused && DateTime.UtcNow - _playedAt > TimeSpan.FromSeconds(2))
+            _pausedAt = DateTime.UtcNow;
+    }
+
+    /// <summary>When the dial last played (so a late "paused" from MultiViewer doesn't start a pause again).</summary>
+    private DateTime _playedAt;
 
     private double ShownLatency => _latency + (_pausedAt is { } at ? (DateTime.UtcNow - at).TotalSeconds : 0);
 
@@ -1431,7 +1517,10 @@ internal sealed class Plugin
             Close => StartEndKey(),
             Start => StartKey(),
             Replay => Art.Key(Art.Rewind(10), "Replay", labelColor: _mv.Main == null ? Art.Grey : Art.White),
-            Hide => (F1Desktop() is { } fd ? !fd.OnIt : _hidden) ? Art.Key(Art.Screen(hidden: true), "Show", _refreshing ? "…" : null, Art.Amber, labelColor: Art.Grey) : Art.Key(Art.Screen(hidden: false), "Hide", _refreshing ? "…" : null, Art.Amber),
+            Hide => RefreshStateKey(c, (F1Desktop() is { } fd ? !fd.OnIt : _hidden)
+                ? Art.Key(Art.ScreenRefresh(hidden: true), "Show", labelColor: Art.Grey)
+                : Art.Key(Art.ScreenRefresh(hidden: false), "Hide")),
+            RefreshKey => RefreshStateKey(c, Art.Key(Art.Refresh(), "Refresh", labelColor: _mv.Online ? Art.White : Art.Grey)),
             Invite => Art.Key(Art.Plane(), "Invite"),
             Back => Art.Key(Art.Back(), "Back"),
             Profile => Art.Key(Art.F1Mark(), "F1"),

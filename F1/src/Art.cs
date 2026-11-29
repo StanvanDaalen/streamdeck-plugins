@@ -328,6 +328,31 @@ public static class Art
                $"<path d='{arrow}' fill='none' stroke='{Red}' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/>";
     }
 
+    /// <summary>
+    /// The Hide / Show monitor with a small refresh arrow at its bottom right: holding the key refreshes the
+    /// streams.
+    /// </summary>
+    public static string ScreenRefresh(bool hidden) => Screen(hidden) +
+        $"<circle cx='35' cy='15' r='17' fill='{Tile}'/>" +
+        $"<g transform='translate(35 15) scale(0.5)'>{Arc(-50, 220, 22, hidden ? Grey : White)}</g>";
+
+    /// <summary>Two arrows going round (Refresh), turned by angle degrees while it is busy.</summary>
+    public static string Refresh(double angle = 0, string? color = null) =>
+        $"<g transform='rotate({N(angle)})'>{Arc(-20, 140, 27, color ?? White)}{Arc(160, 320, 27, color ?? Red)}</g>";
+
+    /// <summary>
+    /// A key with a line running round its edge, filled to share (0–1): how long the key has been held, so you
+    /// see the moment the hold counts.
+    /// </summary>
+    public static string WithEdgeProgress(string keySvg, double share)
+    {
+        const double len = 2 * (139 + 139) - (8 - 2 * Math.PI) * 17; // the rounded square's length round
+        var ring = $"<rect x='2.5' y='2.5' width='139' height='139' rx='17' fill='none' stroke='{White}' stroke-width='5' " +
+                   $"stroke-dasharray='{N(len * Math.Clamp(share, 0, 1))} {N(len)}'/>";
+        int end = keySvg.LastIndexOf("</svg>", StringComparison.Ordinal);
+        return end < 0 ? keySvg : keySvg[..end] + ring + keySvg[end..];
+    }
+
     /// <summary>Arrow back to the left (Back, Page 1), all white: the key's red corner is the accent.</summary>
     public static string Back() =>
         $"<path d='M-8 -24 L-30 0 L-8 24 M-28 0 H30' fill='none' stroke='{White}' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/>";
@@ -428,7 +453,7 @@ public static class Art
             ("mode", F1Mark(White)), ("session", Tower()), ("flags", Flag(White)), ("zone", Bulb()), ("volume", Speaker()),
             ("latency", Clock()), ("live", Live(White)), ("sync", Party()), ("pause", Pause()),
             ("race", Chequered()), ("quali", Stopwatch(White)), ("fullscreen", Expand()), ("close", Power()), ("start", Lights(5)),
-            ("replay", Rewind(10)), ("hide", Screen(false)), ("invite", Plane()), ("back", Back()), ("profile", F1Mark(White)),
+            ("replay", Rewind(10)), ("hide", ScreenRefresh(false)), ("refresh", Refresh()), ("invite", Plane()), ("back", Back()), ("profile", F1Mark(White)),
         })
             yield return ("action-" + name, Icon(glyph, 40));
         yield return ("key-mode", Key(F1Mark(), "F1 Mode"));
@@ -440,7 +465,8 @@ public static class Art
         yield return ("key-open", Key(Calendar(), "Start", caption: "pick a session"));
         yield return ("key-start", Key(Lights(0), "Start", caption: "together"));
         yield return ("key-replay", Key(Rewind(10), "Replay"));
-        yield return ("key-hide", Key(Screen(false), "Hide"));
+        yield return ("key-hide", Key(ScreenRefresh(false), "Hide"));
+        yield return ("key-refresh", Key(Refresh(), "Refresh"));
         yield return ("key-invite", Key(Plane(), "Invite"));
         yield return ("key-page1", Key(Back(), "Page 1"));
         yield return ("key-page", Key(Back(), "")); // without text, the arrow in the middle: for Stream Deck's own Go to Page

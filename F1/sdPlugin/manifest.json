@@ -3,7 +3,7 @@
     "Name": "F1 Race Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.30.7.0",
+    "Version": "1.30.9.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Race Control",
@@ -278,7 +278,7 @@
         {
             "UUID": "com.stan.f1.hide",
             "Name": "Hide",
-            "Tooltip": "Press: with F1 on its own desktop, over to your first desktop (where F1 Party is) and back; otherwise minimise F1's windows and mute everything, and back. Hold 1 s: refresh the stuck streams and start missing ones again.",
+            "Tooltip": "Press: with F1 on its own desktop, over to your first desktop (where F1 Party is) and back; otherwise minimise F1's windows and mute everything, and back. Hold 1 s (the key's edge fills up): refresh the stuck streams and start missing ones again; a guest in an F1 Party then syncs to the host.",
             "Icon": "images/action-hide",
             "Controllers": [
                 "Keypad"
@@ -287,6 +287,22 @@
             "States": [
                 {
                     "Image": "images/key-hide",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.refresh",
+            "Name": "Refresh",
+            "Tooltip": "Refresh the streams in MultiViewer: the stuck ones reload and missing ones start again (the same as holding Hide); a guest in an F1 Party then syncs to the host.",
+            "Icon": "images/action-refresh",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-refresh",
                     "ShowTitle": false
                 }
             ]
