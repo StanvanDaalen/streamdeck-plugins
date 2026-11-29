@@ -225,6 +225,9 @@ public static class MvSetups
     /// <summary>Set when Race/Quali opened a setup; only then are slots updated (never onboards placed by hand).</summary>
     public static bool Active { get; set; }
 
+    /// <summary>Set by the plugin: F1 is hidden or on a desktop that doesn't show (then nothing new opens).</summary>
+    public static Func<bool>? OutOfSight;
+
     /// <summary>Session type of the setup that is open: "race", "quali" or "practice".</summary>
     public static string Kind { get; set; } = "race";
 
@@ -244,6 +247,8 @@ public static class MvSetups
         // A swap opens a new player window, and Windows puts it on the desktop that is showing. So swap
         // only while F1's own desktop shows; elsewhere the slot waits until you are back on it.
         if (!OnF1Desktop()) { if (force) Store.Log("best of the rest: niet op het F1-bureaublad, later"); return; }
+        // Hidden with the Hide key (windows minimised): a new window would pop up over whatever you do now.
+        if (OutOfSight?.Invoke() == true) { if (force) Store.Log("best of the rest: F1 verborgen, later"); return; }
         if (!await Lock.WaitAsync(force ? 5000 : 0)) { if (force) Store.Log("best of the rest: setup wordt nog geopend"); return; }
         try { await UpdateRestSlotsCoreAsync(force); }
         finally { Lock.Release(); }
@@ -311,6 +316,84 @@ public static class MvSetups
         // A new player opens on top of everything; put the stacking right again.
         // The new player lands a pixel or two off and with Windows' own edge: close the seams again.
         if (swapped) { await Job.Delay(1000); await StackAsync(); Seams.Close(); }
+    }
+
+    /// <summary>
+    /// Fills the empty places of the setup that is open (the saved MultiViewer setup whose places match the
+    /// streams now): a stream that went missing starts again in its place, muted as in the setup. A best-of-the-
+    /// rest place gets the best-placed driver outside the top teams that isn't shown yet. A stream without a
+    /// driver (F1 LIVE, the tracker) counts as there when it is open anywhere (you may have made it big), and so
+    /// does a top-team driver. Returns how many were started.
+    /// </summary>
+    public static async Task<int> FillEmptySlotsAsync()
+    {
+        JsonArray? setups;
+        try { setups = JsonNode.Parse(File.ReadAllText(SetupsFile))?["setups"]?.AsArray(); }
+        catch (Exception e) { Store.Log("lege vakken: setups niet te lezen: " + e.Message); return 0; }
+        JsonArray players;
+        try
+        {
+            players = (await MultiViewer.QueryAsync("{ players { driverData { driverNumber } streamData { title contentId } bounds { x y } } }"))?["players"]?.AsArray() ?? new();
+        }
+        catch { return 0; }
+        var contentId = players.Select(p => (string?)p?["streamData"]?["contentId"]).FirstOrDefault(c => c != null);
+        if (contentId == null || setups == null) return 0;
+        static int I(JsonNode? n) => (int?)n ?? int.MinValue;
+        bool At(JsonNode? b) => players.Any(p => Math.Abs(I(p?["bounds"]?["x"]) - I(b?["x"])) < 8 && Math.Abs(I(p?["bounds"]?["y"]) - I(b?["y"])) < 8);
+
+        // the setup that is open: the one with the most places taken now (at least half of them)
+        var best = setups.OfType<JsonObject>()
+            .Select(s => (Setup: s, Slots: (s["windows"]?.AsArray() ?? new()).OfType<JsonObject>().Where(w => (string?)w["type"] == "f1tv.player").ToList()))
+            .Select(x => (x.Setup, x.Slots, Taken: x.Slots.Count(w => At(w["windowState"]?["bounds"]))))
+            .Where(x => x.Slots.Count > 0 && x.Taken * 2 >= x.Slots.Count)
+            .OrderByDescending(x => x.Taken).FirstOrDefault();
+        if (best.Setup == null) { Store.Log("lege vakken: geen setup die bij de streams past"); return 0; }
+
+        var top = new HashSet<string>(Store.Current.TopTeams, StringComparer.OrdinalIgnoreCase);
+        var shown = players.Select(p => (int?)p?["driverData"]?["driverNumber"]).OfType<int>().ToHashSet();
+        var titles = players.Select(p => (string?)p?["streamData"]?["title"]).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<int>? rest = null;
+        int n = 0;
+        foreach (var w in best.Slots)
+        {
+            var b = w["windowState"]?["bounds"];
+            if (At(b)) continue;
+            var driver = w["state"]?["driverData"];
+            int? number = (int?)driver?["driverNumber"];
+            string? title = (string?)w["state"]?["streamData"]?["title"];
+            string what;
+            if (number is { } num)
+            {
+                if (!top.Contains((string?)driver?["teamName"] ?? ""))
+                {
+                    // a best-of-the-rest place: the best one not on screen yet (else the setup's own driver)
+                    rest ??= await BestOfRestAsync();
+                    if (rest.FirstOrDefault(d => !shown.Contains(d)) is var pick && pick > 0) num = pick;
+                    else if (shown.Contains(num)) continue;
+                }
+                else if (shown.Contains(num)) continue; // you moved that onboard elsewhere
+                what = $"driverNumber: {num}";
+                shown.Add(num);
+                title = "#" + num;
+            }
+            else if (title == null || titles.Contains(title)) continue;
+            else what = $"streamTitle: {JsonSerializer.Serialize(title)}";
+
+            string? id = null;
+            try
+            {
+                id = (string?)(await MultiViewer.QueryAsync($"mutation {{ playerCreate(input: {{ contentId: {JsonSerializer.Serialize(contentId)}, {what}, " +
+                    $"bounds: {{ x: {I(b?["x"])}, y: {I(b?["y"])}, width: {I(b?["width"])}, height: {I(b?["height"])} }}, maintainAspectRatio: true }}) }}"))?["playerCreate"];
+            }
+            catch (Exception e) { Store.Log($"lege vakken: {title} niet gestart: {e.Message}"); }
+            if (id == null) continue;
+            await Task.Delay(1000);
+            await MultiViewer.SetMutedAsync(id, (bool?)w["state"]?["playerState"]?["muted"] ?? true);
+            Store.Log($"lege vakken: {title} gestart in '{(string?)best.Setup["name"]}' op {I(b?["x"])},{I(b?["y"])}");
+            n++;
+        }
+        if (n > 0) { await Task.Delay(1000); await StackAsync(); Seams.Close(); }
+        return n;
     }
 
     /// <summary>Opening a setup and updating its slots never run at the same time.</summary>

@@ -118,7 +118,7 @@ public static class MultiViewer
     private const string StateQuery =
         "{ f1LiveTimingState { TrackStatus LapCount SessionInfo RaceControlMessages ExtrapolatedClock WeatherData } " +
         "f1LiveTimingClock { paused systemTime trackTime } " +
-        "players { id type fullscreen state { volume muted paused live } driverData { tla } streamData { title } } }";
+        "players { id type fullscreen state { volume muted paused live } driverData { tla driverNumber } streamData { title contentId channelId } bounds { x y width height } } }";
 
     internal static async Task<JsonNode?> QueryAsync(string query)
     {
@@ -155,6 +155,7 @@ public static class MultiViewer
             }
             if (d?["players"] is JsonArray players)
             {
+                Track(players);
                 foreach (var p in players)
                 {
                     var st = p?["state"];
@@ -301,6 +302,156 @@ public static class MultiViewer
             return d?["players"]?.AsArray().Select(p => (string?)p?["streamData"]?["contentId"]).FirstOrDefault(c => c != null);
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// Holding Hide: only the streams that are stuck (loading circle, frozen or broken) reload, each in its own
+    /// window and place with its own sound, and streams that went missing from the layout start again where they
+    /// were (only when <paramref name="restartMissing"/>: not while F1 is out of sight, the new window would land on
+    /// the wrong desktop). Then everything syncs to the main stream. A replay goes back to where it was.
+    /// Online false: MultiViewer or its debug port not reachable.
+    /// </summary>
+    public static async Task<(bool Online, int Reloaded, int Restarted)> RefreshStreamsAsync(bool restartMissing)
+    {
+        var state = await StateAsync();
+        if (!state.Online) return (false, 0, 0);
+        JsonArray players;
+        try { players = (await QueryAsync("{ players { id streamData { channelId } } }"))?["players"]?.AsArray() ?? new(); }
+        catch { return (false, 0, 0); }
+        // Player windows are pages "#/player-v2/<content>/<channel>"; the channel ties a window to its player.
+        var pages = (await Cdp.PagesAsync(Store.Current.MvPort))
+            .Where(p => ((string?)p["url"] ?? "").Contains("#/player-v2/")).ToList();
+        string? PlayerOf(JsonObject page)
+        {
+            var channel = ((string?)page["url"] ?? "").TrimEnd('/').Split('/').Last();
+            return players.FirstOrDefault(p => p?["streamData"]?["channelId"]?.ToString() == channel)?["id"]?.ToString();
+        }
+        var all = pages.Select(p => (Page: p, Id: PlayerOf(p))).Where(x => x.Id != null).ToList();
+        var flags = await Task.WhenAll(all.Select(x => StuckAsync(x.Page)));
+        var list = all.Where((x, i) => flags[i]).ToList();
+        Store.Log($"refresh: {list.Count} van {all.Count} streams vast");
+
+        // A replay: remember where each stream was, so it doesn't start over at the beginning
+        // (plus the time the refresh took while it played on).
+        var at = new Dictionary<string, (double Pos, DateTime When, bool Paused)>();
+        foreach (var x in list)
+            if (state.Players.FirstOrDefault(p => p.Id == x.Id) is { Live: false } pl && await PositionAsync(x.Id!) is { } pos)
+                at[x.Id!] = (pos, DateTime.UtcNow, pl.Paused);
+
+        async Task Reload(JsonObject page, string id)
+        {
+            try { await Cdp.EvalAsync(page, "location.reload(); true", awaitPromise: false, timeoutSeconds: 3); }
+            catch (Exception e) { Store.Log($"refresh {id}: {e.Message}"); }
+        }
+        async Task Settle(string id)
+        {
+            // wait until the stream plays again (at most 8 s), then back to its moment in a replay
+            var before = await PositionAsync(id);
+            for (int i = 0; i < 16; i++)
+            {
+                await Task.Delay(500);
+                var now = await PositionAsync(id);
+                if (now is { } n && n != before && i >= 2) break;
+            }
+            if (at.TryGetValue(id, out var was))
+            {
+                var pos = was.Paused ? was.Pos : was.Pos + (DateTime.UtcNow - was.When).TotalSeconds;
+                await MutateAsync($"playerSeekTo(id: {Id(id)}, absolute: {Num(pos)})");
+                if (was.Paused) await SetPausedAsync(id, true);
+            }
+        }
+
+        await Task.WhenAll(list.Select(x => Reload(x.Page, x.Id!)));
+        // missing ones seen going, then the empty places of the saved setup that is open (also for a stream that
+        // went before the plugin started, such as a best-of-the-rest onboard lost while F1 was hidden)
+        int restarted = restartMissing ? await RestartMissingAsync() + await MvSetups.FillEmptySlotsAsync() : 0;
+        await Task.WhenAll(list.Select(x => Settle(x.Id!)));
+        if ((list.Count > 0 || restarted > 0) && (await StateAsync()).Main is { } m) await SyncAsync(m.Id);
+        Store.Log($"refresh: {list.Count} opnieuw geladen, {restarted} missende opnieuw gestart");
+        return (true, list.Count, restarted);
+    }
+
+    // ------------------------------------------------------------ missing streams
+
+    /// <summary>A stream in the layout as last seen: what it shows and where.</summary>
+    private sealed record Known(string Id, string ContentId, string? Channel, int? Driver, string? Title,
+        int X, int Y, int W, int H, bool Muted, double Volume, DateTime? GoneAt = null);
+
+    private static readonly object KnownLock = new();
+    private static Dictionary<string, Known> _known = new();
+
+    /// <summary>
+    /// Keeps track of the streams in the layout, every poll. A stream that disappears without another one taking
+    /// its place counts as missing (it crashed or closed by itself). A new session, everything closed, or a
+    /// whole new layout (many streams gone at once) starts over.
+    /// </summary>
+    private static void Track(JsonArray players)
+    {
+        var now = players.OfType<JsonObject>().Select(p => new Known((string)p["id"]!,
+            (string?)p["streamData"]?["contentId"] ?? "", p["streamData"]?["channelId"]?.ToString(),
+            (int?)p["driverData"]?["driverNumber"], (string?)p["streamData"]?["title"],
+            (int?)p["bounds"]?["x"] ?? 0, (int?)p["bounds"]?["y"] ?? 0, (int?)p["bounds"]?["width"] ?? 0, (int?)p["bounds"]?["height"] ?? 0,
+            (bool?)p["state"]?["muted"] ?? true, (double?)p["state"]?["volume"] ?? 100)).ToList();
+        lock (KnownLock)
+        {
+            if (now.Count == 0 || now.Select(k => k.ContentId).Distinct().Count() > 1 ||
+                _known.Values.Any(k => k.ContentId != now[0].ContentId))
+            {
+                _known = now.ToDictionary(k => k.Id);
+                return;
+            }
+            static bool Same(Known a, Known b) => Math.Abs(a.X - b.X) < 8 && Math.Abs(a.Y - b.Y) < 8;
+            var next = now.ToDictionary(k => k.Id);
+            // still missing from before, unless something now plays in its place
+            foreach (var k in _known.Values.Where(k => k.GoneAt != null && !now.Any(n => Same(n, k)))) next[k.Id] = k;
+            // gone now, with nothing new in its place (a swap of the best of the rest puts one in the same place)
+            var vanished = _known.Values.Where(k => k.GoneAt == null && now.All(n => n.Id != k.Id) && !now.Any(n => Same(n, k))).ToList();
+            if (vanished.Count > Math.Max(2, _known.Count / 3)) { _known = now.ToDictionary(k => k.Id); return; } // another layout
+            foreach (var k in vanished) { next[k.Id] = k with { GoneAt = DateTime.UtcNow }; Store.Log($"stream weg: {k.Title} ({k.X},{k.Y})"); }
+            _known = next;
+        }
+    }
+
+    /// <summary>Starts every missing stream again in its old place, with its old sound. Returns how many.</summary>
+    private static async Task<int> RestartMissingAsync()
+    {
+        List<Known> missing;
+        lock (KnownLock) missing = _known.Values.Where(k => k.GoneAt != null).ToList();
+        int n = 0;
+        foreach (var k in missing)
+        {
+            string bounds = $"bounds: {{ x: {k.X}, y: {k.Y}, width: {k.W}, height: {k.H} }}, maintainAspectRatio: true";
+            string? id = null;
+            foreach (var what in new[] { k.Channel != null ? $"channelId: {k.Channel}" : null, k.Driver is { } d ? $"driverNumber: {d}" : null })
+            {
+                if (what == null) continue;
+                try { id = (string?)(await QueryAsync($"mutation {{ playerCreate(input: {{ contentId: {Id(k.ContentId)}, {what}, {bounds} }}) }}"))?["playerCreate"]; }
+                catch (Exception e) { Store.Log($"herstart {k.Title}: {e.Message}"); }
+                if (id != null) break;
+            }
+            if (id == null) continue;
+            lock (KnownLock) _known.Remove(k.Id);
+            await Task.Delay(1000);
+            await SetMutedAsync(id, k.Muted);
+            await SetVolumeAsync(id, k.Volume);
+            Store.Log($"herstart: {k.Title} weer gestart");
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// A stream is stuck when it should play but doesn't: not paused, yet its video has an error, has no
+    /// picture to play, or moved less than half a second in 1.5 seconds (the loading circle while it buffers).
+    /// A window that can't be asked counts as not stuck.
+    /// </summary>
+    private static async Task<bool> StuckAsync(JsonObject page)
+    {
+        const string js = "(async () => { const v = document.querySelector('video'); if (!v) return false;" +
+                          " const t = v.currentTime; await new Promise(r => setTimeout(r, 1500));" +
+                          " return !v.paused && (v.error != null || v.readyState < 2 || v.currentTime - t < 0.5); })()";
+        try { return (bool?)await Cdp.EvalAsync(page, js, awaitPromise: true, timeoutSeconds: 5) ?? false; }
+        catch { return false; }
     }
 
     public static async Task DeleteAllPlayersAsync()

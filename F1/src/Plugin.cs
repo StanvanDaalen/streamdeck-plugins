@@ -87,6 +87,8 @@ internal sealed class Plugin
         _ = Task.Run(HandleLoop);
         _ = Task.Run(RestLoop);
         Remote.Hide = () => WithGateResult(HideAsync);
+        Remote.Refresh = _ => RefreshStreamsAsync();
+        MvSetups.OutOfSight = () => OutOfSight; // not under the gate: it takes the gate itself to redraw
         Remote.OpenProfile = () => WithGateResult(async () =>
         {
             foreach (var (dev, type) in _deviceTypes)
@@ -415,9 +417,10 @@ internal sealed class Plugin
 
     private async Task KeyDown(Ctx c)
     {
-        if (c.Action is Race or Quali or Mode or Sync)
+        if (c.Action is Race or Quali or Mode or Sync or Hide)
         {
-            // Hold 1 s = close F1 (F1 Mode, Race and Quali alike), or for the Party key: leave the party.
+            // Hold 1 s = close F1 (F1 Mode, Race and Quali alike), for the Party key: leave the party, for
+            // Hide: refresh every stream.
             // A short press is handled on key up.
             c.HoldFired = false;
             c.Hold?.Cancel();
@@ -435,6 +438,7 @@ internal sealed class Plugin
                     c.Click?.Cancel();
                     c.Clicks = 0;
                     if (c.Action == Sync) _ = Task.Run(async () => await (await F1Party.CommandAsync("leave") ? Ok(c) : Alert(c)));
+                    else if (c.Action == Hide) _ = Task.Run(() => RefreshStreamsKeyAsync(c));
                     else CloseF1Key(c);
                     await Task.CompletedTask;
                 });
@@ -454,7 +458,7 @@ internal sealed class Plugin
                 // Nothing on track: the next page (weather, wind, rain, leader, fastest lap, incidents).
                 if (Schedule.OnTrackNow() is { } onTrack)
                 {
-                    if (F1Party.Installed) _ = Task.Run(async () => await (await F1Party.CommandAsync("watch", "live") ? Ok(c) : Alert(c)));
+                    if (F1Party.Installed) _ = Task.Run(async () => { await MainWindowsFirstAsync(); await (await F1Party.CommandAsync("watch", "live") ? Ok(c) : Alert(c)); });
                     else Request(c, Schedule.KindOf(onTrack.Type, onTrack.Name));
                     break;
                 }
@@ -475,7 +479,6 @@ internal sealed class Plugin
                 if (rp.Live) _latency += 10;
                 await MultiViewer.SyncAsync(rp.Id);
                 break;
-            case Hide: await HideKeyAsync(c); break;
             case Back:
                 // back to the profile you came from (Stream Deck remembers it)
                 await SendAsync(new JsonObject { ["event"] = "switchToProfile", ["context"] = _uuid, ["device"] = c.Device, ["payload"] = new JsonObject() });
@@ -502,15 +505,16 @@ internal sealed class Plugin
 
     private async Task KeyUp(Ctx c)
     {
-        if (c.Action is not (Race or Quali or Mode or Sync)) return;
+        if (c.Action is not (Race or Quali or Mode or Sync or Hide)) return;
         c.Hold?.Cancel();
         c.Hold = null;
         if (c.HoldFired) return;
+        if (c.Action == Hide) { await HideKeyAsync(c); return; }
         if (c.Action == Sync) { PartyClick(c); return; }
         if (c.Action != Mode)
         {
             // With F1 Party: it opens the race or qualifying the way its "Open with" says
-            if (F1Party.Installed) _ = Task.Run(async () => await (await F1Party.CommandAsync("watch", LayoutKind(c)) ? Ok(c) : Alert(c)));
+            if (F1Party.Installed) _ = Task.Run(async () => { await MainWindowsFirstAsync(); await (await F1Party.CommandAsync("watch", LayoutKind(c)) ? Ok(c) : Alert(c)); });
             else Request(c, LayoutKind(c));
             return;
         }
@@ -630,7 +634,9 @@ internal sealed class Plugin
         // restarted (OpenDeck restarts plugins more often than Stream Deck does): that one is in the settings
         var (ids, cur) = Desktops.Info();
         Guid? saved = _f1Desk ?? (Guid.TryParse(S.F1DesktopId, out var g) ? g : null);
-        Guid? found = Desktops.FindByName(S.DesktopName) ?? (saved is { } m && ids.IndexOf(m) > 0 ? m : null);
+        // and else the desktop MultiViewer / the viewer are on (the name only in another registry view, or lost)
+        Guid? found = Desktops.FindByName(S.DesktopName) ?? (saved is { } m && ids.IndexOf(m) > 0 ? m : (Guid?)null)
+                      ?? Desktops.DesktopWithWindowsOf(MultiViewer.Process, Uf1.Process);
         if (found is not { } id) return null;
         int i = ids.IndexOf(id);
         return i > 0 ? (i, cur == i) : null;
@@ -659,6 +665,64 @@ internal sealed class Plugin
     }
 
     private Guid? _f1Desk;
+
+    /// <summary>
+    /// Before F1 Party opens a session (Race, Quali, Session): first onto F1's desktop, then MultiViewer's and the
+    /// viewer's main windows in view in their saved place, and only then the setup with its streams. Moving
+    /// MultiViewer's main window while a setup opens put every stream in one place.
+    /// </summary>
+    private async Task MainWindowsFirstAsync()
+    {
+        if (!OperatingSystem.IsWindows() || !(Desktops.IsRunning(MultiViewer.Process) || Desktops.IsRunning(Uf1.Process))) return;
+        try
+        {
+            var fd = await WithGateResult(() => Task.FromResult(F1Desktop()));
+            if (fd is { OnIt: false } d) { await Desktops.GoToAsync(d.Index); await Task.Delay(400); }
+            // MultiViewer's main window: its session page (#/content/…) or home, never a player or timing window
+            var mains = (await Cdp.PagesAsync(S.MvPort))
+                .Where(p => ((string?)p["url"] ?? "") is var u && u.Contains("main_window") &&
+                            (u.Contains("#/content/") || u.EndsWith("main_window") || u.EndsWith("main_window#/")))
+                .Select(p => (string?)p["title"] ?? "").Where(t => t.Length > 0).ToHashSet();
+            if (MainWindows.ShowAndPlace(mains) > 0) await Task.Delay(500);
+        }
+        catch (Exception e) { Store.Log("hoofdvensters eerst: " + e.Message); }
+    }
+
+    /// <summary>Refresh running (the Hide key shows … meanwhile).</summary>
+    private volatile bool _refreshing;
+
+    /// <summary>Hold Hide: the stuck streams in MultiViewer reload and missing ones start again.</summary>
+    private async Task RefreshStreamsKeyAsync(Ctx c) => await (await RefreshStreamsAsync() == "failed" ? Alert(c) : Ok(c));
+
+    /// <summary>F1 is out of sight: hidden (minimised) or its own desktop is not the one showing.</summary>
+    private bool OutOfSight => _hidden || (F1Desktop() is { } fd && !fd.OnIt);
+
+    /// <summary>The refresh without a key (also for the local test door): returns what it did.</summary>
+    private async Task<string> RefreshStreamsAsync()
+    {
+        if (_refreshing) return "busy";
+        _refreshing = true;
+        await WithGate(RenderAllAsync);
+        try
+        {
+            // out of sight (hidden, or on another desktop): new windows would land in the wrong place, so
+            // missing streams and the best of the rest wait until F1 shows again
+            bool away = await WithGateResult(() => Task.FromResult(OutOfSight));
+            var (online, n, restarted) = await MultiViewer.RefreshStreamsAsync(restartMissing: !away);
+            if (!online) return "failed";
+            var what = $"reloaded {n} stuck, restarted {restarted} missing";
+            if (away) return what + " (F1 out of sight: nothing new started)";
+            // and the best of the rest picked again (the setup Race/Quali opened, not while it is still opening)
+            bool busy; lock (_jobLock) busy = _busy;
+            if (S.RestEnabled && MvSetups.Active && !busy) { await MvSetups.UpdateRestSlotsAsync(force: true); return what + ", best of the rest updated"; }
+            return what;
+        }
+        finally
+        {
+            _refreshing = false;
+            await WithGate(RenderAllAsync);
+        }
+    }
 
     /// <summary>Double click on F1 Mode: minimise F1's windows and mute everything, or bring it all back.</summary>
     private async Task ToggleHiddenAsync(Ctx c)
@@ -1367,7 +1431,7 @@ internal sealed class Plugin
             Close => StartEndKey(),
             Start => StartKey(),
             Replay => Art.Key(Art.Rewind(10), "Replay", labelColor: _mv.Main == null ? Art.Grey : Art.White),
-            Hide => (F1Desktop() is { } fd ? !fd.OnIt : _hidden) ? Art.Key(Art.Screen(hidden: true), "Show", labelColor: Art.Grey) : Art.Key(Art.Screen(hidden: false), "Hide"),
+            Hide => (F1Desktop() is { } fd ? !fd.OnIt : _hidden) ? Art.Key(Art.Screen(hidden: true), "Show", _refreshing ? "…" : null, Art.Amber, labelColor: Art.Grey) : Art.Key(Art.Screen(hidden: false), "Hide", _refreshing ? "…" : null, Art.Amber),
             Invite => Art.Key(Art.Plane(), "Invite"),
             Back => Art.Key(Art.Back(), "Back"),
             Profile => Art.Key(Art.F1Mark(), "F1"),

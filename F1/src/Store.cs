@@ -107,6 +107,9 @@ public sealed class F1Settings
     public bool StartFromBeginning { get; set; } = true;
     public double HoldSeconds { get; set; } = 2;
     public bool LayoutCloseCurrent { get; set; } = true;
+
+    /// <summary>Your last volume of the main stream (0-1); every new main stream starts at it. Null: not set yet.</summary>
+    public double? MainVolume { get; set; }
 }
 
 public sealed class ZoneDef

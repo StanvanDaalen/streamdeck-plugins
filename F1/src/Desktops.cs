@@ -109,6 +109,29 @@ public static class Desktops
         return null;
     }
 
+    /// <summary>
+    /// The desktop (never the first) that holds a window of one of these processes, or null. For when the
+    /// name is missing: Windows doesn't always keep it, and a name written by a process in an app container
+    /// (such as one started from the Claude app) only lands in that container's copy of the registry.
+    /// </summary>
+    public static Guid? DesktopWithWindowsOf(params string[] processNames)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var ids = Info().Ids;
+        var windows = AppWindows(processNames);
+        if (windows.Count == 0 || ids.Count < 2) return null;
+        IVirtualDesktopManager vdm;
+        try { vdm = (IVirtualDesktopManager)Activator.CreateInstance(Type.GetTypeFromCLSID(CLSID_VirtualDesktopManager)!)!; }
+        catch (Exception e) { Store.Log("desktop manager: " + e.Message); return null; }
+        try
+        {
+            foreach (var w in windows)
+                if (vdm.GetWindowDesktopId(w, out var id) == 0 && ids.IndexOf(id) > 0) return id;
+            return null;
+        }
+        finally { Marshal.ReleaseComObject(vdm); }
+    }
+
     /// <summary>Goes to the desktop called <paramref name="name"/>, creating and naming it when it does not exist yet.</summary>
     public static async Task<Guid?> GoToNamedAsync(string name)
     {

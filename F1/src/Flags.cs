@@ -28,7 +28,7 @@ public sealed class FlagEngine
     private int _seenChequered = -1;
     /// <summary>When the chequered flag was last shown; a new one within a few minutes is the same finish.</summary>
     private DateTime? _chequeredAt;
-    /// <summary>Race: the chequered flag pulses briefly. Qualifying/practice: until every car is back in.</summary>
+    /// <summary>Qualifying/practice: the chequered flag also stops when every car is back in (at most 10 s anyway).</summary>
     private bool _chequeredUntilIn;
     private DateTime _lastInCheck;
 
@@ -256,12 +256,12 @@ public sealed class FlagEngine
 
     /// <summary>
     /// The chequered flag as a slow white pulse (bright and dim, fading), not as on/off flashing.
-    /// Race: about 12 seconds. Qualifying/practice: until every car is back in (UpdateAsync ends it),
-    /// at most 5 minutes.
+    /// At most 10 seconds, in every session (it used to pulse until every car was in, which went on far too
+    /// long). Qualifying/practice: ends sooner when every car is back in (UpdateAsync ends it).
     /// </summary>
     private async Task ChequeredAsync(List<string> lights, CancellationToken t)
     {
-        var until = DateTime.UtcNow + (_chequeredUntilIn ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(12));
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
         bool high = true;
         while (DateTime.UtcNow < until)
         {

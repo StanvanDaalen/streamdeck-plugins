@@ -209,7 +209,8 @@ const HELP = {
     shows('Grey while there is no stream.'),
   hide:
     ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimises the F1 windows and mutes everything; press again to bring it all back.') +
-    shows('<b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
+    ctl('Hold 1 s', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop, nothing new is started (it would open in the wrong place).') +
+    shows('<b>…</b> while refreshing. <b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
   invite:
     ctl('Press', 'Sends the F1 Party invite to Discord. Not in a party yet: it starts one first.') +
     shows('A tick when the invite went out.'),

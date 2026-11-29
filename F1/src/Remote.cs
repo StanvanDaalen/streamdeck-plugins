@@ -13,6 +13,8 @@ namespace F1;
 ///   POST /f1/rest   → fill the best-of-the-rest onboards now (after the caller moved the replay in time)
 ///   POST /f1/profile → the F1 profile key: switch to the F1 profile on the first Stream Deck that has one
 ///   POST /f1/hide   → the Hide key: over to the first desktop and back (F1 on its own desktop), else minimise
+///   POST /f1/refresh → holding the Hide key: stuck streams reload, missing ones start again, then the best of
+///                     the rest is picked again
 /// </summary>
 public static class Remote
 {
@@ -20,6 +22,9 @@ public static class Remote
 
     /// <summary>The Hide key's action, set by the plugin; returns what it did.</summary>
     public static Func<Task<string>>? Hide;
+
+    /// <summary>Holding the Hide key: refresh every stream; returns what it did.</summary>
+    public static Func<string?, Task<string>>? Refresh;
 
     /// <summary>The F1 profile key's action (switch to the F1 profile), set by the plugin; returns what it did.</summary>
     public static Func<Task<string>>? OpenProfile;
@@ -55,6 +60,8 @@ public static class Remote
                 body = new JsonObject { ["plugin"] = "F1 Race Control", ["version"] = Version, ["busy"] = busy() };
             else if (req.HttpMethod == "POST" && req.Url?.AbsolutePath == "/f1/hide" && Hide != null)
                 body = new JsonObject { ["did"] = await Hide() };
+            else if (req.HttpMethod == "POST" && req.Url?.AbsolutePath == "/f1/refresh" && Refresh != null)
+                body = new JsonObject { ["did"] = await Refresh(req.QueryString["mode"]) };
             else if (req.HttpMethod == "POST" && req.Url?.AbsolutePath == "/f1/profile" && OpenProfile != null)
                 body = new JsonObject { ["did"] = await OpenProfile() };
             else if (req.HttpMethod == "POST" && req.Url?.AbsolutePath == "/f1/open")
