@@ -20,6 +20,11 @@ internal sealed class Ctx
     // Screen taps (double tap waits a moment for a second tap)
     public int Taps, TapSeq;
 
+    // "Show playlists": the dial shows the playlist list until a choice, hold, or 15 s without use.
+    public bool Browse;
+    public int BrowseIndex;
+    public DateTime BrowseUntil;
+
     public DateTime VolumeUntil = DateTime.MinValue;
 
     // Hold + turn = seek: the screen shows where the track will be right away.
@@ -65,11 +70,13 @@ internal sealed class Plugin
     private readonly SpotifyApi _api = new();
     private string? _piContext;
     private string _likedKey = "";
-    private string? _likedUri;
+    /// <summary>The current song on Spotify's servers; several versions when it was found by searching.</summary>
+    private List<string> _likedUris = new();
+    private bool[] _likedFlags = Array.Empty<bool>();
     private bool? _liked;
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
-    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(10);
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -127,6 +134,8 @@ internal sealed class Plugin
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
                 CheckLiked();
+                foreach (var c in _contexts.Values)
+                    if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil) { c.Browse = false; c.Seq++; }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
             });
             await Task.Delay(500);
@@ -145,26 +154,43 @@ internal sealed class Plugin
         var s = _media.State;
         if (!ApiOn || !SpotifyMedia.IsRunning || !s.HasSession || s.Title.Length == 0)
         {
-            if (_liked != null || _likedUri != null) { _liked = null; _likedUri = null; _likedKey = ""; }
+            if (_liked != null || _likedUris.Count > 0) { _liked = null; _likedUris = new(); _likedKey = ""; }
             return;
         }
         var key = s.Title + "\n" + s.Artist;
+        var title = s.Title;
+        var artist = s.Artist;
         bool changed = key != _likedKey;
-        if (changed) { _likedKey = key; _liked = null; _likedUri = null; }
-        if (_likedBusy || (!force && !changed && DateTime.UtcNow - _likedAt < LikedRecheck)) return;
+        if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
+        if (_likedBusy || (!force && DateTime.UtcNow - _likedAt < LikedRecheck)) return;
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
         _ = Task.Run(async () =>
         {
             try
             {
-                if (changed) await Task.Delay(700); // Spotify's servers lag a little behind the app on a new song
-                var uri = await _api.CurrentTrackUri();
-                bool? liked = uri != null && uri.StartsWith("spotify:track:") ? await _api.IsSaved(uri) : null;
+                // Spotify's servers can lag behind the app on a new song: wait until they name the same song.
+                var uris = new List<string>();
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
+                    var (u, name) = await _api.CurrentTrack();
+                    if (_likedKey != key) return;
+                    if (u != null && SpotifyApi.Same(name, title)) { uris.Add(u); break; }
+                    if (_api.LastStatus is 204 or 401 or 403) break; // nothing on the servers (paused a while, private session)
+                }
+                if (uris.Count == 0 && artist.Length > 0)
+                {
+                    uris = await _api.FindTracks(title, artist);
+                    if (_likedKey != key) return;
+                }
+                var flags = uris.Count > 0 ? await _api.AreSaved(uris) : null;
+                bool? liked = flags?.Any(f => f);
                 await WithGate(async () =>
                 {
                     if (_likedKey != key) return; // the song changed meanwhile
-                    _likedUri = uri; _liked = liked;
+                    if (liked != _liked) Log.Write($"liked: {title} = {(liked?.ToString() ?? "unknown")} ({uris.Count} version(s), status {_api.LastStatus})");
+                    _likedUris = uris; _likedFlags = flags ?? Array.Empty<bool>(); _liked = liked;
                     foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 });
             }
@@ -172,15 +198,30 @@ internal sealed class Plugin
         });
     }
 
+    /// <summary>Likes the song, or takes every liked version of it out of Liked Songs.</summary>
     private async Task<bool> ToggleLikedAsync()
     {
-        var uri = _likedUri ?? await _api.CurrentTrackUri();
-        if (uri == null || !uri.StartsWith("spotify:track:")) return false;
-        bool? now = _likedUri == uri ? _liked : await _api.IsSaved(uri);
-        if (now == null) return false;
-        if (!await _api.SetSaved(uri, !now.Value)) return false;
-        _likedUri = uri; _liked = !now.Value; _likedAt = DateTime.UtcNow;
-        Log.Write(_liked.Value ? "added to Liked Songs" : "removed from Liked Songs");
+        if (_likedUris.Count == 0 || _liked == null)
+        {
+            CheckLiked(force: true); // not known yet: look it up, the next press works
+            return false;
+        }
+        bool ok;
+        if (_liked == true)
+        {
+            ok = true;
+            for (int i = 0; i < _likedUris.Count; i++)
+                if (i < _likedFlags.Length && _likedFlags[i]) ok &= await _api.SetSaved(_likedUris[i], false);
+            if (ok) _likedFlags = new bool[_likedUris.Count];
+        }
+        else
+        {
+            ok = await _api.SetSaved(_likedUris[0], true);
+            if (ok) { _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true; }
+        }
+        if (!ok) return false;
+        _liked = !_liked; _likedAt = DateTime.UtcNow;
+        Log.Write(_liked == true ? "added to Liked Songs" : "removed from Liked Songs");
         return true;
     }
 
@@ -226,7 +267,7 @@ internal sealed class Plugin
         if (playlists && _api.LoggedIn)
         {
             var arr = new JsonArray();
-            foreach (var (name, uri) in await _api.Playlists()) arr.Add(new JsonObject { ["name"] = name, ["uri"] = uri });
+            foreach (var (name, uri, image) in await _api.Playlists()) arr.Add(new JsonObject { ["name"] = name, ["uri"] = uri, ["image"] = image });
             payload["playlists"] = arr;
         }
         await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction, ["payload"] = payload });
@@ -262,21 +303,99 @@ internal sealed class Plugin
                 await SendAccountAsync(context);
                 await WithGate(async () =>
                 {
-                    _liked = null; _likedUri = null; _likedKey = "";
+                    _liked = null; _likedUris = new(); _likedKey = "";
                     foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 });
                 break;
             case "resolve":
                 var link = (string?)p["link"] ?? "";
                 var uri = SpotifyWindow.ToUri(link);
-                var name = uri == null ? null : await SpotifyApi.PublicName(uri);
+                var (name, image) = uri == null ? (null, null) : await SpotifyApi.PublicInfo(uri);
                 await SendAsync(new JsonObject
                 {
                     ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
-                    ["payload"] = new JsonObject { ["resolved"] = new JsonObject { ["uri"] = uri, ["name"] = name ?? "Playlist", ["link"] = link } },
+                    ["payload"] = new JsonObject { ["resolved"] = new JsonObject { ["uri"] = uri, ["name"] = name ?? "Playlist", ["image"] = image, ["link"] = link } },
                 });
                 break;
         }
+    }
+
+    // ---------- Show playlists ----------
+
+    private static readonly TimeSpan BrowseIdle = TimeSpan.FromSeconds(15);
+
+    /// <summary>Liked Songs first, then the playlists chosen in the settings (shared by all dials).</summary>
+    private List<(string Uri, string Name, string? Image)> PlaylistList()
+    {
+        var list = new List<(string, string, string?)> { ("liked", "Liked Songs", null) };
+        if (_global?["playlists"] is JsonArray arr)
+            foreach (var p in arr)
+                if ((string?)p?["uri"] is { Length: > 0 } uri)
+                    list.Add((uri, (string?)p["name"] ?? "Playlist", (string?)p["image"]));
+        return list;
+    }
+
+    private async Task StartBrowse(Ctx c)
+    {
+        c.Browse = true;
+        c.Seq++; c.Count = 0; c.Taps = 0;
+        c.BrowseIndex = Math.Clamp(c.BrowseIndex, 0, PlaylistList().Count - 1);
+        c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
+        await RenderAsync(c);
+    }
+
+    private async Task EndBrowse(Ctx c, bool play)
+    {
+        if (!c.Browse) return;
+        c.Browse = false;
+        c.Seq++;
+        await RenderAsync(c);
+        if (!play) return;
+        var list = PlaylistList();
+        var uri = list[Math.Clamp(c.BrowseIndex, 0, list.Count - 1)].Uri;
+        Log.Write("show playlists: play " + uri);
+        if (!SpotifyMedia.IsRunning)
+        {
+            SpotifyMedia.Launch();
+            if (!await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12))) return;
+            await Task.Delay(1500);
+        }
+        await PlayPlaylistAsync(c, uri);
+        await Task.Delay(400);
+        await _media.RefreshAsync();
+        await RenderAsync(c);
+    }
+
+    private async Task BrowseRotate(Ctx c, int ticks)
+    {
+        int count = PlaylistList().Count;
+        c.BrowseIndex = Math.Clamp(c.BrowseIndex + ticks, 0, count - 1);
+        c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
+        await RenderAsync(c);
+    }
+
+    private void BrowseDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.PressedAt = DateTime.UtcNow;
+        c.HoldFired = false;
+        c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
+        int seq = ++c.Seq;
+        _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Seq != seq || !c.Pressed) return;
+            c.HoldFired = true;
+            await EndBrowse(c, play: false); // hold = back without a choice
+        }));
+    }
+
+    private async Task BrowseUp(Ctx c)
+    {
+        c.Pressed = false;
+        c.LastUp = DateTime.UtcNow;
+        c.Count = 0;
+        if (c.HoldFired) { c.HoldFired = false; return; }
+        await EndBrowse(c, play: true);
     }
 
     // ---------- settings ----------
@@ -341,7 +460,8 @@ internal sealed class Plugin
         if (ev == "didReceiveGlobalSettings")
         {
             _global = payload?["settings"] as JsonObject ?? new();
-            Log.Write("lower while gaming: " + (DuckPercent() is { } d ? d + "%" : "off"));
+            Log.Write("lower while gaming: " + (DuckPercent() is { } d ? d + "%" : "off") +
+                      "; account: " + (!AccountOn ? "off" : _api.LoggedIn ? "on, " + _api.Name : "on, not logged in"));
             return;
         }
         if (context == null) return;
@@ -375,9 +495,15 @@ internal sealed class Plugin
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);
                 break;
-            case "dialDown": OnDown(ctx); break;
-            case "dialUp": await OnUp(ctx); break;
-            case "dialRotate": await OnRotate(ctx, (int?)payload?["ticks"] ?? 0); break;
+            case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
+            case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
+            case "dialRotate":
+                if (ctx.Browse) await BrowseRotate(ctx, (int?)payload?["ticks"] ?? 0);
+                else await OnRotate(ctx, (int?)payload?["ticks"] ?? 0);
+                break;
+            case "touchTap" when ctx.Browse:
+                await EndBrowse(ctx, play: !((bool?)payload?["hold"] ?? false)); // tap = play, long touch = back
+                break;
             case "touchTap":
                 bool hold = (bool?)payload?["hold"] ?? false;
                 int x = (int?)payload?["tapPos"]?[0] ?? 0;
@@ -504,6 +630,7 @@ internal sealed class Plugin
     {
         if (action is "" or "none" or "showVolume" or "sides") return;
         Log.Write("action: " + action);
+        if (action == "showPlaylists") { await StartBrowse(c); return; }
 
         if (!SpotifyMedia.IsRunning)
         {
@@ -552,6 +679,48 @@ internal sealed class Plugin
     private static string Clock(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
+    private async Task RenderBrowse(Ctx c)
+    {
+        const string layout = "layouts/browse.json";
+        if (c.Layout != layout)
+        {
+            c.Layout = layout;
+            c.Sent.Clear();
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+        }
+        var list = PlaylistList();
+        int i = Math.Clamp(c.BrowseIndex, 0, list.Count - 1);
+        Func<Task> loaded = () => WithGate(async () => { if (c.Browse) await RenderAsync(c); });
+        string Cover(int n) => PlaylistCovers.Get(list[n].Uri, list[n].Image, loaded) ?? Icons.Get("noArtwork");
+        // A wheel: the previous playlist small above, the chosen one larger in the middle, the next one small below.
+        bool hasPrev = i > 0, hasNext = i < list.Count - 1;
+        var items = new Dictionary<string, JsonObject>
+        {
+            ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
+            ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
+            ["cover"] = new() { ["value"] = Cover(i) },
+            ["name"] = new() { ["value"] = list[i].Name },
+            ["position"] = new() { ["value"] = $"{i + 1} / {list.Count}" },
+            ["nextCover"] = new() { ["value"] = hasNext ? Cover(i + 1) : "imgs/black.svg", ["opacity"] = hasNext ? 0.45 : 0 },
+            ["nextName"] = new() { ["value"] = hasNext ? list[i + 1].Name : "" },
+        };
+        await SendChanged(c, items);
+    }
+
+    private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
+    {
+        var payload = new JsonObject();
+        foreach (var (key, value) in items)
+        {
+            var json = value.ToJsonString();
+            if (c.Sent.GetValueOrDefault(key) == json) continue;
+            c.Sent[key] = json;
+            payload[key] = value;
+        }
+        if (payload.Count > 0)
+            await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
     private async Task RenderAsync(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
@@ -567,6 +736,8 @@ internal sealed class Plugin
         var position = seeking ? c.SeekTarget : s.Position;
         int progress = s.Duration.TotalSeconds > 0 ? (int)Math.Round(100 * position.TotalSeconds / s.Duration.TotalSeconds) : 0;
         string titleText = hasTrack ? s.Title : running ? "Nothing playing" : "";
+
+        if (c.Browse) { await RenderBrowse(c); return; }
 
         var look = Look(c);
         var show = Indicators(c);

@@ -12,6 +12,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.68 (2026-12-04)
+
+### New
+
+- **Better Spotify Dial**: **Show playlists** as an action: the dial shows your playlists as a wheel with covers (Liked Songs and the playlists you chose): the chosen one larger in the middle, the previous one small above, the next one small below. Turn to choose, click or tap to play, hold or long touch to go back; after 15 seconds without use it goes back by itself.
+
+### Fixed
+
+- **Better Spotify Dial**: the liked mark could show the previous song's state for a while after a new song started, because Spotify's servers lag a moment behind the app. The dial now waits until Spotify names the same song, and checks every 10 seconds for likes made in Spotify itself.
+
 ## 1.1.67 (2026-12-04)
 
 ### New

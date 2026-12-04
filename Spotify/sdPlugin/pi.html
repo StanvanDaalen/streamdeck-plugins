@@ -81,7 +81,7 @@
   <div class="row hide" id="plMineRow"><select id="plMine"></select><button id="plMineAdd">Add</button></div>
   <div class="row"><input type="text" id="plLink" placeholder="Paste a playlist, album or artist link" spellcheck="false"><button id="plLinkAdd">Add</button></div>
   <p class="muted hide" id="plMsg"></p>
-  <p class="muted">These are the choices for <b>Play playlist</b>. Pick the playlist per gesture under that gesture.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
+  <p class="muted">These are the choices for <b>Play playlist</b> (pick one per gesture) and the list that <b>Show playlists</b> puts on the dial: turn to choose, click or tap to play, hold or long touch to go back.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
 
   <h4>Gaming</h4>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
@@ -124,6 +124,7 @@ const ACTIONS = [
   ['repeat', 'Repeat: off / playlist / song'],
   ['like', 'Add to Liked Songs'],
   ['playlist', 'Play playlist'],
+  ['showPlaylists', 'Show playlists'],
   ['window', 'Show / hide Spotify'],
 ];
 const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', 'touch', 'touch2', 'touchHold'];
@@ -222,9 +223,11 @@ $('plList').addEventListener('click', e => {
   globalSettings.playlists = list; saveGlobal();
 });
 
-function addPlaylist(uri, name) {
+function addPlaylist(uri, name, image) {
   if (!uri || playlists().some(p => p.uri === uri)) return;
-  globalSettings.playlists = [...playlists(), { uri, name: name || 'Playlist' }];
+  const entry = { uri, name: name || 'Playlist' };
+  if (image) entry.image = image;
+  globalSettings.playlists = [...playlists(), entry];
   saveGlobal();
 }
 
@@ -279,7 +282,7 @@ $('dashLink').addEventListener('click', e => {
 });
 $('plMineAdd').addEventListener('click', () => {
   const o = $('plMine').selectedOptions[0];
-  if (o) addPlaylist(o.value, o.text);
+  if (o) addPlaylist(o.value, o.text, myPlaylists.find(p => p.uri === o.value)?.image);
 });
 $('plLinkAdd').addEventListener('click', () => {
   const link = $('plLink').value.trim();
@@ -315,7 +318,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
         $('plMsg').classList.toggle('hide', !!r.uri);
         if (!r.uri) $('plMsg').textContent = 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';
         else {
-          addPlaylist(r.uri, r.name);
+          addPlaylist(r.uri, r.name, r.image);
           if ($('plLink').value.trim() === r.link) $('plLink').value = '';
           let changed = false;
           for (const k of GESTURES) if (settings[k + 'Playlist'] === 'pending:' + r.link) { settings[k + 'Playlist'] = r.uri; changed = true; }

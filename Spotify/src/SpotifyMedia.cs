@@ -111,6 +111,30 @@ internal sealed class SpotifyMedia
         catch (Exception e) { Log.Write("artwork: " + e.Message); return (null, null, null); }
     }
 
+    /// <summary>A picture (playlist cover) as a square with rounded corners, size × size, as a data URL.</summary>
+    public static string? Cover(Stream stream, int size)
+    {
+        try
+        {
+            using var src = new Bitmap(stream);
+            int side = Math.Min(src.Width, src.Height);
+            var crop = new Rectangle((src.Width - side) / 2, (src.Height - side) / 2, side, side);
+            using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                using var path = Rounded(new Rectangle(0, 0, size, size), Math.Max(4, size / 10));
+                g.SetClip(path);
+                g.DrawImage(src, new Rectangle(0, 0, size, size), crop, GraphicsUnit.Pixel);
+            }
+            return DataUrl(bmp);
+        }
+        catch (Exception e) { Log.Write("cover: " + e.Message); return null; }
+    }
+
     private static string DataUrl(Bitmap bmp)
     {
         using var ms = new MemoryStream();

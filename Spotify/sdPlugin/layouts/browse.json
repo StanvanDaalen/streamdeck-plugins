@@ -1,0 +1,12 @@
+{
+  "id": "stan-spotify-browse",
+  "items": [
+    { "key": "prevCover", "type": "pixmap", "rect": [23, 12, 16, 16], "value": "imgs/black.svg", "opacity": 0.45, "zOrder": 10 },
+    { "key": "prevName", "type": "text", "rect": [58, 11, 134, 18], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "value": "", "opacity": 0.45, "zOrder": 11 },
+    { "key": "cover", "type": "pixmap", "rect": [12, 31, 38, 38], "value": "imgs/noartwork.svg", "zOrder": 12 },
+    { "key": "name", "type": "text", "rect": [58, 31, 134, 22], "font": { "size": 16, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "value": "", "zOrder": 13 },
+    { "key": "position", "type": "text", "rect": [58, 52, 134, 16], "font": { "size": 12, "weight": 400 }, "alignment": "left", "value": "", "opacity": 0.55, "zOrder": 14 },
+    { "key": "nextCover", "type": "pixmap", "rect": [23, 72, 16, 16], "value": "imgs/black.svg", "opacity": 0.45, "zOrder": 15 },
+    { "key": "nextName", "type": "text", "rect": [58, 71, 134, 18], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "value": "", "opacity": 0.45, "zOrder": 16 }
+  ]
+}

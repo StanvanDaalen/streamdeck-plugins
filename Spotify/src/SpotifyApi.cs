@@ -250,16 +250,53 @@ internal sealed class SpotifyApi
     private Task<JsonNode?> Get(string path) => Send(HttpMethod.Get, path);
 
     /// <summary>Spotify URI of the song that plays now (spotify:track:...), or null.</summary>
-    public async Task<string?> CurrentTrackUri()
+    public async Task<string?> CurrentTrackUri() => (await CurrentTrack()).Uri;
+
+    /// <summary>URI and name of what Spotify's servers say plays now (they can lag a moment behind the app).</summary>
+    public async Task<(string? Uri, string? Name)> CurrentTrack()
     {
         var n = await Get("/me/player/currently-playing");
-        return n?["item"]?["uri"] is JsonValue v && v.TryGetValue(out string? uri) ? uri : null;
+        return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["name"]);
     }
 
-    public async Task<bool?> IsSaved(string uri)
+    public async Task<bool?> IsSaved(string uri) => (await AreSaved(new[] { uri }))?[0];
+
+    /// <summary>For each URI whether it is in the library, in the same order; null when Spotify did not answer.</summary>
+    public async Task<bool[]?> AreSaved(IReadOnlyList<string> uris)
     {
-        var n = await Get("/me/library/contains?uris=" + Uri.EscapeDataString(uri));
-        return n is JsonArray a && a.Count > 0 && a[0] is JsonValue v && v.TryGetValue(out bool b) ? b : null;
+        var n = await Get("/me/library/contains?uris=" + Uri.EscapeDataString(string.Join(',', uris)));
+        if (n is not JsonArray a || a.Count != uris.Count) return null;
+        return a.Select(x => x is JsonValue v && v.TryGetValue(out bool b) && b).ToArray();
+    }
+
+    /// <summary>
+    /// Songs with this title by this artist, for when Spotify's servers do not say what plays (paused for a while,
+    /// private session). The same song can exist several times (single, album, remaster), so a few matches come back.
+    /// </summary>
+    public async Task<List<string>> FindTracks(string title, string artist)
+    {
+        var list = new List<string>();
+        var firstArtist = artist.Split(new[] { ',', '&' }, StringSplitOptions.TrimEntries)[0];
+        var q = Uri.EscapeDataString($"track:{title} artist:{firstArtist}");
+        var n = await Get($"/search?type=track&limit=10&q={q}");
+        if (n?["tracks"]?["items"] is not JsonArray items) return list;
+        foreach (var t in items)
+        {
+            var name = (string?)t?["name"];
+            var artists = (t?["artists"] as JsonArray)?.Select(x => (string?)x?["name"] ?? "").ToList() ?? new();
+            if ((string?)t?["uri"] is { } uri && Same(name, title) && artists.Any(x => Same(x, firstArtist)) && list.Count < 5)
+                list.Add(uri);
+        }
+        return list;
+    }
+
+    /// <summary>Windows and the Web API can write a name slightly differently; compare letters and digits only.</summary>
+    public static bool Same(string? a, string b)
+    {
+        static string Norm(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        if (a == null) return false;
+        string x = Norm(a), y = Norm(b);
+        return x == y || (x.Length > 3 && y.Length > 3 && (x.StartsWith(y) || y.StartsWith(x)));
     }
 
     /// <summary>Adds the song to Liked Songs, or takes it out.</summary>
@@ -271,18 +308,28 @@ internal sealed class SpotifyApi
         return await Send(method, "/me/library", new JsonObject { ["uris"] = new JsonArray(uri) }) != null;
     }
 
-    public async Task<List<(string Name, string Uri)>> Playlists()
+    public async Task<List<(string Name, string Uri, string? Image)>> Playlists()
     {
-        var list = new List<(string, string)>();
+        var list = new List<(string, string, string?)>();
         for (int offset = 0; offset < 500; offset += 50)
         {
             var n = await Get($"/me/playlists?limit=50&offset={offset}");
             if (n?["items"] is not JsonArray items) break;
             foreach (var p in items)
-                if ((string?)p?["uri"] is { } uri) list.Add(((string?)p["name"] ?? "Playlist", uri));
+                if ((string?)p?["uri"] is { } uri) list.Add(((string?)p["name"] ?? "Playlist", uri, Image(p["images"])));
             if (items.Count < 50) break;
         }
         return list;
+    }
+
+    /// <summary>The smallest cover of at least 120 px (Spotify lists the largest first).</summary>
+    private static string? Image(JsonNode? images)
+    {
+        if (images is not JsonArray a || a.Count == 0) return null;
+        string? pick = (string?)a[0]?["url"];
+        foreach (var i in a)
+            if ((int?)i?["width"] is not int w || w >= 120) pick = (string?)i?["url"] ?? pick;
+        return pick;
     }
 
     /// <summary>Starts a playlist (or "liked" for Liked Songs). False when Spotify has no active device or refuses.</summary>
@@ -296,15 +343,58 @@ internal sealed class SpotifyApi
         return await Send(HttpMethod.Put, "/me/player/play", new JsonObject { ["context_uri"] = uri }) != null;
     }
 
-    /// <summary>Name of a playlist from its link, without login (Spotify's public oEmbed).</summary>
-    public static async Task<string?> PublicName(string link)
+    /// <summary>Name and cover of a playlist from its link, without login (Spotify's public oEmbed).</summary>
+    public static async Task<(string? Name, string? Image)> PublicInfo(string link)
     {
         try
         {
             var url = link.StartsWith("spotify:") ? "https://open.spotify.com/" + string.Join('/', link.Split(':').Skip(1)) : link;
             var n = JsonNode.Parse(await Http.GetStringAsync("https://open.spotify.com/oembed?url=" + Uri.EscapeDataString(url)));
-            return (string?)n?["title"];
+            return ((string?)n?["title"], (string?)n?["thumbnail_url"]);
         }
-        catch { return null; }
+        catch { return (null, null); }
+    }
+
+    public static async Task<byte[]?> Download(string url)
+    {
+        try { return await Http.GetByteArrayAsync(url); }
+        catch (Exception e) { Log.Write("download: " + e.Message); return null; }
+    }
+}
+
+/// <summary>Playlist covers for "Show playlists", loaded once and kept in memory.</summary>
+internal static class PlaylistCovers
+{
+    private static readonly Dictionary<string, string?> Cache = new();
+    private static readonly HashSet<string> Loading = new();
+
+    /// <summary>The cover now, or null while it loads (then <paramref name="loaded"/> runs).</summary>
+    public static string? Get(string uri, string? imageUrl, Func<Task> loaded)
+    {
+        if (uri == "liked") return "imgs/liked-songs.svg";
+        lock (Cache)
+        {
+            if (Cache.TryGetValue(uri, out var v)) return v;
+            if (!Loading.Add(uri)) return null;
+        }
+        _ = Task.Run(async () =>
+        {
+            string? cover = null;
+            try
+            {
+                var url = string.IsNullOrEmpty(imageUrl) ? (await SpotifyApi.PublicInfo(uri)).Image : imageUrl;
+                if (url != null && await SpotifyApi.Download(url) is { } bytes)
+                {
+                    using var ms = new MemoryStream(bytes);
+                    cover = SpotifyMedia.Cover(ms, 76);
+                }
+            }
+            finally
+            {
+                lock (Cache) { Cache[uri] = cover; Loading.Remove(uri); }
+            }
+            await loaded();
+        });
+        return null;
     }
 }
