@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.63 (2026-12-04)
+
+### Fixed
+
+- **Volume & Launcher**: App Volume and App Key now find Chrome's video (YouTube and others) on PCs where Chrome reports its media to Windows under an id without "Chrome" in it; before, the dial kept showing "Nothing playing". When an app's media is not found, the plugin log now lists the media sessions Windows reports.
+
 ## 1.1.62 (2026-12-04)
 
 ### Fixed

@@ -57,13 +57,44 @@ public static class MediaControl
         catch { _manager = null; throw; }
         var name = process.Replace(".exe", "", StringComparison.OrdinalIgnoreCase);
         // Chrome reports "Chrome", Spotify "Spotify.exe", Edge "MSEdge": the process name is part of the id.
-        var matches = _manager.GetSessions().Where(s => s.SourceAppUserModelId.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var sessions = _manager.GetSessions();
+        var matches = sessions.Where(s => s.SourceAppUserModelId.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0 && sessions.Count > 0)
+        {
+            // Some installs report an id without the app's name (Chrome: an install hash): match the app's own windows' ids.
+            var ids = WindowAppIds(name);
+            matches = sessions.Where(s => ids.Contains(s.SourceAppUserModelId)).ToList();
+            var seen = string.Join(", ", sessions.Select(s => s.SourceAppUserModelId));
+            if (_lastUnmatched.GetValueOrDefault(name) != seen + matches.Count)
+            {
+                _lastUnmatched[name] = seen + matches.Count;
+                SettingsStore.Log($"media: {name} -> sessions [{seen}], window ids [{string.Join(", ", ids)}], matched {matches.Count}");
+            }
+        }
         if (matches.Count <= 1) return matches.FirstOrDefault();
         // Several (for instance two Chrome profiles): the one that plays, else the one Windows shows, else the first.
         var current = _manager.GetCurrentSession();
         return matches.FirstOrDefault(s => s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
             ?? matches.FirstOrDefault(s => current != null && s.SourceAppUserModelId == current.SourceAppUserModelId)
             ?? matches[0];
+    }
+
+    private static readonly Dictionary<string, string> _lastUnmatched = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The AppUserModelIDs of the process's visible windows.</summary>
+    public static HashSet<string> WindowAppIds(string process)
+    {
+        var pids = System.Diagnostics.Process.GetProcessesByName(process).Select(p => { using (p) return (uint)p.Id; }).ToHashSet();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (pids.Count == 0) return ids;
+        Native.EnumWindows((hwnd, _) =>
+        {
+            if (Native.IsWindowVisible(hwnd) && Native.GetWindowThreadProcessId(hwnd, out var pid) != 0 && pids.Contains(pid)
+                && Native.WindowAppId(hwnd) is { Length: > 0 } id)
+                ids.Add(id);
+            return true;
+        }, IntPtr.Zero);
+        return ids;
     }
 
     /// <summary>Runs the action and returns a short status for the dial, or null when the app plays no media.</summary>

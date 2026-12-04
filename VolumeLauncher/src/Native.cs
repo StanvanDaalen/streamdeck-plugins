@@ -31,6 +31,40 @@ internal static class Native
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
 
+    // The app id a window shows itself under (taskbar grouping); Chrome names its media session after it.
+    [DllImport("shell32.dll")] private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PROPVARIANT pv);
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        int GetCount(out uint count);
+        int GetAt(uint index, out PROPERTYKEY key);
+        int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct PROPERTYKEY { public Guid Fmtid; public uint Pid; }
+    [StructLayout(LayoutKind.Sequential)] private struct PROPVARIANT { public ushort Vt; ushort r1, r2, r3; public IntPtr Ptr; public IntPtr Ptr2; }
+
+    /// <summary>The window's AppUserModelID, or null when it sets none.</summary>
+    public static string? WindowAppId(IntPtr hwnd)
+    {
+        try
+        {
+            var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+            if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == null) return null;
+            try
+            {
+                var key = new PROPERTYKEY { Fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };
+                if (store.GetValue(ref key, out var pv) != 0) return null;
+                try { return pv.Vt == 31 ? Marshal.PtrToStringUni(pv.Ptr) : null; } // VT_LPWSTR
+                finally { PropVariantClear(ref pv); }
+            }
+            finally { Marshal.ReleaseComObject(store); }
+        }
+        catch { return null; }
+    }
+
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
 

@@ -53,7 +53,10 @@ internal static class Program
         if (Arg("--media-list") is { } mediaOut)
         {
             var manager = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            File.WriteAllLines(mediaOut, manager.GetSessions().Select(s => $"{s.SourceAppUserModelId} | {s.GetPlaybackInfo().PlaybackStatus}"));
+            var lines = manager.GetSessions().Select(s => $"{s.SourceAppUserModelId} | {s.GetPlaybackInfo().PlaybackStatus}").ToList();
+            foreach (var browser in new[] { "chrome", "msedge", "brave", "firefox" })
+                lines.Add($"{browser} windows: {string.Join(", ", MediaControl.WindowAppIds(browser))}");
+            File.WriteAllLines(mediaOut, lines);
             return 0;
         }
         if (Arg("--close-test") is { } closeName)
