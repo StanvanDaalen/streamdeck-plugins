@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.66 (2026-12-04)
+
+### Fixed
+
+- **Volume & Launcher**: without the official Spotify plugin installed, the media dials (Chrome, YouTube and other apps) now show the same play, pause, skip and volume icons as with it, instead of a white circle with a play triangle.
+
 ## 1.1.65 (2026-12-04)
 
 ### Improved

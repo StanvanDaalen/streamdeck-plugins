@@ -2,7 +2,7 @@ namespace GameVolume;
 
 /// <summary>
 /// Player icons. When the official Elgato Spotify plugin is installed, its own icons are read from
-/// that folder at runtime so the media dials look exactly like the Spotify dial. Otherwise our own drawings are used.
+/// that folder at runtime so the media dials look exactly like the Spotify dial. Otherwise the copies of those same icons shipped with this plugin are used.
 /// </summary>
 internal static class Icons
 {
@@ -18,8 +18,8 @@ internal static class Icons
         ["previous"] = ("playback/previous@24.svg", "images/media/previous.svg"),
         ["next"] = ("playback/next@24.svg", "images/media/next.svg"),
         ["volume0"] = ("volume/volume0@16.svg", "images/media/volume-muted.svg"),
-        ["volume33"] = ("volume/volume33@16.svg", "images/media/volume.svg"),
-        ["volume66"] = ("volume/volume66@16.svg", "images/media/volume.svg"),
+        ["volume33"] = ("volume/volume33@16.svg", "images/media/volume33.svg"),
+        ["volume66"] = ("volume/volume66@16.svg", "images/media/volume66.svg"),
         ["volume100"] = ("volume/volume100@16.svg", "images/media/volume.svg"),
         // No official counterpart: always our own drawing, in the same 24px style.
         ["speakers"] = ("-", "images/media/speakers.svg"),
