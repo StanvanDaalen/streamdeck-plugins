@@ -38,15 +38,13 @@ Games are found automatically through Steam, Epic, Xbox and Lunar Client. You ca
 Controls the volume of the game that is open right now, with that game's name and logo. Choose one game under **Game** and the dial always belongs to that game; while it is closed, the dial shows it greyed out.
 
 - **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**).
-- **Click, double-click, triple-click and hold** (also tap and long touch on the screen): for each gesture choose mute, minimize/open, close, favorite volume or nothing. Default: click = mute, double-click = minimize/open, hold = close.
-- **Pressed turn**: with **Game/Discord balance** on, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
-- **Display**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's colour.
+- **Click, double-click, triple-click and hold** (also tap and long touch on the screen): for each gesture choose mute, mute microphone, minimize/open, close, favorite volume or nothing. Default: click = mute, double-click = minimize/open, hold = close.
+- **Pressed turn** (under Controls): with **Game/Discord balance** chosen, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
+- **Display**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's color.
 - **Favorite volume**: set a fixed volume per game, or take the current one. With **Start games at favorite volume** the game always starts at that volume.
 - **Game options** (apply to all Game Volume dials):
   - **Remember volume per game**: every game starts at the volume it had last time.
-  - **Game/Discord balance**: see above.
-  - **Lower Spotify while gaming**: Spotify goes down (to 10 to 80%) while a game is open, and back up afterwards.
-- **Game library**: pick a game and give it your own name or image, mark something as **Not a game** so it no longer counts as a game, or remove a game you added yourself. Under **Add game** you add a game with a name and its .exe. The game you are playing is at the top and already selected.
+- **Game library** (folded away; click to open): pick a game and give it your own name or image (a file or from the Stream Deck icon **Library**), mark something as **Not a game** so it no longer counts as a game, or remove a game you added yourself. Under **Add game** you add a game with a name and its .exe. The game you are playing is at the top and already selected.
 
 ### App Volume (dial)
 
@@ -57,12 +55,12 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 - **Tap screen and long touch**: the touch screen can have gestures of its own from the same list, for example tap = fullscreen. **Same as the dial** (default): a tap is a click and a long touch is a hold.
 - **While playing**: when the app plays something, for example a YouTube video, the dial shows the title, channel, picture, play/pause and a timeline. Styles: **Player**, **Picture** (the picture across the whole screen), **Compact** or **Off** (normal display). A short turn briefly shows the volume.
 - **App indicator**: so you can tell the dial apart from the Spotify dial, a browser gets YouTube red and Spotify gets green. Tick any of: on the play button, on the timeline and as a small black-and-white logo.
-- **Streaming services**: in a browser or in the service's own app, the dial recognises YouTube, Netflix, HBO Max, Paramount+, Viaplay, Videoland, SkyShowtime, F1 TV, MotoGP, WEC, Disney+, Apple TV and Prime Video. It then uses that service's colour and small logo, and shows the episode on top with the series below in lighter grey. A browser is recognised by its active tab; when no service is found it counts as YouTube. When a service reports no episode (Netflix in a browser), the dial shows the service's name. Titles like "Watch Sheriff Country Season 1 Episode 8: Death & Taxes - Paramount+" are split into the episode (Death & Taxes) and the series (Sheriff Country).
+- **Streaming services**: in a browser or in the service's own app, the dial recognizes YouTube, Netflix, HBO Max, Paramount+, Viaplay, Videoland, SkyShowtime, F1 TV, MotoGP, WEC, Disney+, Apple TV and Prime Video. It then uses that service's color and small logo, and shows the episode on top with the series below in lighter grey. A browser is recognized by its active tab; when no service is found it counts as YouTube. When a service reports no episode (Netflix in a browser), the dial shows the service's name. Titles like "Watch Sheriff Country Season 1 Episode 8: Death & Taxes - Paramount+" are split into the episode (Death & Taxes) and the series (Sheriff Country).
 - **Service logos**: the small white logo is made on your PC from the service's real logo, fetched once from the service's own site, Google's icon service (only the service's web address is sent) or Wikimedia Commons, and kept in `%APPDATA%\StanGameVolume\logos\services`. With **Look up pictures online** off, the plugin uses its own simple drawings.
 - **Episode pictures**: when a service gives no picture of its own (Paramount+, Netflix), the episode's still is looked up on TVmaze, a free public TV database (only the series name is sent), with the series poster as fallback. Turn it off under **Streaming** (Look up pictures online).
 - **F1 TV, MotoGP and WEC**: the race on top (for example *Spanish GP*, *24 Hours of Le Mans*) and the session below (*Practice 1*, *Qualifying*, *Sprint*, *Race*, …), with the flag of the weekend's country as the picture (from flagcdn.com, only the country code is sent). Official names such as *Gran Premio Red Bull de España* become *Spanish GP*.
 - **Chrome extension**: Netflix tells Windows only "Netflix", and other services often little more than the page title. The Stream Deck Now Playing extension reads what is playing from the page of every service above and passes it on, so the dial (and the Windows media flyout) shows it; a service that already reports a proper title is left alone. It also makes **Next track** and **Previous track** work on these sites, which ignore the media keys themselves: next presses the site's own **Skip intro / recap / credits** button when it shows, and otherwise **Next episode**; previous starts the episode over. It ships inside the plugin (`VolumeLauncher/sdPlugin/chrome-extension`), and the plugin keeps a copy in `%LOCALAPPDATA%\Stream Deck Now Playing`, refreshed after every update. Chrome only loads such an extension by hand: in the dial's settings under **Chrome extension**, click **Open extension folder** (or **Copy folder path**), then in `chrome://extensions` turn on **Developer mode**, click **Load unpacked** and choose that folder. After an update, click **Reload** on the extension. The settings warn when Chrome reports only a service's name.
-- **When the app plays nothing**: **Player** shows the app in the same style, with the volume; **Classic** is the original look with icon, title and volume bar (where the logo as background and the bar colour can also be chosen). You can set the volume before the app makes a sound; it applies as soon as it does.
+- **When the app plays nothing**: **Player** shows the app in the same style, with the volume; **Classic** is the original look with icon, title and volume bar (where the logo as background and the bar color can also be chosen). You can set the volume before the app makes a sound; it applies as soon as it does.
 - **App closed**: the dial shows "Open" with the app's name, and a click starts it.
 - **Title**: the app name or your own text.
 
@@ -73,14 +71,14 @@ A key with the logo, name and playtime of a game.
 - Without a chosen game the key **follows the game that is open**. Choose one game under **Game** and the key belongs to that game and can also **start** it (through Steam, Epic, Lunar Client or its .exe).
 - **Click**: start, minimize or show again. **Hold for 1 second**: close the game.
 - **Display**: show the name while playing, show the playtime while playing, and for a chosen game show its name while it is closed.
-- **Logo**: pick your own image (PNG, JPG or SVG). On a key that follows the open game, the logo applies to the game that is open right now. The plugin keeps a copy in `%APPDATA%\StanGameVolume\logos`, so the logo stays when you move the file. The logo applies to every key and dial of that game.
+- **Logo**: pick your own image (PNG, JPG or SVG) or an icon from the Stream Deck **Library**. On a key that follows the open game, the logo applies to the game that is open right now. The plugin keeps a copy in `%APPDATA%\StanGameVolume\logos`, so the logo stays when you move the file. The logo applies to every key and dial of that game.
 
 ### App Key (key)
 
 A key with the icon and name of one app.
 
-- **While playing**: when the app plays something, the key shows it like the App Volume dial: the picture across the key (video thumbnail, episode still, album cover or the race weekend's flag), the title with the series, channel or artist below it in grey, and a timeline. The timeline can take the service's colour and a small black-and-white logo shows the service (Netflix, YouTube, Spotify, …), each switchable. A small sign top right shows paused or muted. Turn it off with **Show what's playing**.
-- **Gestures**: click, double-click and hold each do what you choose: minimize / open, play / pause, next, previous, mute, close or nothing. Defaults: click minimizes or opens, double-click plays or pauses, hold closes. A closed app opens with any gesture. Set double-click to Nothing to make a click act at once.
+- **While playing**: when the app plays something, the key shows it like the App Volume dial: the picture across the key (video thumbnail, episode still, album cover or the race weekend's flag), the title with the series, channel or artist below it in grey, and a timeline. The timeline can take the service's color and a small black-and-white logo shows the service (Netflix, YouTube, Spotify, …), each switchable. A small sign top right shows paused or muted. Turn it off with **Show what's playing**.
+- **Gestures**: click, double-click and hold each do what you choose: minimize / open, play / pause, next, previous, mute, mute microphone, close or nothing. Defaults: click minimizes or opens, double-click plays or pauses, hold closes. A closed app opens with any gesture. Set double-click to Nothing to make a click act at once.
 - **Close**: if the app keeps running in the system tray, like Discord, it is shut down completely after 3 seconds, unless a window is still open (for example a save prompt).
 - **Display**: with or without the name.
 
@@ -88,13 +86,13 @@ A key with the icon and name of one app.
 
 Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port (for example through Windows' MIDI Loopback Setup). The plugin sends the switch command to Focusrite Control 2 through that port.
 
-- **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. On a dial: press or tap = switch, turn = Windows volume, long touch = mute.
+- **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. Click, double-click, hold, tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing. Default: click and tap switch, long touch mutes. On a dial, turning sets the Windows volume.
 - **Speakers** and **Headphones** (keys): set the Scarlett straight to that device and light up while it is on.
 
 Options:
 
 - **Status**: whether the Scarlett, Focusrite Control 2 and the MIDI port were found. Red means something is missing, with the reason.
-- **Look** (dial): **Player**, in the style of the media and Spotify dials with the device name as title, or **Classic** with icon, title and volume bar. With Classic you choose the device or your own text as title.
+- **Style** (dial): **Player**, in the style of the media and Spotify dials with the device name as title, or **Classic** with icon, title and volume bar. With Classic you choose the device or your own text as title.
 - **Speakers** / **Headphones** (dial): your own names, such as "Yamaha HS5" or "DT 1990 Pro".
 - **Custom icons** (Scarlett Switch): your own icon for speakers and for headphones, from a file or from the icons installed in Stream Deck (**Library**).
 - **Speaker mix** / **Headphone mix**: which Focusrite Control 2 mix (A, B or C) belongs to each device.
@@ -106,33 +104,34 @@ Settings are stored in `%APPDATA%\ScarlettSwitch`.
 
 ## Monitor
 
-- **Monitor Input**: switch between the inputs of a monitor with a key. The monitor must support DDC/CI. Click = next input; previous input on double-click, long press or off (**Previous input**).
+- **Monitor Input**: switch between the inputs of a monitor with a key. The monitor must support DDC/CI. Click, double-click and hold each do what you choose: next input, previous input, straight to this PC, straight to a second device, or nothing. Default: click = next, double-click = previous.
 
 In the menu, tick only the inputs that have something connected (**Inputs in use**). A monitor does not report which inputs have a signal.
 
 Options:
 
 - **Monitor**: which monitor the key controls, with your own name.
-- **Edit input**: per input your own name, the device connected to it (automatic, PC, PlayStation 5 Pro or none) and your own icon from a file or the Library.
+- **Edit input**: per input your own name, the device connected to it (automatic, PC, PlayStation 5 Pro, Xbox, Switch, Steam Deck / handheld, laptop, Google TV, media player, other device or none, each with its own drawing and color) and your own icon from a file or the Library.
 - **Style**: **Basic**, **Tile** (bright while the display is connected) or **Icon only**, and whether text is shown on the key.
-- **PlayStation**: keep the PC and the other displays awake while the PS5 is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile.
+- **Second device**: keep the PC and the other displays awake while a second device (any input with a device other than PC) is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile.
 - **Disconnect while not on this PC**: see below.
 
 LG monitors ignore the standard input command. On a PC with an NVIDIA graphics card the plugin therefore sends LG's own command through the graphics card. An LG monitor does not report which input is active; the key shows the input it last switched to itself. Other brands, such as Alienware, work as usual. The model name comes from the monitor's EDID, because some monitors (including LG) report a wrong model name over DDC/CI.
 
 **Disconnect while not on this PC** (off by default, per key): when the monitor switches to an input other than this PC's, such as a console, Windows removes it from the display layout, so the mouse moves straight to the next display. Switching back to the PC restores the layout. If that ever fails, Windows + P → Extend restores everything.
 
-You can choose your own icon per input. The plugin ships a PC and a PS5 icon; they are in the Library under "Monitor".
+You can choose your own icon per input. The plugin ships its own drawings of a PC, PS5 Pro, Xbox, Switch, Steam Deck, laptop, Google TV, media player and controller; they are in the Library under "Monitor".
 
 ## Better Spotify Dial
 
 Spotify on a Stream Deck + dial, with the same screen as the official Spotify plugin: cover, title, artist, time, progress, shuffle, play and repeat. The difference: you choose what the dial does.
 
 - **Click 1x, 2x and 3x, hold and tap the screen**: per gesture choose play/pause, next or previous track, volume, mute, shuffle, repeat, show the Spotify window or open a playlist. Default: click = play/pause, double-click = next track, triple-click = previous track, hold = show or hide Spotify.
-- **Turn**: Spotify volume or previous/next. A pressed turn seeks 5 seconds per step, or does the other one.
-- **Styles**: Player (like the official dial), Picture (the cover across the whole screen) or Compact. Spotify green on the play button, the timeline and/or as a small logo (each can be ticked) makes the dial recognisable next to other media dials.
+- **Turn**: Spotify volume or previous/next. A pressed turn seeks 5, 10, 15, 30 or 60 seconds per step (**Seek step**), or does the other one.
+- **Styles**: Player (like the official dial), Picture (the cover across the whole screen) or Compact. Spotify green on the play button, the timeline and/or as a small logo (each can be ticked) makes the dial recognizable next to other media dials.
 - **Long touch on the screen**: left = previous track, right = next track.
 - If Spotify is closed, every action starts Spotify.
+- **Lower Spotify while gaming** (off by default, applies to all Spotify dials): while a game from Steam, Epic, Xbox or your Volume & Launcher game list is open, Spotify goes down to 10 to 80% of its volume, and back up when the game closes.
 
 Works with the Spotify app for Windows, without a Spotify account or sign-in in the plugin: everything goes through Windows' media controls. If Elgato's official Spotify plugin is also installed, the dial uses its icons, so it looks exactly the same.
 
@@ -140,10 +139,10 @@ Works with the Spotify app for Windows, without a Spotify account or sign-in in 
 
 For anyone who hears a PlayStation 5 in OBS through a capture card with pass-through.
 
-- **PS5 Volume** (dial): turn to set how loud you hear the PlayStation. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Pressed turn** you set the Discord step, or choose 1% PlayStation steps instead. Press or tap toggles mute, or starts OBS if it is closed. Hold sets the volume back to your default.
+- **PS5 Volume** (dial): turn to set how loud you hear the PlayStation. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Pressed turn** you set the Discord step, or choose 1% PlayStation steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
 - The dial looks like the Spotify dial: the name with **On** or **Off** below it, a speaker icon bottom left (crossed out when muted), the percentage bottom right and a PlayStation-blue bar. A small PlayStation logo sits in the corner of the tile. While the PlayStation is off, everything turns grey.
-- In the settings you turn the blue bar (otherwise white) and the small logo on or off separately.
-- The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognises the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.
+- In the settings you turn the blue bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
+- The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognizes the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.
 
 The volume is OBS in the Windows volume mixer: it only changes what you hear, not your stream or recording. The sources are called "PS5 beeld" and "PS5 geluid" by default; choose other names in the dial's settings. The audio source is also found when it is not in the active OBS scene collection.
 
@@ -153,16 +152,20 @@ For watching F1 with [MultiViewer](https://multiviewer.app/download) (required) 
 
 - **F1 Race Control profile**: the plugin brings a ready profile for the Stream Deck + (8 keys and 4 dials), the Stream Deck (15 keys) and the Stream Deck XL (32 keys). Put the **F1 profile** key on your own page; the first press asks to install the profile for your Stream Deck and opens it. **Back** returns to the profile you came from. The profiles are built by `F1/profiles/make_profiles.py`.
 - **With [F1 Party](https://github.com/Jeremy0538/f1party) installed**, the keys only tell F1 Party what to do: Race, Quali, Session and Close F1 open and close everything the way F1 Party's "Open with" says, and the Party key runs the watch party. Without F1 Party the plugin does it all itself, as below.
-- **F1 Mode** (no longer in the action list; placed keys keep working): sets everything up on a separate "F1" desktop. Double-click hides and mutes everything, hold for 1 second closes everything. The taskbar setting chooses what happens to the Windows taskbar meanwhile: main screen only, hide automatically or leave as it is (put back when F1 closes).
 - **Race** / **Quali**: opens your MultiViewer setup and Ultimate F1 Viewer layout with that name, for the live session or otherwise the latest replay. Fills onboards of drivers outside the top teams with the best of the rest and picks the drivers in battle mode. Optionally zooms the Live Timing to fill its window (setting "Fit Live Timing to its window", on by default).
 - **Session**: time or laps remaining; press for more pages (weather, wind, chance of rain, leader, fastest lap, safety cars and red flags). Without a running session it shows the next session with a countdown.
 - **Start / end session** (was Close F1): with F1 Party and no session open, it opens F1 Party on its calendar to pick one. With a session open it ends it with one press. With F1 Party, F1 Party closes the streams and the rest as set there and the party stays; without it the plugin closes everything (the same as holding Race or Quali for 1 second).
-- **Replay**, **Hide**, **Invite**: extra keys to swap in. Replay jumps 10 seconds back (onboards and, as the F1 Party host, the party follow); Hide minimises F1 and mutes everything (press again to bring it back), hold it 1 second to refresh only the streams that are stuck (loading, frozen or broken) and start missing ones again, then the onboards sync and the best of the rest is picked again; Invite sends the F1 Party invite to Discord.
+- **Replay**, **Hide**, **Invite**: extra keys to swap in. Replay jumps 10 seconds back (onboards and, as the F1 Party host, the party follow); Hide minimizes F1 and mutes everything (press again to bring it back), hold it 1 second to refresh only the streams that are stuck (loading, frozen or broken) and start missing ones again, then the onboards sync and the best of the rest is picked again; Invite sends the F1 Party invite to Discord.
 - **Start together**: F1 Party's five start lights for the whole party, then everyone plays at the same moment (starts a party first when you're not in one).
-- **Fullscreen**, and the older **Pause** and **Go live** (no longer in the action list): MultiViewer controls. In an F1 Party, **Pause** pauses the whole party (setting "pause everyone"; off = only you, the party plays on and you catch up).
+- **Fullscreen**: main MultiViewer screen fullscreen on or off.
 - **Party** (was Sync; four people in front of a screen, dark with a stroke when you're not in a party): **press** → no party yet: F1 Party starts one; in a party: sync (a guest jumps to the host, the host has everyone sync to their main screen). **Double-press** → copy the party code. **Triple-press** → send the Discord invite. **Hold 1 second** → leave the party. Set up Discord invites in F1 Party once. Without F1 Party a press syncs all streams to your main screen.
 - **F1 Party**: when you join a party in [F1 Party](https://github.com/Jeremy0538/f1party) with "Stream Deck: F1 Race Control" chosen, the plugin opens the host's session as Race, Quali or Practice would. It listens on `127.0.0.1:9335` only (`GET /f1/status`, `POST /f1/open {"kind": "race", "contentId": "…"}`) and refuses requests from web pages.
 - Dials: **Live delay**, **Volume**, **Track status** (flags on Philips Hue) and **Flag lights** (which Hue room).
+
+**Older keys** (no longer in the action list; keys you already placed keep working):
+
+- **F1 Mode**: sets everything up on a separate "F1" desktop. Double-click hides and mutes everything, hold for 1 second closes everything. The taskbar setting chooses what happens to the Windows taskbar meanwhile: main screen only, hide automatically or leave as it is (put back when F1 closes).
+- **Pause** and **Go live**: MultiViewer controls. In an F1 Party, **Pause** pauses the whole party (setting "pause everyone"; off = only you, the party plays on and you catch up).
 
 Philips Hue is optional: pair your bridge in the settings of the Track status dial. Without Hue those functions show "Not set up". Use your own logo locally: put it in `%APPDATA%\StanF1` as `f1-logo.svg` or `f1-logo.png`. F1 Mode shows it on its key, and `install.ps1` also puts it on the plugin, category and F1 Mode icons of the installed copy. No logo is shipped with the plugin.
 

@@ -12,6 +12,32 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.61 (2026-12-04)
+
+### New
+
+- **Better Spotify Dial**: **Lower Spotify while gaming** (under Gaming, off by default): while a game is open, Spotify plays at 10 to 80% of its volume and goes back up when the game closes. Uses the same game detection as Volume & Launcher.
+- **Better Spotify Dial**: **Seek step** for hold and turn: 5, 10, 15, 30 or 60 seconds per step.
+- **Monitor**: more device types, each with its own drawing and color: Xbox, Switch, Steam Deck / handheld, Laptop, Google TV, Media player and Other device (a controller). Inputs named after them are recognized automatically. Every device other than PC counts as a second device.
+- **Monitor**: click, double-click and hold each do what you choose: next or previous input, straight to this PC, straight to a second device, or nothing.
+- **Volume & Launcher**: **Mute microphone** as a gesture on Game Volume, App Volume and App Key: mutes the Windows microphone.
+- **Scarlett Switch**: click, double-click, hold, tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing.
+- **PlayStation 5 for OBS**: click, double-click, hold, tap and long touch each do what you choose, including **Mute Discord**.
+- **Volume & Launcher**, **PlayStation 5 for OBS**: pick a game image, key logo or dial icon from the Stream Deck icon **Library**, like Monitor and Scarlett Switch.
+
+### Improved
+
+- **Volume & Launcher**: **Lower Spotify while gaming** moved to the Better Spotify Dial. If Spotify was lowered when you update, it goes back to its normal volume.
+- **Volume & Launcher**: Game/Discord balance is now **Pressed turn** under Controls, and the game library is folded away so the settings are shorter.
+- **Monitor**: the PlayStation section is now **Second device**: keeping the displays awake and the main display switch work for any device other than PC, not only a PS5. Your settings stay as they were.
+- **Scarlett Switch**: the status is one line when everything works; the MIDI settings are under Advanced.
+- **F1 Race Control**: shorter tooltips, and the settings headings name the key (Volume, Live delay, Go live, Pause) instead of "Settings". The README lists the keys that left the action list under Older keys.
+- **All plugins**: the same words everywhere (Style, Bar, Volume step with %, color, minimize).
+
+### Fixed
+
+- **Volume & Launcher**: a normal YouTube video could show LIVE (after an advert, for example). The dial now sees it is a video once the time left runs down while it plays.
+
 ## 1.1.60 (2026-11-29)
 
 ### New

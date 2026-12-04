@@ -38,7 +38,7 @@ public static class Art
 
     public static Bitmap DeviceGlyph(string device, int size, Color c)
     {
-        if (device is not ("pc" or "ps5")) return Glyph(size, c);
+        if (!Devices.Contains(device) || device == "none") return Glyph(size, c);
         var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using var g = Quality(b);
         g.ScaleTransform(size / 100f, size / 100f);
@@ -48,8 +48,118 @@ public static class Art
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
         };
-        if (device == "pc") DrawPc(g, pen); else DrawPs5(g, pen);
+        switch (device)
+        {
+            case "pc": DrawPc(g, pen); break;
+            case "ps5": DrawPs5(g, pen); break;
+            case "xbox": DrawXbox(g, pen); break;
+            case "switch": DrawSwitch(g, pen); break;
+            case "steamdeck": DrawHandheld(g, pen); break;
+            case "laptop": DrawLaptop(g, pen); break;
+            case "media": DrawMediaPlayer(g, pen); break;
+            case "googletv": DrawGoogleTv(g, pen); break;
+            default: DrawController(g, pen); break;
+        }
         return b;
+    }
+
+    /// <summary>Device types an input can have. Everything except "pc" and "none" counts as a second device.</summary>
+    public static readonly string[] Devices = { "pc", "ps5", "xbox", "switch", "steamdeck", "laptop", "googletv", "media", "other", "none" };
+
+    // The console drawings are plain outlines of the device itself, never a brand logo.
+
+    private static void DrawXbox(Graphics g, Pen pen)
+    {
+        // Upright tower with the round vent on top and a small power button.
+        using var body = RoundedRect(new RectangleF(27, 6, 46, 88), 5);
+        g.DrawPath(pen, body);
+        g.DrawEllipse(pen, 37, 11, 26, 8);
+        g.DrawEllipse(pen, 33, 83, 4, 4);
+    }
+
+    private static void DrawSwitch(Graphics g, Pen pen)
+    {
+        // Tablet with a controller on each side: stick on the left, buttons lower on the right.
+        using var body = RoundedRect(new RectangleF(6, 24, 88, 52), 13);
+        g.DrawPath(pen, body);
+        g.DrawLine(pen, 24, 24, 24, 76);
+        g.DrawLine(pen, 76, 24, 76, 76);
+        g.DrawRectangle(pen, 29, 30, 42, 40);
+        g.DrawEllipse(pen, 10.5f, 33, 9, 9);
+        g.DrawEllipse(pen, 80.5f, 56, 9, 9);
+    }
+
+    private static void DrawHandheld(Graphics g, Pen pen)
+    {
+        // Wide handheld PC: screen in the middle, two sticks and pads on the sides.
+        using var body = RoundedRect(new RectangleF(5, 28, 90, 44), 16);
+        g.DrawPath(pen, body);
+        g.DrawRectangle(pen, 29, 34, 42, 30);
+        g.DrawEllipse(pen, 12, 36, 9, 9);
+        g.DrawEllipse(pen, 79, 36, 9, 9);
+        g.DrawLine(pen, 16.5f, 53, 16.5f, 63);
+        g.DrawLine(pen, 11.5f, 58, 21.5f, 58);
+        g.DrawEllipse(pen, 81, 55, 5, 5);
+    }
+
+    private static void DrawLaptop(Graphics g, Pen pen)
+    {
+        using var lid = RoundedRect(new RectangleF(17, 18, 66, 46), 4);
+        g.DrawPath(pen, lid);
+        using var bottom = new GraphicsPath();
+        bottom.AddLines(new[] { new PointF(12, 70), new PointF(88, 70), new PointF(95, 80), new PointF(5, 80) });
+        bottom.CloseFigure();
+        g.DrawPath(pen, bottom);
+        g.DrawLine(pen, 43, 75, 57, 75);
+    }
+
+    private static void DrawGoogleTv(Graphics g, Pen pen)
+    {
+        // A low streaming box with a sloping front, and its slim remote with the round pad on top.
+        using var box = new GraphicsPath();
+        box.AddLines(new[] { new PointF(10, 74), new PointF(66, 74), new PointF(60, 52), new PointF(16, 52) });
+        box.CloseFigure();
+        g.DrawPath(pen, box);
+        using var remote = RoundedRect(new RectangleF(75, 22, 15, 54), 7.5f);
+        g.DrawPath(pen, remote);
+        g.DrawEllipse(pen, 77.5f, 26, 10, 10);
+        g.DrawEllipse(pen, 80.5f, 45, 4, 4);
+    }
+
+    private static void DrawMediaPlayer(Graphics g, Pen pen)
+    {
+        // A flat streaming box with a remote next to it.
+        using var box = RoundedRect(new RectangleF(8, 46, 58, 26), 7);
+        g.DrawPath(pen, box);
+        g.DrawEllipse(pen, 55, 57, 4, 4);
+        using var remote = RoundedRect(new RectangleF(74, 26, 16, 50), 7);
+        g.DrawPath(pen, remote);
+        g.DrawEllipse(pen, 77.5f, 32, 9, 9);
+        g.DrawLine(pen, 82, 50, 82, 52);
+        g.DrawLine(pen, 82, 60, 82, 62);
+    }
+
+    /// <summary>A plain game controller for "Other device" (any console or other device; no brand).</summary>
+    private static void DrawController(Graphics g, Pen outer)
+    {
+        // Moved down a little to the middle; full width already, so it is not enlarged (that cut it off on Icon only).
+        var state = g.Save();
+        g.TranslateTransform(0, -4);
+        var pen = outer;
+        using var body = new GraphicsPath();
+        body.AddLine(30, 30, 70, 30);
+        body.AddBezier(70, 30, 88, 32, 94, 62, 88, 72);
+        body.AddBezier(88, 72, 84, 80, 74, 78, 68, 66);
+        body.AddLine(68, 66, 32, 66);
+        body.AddBezier(32, 66, 26, 78, 16, 80, 12, 72);
+        body.AddBezier(12, 72, 6, 62, 12, 32, 30, 30);
+        body.CloseFigure();
+        g.DrawPath(pen, body);
+        g.DrawLine(pen, 27, 41, 27, 55);
+        g.DrawLine(pen, 20, 48, 34, 48);
+        foreach (var (x, y) in new[] { (73f, 42f), (73f, 54f), (67f, 48f), (79f, 48f) })
+            g.DrawEllipse(pen, x - 2.5f, y - 2.5f, 5, 5);
+        g.Restore(state);
     }
 
     private static void DrawPc(Graphics g, Pen pen)
@@ -125,6 +235,13 @@ public static class Art
     {
         "pc" => Color.FromArgb(8, 145, 178),
         "ps5" => Color.FromArgb(0, 112, 209),
+        "xbox" => Color.FromArgb(16, 124, 16),
+        "switch" => Color.FromArgb(214, 0, 18),
+        "steamdeck" => Color.FromArgb(27, 40, 56),
+        "laptop" => Color.FromArgb(13, 148, 136),
+        "media" => Color.FromArgb(190, 90, 20),
+        "googletv" => Color.FromArgb(26, 115, 232),
+        "other" => Color.FromArgb(124, 58, 237),
         _ => Color.FromArgb(71, 85, 105),
     };
 
@@ -253,10 +370,14 @@ public static class Art
         Directory.CreateDirectory(dir);
         var files = new List<string>();
         foreach (string style in new[] { "basic", "tile", "icon" })
-        foreach (string device in new[] { "pc", "ps5", "none" })
+        foreach (string device in Devices)
         foreach (bool online in new[] { true, false })
         {
-            string name = device switch { "pc" => "PC", "ps5" => "PS5 Pro", _ => "HDMI 1" };
+            string name = device switch
+            {
+                "pc" => "PC", "ps5" => "PS5 Pro", "xbox" => "Xbox", "switch" => "Switch", "steamdeck" => "Steam Deck",
+                "laptop" => "Laptop", "googletv" => "Google TV", "media" => "Apple TV", "other" => "Console", _ => "HDMI 1",
+            };
             string url = Key(null, device, style, "Monitor", online ? name : "Not connected", name, online);
             byte[] png = Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]);
             string file = Path.Combine(dir, $"{style}-{device}-{(online ? "online" : "offline")}.png");

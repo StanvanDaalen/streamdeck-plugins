@@ -226,6 +226,12 @@ internal sealed class LauncherKeys
     private async Task RunApp(Key k, string action)
     {
         var app = Str(k, "app", "");
+        if (action == "micmute")
+        {
+            var muted = Microphone.ToggleMute();
+            await _send(new JsonObject { ["event"] = muted == null ? "showAlert" : "showOk", ["context"] = k.Id });
+            return;
+        }
         if (app.Length == 0 || action == "none") return;
         // A closed app opens first, whatever the gesture would do.
         var procs = System.Diagnostics.Process.GetProcessesByName(app);
@@ -464,6 +470,15 @@ internal sealed class LauncherKeys
 
     private async Task OnPi(Key k, JsonObject p)
     {
+        if (p["iconLib"] != null)
+        {
+            await _send(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = k.Id, ["action"] = k.Action,
+                ["payload"] = new JsonObject { ["iconLibrary"] = ArtworkService.IconLibrary() },
+            });
+            return;
+        }
         bool changed = false;
         foreach (var field in new[] { "app", "gameId", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }

@@ -51,6 +51,9 @@ internal sealed class Plugin
     private readonly Dictionary<string, Ctx> _contexts = new();
     private readonly SpotifyMedia _media = new();
     private DateTime _lastSkip = DateTime.MinValue;
+    private readonly GameDuck _duck = new();
+    /// <summary>Plugin-wide "Lower Spotify while gaming" (off by default); null until Stream Deck sent the global settings.</summary>
+    private JsonObject? _global;
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -58,6 +61,7 @@ internal sealed class Plugin
     {
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
+        await SendAsync(new JsonObject { ["event"] = "getGlobalSettings", ["context"] = _uuid });
         _ = Task.Run(TickLoop);
 
         var buffer = new byte[1 << 16];
@@ -103,6 +107,7 @@ internal sealed class Plugin
         {
             await WithGate(async () =>
             {
+                if (_global != null) _duck.Update(DuckPercent());
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
@@ -112,6 +117,13 @@ internal sealed class Plugin
     }
 
     // ---------- settings ----------
+
+    /// <summary>Spotify volume while gaming, as a share of its normal volume; null when the option is off.</summary>
+    private int? DuckPercent()
+    {
+        if (_global?["duck"] is not JsonValue on || !on.TryGetValue(out bool b) || !b) return null;
+        return _global["duckPercent"] is JsonValue p && p.TryGetValue(out int i) ? Math.Clamp(i, 0, 100) : 40;
+    }
 
     private static string Str(Ctx c, string key) =>
         c.Settings[key] is JsonValue v && v.TryGetValue(out string? s) && s != null ? s : Defaults.GetValueOrDefault(key, "");
@@ -139,6 +151,15 @@ internal sealed class Plugin
     private static bool PreferVolume(Ctx c) =>
         c.Settings["preferVolume"] is not JsonValue v || !v.TryGetValue(out bool b) || b; // default: rotate = volume
 
+    /// <summary>Seconds per step of hold + turn: 5 (default), 10, 15, 30 or 60.</summary>
+    private static int SeekStep(Ctx c)
+    {
+        var n = c.Settings["seekStep"];
+        int s = n is JsonValue v && v.TryGetValue(out int i) ? i
+              : n is JsonValue t && t.TryGetValue(out string? str) && int.TryParse(str, out var p) ? p : 5;
+        return Math.Clamp(s, 1, 120);
+    }
+
     private static int Step(Ctx c)
     {
         var n = c.Settings["volumeStep"];
@@ -154,6 +175,12 @@ internal sealed class Plugin
         var ev = (string?)msg["event"];
         var context = (string?)msg["context"];
         var payload = msg["payload"] as JsonObject;
+        if (ev == "didReceiveGlobalSettings")
+        {
+            _global = payload?["settings"] as JsonObject ?? new();
+            Log.Write("lower while gaming: " + (DuckPercent() is { } d ? d + "%" : "off"));
+            return;
+        }
         if (context == null) return;
 
         switch (ev)
@@ -253,7 +280,7 @@ internal sealed class Plugin
             var s = _media.State;
             if (!SpotifyMedia.IsRunning || !s.HasSession || !s.CanSeek || s.Duration <= TimeSpan.Zero) return;
             var from = DateTime.UtcNow < c.SeekUntil ? c.SeekTarget : s.Position;
-            var target = from + TimeSpan.FromSeconds(ticks * 5);
+            var target = from + TimeSpan.FromSeconds(ticks * SeekStep(c));
             if (target < TimeSpan.Zero) target = TimeSpan.Zero;
             if (target > s.Duration) target = s.Duration - TimeSpan.FromSeconds(1);
             c.SeekTarget = target;

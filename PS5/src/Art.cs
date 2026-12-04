@@ -28,7 +28,12 @@ public static class Art
         var stamp = File.GetLastWriteTimeUtc(path);
         if (IconCache.TryGetValue(path, out var hit) && hit.Item1 == stamp) return hit.Item2;
         Bitmap? fitted = null;
-        try { using var src = new Bitmap(path); fitted = TrimAndFit(src, 128); }
+        try
+        {
+            using var src = Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
+                ? Svg.SvgDocument.Open(path).Draw(288, 288) : new Bitmap(path);
+            fitted = TrimAndFit(src, 128);
+        }
         catch (Exception e) { Log.Write("icon: " + e.Message); }
         IconCache[path] = (stamp, fitted);
         return fitted;

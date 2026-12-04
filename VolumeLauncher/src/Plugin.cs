@@ -524,7 +524,7 @@ internal sealed class Plugin
             }
         }
 
-        UpdateDuck();
+        RestoreOldDuck();
         if (SettingsStore.SaveIfDirty())
         {
             // Names or images changed in a settings panel
@@ -620,7 +620,7 @@ internal sealed class Plugin
 
     private static string TripleDefault(Ctx c) => c.Action == AppAction ? "previous" : "none";
 
-    private Task Perform(Ctx c, string action) => AppClosed(c) ? OpenApp(c) : action switch
+    private Task Perform(Ctx c, string action) => action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
         "mute" => ToggleMute(c),
         "window" => ToggleWindow(c),
@@ -630,6 +630,13 @@ internal sealed class Plugin
         "fullscreen" => ToggleFullscreen(c),
         _ => Task.CompletedTask,
     };
+
+    /// <summary>Mutes or unmutes the Windows microphone; the dial confirms with a check mark (or an alert without a microphone).</summary>
+    private async Task ToggleMic(Ctx c)
+    {
+        var muted = Microphone.ToggleMute();
+        await SendAsync(new JsonObject { ["event"] = muted == null ? "showAlert" : "showOk", ["context"] = c.Id });
+    }
 
     /// <summary>Fullscreen on/off for what the app plays: the window (browser tab) showing it, otherwise the app's window.</summary>
     private async Task ToggleFullscreen(Ctx c)
@@ -685,7 +692,8 @@ internal sealed class Plugin
     /// A live stream, seen in one of three ways: an endless length (Chrome reports it as negative, F1 TV while paused),
     /// a length that grows with the clock (MotoGP), or a rewind window of fixed length that moves along (F1 TV while
     /// playing): then the time left does not shrink while it plays, where a video loses a second every second.
-    /// Once seen live, the same stream stays live, also while paused.
+    /// Once seen live, the same stream stays live while paused, until its timeline shows it is a video after all: a
+    /// fixed length whose time left runs down while it plays (YouTube shows the video's title during an advert first).
     /// </summary>
     private bool IsLive(string app, MediaInfo info, StreamingService? service)
     {
@@ -694,28 +702,36 @@ internal sealed class Plugin
         {
             if (_liveTitles.TryGetValue(app, out var liveTitle) && liveTitle != info.Title) _liveTitles.Remove(app);
             if (info.Duration < TimeSpan.Zero) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
-            if (_liveTitles.ContainsKey(app)) return true;
+            bool known = _liveTitles.ContainsKey(app);
             // A race service playing without any timeline (F1 TV live reports none while it plays) is live.
             if (!info.HasTimeline && info.Playing && service is { Motorsport: true }) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
-            if (!info.HasTimeline) { _timelines.Remove(app); return false; }
+            if (!info.HasTimeline) { _timelines.Remove(app); return known; }
 
             var remaining = info.Duration - info.Position;
             if (!_timelines.TryGetValue(app, out var seen) || seen.Title != info.Title)
             {
                 _timelines[app] = (info.Title, info.Duration, remaining, info.Playing, now);
-                return false;
+                return known;
             }
             var waited = now - seen.At;
-            if (waited < TimeSpan.FromSeconds(4)) return false;
+            if (waited < TimeSpan.FromSeconds(4)) return known;
             bool grew = info.Duration - seen.Duration >= waited * 0.6;
+            bool sameLength = (info.Duration - seen.Duration).Duration() < TimeSpan.FromSeconds(1);
             bool playedThrough = seen.Playing && info.Playing;
             var shrunk = seen.Remaining - remaining;
             // A jump (a seek) says nothing: only a steady stretch counts.
             bool steady = shrunk > -TimeSpan.FromSeconds(10) && shrunk < waited + TimeSpan.FromSeconds(10);
             bool keepsLeft = playedThrough && steady && shrunk < waited * 0.4;
+            bool runsDown = playedThrough && steady && sameLength && shrunk >= waited * 0.7;
             _timelines[app] = (info.Title, info.Duration, remaining, info.Playing, now);
             if (grew || keepsLeft) { _liveTitles[app] = info.Title; return true; }
-            return false;
+            if (runsDown)
+            {
+                if (known) SettingsStore.Log($"{app}: not live after all ({info.Title})");
+                _liveTitles.Remove(app);
+                return false;
+            }
+            return known;
         }
     }
 
@@ -904,34 +920,18 @@ internal sealed class Plugin
         _libraryLoaded = DateTime.UtcNow;
     }
 
-    private void UpdateDuck()
+    /// <summary>
+    /// "Lower Spotify while gaming" moved to the Spotify plugin. Spotify may still be lowered from before that
+    /// update: put it back once at its normal volume.
+    /// </summary>
+    private void RestoreOldDuck()
     {
+        if (G.DuckRestore == null) return;
         var spotify = _audio.ForProcess("spotify").ToList();
-        float factor = Math.Clamp(G.DuckPercent, 0, 100) / 100f;
-
-        if (G.Duck && _game != null)
-        {
-            if (spotify.Count == 0) return;
-            var cur = AudioSessions.Volume(spotify) ?? 1f;
-            if (G.DuckRestore == null)
-            {
-                G.DuckRestore = cur;
-                AudioSessions.SetVolume(spotify, cur * factor);
-                SettingsStore.MarkDirty();
-            }
-            else if (Math.Abs(cur - G.DuckRestore.Value * factor) > 0.02f && factor > 0)
-            {
-                // The user moved Spotify by hand while ducked: restore relative to their choice.
-                G.DuckRestore = Math.Clamp(cur / factor, 0f, 1f);
-                SettingsStore.MarkDirty();
-            }
-        }
-        else if (G.DuckRestore != null && spotify.Count > 0)
-        {
-            AudioSessions.SetVolume(spotify, G.DuckRestore.Value);
-            G.DuckRestore = null;
-            SettingsStore.MarkDirty();
-        }
+        if (spotify.Count == 0) return;
+        AudioSessions.SetVolume(spotify, G.DuckRestore.Value);
+        G.DuckRestore = null;
+        SettingsStore.MarkDirty();
     }
 
     private async Task HandleAsync(JsonObject m)
@@ -1276,9 +1276,7 @@ internal sealed class Plugin
                     break;
                 case "rememberVolume": G.RememberVolume = v.GetValue<bool>(); break;
                 case "balance": G.Balance = v.GetValue<bool>(); break;
-                case "duck": G.Duck = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
-                case "duckPercent": G.DuckPercent = int.Parse(v.ToString()); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1316,7 +1314,6 @@ internal sealed class Plugin
 
         if (artChanged) foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
         c.LastJson = null; c.KeyHash = null;
-        UpdateDuck();
         await RenderAllAsync();
         await SendPi(c);
     }
@@ -1375,11 +1372,9 @@ internal sealed class Plugin
                 ["app"] = Str(c, "app", ""),
                 ["rememberVolume"] = G.RememberVolume,
                 ["balance"] = G.Balance,
-                ["duck"] = G.Duck,
                 ["episodeArt"] = G.EpisodeArt,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
-                ["duckPercent"] = G.DuckPercent,
                 ["currentId"] = _game?.Entry.Id,
                 ["apps"] = apps,
                 ["library"] = library,

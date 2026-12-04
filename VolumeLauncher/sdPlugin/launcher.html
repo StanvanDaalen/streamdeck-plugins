@@ -27,6 +27,7 @@
   .pickitem { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pickitem:hover { background: #4a4a4a; }
   .pickitem.on { color: #fff; background: #3a5a8a; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -40,8 +41,9 @@
     <h4>Logo</h4>
     <p class="muted hide" id="logoFor"></p>
     <div class="row" id="logoBtns"><span class="lbl">Logo</span><span class="val" id="logoName">Automatic</span>
-      <label class="btn" for="logoFile">File</label><button id="logoClear">Clear</button>
+      <button id="logoLib">Library</button><label class="btn" for="logoFile">File</label><button id="logoClear">Clear</button>
       <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml"></div>
+    <div id="libPanel" class="hide"></div>
   </div>
 
   <h4>Display</h4>
@@ -52,9 +54,9 @@
   <div id="mediaSection" class="hide">
     <h4>While playing</h4>
     <div class="row"><label class="check"><input type="checkbox" id="showMedia">Show what's playing</label></div>
-    <div class="row"><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app colour</label></div>
+    <div class="row"><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
     <div class="row"><label class="check"><input type="checkbox" id="accentLogo">Small black-and-white logo</label></div>
-    <p class="muted">When the app plays something, the key shows the picture, the title with the series or artist below it, and a timeline, like the App Volume dial. The colour and logo are those of the service (Netflix, YouTube, Spotify, …).</p>
+    <p class="muted">When the app plays something, the key shows the picture, the title with the series or artist below it, and a timeline, like the App Volume dial. The color and logo are those of the service (Netflix, YouTube, Spotify, …).</p>
   </div>
 
   <h4>Controls</h4>
@@ -65,6 +67,7 @@
   </div>
   <p class="muted" id="help"></p>
 
+<script src="iconlib.js"></script>
 <script>
 let ws, uuid, actionId = '';
 const $ = id => document.getElementById(id);
@@ -89,7 +92,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.event === 'sendToPropertyInspector') apply(m.payload);
+    if (m.event === 'sendToPropertyInspector') { if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload); }
   };
 }
 
@@ -125,7 +128,7 @@ function apply(p) {
 }
 
 const GESTURES = [['window', 'Minimize / open'], ['playpause', 'Play / pause'], ['next', 'Next'], ['previous', 'Previous'],
-  ['mute', 'Mute'], ['close', 'Close'], ['none', 'Nothing']];
+  ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
 document.querySelectorAll('.gesture').forEach(s => {
   s.innerHTML = GESTURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   s.addEventListener('change', () => send({ [s.id]: s.value }));
@@ -166,6 +169,7 @@ $('appItems').addEventListener('click', e => {
   send({ app: appValue });
 });
 
+$('logoLib').addEventListener('click', () => IconLib.open(send, 'Logo', path => send({ customImage: path })));
 $('logoClear').addEventListener('click', () => send({ customImage: '' }));
 $('logoFile').addEventListener('change', e => {
   const raw = e.target.value;

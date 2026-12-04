@@ -38,7 +38,7 @@
     <div class="row"><span class="lbl">Input</span><select id="editInput"></select></div>
     <div class="row"><span class="lbl">Name</span><input type="text" id="inputName"></div>
     <div class="row"><span class="lbl">Device</span><select id="inputDevice">
-      <option value="auto">Automatic</option><option value="pc">PC</option><option value="ps5">PlayStation 5 Pro</option><option value="none">None</option>
+      <option value="auto">Automatic</option><option value="pc">PC</option><option value="ps5">PlayStation 5 Pro</option><option value="xbox">Xbox</option><option value="switch">Switch</option><option value="steamdeck">Steam Deck / handheld</option><option value="laptop">Laptop</option><option value="googletv">Google TV</option><option value="media">Media player (Apple TV, Shield…)</option><option value="other">Other device</option><option value="none">None</option>
     </select></div>
     <div class="row"><span class="lbl">Icon</span><div class="file">
       <span id="iconName">Default</span>
@@ -52,16 +52,18 @@
     </select></div>
     <div class="row" id="showTextRow"><label class="check"><input type="checkbox" id="showText">Show text on the key</label></div>
 
-    <h4>PlayStation</h4>
-    <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake while the PS5 is on screen</label></div>
+    <h4>Second device</h4>
+    <p class="muted">A second device is any input with a device other than PC (under Edit input): a console, handheld, laptop or media player.</p>
+    <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake while a second device is on screen</label></div>
     <p class="muted">The PC and the other displays then stay awake, so OBS and Discord keep running.</p>
     <div class="row"><span class="lbl">Main display</span><select id="primaryOnPs5"></select></div>
-    <p class="muted">Which display becomes the main display (with the system tray) while the PS5 is on screen. Switching back to the PC restores the old main display; desktop icons stay where they are.</p>
+    <p class="muted">Which display becomes the main display (with the system tray) while a second device is on screen. Switching back to the PC restores the old main display; desktop icons stay where they are.</p>
 
     <h4>Controls</h4>
-    <div class="row"><span class="lbl">Next input</span><span>Click</span></div>
-    <div class="row"><span class="lbl">Previous input</span>
-      <select id="previous"><option value="double">Double-click</option><option value="long">Long press</option><option value="none">Off</option></select></div>
+    <div class="row"><span class="lbl">Click</span><select id="click" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
+    <div class="row"><span class="lbl">Double-click</span><select id="doubleClick" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
+    <div class="row"><span class="lbl">Hold</span><select id="hold" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
+    <p class="muted">Switch to this PC goes to the input set to PC under Edit input (or This PC's input under Windows). Set double-click to Nothing and a click acts at once.</p>
 
     <h4>Windows</h4>
     <div class="row"><label class="check"><input type="checkbox" id="detach">Disconnect while not on this PC</label></div>
@@ -104,7 +106,7 @@ function apply(p) {
 
   if (document.activeElement !== $('monitorName')) $('monitorName').value = p.monitorName;
   $('monitorName').placeholder = p.model;
-  $('previous').value = p.previous;
+  for (const k of ['click', 'doubleClick', 'hold']) $(k).value = p[k];
   $('style').value = p.style;
   $('showText').checked = p.showText;
   $('detach').checked = p.detach;
@@ -175,7 +177,7 @@ window.addEventListener('message', e => {
 
 $('monitor').addEventListener('change', () => { selected = null; send({ monitor: $('monitor').value }); });
 $('monitorName').addEventListener('change', () => send({ monitorName: $('monitorName').value.trim() }));
-$('previous').addEventListener('change', () => send({ previous: $('previous').value }));
+for (const k of ['click', 'doubleClick', 'hold']) $(k).addEventListener('change', () => send({ [k]: $(k).value }));
 $('style').addEventListener('change', () => send({ style: $('style').value }));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));
 $('keepAwake').addEventListener('change', () => send({ keepAwake: $('keepAwake').checked }));

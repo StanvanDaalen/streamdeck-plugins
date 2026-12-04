@@ -61,6 +61,13 @@ public sealed class Audio
 
     public float? DiscordVolume => MaxVolume(_discord);
 
+    public bool? DiscordMuted => _discord.Count == 0 ? null : _discord.All(s => { try { return s.SimpleAudioVolume.Mute; } catch { return true; } });
+
+    public void SetDiscordMute(bool mute)
+    {
+        foreach (var s in _discord) try { s.SimpleAudioVolume.Mute = mute; } catch { }
+    }
+
     public void SetDiscordVolume(float value)
     {
         value = Math.Clamp(value, 0f, 1f);

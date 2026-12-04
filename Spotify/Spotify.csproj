@@ -13,6 +13,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Same game detection and game library as Volume & Launcher, for "Lower Spotify while gaming". -->
+    <Compile Include="..\VolumeLauncher\src\GameDetection.cs" Link="Shared\GameDetection.cs" />
+    <Compile Include="..\VolumeLauncher\src\Native.cs" Link="Shared\Native.cs" />
+    <Compile Include="..\VolumeLauncher\src\SettingsStore.cs" Link="Shared\SettingsStore.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>

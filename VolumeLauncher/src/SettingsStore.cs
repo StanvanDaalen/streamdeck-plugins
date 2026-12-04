@@ -18,10 +18,8 @@ public sealed class GlobalSettings
 {
     public bool RememberVolume { get; set; } = true;
     public bool Balance { get; set; } = true;
-    public bool Duck { get; set; } = true;
     /// <summary>Look up episode pictures on TVmaze for series whose service shows none.</summary>
     public bool EpisodeArt { get; set; } = true;
-    public int DuckPercent { get; set; } = 40;
     public Dictionary<string, float> GameVolumes { get; set; } = new();
     public Dictionary<string, GameOverride> Overrides { get; set; } = new();
     public List<CustomGame> CustomGames { get; set; } = new();
@@ -35,7 +33,7 @@ public sealed class GlobalSettings
     public Dictionary<string, float> AppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? LastGameId { get; set; }
     public string? LastGameExe { get; set; }
-    /// <summary>Spotify's normal volume while ducked; persisted so a plugin restart can still restore it.</summary>
+    /// <summary>Spotify's normal volume from the old "Lower Spotify while gaming" option; restored once, then cleared.</summary>
     public float? DuckRestore { get; set; }
 }
 

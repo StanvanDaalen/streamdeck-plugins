@@ -110,22 +110,22 @@
     <div class="row"><span class="lbl"></span><button id="pair">Pair bridge</button></div>
     <p class="note lblnote" id="pairStatus"></p>
     <div class="row"><span class="lbl">Lights</span><select data-key="Group" id="zone"></select></div>
-    <p class="note lblnote">Rooms and zones of your bridge. Only colour lights take part; plugs and white lights never do.</p>
+    <p class="note lblnote">Rooms and zones of your bridge. Only color lights take part; plugs and white lights never do.</p>
   </div>
 
   <!-- Volume -->
   <div class="box" data-for="volume">
-    <h4>Settings</h4>
-    <div class="row"><span class="lbl">Step per click</span>
+    <h4>Volume</h4>
+    <div class="row"><span class="lbl">Volume step</span>
       <select data-key="VolumeStep"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   </div>
 
   <!-- Latency -->
   <div class="box" data-for="latency">
-    <h4>Settings</h4>
+    <h4>Live delay</h4>
     <div class="row"><span class="lbl">Start delay</span><input type="number" data-key="BaseLatency" min="0" max="300" step="1"><span class="muted">sec</span></div>
     <p class="note lblnote">The delay you set in MultiViewer for live streams (e.g. 40). MultiViewer doesn't report it, so enter it here.</p>
-    <div class="row"><span class="lbl">Step per click</span>
+    <div class="row"><span class="lbl">Delay step</span>
       <select data-key="LatencyStep"><option value="1">1 second</option><option value="2">2 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
     <div class="row"><span class="lbl">Push does</span>
       <select data-key="LatencyPush"><option value="live">Go live</option><option value="pause">Pause / play</option></select></div>
@@ -134,7 +134,7 @@
 
   <!-- Go live -->
   <div class="box" data-for="live">
-    <h4>Settings</h4>
+    <h4>Go live</h4>
     <div class="row"><label class="check"><input type="checkbox" data-key="LiveSyncAll">Bring all other players along</label></div>
     <p class="note">The onboards and extra feeds jump with the main screen.</p>
   </div>
@@ -147,7 +147,7 @@
 
   <!-- Pause -->
   <div class="box" data-for="pause">
-    <h4>Settings</h4>
+    <h4>Pause</h4>
     <div class="row"><label class="check"><input type="checkbox" data-key="PauseAll">Pause all players</label></div>
     <p class="note">Off: only the main screen pauses.</p>
     <h4>F1 Party</h4>
@@ -208,7 +208,7 @@ const HELP = {
     ctl('Press', 'The main stream 10 seconds back, to see something again. Your onboards follow, and as the F1 Party host the whole party does.') +
     shows('Grey while there is no stream.'),
   hide:
-    ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimises the F1 windows and mutes everything; press again to bring it all back.') +
+    ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimizes the F1 windows and mutes everything; press again to bring it all back.') +
     ctl('Hold 1 s', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop, nothing new is started (it would open in the wrong place).') +
     shows('<b>…</b> while refreshing. <b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
   invite:
@@ -229,7 +229,7 @@ const HELP = {
     shows('The five lights come on one by one during the countdown.'),
   mode:
     ctl('Press', 'Starts F1: its own desktop, MultiViewer and Ultimate F1 Viewer in place, the flags and the layout. Already running? Nothing happens.') +
-    ctl('Double-press', 'Hides F1 (windows minimised, streams muted). Again to bring it back.') +
+    ctl('Double-press', 'Hides F1 (windows minimized, streams muted). Again to bring it back.') +
     ctl('Hold 1 s', 'Closes F1: lights back to normal, apps closed, back to desktop 1.') +
     shows('Shows <b>…</b> while busy and <b>HID</b> while hidden.'),
   session:
@@ -239,7 +239,7 @@ const HELP = {
     ctl('Press', 'Flags on the lights on or off.') +
     ctl('Turn', 'Flag brightness.') +
     ctl('Push', 'Flags on or off.') +
-    ctl('Touch', 'Tests all colours.') +
+    ctl('Touch', 'Tests all colors.') +
     shows('Your Hue lights show the track status: yellow, Safety Car/VSC (orange), red and the chequered flag; then green briefly and back to your own lighting.'),
   zone:
     ctl('Turn', 'Chooses which lights show the flags: the rooms and zones of your Hue bridge.') +

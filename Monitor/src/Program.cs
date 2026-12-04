@@ -10,7 +10,8 @@ internal sealed class Ctx
     public JsonObject Settings { get; set; } = new();
     public string? Hash;
     public CancellationTokenSource? Pending;
-    public bool LongFired;
+    public bool LongFired, Pressed;
+    public int Clicks;
     public DateTime LastSeen = DateTime.UtcNow;
 }
 
@@ -184,7 +185,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// While a button shows a PlayStation input, the PC has no keyboard or mouse activity, so Windows would turn the
+    /// While a button shows a second device (such as a console), the PC has no keyboard or mouse activity, so Windows would turn the
     /// screens off and could even sleep (which stops OBS). The wake request is only held for monitors that answered
     /// the last DDC read, so an unplugged or unreachable screen never keeps the PC awake.
     /// </summary>
@@ -192,11 +193,11 @@ internal static class Program
     {
         bool awake = Remembered.Values.Any(c =>
             Bool(c, "keepAwake", true) && Str(c, "monitor", "") is { Length: > 0 } key && _connected.Contains(key) &&
-            Current.TryGetValue(key, out var cur) && InputDevice(c, cur) == "ps5");
+            Current.TryGetValue(key, out var cur) && IsSecondDevice(c, cur));
         _wantAwake = awake;
         ApplyPrimary();
         if (awake != _awake || !_awakeLogged)
-            Log.Write($"keep awake: {(awake ? "on (PlayStation input)" : "off")} | buttons {Remembered.Count} | " +
+            Log.Write($"keep awake: {(awake ? "on (second device on screen)" : "off")} | buttons {Remembered.Count} | " +
                       string.Join(", ", Remembered.Values.Select(c => Str(c, "monitor", "") is { Length: > 0 } k && Current.TryGetValue(k, out var v)
                           ? $"{InputName(c, v)}={InputDevice(c, v)}" : "?")));
         _awake = awake; _awakeLogged = true;
@@ -206,7 +207,7 @@ internal static class Program
     private static DateTime _primaryQuietUntil;
 
     /// <summary>
-    /// While a button with "main display during PS5" shows a PlayStation input, that other monitor becomes the Windows
+    /// While a button with "main display while a second device is on screen" shows such an input, that other monitor becomes the Windows
     /// main display (system tray); back on the PC input the original main display returns. Desktop icons are put back
     /// where they were each time. The state is kept on disk so a plugin restart can still switch back.
     /// </summary>
@@ -214,12 +215,12 @@ internal static class Program
     {
         _primary ??= Primary.Load();
         if (DateTime.UtcNow < _primaryQuietUntil) return;   // let Windows settle after a switch
-        // Only buttons with a fresh, successful reading count. "PS5" switches to the target; switching back needs a
-        // positive non-PS5 reading, so a monitor that briefly drops out of one poll can never make the screens flap.
+        // Only buttons with a fresh, successful reading count. A second device switches to the target; switching back needs a
+        // positive reading of this PC (or an unused input), so a monitor that briefly drops out of one poll can never make the screens flap.
         var readings = Remembered.Values
             .Where(c => Str(c, "primaryOnPs5", "").Length > 0 && Str(c, "monitor", "") is { Length: > 0 } key &&
                         _connected.Contains(key) && Current.TryGetValue(key, out _))
-            .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: InputDevice(c, Current[Str(c, "monitor", "")]) == "ps5"))
+            .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: IsSecondDevice(c, Current[Str(c, "monitor", "")])))
             .ToList();
         string want = readings.FirstOrDefault(r => r.Ps5).Target ?? "";
         bool backOnPc = readings.Count > 0 && readings.All(r => !r.Ps5);
@@ -301,12 +302,29 @@ internal static class Program
     private static string InputDevice(Ctx c, int code)
     {
         string configured = Mapped(c, "devices", code) ?? "auto";
-        if (configured != "auto") return configured is "pc" or "ps5" ? configured : "none";
+        if (configured != "auto") return Art.Devices.Contains(configured) ? configured : "none";
         string name = InputName(c, code);
-        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"(^|\W)(ps\s*5|p5|playstation|console)(\W|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "ps5";
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"(^|\W)(ps\s*5|p5|playstation)(\W|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "ps5";
+        foreach (var (device, words) in AutoNames)
+            if (System.Text.RegularExpressions.Regex.IsMatch(name, @"(^|\W)(" + words + @")(\W|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return device;
         if (System.Text.RegularExpressions.Regex.IsMatch(name, @"(^|\W)(pc|computer|desktop)(\W|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "pc";
         return "none";
     }
+
+    /// <summary>A second device (a console, laptop or anything else that is not this PC) is on this input.</summary>
+    private static bool IsSecondDevice(Ctx c, int code) => InputDevice(c, code) is not ("pc" or "none");
+
+    /// <summary>Input names that set the device on Automatic.</summary>
+    private static readonly (string Device, string Words)[] AutoNames =
+    {
+        ("xbox", @"xbox|series\s*[xs]"),
+        ("switch", @"switch|nintendo"),
+        ("steamdeck", @"steam\s*deck|rog\s*ally|legion\s*go"),
+        ("laptop", @"laptop|notebook|macbook|work\s*laptop"),
+        ("googletv", @"google\s*tv|chromecast"),
+        ("media", @"apple\s*tv|shield|fire\s*tv|roku|media\s*player"),
+        ("other", @"console|retro|gamecube|wii"),
+    };
 
     /// <summary>Inputs the button cycles through. Until the user ticks some, only the current one counts, so a press can never land on an empty input.</summary>
     private static List<int> Enabled(Ctx c, string key)
@@ -386,29 +404,76 @@ internal static class Program
 
     private static void CancelPending(Ctx c) { c.Pending?.Cancel(); c.Pending = null; }
 
+    /// <summary>
+    /// What a gesture does: next, previous, pc (straight to this PC's input), second (straight to a second device)
+    /// or none. Older keys stored only "previous" (double / long / none); that is where their gestures start.
+    /// </summary>
+    private static string Gesture(Ctx c, string key)
+    {
+        var old = Str(c, "previous", "double");
+        return Str(c, key, key switch
+        {
+            "click" => "next",
+            "doubleClick" => old == "double" ? "previous" : "none",
+            "hold" => old == "long" ? "previous" : "none",
+            _ => "none",
+        });
+    }
+
     private static void KeyDown(Ctx c)
     {
-        if (Str(c, "previous", "double") != "long") return;
+        c.Pressed = true;
+        if (c.Pending != null && c.Clicks > 0) return;  // second press of a double-click
         c.LongFired = false;
-        After(c, 500, () => { c.Pending = null; c.LongFired = true; return Step(c, -1); });
+        c.Clicks = 0;
+        if (Gesture(c, "hold") == "none") return;
+        After(c, 500, () => { c.Pending = null; c.LongFired = true; return Do(c, Gesture(c, "hold")); });
     }
 
     private static async Task KeyUp(Ctx c)
     {
-        switch (Str(c, "previous", "double"))
+        c.Pressed = false;
+        if (c.LongFired) { c.LongFired = false; return; }
+        CancelPending(c);
+        c.Clicks++;
+        // Without a double-click gesture a click acts at once.
+        if (c.Clicks >= 2 || Gesture(c, "doubleClick") == "none")
         {
-            case "long":
-                CancelPending(c);
-                if (!c.LongFired) await Step(c, +1);
-                break;
-            case "double":
-                if (c.Pending != null) { CancelPending(c); await Step(c, -1); }
-                else After(c, 300, () => { c.Pending = null; return Step(c, +1); });
-                break;
-            default:
-                await Step(c, +1);
-                break;
+            var g = c.Clicks >= 2 ? "doubleClick" : "click";
+            c.Clicks = 0;
+            await Do(c, Gesture(c, g));
+            return;
         }
+        After(c, 300, () => { c.Pending = null; c.Clicks = 0; return Do(c, Gesture(c, "click")); });
+    }
+
+    private static Task Do(Ctx c, string gesture) => gesture switch
+    {
+        "next" => Step(c, +1),
+        "previous" => Step(c, -1),
+        "pc" => Jump(c, pc: true),
+        "second" => Jump(c, pc: false),
+        _ => Task.CompletedTask,
+    };
+
+    /// <summary>Straight to this PC's input, or to the (next) input with a second device on it.</summary>
+    private static async Task Jump(Ctx c, bool pc)
+    {
+        var key = Str(c, "monitor", "");
+        var list = Enabled(c, key);
+        int cur = Current.GetValueOrDefault(key, -1);
+        int pcInput = Int(c, "pcInput", -1);
+        int target;
+        if (pc) target = pcInput > 0 && list.Contains(pcInput) ? pcInput : list.FirstOrDefault(i => InputDevice(c, i) == "pc", -1);
+        else
+        {
+            var seconds = list.Where(i => i != pcInput && IsSecondDevice(c, i)).ToList();
+            int at = seconds.IndexOf(cur);
+            target = seconds.Count == 0 ? -1 : seconds[(at + 1) % seconds.Count];
+        }
+        if (target < 0) { await Alert(c); return; }
+        if (target == cur) return;
+        await SwitchTo(c, target);
     }
 
     private static Task Alert(Ctx c) => Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
@@ -421,7 +486,13 @@ internal static class Program
 
         int index = list.IndexOf(Current.GetValueOrDefault(key, -1));
         int next = index < 0 ? 0 : (index + direction + list.Count) % list.Count;
-        int target = list[next];
+        await SwitchTo(c, list[next]);
+    }
+
+    private static async Task SwitchTo(Ctx c, int target)
+    {
+        var key = Str(c, "monitor", "");
+        var list = Enabled(c, key);
 
         // Optional, per button: take the monitor out of Windows while it shows another device than this PC.
         int pcInput = Int(c, "pcInput", -1);
@@ -498,7 +569,7 @@ internal static class Program
         if (p["piLog"] != null) { Log.Write("pi file: " + p["piLog"]); return; }
 
         bool changed = false;
-        foreach (var field in new[] { "monitor", "previous", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5" })
+        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
 
@@ -562,7 +633,7 @@ internal static class Program
             {
                 ["monitor"] = key, ["monitors"] = monitors, ["inputs"] = inputs,
                 ["current"] = Current.GetValueOrDefault(key, -1),
-                ["previous"] = Str(c, "previous", "double"),
+                ["click"] = Gesture(c, "click"), ["doubleClick"] = Gesture(c, "doubleClick"), ["hold"] = Gesture(c, "hold"),
                 ["showText"] = Bool(c, "showText", true),
                 ["detach"] = Bool(c, "detach", false),
                 ["pcInput"] = Int(c, "pcInput", -1),

@@ -12,6 +12,8 @@ internal sealed class Ctx
     public bool LayoutSet;
     public CancellationTokenSource? Hold;
     public bool HoldFired, RotatedWhileDown;
+    public int Clicks;
+    public CancellationTokenSource? ClickTimer;
     public string? Overlay;
     public string SdTitle = ""; // the title typed in Stream Deck itself
     public DateTime OverlayUntil;
@@ -198,15 +200,37 @@ internal static class Program
                 break;
             case "dialDown":
                 c.HoldFired = false; c.RotatedWhileDown = false;
-                StartHold(c);
+                c.ClickTimer?.Cancel(); c.ClickTimer = null;
+                if (c.Clicks == 0 && Gesture(c, "hold") != "none") StartHold(c);
                 break;
             case "dialUp":
                 c.Hold?.Cancel(); c.Hold = null;
-                if (!c.HoldFired && !c.RotatedWhileDown) await Press(c);
+                if (c.HoldFired || c.RotatedWhileDown) { c.Clicks = 0; break; }
+                c.Clicks++;
+                // Without a double-click gesture a press acts at once.
+                if (c.Clicks >= 2 || Gesture(c, "press2") == "none")
+                {
+                    var key = c.Clicks >= 2 ? "press2" : "press1";
+                    c.Clicks = 0;
+                    await Do(c, Gesture(c, key));
+                }
+                else
+                {
+                    var cts = c.ClickTimer = new CancellationTokenSource();
+                    _ = Task.Run(async () =>
+                    {
+                        try { await Task.Delay(300, cts.Token); } catch (OperationCanceledException) { return; }
+                        await Locked(async () =>
+                        {
+                            if (cts.IsCancellationRequested) return;
+                            c.ClickTimer = null; c.Clicks = 0;
+                            await Do(c, Gesture(c, "press1"));
+                        });
+                    });
+                }
                 break;
             case "touchTap":
-                if (payload?["hold"]?.GetValue<bool>() == true) await ResetVolume(c);
-                else await Press(c);
+                await Do(c, Gesture(c, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"));
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = c.Id;
@@ -232,7 +256,7 @@ internal static class Program
             {
                 if (cts.IsCancellationRequested || c.RotatedWhileDown) return;
                 c.HoldFired = true;
-                await ResetVolume(c);
+                await Do(c, Gesture(c, "hold"));
             });
         });
     }
@@ -268,6 +292,30 @@ internal static class Program
         Sound.SetDiscordVolume(next / 100f);
         c.DiscordUntil = DateTime.UtcNow.AddSeconds(2);
         await Flash(c, "Discord");
+    }
+
+    /// <summary>What a gesture does: mute (or start OBS), discord (mute Discord), default (default volume) or none.</summary>
+    private static string Gesture(Ctx c, string key) => Str(c, key, key switch
+    {
+        "press1" or "tap" => "mute",
+        "hold" or "touchHold" => "default",
+        _ => "none",
+    });
+
+    private static Task Do(Ctx c, string gesture) => gesture switch
+    {
+        "mute" => Press(c),
+        "discord" => ToggleDiscord(c),
+        "default" => ResetVolume(c),
+        _ => Task.CompletedTask,
+    };
+
+    private static async Task ToggleDiscord(Ctx c)
+    {
+        if (!Sound.HasDiscord) Sound.Refresh();
+        if (Sound.DiscordMuted is not { } muted) { await Flash(c, "No Discord"); return; }
+        Sound.SetDiscordMute(!muted);
+        await Flash(c, muted ? "Discord on" : "Discord muted");
     }
 
     private static async Task Press(Ctx c)
@@ -360,8 +408,17 @@ internal static class Program
 
     private static async Task OnPi(Ctx c, JsonObject p)
     {
+        if (p["iconLib"] != null)
+        {
+            await Send(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
+                ["payload"] = new JsonObject { ["iconLibrary"] = IconLibrary.All() },
+            });
+            return;
+        }
         bool changed = false;
-        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", "pressedTurn", "discordStep" })
+        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -402,6 +459,8 @@ internal static class Program
                 ["accentLogo"] = Bool(c, "accentLogo", true),
                 ["pressedTurn"] = Str(c, "pressedTurn", "discord") == "fine" ? "fine" : "discord",
                 ["discordStep"] = Int(c, "discordStep", 5).ToString(),
+                ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
+                ["tap"] = Gesture(c, "tap"), ["touchHold"] = Gesture(c, "touchHold"),
                 ["discordStatus"] = Sound.HasDiscord ? $"Found ({(int)Math.Round((Sound.DiscordVolume ?? 0f) * 100f)}%)" : "Not running",
                 ["discordOk"] = Sound.HasDiscord,
                 ["videoSource"] = Str(c, "videoSource", "PS5 beeld"),

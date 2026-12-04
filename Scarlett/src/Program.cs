@@ -51,6 +51,11 @@ internal sealed class Ctx
     public bool Encoder;
     public string? Layout, ArtId, LastJson, KeyHash;
     public readonly Dictionary<string, string> Sent = new();
+
+    // Click, double-click and hold detection
+    public bool Pressed, HoldFired;
+    public int Count, Seq;
+    public DateTime LastUp = DateTime.MinValue;
 }
 
 /// <summary>
@@ -162,8 +167,9 @@ internal sealed class Plugin
         }
         if (ev == "willDisappear" && id != null) { _contexts.Remove(id); return; }
 
-        // Keys inside a Multi Action fire keyDown without ever sending willAppear.
-        if (ev == "keyDown" && id != null && action != null) { EnsureStarted(); await Press(action, id); return; }
+        // Keys inside a Multi Action fire keyDown without ever sending willAppear: those simply switch.
+        if (ev == "keyDown" && id != null && action != null && (action != SwitchAction || !_contexts.ContainsKey(id)))
+        { EnsureStarted(); await Press(action, id); return; }
         if (id == null || !_contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -177,12 +183,16 @@ internal sealed class Plugin
                 _masterVolume.Adjust(payload!["ticks"]!.GetValue<int>() * _scarlett.VolumeStep);
                 await RenderAsync(ctx);
                 break;
+            case "keyDown":
             case "dialDown":
-                await Press(ctx.Action, id);
+                OnDown(ctx);
+                break;
+            case "keyUp":
+            case "dialUp":
+                await OnUp(ctx);
                 break;
             case "touchTap":
-                if (payload?["hold"]?.GetValue<bool>() == true) _masterVolume.ToggleMute();
-                else await Press(ctx.Action, id);
+                await Do(ctx, Gesture(ctx, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"));
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
@@ -194,6 +204,67 @@ internal sealed class Plugin
             case "sendToPlugin":
                 await OnPiMessage(ctx, payload ?? new());
                 break;
+        }
+    }
+
+    // ---------- gestures (Scarlett Switch key and dial) ----------
+
+    private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>What a gesture does: switch, speakers, headphones, mute (Windows volume) or none.</summary>
+    private static string Gesture(Ctx c, string key) => Str(c, key, key switch
+    {
+        "press1" or "tap" => "switch",
+        "touchHold" => "mute",
+        _ => "none",
+    });
+
+    private void OnDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.HoldFired = false;
+        if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
+        c.Count++;
+        int seq = ++c.Seq;
+        if (c.Count == 1 && Gesture(c, "hold") != "none")
+            _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
+            {
+                if (c.Seq != seq || !c.Pressed) return;
+                c.HoldFired = true;
+                await Do(c, Gesture(c, "hold"));
+            }));
+    }
+
+    private async Task OnUp(Ctx c)
+    {
+        c.Pressed = false;
+        c.LastUp = DateTime.UtcNow;
+        int seq = ++c.Seq;
+        if (c.HoldFired) { c.Count = 0; return; }
+        // Without a double-click gesture a click acts at once.
+        if (c.Count >= 2 || Gesture(c, "press2") == "none")
+        {
+            var key = c.Count >= 2 ? "press2" : "press1";
+            c.Count = 0;
+            await Do(c, Gesture(c, key));
+            return;
+        }
+        _ = Task.Delay(ClickWindow).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Seq != seq || c.Pressed) return;
+            c.Count = 0;
+            await Do(c, Gesture(c, "press1"));
+        }));
+    }
+
+    private async Task Do(Ctx c, string gesture)
+    {
+        switch (gesture)
+        {
+            case "switch": await Press(c.Action, c.Id); break;
+            case "speakers": await Press(SpeakersAction, c.Id); break;
+            case "headphones": await Press(HeadphonesAction, c.Id); break;
+            case "mute": _masterVolume.ToggleMute(); await RenderAsync(c); break;
         }
     }
 
@@ -391,7 +462,7 @@ internal sealed class Plugin
         }
 
         bool perAction = false;
-        foreach (var key in new[] { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle" })
+        foreach (var key in new[] { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -430,6 +501,9 @@ internal sealed class Plugin
                 ["iconHeadphones"] = Str(c, "iconHeadphones", ""),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
+                ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
+                ["tap"] = Gesture(c, "tap"), ["touchHold"] = Gesture(c, "touchHold"),
+                ["switchAction"] = c.Action == SwitchAction,
                 ["status"] = StatusText(_outputs.Status),
                 ["ready"] = _outputs.Status == LinkStatus.Ready,
                 ["device"] = d == null ? "—" : $"{d.Name} (gen {d.Generation})",

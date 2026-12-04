@@ -3,7 +3,7 @@
     "Name": "F1 Race Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.30.9.0",
+    "Version": "1.30.10.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Race Control",
@@ -23,7 +23,7 @@
         {
             "UUID": "com.stan.f1.mode",
             "Name": "F1 Mode",
-            "Tooltip": "Press: start F1 (own desktop, apps in place, flags, layout). Double-press: hide or show. Hold 1 s: close everything.",
+            "Tooltip": "Press: start F1. Double-press: hide or show. Hold 1 s: close everything.",
             "Icon": "images/action-mode",
             "Controllers": [
                 "Keypad"
@@ -39,7 +39,7 @@
         {
             "UUID": "com.stan.f1.session",
             "Name": "Session",
-            "Tooltip": "Shows time remaining or laps, or the weather. Press: open the session on track with its layout, otherwise switch clock/weather.",
+            "Tooltip": "Time or laps remaining, or the weather. Press: next page, or open the session on track.",
             "Icon": "images/action-session",
             "Controllers": [
                 "Keypad"
@@ -127,7 +127,7 @@
         {
             "UUID": "com.stan.f1.latency",
             "Name": "Live delay",
-            "Tooltip": "Delay behind live (or replay offset): 0s, -40s, +3s. Turn: shift. Push: go live or pause (setting). Touch: the other one.",
+            "Tooltip": "Delay behind live. Turn: shift. Push: go live or pause. Touch: the other one.",
             "Icon": "images/action-latency",
             "Controllers": [
                 "Encoder"
@@ -168,7 +168,7 @@
         {
             "UUID": "com.stan.f1.sync",
             "Name": "Party",
-            "Tooltip": "F1 Party. Press: start a party, or sync (a host syncs everyone). Double-press: copy the party code. Triple-press: Discord invite. Hold 1 s: leave the party.",
+            "Tooltip": "F1 Party. Press: start or sync. 2x: copy the code. 3x: Discord invite. Hold 1 s: leave.",
             "Icon": "images/action-sync",
             "Controllers": [
                 "Keypad"
@@ -216,7 +216,7 @@
         {
             "UUID": "com.stan.f1.race",
             "Name": "Race",
-            "Tooltip": "Press: open your Race setup in MultiViewer and Ultimate F1 Viewer, best of the rest filled in. Hold 1 s: close everything.",
+            "Tooltip": "Press: open your Race setup in MultiViewer and Ultimate F1 Viewer. Hold 1 s: close everything.",
             "Icon": "images/action-race",
             "Controllers": [
                 "Keypad"
@@ -231,7 +231,7 @@
         {
             "UUID": "com.stan.f1.quali",
             "Name": "Quali",
-            "Tooltip": "Press: open your Qualifying setup in MultiViewer and Ultimate F1 Viewer, best of the rest filled in. Hold 1 s: close everything.",
+            "Tooltip": "Press: open your Quali setup in MultiViewer and Ultimate F1 Viewer. Hold 1 s: close everything.",
             "Icon": "images/action-quali",
             "Controllers": [
                 "Keypad"
@@ -246,7 +246,7 @@
         {
             "UUID": "com.stan.f1.start",
             "Name": "Start together",
-            "Tooltip": "F1 Party: the five start lights for the whole party, then everyone plays at the same moment. Starts a party when you are not in one.",
+            "Tooltip": "F1 Party: five start lights, then everyone plays at the same moment.",
             "Icon": "images/action-start",
             "Controllers": [
                 "Keypad"
@@ -262,7 +262,7 @@
         {
             "UUID": "com.stan.f1.replay",
             "Name": "Replay",
-            "Tooltip": "Press: the main stream 10 seconds back, to see it again. The onboards follow; as the F1 Party host, the whole party does.",
+            "Tooltip": "Press: the stream 10 seconds back; the onboards (and as host, the party) follow.",
             "Icon": "images/action-replay",
             "Controllers": [
                 "Keypad"
@@ -278,7 +278,7 @@
         {
             "UUID": "com.stan.f1.hide",
             "Name": "Hide",
-            "Tooltip": "Press: with F1 on its own desktop, over to your first desktop (where F1 Party is) and back; otherwise minimise F1's windows and mute everything, and back. Hold 1 s (the key's edge fills up): refresh the stuck streams and start missing ones again; a guest in an F1 Party then syncs to the host.",
+            "Tooltip": "Press: hide F1 and mute it, press again to bring it back. Hold 1 s: refresh stuck or missing streams.",
             "Icon": "images/action-hide",
             "Controllers": [
                 "Keypad"
@@ -294,7 +294,7 @@
         {
             "UUID": "com.stan.f1.refresh",
             "Name": "Refresh",
-            "Tooltip": "Refresh the streams in MultiViewer: the stuck ones reload and missing ones start again (the same as holding Hide); a guest in an F1 Party then syncs to the host.",
+            "Tooltip": "Reload stuck streams and start missing ones again (same as holding Hide).",
             "Icon": "images/action-refresh",
             "Controllers": [
                 "Keypad"
@@ -326,7 +326,7 @@
         {
             "UUID": "com.stan.f1.close",
             "Name": "Start / end session",
-            "Tooltip": "With F1 Party: no session open → F1 Party opens on its calendar to pick one; a session open → end it (streams, apps, desktop, lights and taskbar back; the party stays). Without F1 Party: close F1.",
+            "Tooltip": "No session open: pick one in F1 Party. Session open: end it (streams, apps, lights and taskbar back).",
             "Icon": "images/action-close",
             "Controllers": [
                 "Keypad"

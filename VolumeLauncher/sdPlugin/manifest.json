@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open and for any app (with a media screen), and keys that start, minimize and close games and apps with their logo and playtime. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.7.0.0",
+  "Version": "3.8.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -29,7 +29,7 @@
     {
       "UUID": "com.stan.gamevolume.app",
       "Name": "App Volume",
-      "Tooltip": "Dial for the volume of one app, such as Discord or Chrome. When the app plays something it shows title, picture, play/pause and a timeline. Turn: volume, pressed turn: seek 5 seconds. Click, double-click, triple-click and hold: your choice.",
+      "Tooltip": "Dial for the volume of one app, such as Discord or Chrome. When the app plays something it shows title, picture, play/pause and a timeline. Turn: volume, pressed turn: seek. Click, double-click, triple-click and hold: your choice.",
       "Icon": "images/action-app",
       "Controllers": ["Encoder"],
       "States": [{ "Image": "images/key-app", "ShowTitle": true }],

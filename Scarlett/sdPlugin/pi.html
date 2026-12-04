@@ -17,6 +17,10 @@
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
   .status { padding: 6px 8px; border-radius: 4px; background: #3a2626; color: #ff9a9a; margin: 2px 0 8px; }
+  details.adv { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.adv > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; list-style: none; }
+  details.adv > summary::before { content: '▸ '; }
+  details.adv[open] > summary::before { content: '▾ '; }
   .status.ok { background: #333; color: #fff; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
@@ -29,12 +33,24 @@
 <body>
   <h4 class="first">Status</h4>
   <div id="status" class="status">Connecting…</div>
+  <div id="statusDetails">
   <div class="row"><span class="lbl">Device</span><span id="device">—</span></div>
   <div class="row"><span class="lbl">MIDI port</span><span id="port">—</span></div>
+  </div>
+
+  <div id="controlSection" class="hide">
+    <h4>Controls</h4>
+    <div class="row"><label>Click</label><select id="press1" class="gesture"></select></div>
+    <div class="row"><label>Double-click</label><select id="press2" class="gesture"></select></div>
+    <div class="row"><label>Hold</label><select id="hold" class="gesture"></select></div>
+    <div class="touchOnly"><div class="row"><label>Tap screen</label><select id="tap" class="gesture"></select></div>
+    <div class="row"><label>Long touch</label><select id="touchHold" class="gesture"></select></div></div>
+    <p class="muted">Set double-click to Nothing and a click switches at once. Mute is the Windows volume.</p>
+  </div>
 
   <div id="deviceSection" class="hide">
     <h4>Dial</h4>
-    <div class="row"><span class="lbl">Look</span><div class="seg" data-group="look">
+    <div class="row"><span class="lbl">Style</span><div class="seg" data-group="look">
       <button value="player">Player</button><button value="classic">Classic</button></div></div>
     <p class="muted">Player matches the media and Spotify dials, with the device name as title. Classic shows an icon, a title and a volume bar.</p>
     <div class="row"><label>Speakers</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
@@ -74,13 +90,15 @@
   <div id="volumeSection" class="hide">
     <h4>Volume</h4>
     <div class="row"><label>Volume step</label>
-      <select id="volumeStep"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></div>
-    <p class="muted">Turning the dial changes the Windows volume. Long touch on the screen: mute.</p>
+      <select id="volumeStep"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+    <p class="muted">Turning the dial changes the Windows volume.</p>
   </div>
 
-  <h4>MIDI</h4>
+  <details class="adv">
+  <summary>Advanced: MIDI</summary>
   <div class="row"><label>Port name</label><input type="text" id="midiPort" list="ports"><datalist id="ports"></datalist></div>
   <div class="row"><span class="lbl"></span><button id="reapply">Apply again</button></div>
+  </details>
 
 <script>
 let ws, uuid, actionId = '';
@@ -145,8 +163,19 @@ window.addEventListener('message', e => {
   else if (d.type === 'close') closeLibrary();
 });
 
+const GESTURES = [['switch', 'Switch'], ['speakers', 'Speakers'], ['headphones', 'Headphones'], ['mute', 'Mute'], ['none', 'Nothing']];
+document.querySelectorAll('.gesture').forEach(s => {
+  s.innerHTML = GESTURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  s.addEventListener('change', () => send({ [s.id]: s.value }));
+});
+
 function apply(p) {
-  $('status').textContent = p.status;
+  // All fine: one line. Something missing: the device and port, to see what.
+  $('status').textContent = p.ready ? 'Ready' + (p.device && p.device !== '—' ? ' · ' + p.device : '') : p.status;
+  $('statusDetails').classList.toggle('hide', !!p.ready);
+  $('controlSection').classList.toggle('hide', !p.switchAction);
+  document.querySelector('.touchOnly').classList.toggle('hide', !p.encoder);
+  for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) $(k).value = p[k];
   $('status').className = 'status' + (p.ready ? ' ok' : '');
   $('device').textContent = p.device;
   $('port').textContent = p.port;

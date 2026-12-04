@@ -24,6 +24,7 @@
   .seg button:first-child { border-radius: 3px 0 0 3px; }
   .seg button:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
   .seg button.on { background: #0070D1; border-color: #0070D1; color: #fff; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -36,17 +37,25 @@
   <div class="row"><label for="title">Title</label><input type="text" id="title" placeholder="PlayStation 5"></div>
   <div class="row"><span class="lbl">Icon</span><div class="file">
     <span id="iconName">Default</span>
-    <label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
-    <input type="file" id="iconFile" accept="image/png,image/jpeg"></div></div>
+    <button id="iconLib">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
+    <input type="file" id="iconFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  <div id="libPanel" class="hide"></div>
   <div class="row"><span class="lbl">PlayStation blue</span>
     <label class="check"><input type="checkbox" id="accentBar">Bar</label>
     <label class="check" style="margin-left:14px"><input type="checkbox" id="accentLogo">Logo</label></div>
 
   <h4>Volume</h4>
-  <div class="row"><label for="step">Turn step</label>
+  <div class="row"><label for="step">Volume step</label>
     <select id="step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <div class="row"><label for="defaultVolume">Default</label><input type="number" id="defaultVolume" min="0" max="100" step="5"><span style="margin-left:6px">%</span></div>
-  <p class="muted">Turn: PS5 volume. Press or tap: mute, or start OBS when it is closed. Hold: back to the default volume.</p>
+  <div class="row"><label for="defaultVolume">Default volume</label><input type="number" id="defaultVolume" min="0" max="100" step="1"><span style="margin-left:6px">%</span></div>
+
+  <h4>Controls</h4>
+  <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="press2">Double-click</label><select id="press2" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="tap">Tap screen</label><select id="tap" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
+  <p class="muted">Turn: PS5 volume. Set double-click to Nothing and a click acts at once.</p>
 
   <h4>Pressed turn</h4>
   <div class="row"><span class="lbl">Controls</span><div class="seg" id="pressedTurn">
@@ -61,6 +70,7 @@
   <p class="muted">On or off is read from the picture and sound of these sources. Without the OBS WebSocket only the sound counts.<br>
   The dial only changes what you hear (OBS and Discord in the Windows volume mixer), not your stream or recording.</p>
 
+<script src="iconlib.js"></script>
 <script>
 let ws, uuid, actionId;
 const $ = id => document.getElementById(id);
@@ -91,6 +101,7 @@ function apply(p) {
   if (!focused($('title'))) $('title').value = p.title;
   if (!focused($('defaultVolume'))) $('defaultVolume').value = p.defaultVolume;
   $('accentBar').checked = !!p.accentBar;
+  for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) if (!focused($(k))) $(k).value = p[k];
   $('accentLogo').checked = !!p.accentLogo;
   $('discordStatus').textContent = p.discordStatus; $('discordStatus').classList.toggle('ok', !!p.discordOk);
   setPressedTurn(p.pressedTurn);
@@ -109,6 +120,7 @@ function setPressedTurn(v) {
   $('discordRow').style.display = $('discordHelp').style.display = discord ? '' : 'none';
 }
 for (const b of $('pressedTurn').children) b.addEventListener('click', () => { setPressedTurn(b.dataset.v); send({ pressedTurn: b.dataset.v }); });
+document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
 $('discordStep').addEventListener('change', e => send({ discordStep: e.target.value }));
 $('step').addEventListener('change', e => send({ step: e.target.value }));
 $('accentBar').addEventListener('change', e => send({ accentBar: e.target.checked }));
@@ -117,6 +129,7 @@ $('defaultVolume').addEventListener('change', e => send({ defaultVolume: Math.ma
 $('videoSource').addEventListener('change', e => send({ videoSource: e.target.value }));
 $('audioSource').addEventListener('change', e => send({ audioSource: e.target.value }));
 $('iconFile').addEventListener('change', e => { if (e.target.value) send({ icon: filePath(e.target.value) }); e.target.value = ''; });
+$('iconLib').addEventListener('click', () => IconLib.open(send, 'PlayStation 5', path => send({ icon: path })));
 $('iconClear').addEventListener('click', () => send({ icon: ' ' }));
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
@@ -126,7 +139,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }));
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.event === 'sendToPropertyInspector') apply(m.payload);
+    if (m.event === 'sendToPropertyInspector') { if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload); }
   };
 }
 </script>

@@ -258,6 +258,13 @@ internal static class SpotifyAudio
         return value;
     }
 
+    /// <summary>Sets every Spotify audio session to this volume (0–100) without touching mute.</summary>
+    public static void Set(int percent)
+    {
+        var value = Math.Clamp(percent, 0, 100) / 100f;
+        foreach (var (_, c) in Sessions()) try { c.SimpleAudioVolume.Volume = value; } catch { }
+    }
+
     public static void ToggleMute()
     {
         var mute = !Muted();
