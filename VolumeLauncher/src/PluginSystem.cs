@@ -1,0 +1,418 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace GameVolume;
+
+/// <summary>
+/// The Windows volume itself: the System Volume dial, the System Key, the Output Device key and the Microphone key.
+/// Each extra of the dial and System Key (what plays, switching output, a volume limit, a fixed level, microphone)
+/// can be turned on and off per dial or key.
+/// </summary>
+internal sealed partial class Plugin
+{
+    private const string SystemAction = "com.stan.gamevolume.system";
+    private const string SystemKeyAction = "com.stan.gamevolume.systemkey";
+    private const string OutputKeyAction = "com.stan.gamevolume.outputkey";
+    private const string MicKeyAction = "com.stan.gamevolume.mickey";
+
+    /// <summary>The app whose media Windows shows now, for System Volume dials and keys that show what plays.</summary>
+    private string? _systemApp;
+
+    /// <summary>The output device before the last switch, so an Output Device key for one device can switch back.</summary>
+    private string? _previousOutput;
+
+    private static bool IsSystem(Ctx c) => c.Action is SystemAction or SystemKeyAction or OutputKeyAction or MicKeyAction;
+    private static bool IsVolumeSystem(Ctx c) => c.Action is SystemAction or SystemKeyAction;
+    private static bool IsMediaDial(Ctx c) => c.Action == AppAction || IsVolumeSystem(c);
+
+    /// <summary>The app a media dial shows: its own app, or for the System Volume dial the app Windows shows as playing.</summary>
+    private string DialApp(Ctx c) => IsVolumeSystem(c) ? _systemApp ?? "" : Str(c, "app", "");
+
+    /// <summary>An extra of the System Volume dial or key; all are on until turned off.</summary>
+    private static bool Feature(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : true;
+
+    /// <summary>The output device the dial is set to, or null for Windows' default device.</summary>
+    private static string? DeviceId(Ctx c) => Str(c, "device", "") is { Length: > 0 } d ? d : null;
+
+    private static int Preset(Ctx c) => int.TryParse(Str(c, "presetLevel", "25"), out var p) ? Math.Clamp(p, 0, 100) : 25;
+
+    private static string GestureDefault(Ctx c, string gesture) => (c.Action, gesture) switch
+    {
+        (OutputKeyAction, "singleAction") => "device",
+        (MicKeyAction, "singleAction") => "micmute",
+        (OutputKeyAction or MicKeyAction, "holdAction") => "soundsettings",
+        (OutputKeyAction or MicKeyAction, _) => "none",
+        (SystemAction or SystemKeyAction, "singleAction") => "mute",
+        (SystemAction or SystemKeyAction, "doubleAction") => "device",
+        (SystemAction or SystemKeyAction, "holdAction") => "preset",
+        (SystemAction or SystemKeyAction, "tripleAction") => "none",
+        (_, "singleAction") => "mute",
+        (_, "doubleAction") => "window",
+        (_, "tripleAction") => c.Action == AppAction ? "previous" : "none",
+        (_, "holdAction") => "close",
+        _ => "dial",
+    };
+
+    private static string Gesture(Ctx c, string gesture) => Str(c, gesture, GestureDefault(c, gesture));
+
+    /// <summary>The highest volume allowed on a device, when this dial's limit is on.</summary>
+    private static float Limit(Ctx c, string? deviceId) =>
+        Feature(c, "featureLimit") && deviceId != null && G.DeviceLimits.TryGetValue(deviceId, out var max) ? max : 1f;
+
+    private (int Volume, bool Muted) DialVolume(Ctx c)
+    {
+        if (IsSystem(c))
+        {
+            var level = SystemAudio.Level(DeviceId(c));
+            return ((int)Math.Round((level?.Volume ?? 0f) * 100f), level?.Muted ?? false);
+        }
+        var sessions = SessionsFor(c);
+        return ((int)Math.Round((AudioSessions.Volume(sessions) ?? 0f) * 100f), sessions.Count > 0 && AudioSessions.Muted(sessions));
+    }
+
+    /// <summary>Every two seconds: a device above its limit (raised with the keyboard, say) goes back down to it.</summary>
+    private void EnforceLimits()
+    {
+        var targets = _contexts.Values.Where(c => IsVolumeSystem(c) && Feature(c, "featureLimit"))
+            .Select(c => DeviceId(c) ?? SystemAudio.DefaultId()).OfType<string>().Distinct().ToList();
+        foreach (var id in targets)
+        {
+            if (!G.DeviceLimits.TryGetValue(id, out var max) || max >= 1f) continue;
+            if (SystemAudio.Level(id) is { } level && level.Volume > max + 0.005f) SystemAudio.SetVolume(id, max);
+        }
+    }
+
+    // ---------- turning and gestures ----------
+
+    private async Task RotateSystem(Ctx c, int ticks, bool pressed)
+    {
+        if (pressed && Feature(c, "featureMic"))
+        {
+            var mic = SystemAudio.Microphone();
+            if (mic == null) { await ShowOverlay(c, "No microphone"); return; }
+            var set = SystemAudio.SetMicrophone(MathF.Round((mic.Value.Volume + ticks * Step(c) / 100f) * 100f) / 100f);
+            await ShowOverlay(c, $"Mic {Math.Round((set ?? 0f) * 100)}%");
+            return;
+        }
+        if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
+        {
+            await Seek(c, playing, ticks);
+            return;
+        }
+        var id = DeviceId(c);
+        if (SystemAudio.Level(id) is not { } level) return;
+        var max = Limit(c, id ?? SystemAudio.DefaultId());
+        var v = MathF.Round(Math.Clamp(level.Volume + ticks * Step(c) / 100f, 0f, max) * 100f) / 100f;
+        SystemAudio.SetVolume(id, v);
+        if (level.Muted && ticks > 0) SystemAudio.SetMute(id, false);
+        ShowVolumeBriefly(c);
+        if (ticks > 0 && max < 1f && v >= max - 0.001f) await ShowOverlay(c, $"Limit {Math.Round(max * 100)}%");
+        else await RenderDial(c);
+    }
+
+    private async Task ToggleSystemMute(Ctx c)
+    {
+        var id = DeviceId(c);
+        if (SystemAudio.Level(id) is not { } level) return;
+        SystemAudio.SetMute(id, !level.Muted);
+        ShowVolumeBriefly(c);
+        await RenderSystemAll();
+    }
+
+    /// <summary>
+    /// Switches Windows' output device. An Output Device key set to one device switches to it, and back to the
+    /// device before when it already is the one in use. Otherwise: the next device of the chosen ones.
+    /// </summary>
+    private async Task SwitchOutput(Ctx c)
+    {
+        if (c.Action != OutputKeyAction && !Feature(c, "featureSwitch")) return;
+        var all = SystemAudio.Outputs();
+        var current = SystemAudio.DefaultId();
+        OutputDevice? next;
+        if (c.Action == OutputKeyAction && Str(c, "target", "") is { Length: > 0 } target)
+        {
+            next = target != current
+                ? all.FirstOrDefault(d => d.Id == target)
+                : all.FirstOrDefault(d => d.Id == _previousOutput && d.Id != current) ?? Cycle(c, all).FirstOrDefault(d => d.Id != current);
+            if (next == null) { await Alert(c); return; }
+        }
+        else
+        {
+            var cycle = Cycle(c, all);
+            if (cycle.Count < 2) { await Alert(c); return; }
+            int i = cycle.FindIndex(d => d.Id == current);
+            next = cycle[(i + 1) % cycle.Count];
+        }
+        if (!SystemAudio.SetDefault(next.Id)) { await Alert(c); return; }
+        _previousOutput = current;
+        SettingsStore.Log("output: " + next.Name);
+        if (c.Encoder || c.Action == SystemKeyAction) await ShowOverlay(c, "→ " + next.Name);
+        await RenderSystemAll();
+    }
+
+    /// <summary>The devices output switching goes through: the ones ticked in the settings, or all of them.</summary>
+    private static List<OutputDevice> Cycle(Ctx c, List<OutputDevice> all)
+    {
+        var chosen = Str(c, "switchDevices", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        var list = all.Where(d => chosen.Contains(d.Id)).ToList();
+        return list.Count >= 2 ? list : all;
+    }
+
+    private async Task GoToPreset(Ctx c)
+    {
+        if (!Feature(c, "featurePreset")) return;
+        var id = DeviceId(c);
+        var level = Math.Min(Preset(c) / 100f, Limit(c, id ?? SystemAudio.DefaultId()));
+        SystemAudio.SetVolume(id, level);
+        SystemAudio.SetMute(id, false);
+        ShowVolumeBriefly(c);
+        await ShowOverlay(c, $"Volume {Math.Round(level * 100)}%");
+    }
+
+    private async Task ToggleMicFor(Ctx c)
+    {
+        var muted = Microphone.ToggleMute();
+        if (muted == null) { await Alert(c); return; }
+        if (c.Encoder) await SendAsync(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
+        await RenderSystemAll();
+    }
+
+    private static void OpenSoundSettings()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true }); }
+        catch (Exception e) { SettingsStore.Log("sound settings: " + e.Message); }
+    }
+
+    private Task Alert(Ctx c) => SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+
+    /// <summary>Volume, output and microphone are shared: one change shows on every system dial and key.</summary>
+    private async Task RenderSystemAll()
+    {
+        foreach (var x in _contexts.Values.Where(IsSystem).ToList()) await RenderDial(x);
+    }
+
+    // ---------- drawing ----------
+
+    private async Task RenderSystem(Ctx c)
+    {
+        if (c.Action == OutputKeyAction) { await RenderOutputKey(c); return; }
+        if (c.Action == MicKeyAction) { await RenderMicKey(c); return; }
+        if (MediaFor(c) is { } media)
+        {
+            if (c.Encoder) await RenderMedia(c, media);
+            else await RenderSystemKeyMedia(c, media);
+            return;
+        }
+
+        var device = SystemAudio.Device(DeviceId(c));
+        var level = SystemAudio.Level(DeviceId(c));
+        int volume = (int)Math.Round((level?.Volume ?? 0f) * 100f);
+        bool muted = level?.Muted ?? false;
+        var name = device?.Name ?? "No output";
+        if (device != null && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
+        var deviceIcon = Icons.Get(device?.Headphones == true ? "headphones" : "speakers");
+        var mic = Feature(c, "featureMic") ? SystemAudio.Microphone() : null;
+        string? overlay = null;
+        if (c.Overlay != null)
+        {
+            if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
+        }
+
+        if (!c.Encoder)
+        {
+            var svg = KeySvg(overlay ?? name, deviceIcon, level != null && !muted, muted,
+                level == null ? "—" : muted ? "Mute" : $"{volume}%", level == null ? null : volume,
+                mic is { Muted: true } ? Icons.Get("micOff") : null);
+            await SetKeyImage(c, svg);
+            return;
+        }
+
+        const string layout = "layouts/system-player.json";
+        if (c.Layout != layout)
+        {
+            c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+        }
+        var items = new Dictionary<string, JsonObject>
+        {
+            ["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = device == null ? 0.4 : 1 },
+            ["name"] = new() { ["value"] = name },
+            ["status"] = new() { ["value"] = overlay ?? device?.Adapter ?? "" },
+            // Microphone on: bright; muted: dim with a stroke through it.
+            ["mic"] = new() { ["value"] = Icons.Get(mic is { Muted: true } ? "micOff" : "mic"), ["opacity"] = mic == null ? 0 : mic.Value.Muted ? 0.5 : 1 },
+            ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
+            ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
+            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
+        };
+        await SendChanged(c, items);
+    }
+
+    private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
+    {
+        var payload = new JsonObject();
+        foreach (var (key, value) in items)
+        {
+            var json = value.ToJsonString();
+            if (c.MediaSent.GetValueOrDefault(key) == json) continue;
+            c.MediaSent[key] = json;
+            payload[key] = value;
+        }
+        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private async Task RenderSystemKeyMedia(Ctx c, MediaInfo m)
+    {
+        var app = DialApp(c);
+        var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app);
+        var art = _art.ForExe("app:" + app.ToLowerInvariant(), exe) ?? _art.NoGame;
+        var (color, badge) = AppIdentity(app, m);
+        var show = Indicators(c);
+        if (!show.Timeline) color = null;
+        if (!show.Logo) badge = null;
+        bool muted = SystemAudio.Level(DeviceId(c))?.Muted ?? false;
+        int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{m.Cover?.Length}|{color}|{badge}|{muted}";
+        if (hash == c.KeyHash) return;
+        c.KeyHash = hash;
+        var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+    }
+
+    /// <summary>Output Device key: the device in use, or the key's own device (bright when in use, dim with a stroke when not).</summary>
+    private async Task RenderOutputKey(Ctx c)
+    {
+        var all = SystemAudio.Outputs();
+        var current = SystemAudio.DefaultId();
+        var target = Str(c, "target", "");
+        var shown = target.Length > 0 ? all.FirstOrDefault(d => d.Id == target) : all.FirstOrDefault(d => d.Id == current);
+        bool active = shown != null && shown.Id == current;
+        var name = shown?.Name ?? (target.Length > 0 ? "Not connected" : "No output");
+        if (shown != null && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
+        var icon = Icons.Get(shown?.Headphones == true ? "headphones" : "speakers");
+        // Following the device in use: always bright. One device: bright only while that one is in use.
+        bool bright = target.Length == 0 ? shown != null : active;
+        var subtitle = Feature(c, "showAdapter") && shown != null ? shown.Adapter : "";
+        await SetKeyImage(c, KeySvg(name, icon, bright, !bright, subtitle, null, null, bigIcon: true));
+    }
+
+    /// <summary>Microphone key: bright microphone while it is on, dim with a stroke while muted, and its level.</summary>
+    private async Task RenderMicKey(Ctx c)
+    {
+        var mic = SystemAudio.Microphone();
+        bool on = mic is { Muted: false };
+        var name = Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom ? custom : mic == null ? "No mic" : on ? "Mic on" : "Muted";
+        var level = mic == null ? "" : Feature(c, "showLevel") ? $"{Math.Round(mic.Value.Volume * 100)}%" : "";
+        await SetKeyImage(c, KeySvg(name, Icons.Get(on ? "mic" : "micOff"), on, false, level, null, null, bigIcon: true));
+    }
+
+    private async Task SetKeyImage(Ctx c, string svg)
+    {
+        if (svg == c.KeyHash) return;
+        c.KeyHash = svg;
+        var image = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+    }
+
+    /// <summary>
+    /// A system key: name on top, the icon in the middle, a value below and an optional volume bar, like the other keys.
+    /// Off: dim, with a stroke through the icon.
+    /// </summary>
+    internal static string KeySvg(string name, string icon, bool bright, bool strike, string value, int? bar, string? corner, bool bigIcon = false)
+    {
+        var sb = new StringBuilder();
+        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\"><rect width=\"144\" height=\"144\" fill=\"#000\"/>");
+        var main = bright ? "#FFFFFF" : "#777777";
+        sb.Append(Text(KeyMedia.Fit(name, 18, true), 72, 27, 18, main, 600));
+        int size = bigIcon ? (value.Length > 0 ? 62 : 74) : 50;
+        int top = bigIcon ? 38 : 36;
+        sb.Append(InlineIcon(icon, (144 - size) / 2, top, size, bright ? 1 : 0.4));
+        if (strike)
+            sb.Append($"<path d=\"M{72 - size / 2 - 2} {top - 2}L{72 + size / 2 + 2} {top + size + 2}\" stroke=\"#000\" stroke-width=\"9\" stroke-linecap=\"round\"/>")
+              .Append($"<path d=\"M{72 - size / 2 - 2} {top - 2}L{72 + size / 2 + 2} {top + size + 2}\" stroke=\"#777777\" stroke-width=\"4\" stroke-linecap=\"round\"/>");
+        if (corner != null) sb.Append(InlineIcon(corner, 10, 100, 20, 0.7)); // beside the value, clear of the name
+        if (value.Length > 0)
+        {
+            int y = bar != null ? 119 : 128;
+            int fontSize = bigIcon ? 17 : 26;
+            sb.Append(Text(KeyMedia.Fit(value, fontSize, false), 72, y, fontSize, bright ? "#FFFFFF" : "#8C8C8C", bigIcon ? 400 : 600));
+        }
+        if (bar != null)
+        {
+            sb.Append("<rect x=\"12\" y=\"129\" width=\"120\" height=\"6\" rx=\"3\" fill=\"#4D4D4D\"/>");
+            if (bar > 0)
+                sb.Append($"<rect x=\"12\" y=\"129\" width=\"{Math.Max(6, 120 * Math.Clamp(bar.Value, 0, 100) / 100)}\" height=\"6\" rx=\"3\" fill=\"{(bright ? "#FFFFFF" : "#555555")}\"/>");
+        }
+        sb.Append("</svg>");
+        return sb.ToString();
+    }
+
+    private static string Text(string value, int x, int y, int size, string fill, int weight) =>
+        $"<text x=\"{x}\" y=\"{y}\" text-anchor=\"middle\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
+
+    /// <summary>An icon (an SVG data URL from Icons) drawn into the key's SVG at the given place and size.</summary>
+    private static string InlineIcon(string dataUrl, int x, int y, int size, double opacity)
+    {
+        try
+        {
+            var svg = dataUrl.StartsWith("data:")
+                ? Encoding.UTF8.GetString(Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]))
+                : File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", dataUrl));
+            var box = Regex.Match(svg, "viewBox=\"[\\d.]+ [\\d.]+ (?<w>[\\d.]+) [\\d.]+\"");
+            double w = box.Success ? double.Parse(box.Groups["w"].Value, System.Globalization.CultureInfo.InvariantCulture) : 24;
+            var inner = Regex.Match(svg, "<svg[^>]*>(?<i>.*)</svg>", RegexOptions.Singleline).Groups["i"].Value;
+            var scale = (size / w).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            var op = opacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            return $"<g transform=\"translate({x},{y}) scale({scale})\" opacity=\"{op}\">{inner}</g>";
+        }
+        catch { return ""; }
+    }
+
+    // ---------- settings panel ----------
+
+    private async Task SendSystemPi(Ctx c)
+    {
+        var outputs = new JsonArray();
+        foreach (var d in SystemAudio.Outputs())
+            outputs.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter });
+        var resolved = DeviceId(c) ?? SystemAudio.DefaultId();
+        var payload = new JsonObject
+        {
+            ["outputs"] = outputs,
+            ["device"] = Str(c, "device", ""),
+            ["target"] = Str(c, "target", ""),
+            ["defaultId"] = SystemAudio.DefaultId(),
+            ["limitFor"] = resolved != null ? SystemAudio.Device(resolved)?.Name : null,
+            ["limit"] = resolved != null && G.DeviceLimits.TryGetValue(resolved, out var max) ? (int)Math.Round(max * 100) : null,
+            ["presetLevel"] = Preset(c),
+            ["switchDevices"] = Str(c, "switchDevices", ""),
+            ["mediaStyle"] = Str(c, "mediaStyle", "player") is "background" or "compact" ? Str(c, "mediaStyle", "player") : "player",
+            ["accentPlay"] = Indicators(c).Play,
+            ["accentTimeline"] = Indicators(c).Timeline,
+            ["accentLogo"] = Indicators(c).Logo,
+            ["titleMode"] = Str(c, "titleMode", "app"),
+            ["customTitle"] = Str(c, "customTitle", ""),
+            ["step"] = Str(c, "step", "2"),
+            ["seekStep"] = SeekStep(c).ToString(),
+            ["episodeArt"] = G.EpisodeArt,
+        };
+        foreach (var f in new[] { "featureMedia", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "showAdapter", "showLevel" })
+            payload[f] = Feature(c, f);
+        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" })
+            payload[g] = Gesture(c, g);
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = payload,
+        });
+    }
+
+    /// <summary>The volume limit typed in the settings, for the device the dial controls.</summary>
+    private static void SetLimit(Ctx c, string value)
+    {
+        var id = DeviceId(c) ?? SystemAudio.DefaultId();
+        if (id == null) return;
+        if (int.TryParse(value, out var pct) && pct is > 0 and < 100) G.DeviceLimits[id] = pct / 100f;
+        else G.DeviceLimits.Remove(id);
+    }
+}

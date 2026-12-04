@@ -66,7 +66,7 @@ public static class KeyMedia
         $"<text x=\"{x}\" y=\"{y}\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
 
     /// <summary>Shortens text with "…" so it fits the key (128 px wide), measured with the same font.</summary>
-    private static string Fit(string text, int size, bool bold)
+    internal static string Fit(string text, int size, bool bold)
     {
         text = text.Trim();
         using var bmp = new Bitmap(1, 1);

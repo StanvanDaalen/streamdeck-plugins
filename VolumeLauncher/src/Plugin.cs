@@ -25,7 +25,7 @@ internal sealed class Ctx
     public bool SeekSending, SeekPending;
 }
 
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private const string GameAction = "com.stan.gamevolume.game";
     private const string AppAction = "com.stan.gamevolume.app";
@@ -164,13 +164,20 @@ internal sealed class Plugin
         {
             await Task.Delay(1000);
             List<string> apps = new();
+            List<string> audible = new();
+            bool system = false;
             await WithGate(() =>
             {
                 apps = _contexts.Values.Where(c => c.Action == AppAction && MediaStyle(c) != "off")
                     .Select(c => Str(c, "app", "")).Where(a => a.Length > 0)
                     .Concat(_launcher.MediaApps()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                system = _contexts.Values.Any(c => IsVolumeSystem(c) && MediaStyle(c) != "off");
+                audible = _audio.All.Select(x => x.Process).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 return Task.CompletedTask;
             });
+            // The System Volume dial shows whatever Windows shows as playing (outside the gate: never holds up presses).
+            var systemApp = system ? await MediaControl.CurrentAppAsync(audible) : null;
+            if (systemApp != null && !apps.Contains(systemApp, StringComparer.OrdinalIgnoreCase)) apps.Add(systemApp);
             await WithGate(() =>
             {
                 // An app that had no audio yet: pick up its new audio quickly, so the chosen level applies at once.
@@ -193,6 +200,11 @@ internal sealed class Plugin
                     await _launcher.MediaChanged(app);
                 });
             }
+            await WithGate(async () =>
+            {
+                _systemApp = systemApp;
+                await RenderSystemAll();
+            });
         }
     }
 
@@ -212,7 +224,7 @@ internal sealed class Plugin
         lock (c) { c.SeekPending = true; start = !c.SeekSending; c.SeekSending = true; }
         if (start)
         {
-            var app = Str(c, "app", "");
+            var app = DialApp(c);
             _ = Task.Run(async () =>
             {
                 while (true)
@@ -356,7 +368,7 @@ internal sealed class Plugin
         _ = Task.Delay(1500).ContinueWith(_ => WithGate(() => _contexts.ContainsKey(c.Id) ? RenderDial(c) : Task.CompletedTask));
     }
 
-    private static string MediaStyle(Ctx c) => Str(c, "mediaStyle", "player") switch
+    private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off" : Str(c, "mediaStyle", "player") switch
     {
         "background" => "background",
         "compact" => "compact",
@@ -365,7 +377,7 @@ internal sealed class Plugin
     };
 
     private MediaInfo? MediaFor(Ctx c) =>
-        c.Action == AppAction && MediaStyle(c) != "off" && Str(c, "app", "") is { Length: > 0 } app ? _media.GetValueOrDefault(app) : null;
+        IsMediaDial(c) && MediaStyle(c) != "off" && DialApp(c) is { Length: > 0 } app ? _media.GetValueOrDefault(app) : null;
 
     private void ShowVolumeBriefly(Ctx c)
     {
@@ -387,7 +399,7 @@ internal sealed class Plugin
     {
         var style = MediaStyle(c);
         var show = Indicators(c);
-        var (appColor, appBadge) = AppIdentity(Str(c, "app", ""), m);
+        var (appColor, appBadge) = AppIdentity(DialApp(c), m);
         var layout = style == "background" && show.Logo && appBadge != null ? "layouts/media-background-logo.json" : $"layouts/media-{style}.json";
         if (c.Layout != layout)
         {
@@ -395,12 +407,10 @@ internal sealed class Plugin
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
 
-        var app = Str(c, "app", "");
+        var app = DialApp(c);
         var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app);
         var art = _art.ForExe("app:" + app.ToLowerInvariant(), exe) ?? _art.NoGame;
-        var sessions = SessionsFor(c);
-        int volume = (int)Math.Round((AudioSessions.Volume(sessions) ?? 0f) * 100f);
-        bool muted = sessions.Count > 0 && AudioSessions.Muted(sessions);
+        var (volume, muted) = DialVolume(c);
         bool seeking = DateTime.UtcNow < c.SeekUntil;
         bool showVolume = !seeking && (muted || DateTime.UtcNow < c.VolumeUntil);
         bool timeline = (m.HasTimeline || m.Live) && !showVolume;
@@ -493,6 +503,7 @@ internal sealed class Plugin
         }
 
         ApplyAppPresets();
+        EnforceLimits();
 
         var found = _detector.FindCurrent(_game);
         if (found == null && _game != null && ++_missedScans < 2) found = _game; // ride out a brief window swap
@@ -558,7 +569,7 @@ internal sealed class Plugin
         c.RotatedWhilePressed = false;
         c.HoldFired = false;
         c.HoldTimer?.Cancel();
-        var hold = Str(c, "holdAction", "close");
+        var hold = Gesture(c, "holdAction");
         if (hold == "none") return;
 
         var cts = c.HoldTimer = new CancellationTokenSource();
@@ -596,7 +607,7 @@ internal sealed class Plugin
             await OpenApp(c);
             return;
         }
-        var actions = new[] { Str(c, "singleAction", "mute"), Str(c, "doubleAction", "window"), Str(c, "tripleAction", TripleDefault(c)) };        int most = actions[2] != "none" ? 3 : actions[1] != "none" ? 2 : 1;
+        var actions = new[] { Gesture(c, "singleAction"), Gesture(c, "doubleAction"), Gesture(c, "tripleAction") };        int most = actions[2] != "none" ? 3 : actions[1] != "none" ? 2 : 1;
         c.ClickTimer?.Cancel();
         c.ClickTimer = null;
         c.Clicks = Math.Min(c.Clicks + 1, most);
@@ -618,9 +629,8 @@ internal sealed class Plugin
         });
     }
 
-    private static string TripleDefault(Ctx c) => c.Action == AppAction ? "previous" : "none";
 
-    private Task Perform(Ctx c, string action) => action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
+    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action) : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
         "mute" => ToggleMute(c),
         "window" => ToggleWindow(c),
@@ -630,6 +640,20 @@ internal sealed class Plugin
         "fullscreen" => ToggleFullscreen(c),
         _ => Task.CompletedTask,
     };
+
+    private Task PerformSystem(Ctx c, string action)
+    {
+        switch (action)
+        {
+            case "mute": return ToggleSystemMute(c);
+            case "micmute": return ToggleMicFor(c);
+            case "device": return SwitchOutput(c);
+            case "preset": return GoToPreset(c);
+            case "soundsettings": OpenSoundSettings(); return Task.CompletedTask;
+            case "playpause" or "next" or "previous": return IsVolumeSystem(c) && Feature(c, "featureMedia") ? RunMedia(c, action) : Task.CompletedTask;
+            default: return Task.CompletedTask;
+        }
+    }
 
     /// <summary>Mutes or unmutes the Windows microphone; the dial confirms with a check mark (or an alert without a microphone).</summary>
     private async Task ToggleMic(Ctx c)
@@ -824,7 +848,7 @@ internal sealed class Plugin
 
     private async Task RunMedia(Ctx c, string action)
     {
-        var process = c.Action == AppAction ? Str(c, "app", "") : DialGame(c)?.ExePath is { } exe ? Path.GetFileNameWithoutExtension(exe) : "";
+        var process = IsMediaDial(c) ? DialApp(c) : DialGame(c)?.ExePath is { } exe ? Path.GetFileNameWithoutExtension(exe) : "";
         if (process.Length == 0) return;
         if (_media.GetValueOrDefault(process) is { Muted: true } muted)
         {
@@ -834,7 +858,7 @@ internal sealed class Plugin
             return;
         }
         var status = await MediaControl.RunAsync(process, action);
-        if (status != null && c.Action == AppAction && MediaStyle(c) != "off")
+        if (status != null && IsMediaDial(c) && MediaStyle(c) != "off")
         {
             // The media screen shows the result itself (play/pause icon, new title): refresh it right away.
             await Task.Delay(250);
@@ -977,10 +1001,16 @@ internal sealed class Plugin
             case "dialUp":
                 await OnDialUp(ctx);
                 break;
+            case "keyDown":
+                OnDialDown(ctx);
+                break;
+            case "keyUp":
+                await OnDialUp(ctx);
+                break;
             case "touchTap":
                 // The screen has its own gestures, or ("dial", the default) does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
-                    await Perform(ctx, Str(ctx, "touchHoldAction", "dial") is var th && th != "dial" ? th : Str(ctx, "holdAction", "close"));
+                    await Perform(ctx, Str(ctx, "touchHoldAction", "dial") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
                 else if (Str(ctx, "tapAction", "dial") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
                 break;
@@ -1018,6 +1048,8 @@ internal sealed class Plugin
             c.HoldTimer = null;
             if (c.Overlay == Closing) c.Overlay = null;
         }
+
+        if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
 
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
         {
@@ -1096,6 +1128,7 @@ internal sealed class Plugin
 
     private async Task ToggleMute(Ctx c)
     {
+        if (IsSystem(c)) { await ToggleSystemMute(c); return; }
         var app = c.Action == AppAction ? Str(c, "app", "") : "";
         if (app.Length > 0 && _media.GetValueOrDefault(app) is { Muted: true } muted)
         {
@@ -1127,6 +1160,7 @@ internal sealed class Plugin
     private async Task RenderDial(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return;
+        if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
         if (c.Action == AppAction && Str(c, "idleStyle", "player") == "player" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
@@ -1258,11 +1292,14 @@ internal sealed class Plugin
             if (node is not JsonValue v) continue;
             switch (key)
             {
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction":
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                    or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
+                    or "showAdapter" or "showLevel" or "presetLevel" or "switchDevices":
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
                 case "piLog": SettingsStore.Log("pi file: " + v); break;
+                case "limit": SetLimit(c, v.ToString()); break;
                 case "startFavorite": G.StartOnFavorite = v.GetValue<bool>(); break;
                 case "favorite":
                     if (FavoriteKey(c) is { } favKey)
@@ -1327,6 +1364,7 @@ internal sealed class Plugin
 
     private async Task SendPi(Ctx c)
     {
+        if (IsSystem(c)) { await SendSystemPi(c); return; }
         var apps = new JsonArray();
         var appNames = new SortedSet<string>(_knownAppExe.Keys, StringComparer.OrdinalIgnoreCase);
         foreach (var a in appNames) apps.Add(a);
@@ -1357,10 +1395,10 @@ internal sealed class Plugin
                 ["theme"] = Str(c, "theme", "standard"),
                 ["step"] = Str(c, "step", "2"),
                 ["seekStep"] = SeekStep(c).ToString(),
-                ["singleAction"] = Str(c, "singleAction", "mute"),
-                ["doubleAction"] = Str(c, "doubleAction", "window"),
-                ["tripleAction"] = Str(c, "tripleAction", TripleDefault(c)),
-                ["holdAction"] = Str(c, "holdAction", "close"),
+                ["singleAction"] = Gesture(c, "singleAction"),
+                ["doubleAction"] = Gesture(c, "doubleAction"),
+                ["tripleAction"] = Gesture(c, "tripleAction"),
+                ["holdAction"] = Gesture(c, "holdAction"),
                 ["tapAction"] = Str(c, "tapAction", "dial"),
                 ["touchHoldAction"] = Str(c, "touchHoldAction", "dial"),
                 ["startFavorite"] = G.StartOnFavorite,

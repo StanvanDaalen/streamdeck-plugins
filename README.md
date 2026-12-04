@@ -6,7 +6,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 
 | Plugin | File | What it's for |
 |---|---|---|
-| [Volume & Launcher](#volume--launcher) | `VolumeLauncher.streamDeckPlugin` | Volume dials for games and apps, and keys that start, hide and close games and apps |
+| [Volume & Launcher](#volume--launcher) | `VolumeLauncher.streamDeckPlugin` | Volume dials for games, apps and Windows, keys that start, hide and close games and apps, and keys for output device and microphone |
 | [Scarlett Switch](#scarlett-switch) | `ScarlettSwitch.streamDeckPlugin` | Switch a Focusrite Scarlett between speakers and headphones |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
@@ -29,7 +29,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 ## Volume & Launcher
 
-Volume dials for the game you are playing and for any app, and keys to start, hide and close games and apps. Everything shares one game library: a custom name or logo for a game shows up right away on every dial and key of that game.
+Volume dials for the game you are playing, for any app and for Windows itself, keys to start, hide and close games and apps, and keys for the Windows volume, output device and microphone. Everything shares one game library: a custom name or logo for a game shows up right away on every dial and key of that game.
 
 Games are found automatically through Steam, Epic, Xbox and Lunar Client. You can add other games yourself in the Game library.
 
@@ -63,6 +63,34 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 - **When the app plays nothing**: **Player** shows the app in the same style, with the volume; **Classic** is the original look with icon, title and volume bar (where the logo as background and the bar color can also be chosen). You can set the volume before the app makes a sound; it applies as soon as it does.
 - **App closed**: the dial shows "Open" with the app's name, and a click starts it.
 - **Title**: the app name or your own text.
+
+### System Volume (dial)
+
+Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device's name, its hardware below it, and the volume. Each extra below has its own switch under **Extras**; all are on to start with.
+
+- **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**).
+- **Click, double-click, triple-click and hold** (also tap and long touch): mute, switch output device, fixed level, mute microphone, play/pause, next, previous, sound settings or nothing. Only the gestures of extras that are on are offered. Default: click = mute, double-click = switch output device, hold = fixed level.
+- **Show what's playing**: whatever Windows shows as playing (Spotify, a YouTube video, …) appears on the dial like on App Volume, in the Player, Picture or Compact style, with the app's color and logo. Play/pause, next and previous work on that app. With nothing playing, the dial shows the volume.
+- **Switch output device**: a gesture switches Windows to the next output device, for music, games and calls at once. Tick the devices to switch between; with none ticked it goes through all of them.
+- **Volume limit**: a highest volume per device, for example 60% for a headset. The dial stops there, and the volume goes back down when it is raised elsewhere (keyboard, Windows).
+- **Fixed level**: a gesture sets the volume to one level, for example 25%, and unmutes.
+- **Microphone**: a pressed turn sets the microphone level, and a small microphone top right shows whether it is on (bright) or muted (dim with a stroke).
+
+### System Key (key)
+
+The System Volume dial as a key: the device in use with the volume and a volume bar, or what plays. The same extras and gestures (click, double-click, triple-click and hold). A small microphone bottom left shows when the microphone is muted.
+
+### Output Device (key)
+
+Switches the Windows output device.
+
+- **Next device** (default): each press goes to the next device, of the ones you tick; the key shows the device in use, with a speaker or headphones icon.
+- **One device**: choose it under **Switches to**. The key is bright while that device is in use and dim with a stroke while not; pressed again, it goes back to the device you used before.
+- **Gestures**: click switches; hold opens the Windows sound settings. Also: mute and mute microphone.
+
+### Microphone (key)
+
+Mutes the Windows microphone (the default recording device, and the communications microphone when that is another one, so Discord, Teams and games all stop hearing you). Bright while on, dim with a stroke while muted, with the microphone level below it (can be turned off). Hold opens the sound settings.
 
 ### Game Key (key)
 

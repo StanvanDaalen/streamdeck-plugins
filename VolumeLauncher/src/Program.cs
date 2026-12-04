@@ -59,6 +59,20 @@ internal static class Program
             File.WriteAllLines(mediaOut, lines);
             return 0;
         }
+        if (Arg("--system-test") is { } systemOut)
+        {
+            // Diagnostic: the output devices, the default one, its level, the microphone, and setting the
+            // current default again (changes nothing, but proves switching works).
+            var lines = SystemAudio.Outputs().Select(d => $"{d.Name} | {d.Adapter} | headphones={d.Headphones} | {d.Id}").ToList();
+            var current = SystemAudio.DefaultId();
+            lines.Add("default: " + current);
+            lines.Add("level: " + SystemAudio.Level(null));
+            lines.Add("microphone: " + SystemAudio.Microphone());
+            lines.Add("set default again: " + (current != null && SystemAudio.SetDefault(current)));
+            lines.Add("current app: " + await MediaControl.CurrentAppAsync(new[] { "spotify", "chrome", "msedge", "firefox" }));
+            File.WriteAllLines(systemOut, lines);
+            return 0;
+        }
         if (Arg("--close-test") is { } closeName)
         {
             var found = WindowControl.FindApp(closeName);

@@ -24,6 +24,8 @@ internal static class Icons
         // No official counterpart: always our own drawing, in the same 24px style.
         ["speakers"] = ("-", "images/media/speakers.svg"),
         ["headphones"] = ("-", "images/media/headphones.svg"),
+        ["mic"] = ("-", "images/media/mic.svg"),
+        ["micOff"] = ("-", "images/media/mic-off.svg"),
     };
 
     private static readonly Dictionary<string, string> Cache = new();

@@ -2,8 +2,8 @@
   "UUID": "com.stan.gamevolume",
   "Name": "Volume & Launcher",
   "Author": "Stan",
-  "Description": "Volume dials for the game that is open and for any app (with a media screen), and keys that start, minimize and close games and apps with their logo and playtime. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.8.2.0",
+  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, and keys for the Windows volume, output device and microphone. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
+  "Version": "3.9.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -40,6 +40,20 @@
       }
     },
     {
+      "UUID": "com.stan.gamevolume.system",
+      "Name": "System Volume",
+      "Tooltip": "Dial for the Windows volume: of the device in use, or of one device you choose. Shows what plays, switches output devices, has a volume limit, a fixed level and microphone control; each can be turned off. Turn: volume, pressed turn: microphone. Click, double-click, triple-click and hold: your choice.",
+      "Icon": "images/action-system",
+      "PropertyInspectorPath": "system.html",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/key-system", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/system-player.json",
+        "Icon": "images/action-system",
+        "TriggerDescription": { "Rotate": "Volume (pressed: microphone)", "Push": "Click, double-click or hold", "Touch": "Click, double-click or hold", "LongTouch": "Hold" }
+      }
+    },
+    {
       "UUID": "com.stan.gamevolume.gamekey",
       "Name": "Game Key",
       "Tooltip": "Key with the logo, name and playtime of the game that is open, or of one game you choose. Click: start, minimize or show. Hold 1 second: close.",
@@ -58,6 +72,36 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-appkey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.systemkey",
+      "Name": "System Key",
+      "Tooltip": "Key with the Windows volume and the device in use, or what plays. Click, double-click and hold each do what you choose: mute, switch output device, fixed level, microphone, play/pause or sound settings.",
+      "Icon": "images/action-system",
+      "PropertyInspectorPath": "system.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-system", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.outputkey",
+      "Name": "Output Device",
+      "Tooltip": "Key that switches the Windows output device: to the next one, or to one device you choose (bright while it is in use) and back. Hold: sound settings.",
+      "Icon": "images/action-outputkey",
+      "PropertyInspectorPath": "system.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-outputkey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.mickey",
+      "Name": "Microphone",
+      "Tooltip": "Key that mutes the Windows microphone: bright while it is on, dim with a stroke while muted. Hold: sound settings.",
+      "Icon": "images/action-mickey",
+      "PropertyInspectorPath": "system.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-mickey", "ShowTitle": false }]
     }
   ]
 }

@@ -97,6 +97,39 @@ public static class MediaControl
         return ids;
     }
 
+    private static readonly Dictionary<string, string> AppOfId = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The app whose media Windows shows now (the volume flyout's media card): the one that plays, else the one Windows
+    /// shows. Returned as a process name from the given apps (those with audio), or null.
+    /// </summary>
+    public static async Task<string?> CurrentAppAsync(IReadOnlyCollection<string> apps)
+    {
+        try
+        {
+            _manager ??= await Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+            var sessions = _manager.GetSessions();
+            var current = _manager.GetCurrentSession();
+            var ordered = sessions
+                .OrderByDescending(s => s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                .ThenByDescending(s => current != null && s.SourceAppUserModelId == current.SourceAppUserModelId);
+            foreach (var s in ordered)
+                if (AppFor(s.SourceAppUserModelId, apps) is { } app) return app;
+        }
+        catch (Exception e) { SettingsStore.Log("current media: " + e.Message); _manager = null; }
+        return null;
+    }
+
+    private static string? AppFor(string id, IReadOnlyCollection<string> apps)
+    {
+        if (AppOfId.TryGetValue(id, out var known) && apps.Contains(known, StringComparer.OrdinalIgnoreCase)) return known;
+        // "Spotify.exe", "Chrome.UserData.Profile10", "MSEdge": the process name is part of the id; the longest match wins.
+        var app = apps.Where(a => a.Length >= 3 && id.Contains(a, StringComparison.OrdinalIgnoreCase)).OrderByDescending(a => a.Length).FirstOrDefault()
+            ?? apps.FirstOrDefault(a => WindowAppIds(a).Contains(id));
+        if (app != null) AppOfId[id] = app;
+        return app;
+    }
+
     /// <summary>Runs the action and returns a short status for the dial, or null when the app plays no media.</summary>
     public static async Task<string?> RunAsync(string process, string action)
     {

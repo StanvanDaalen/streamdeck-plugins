@@ -21,6 +21,8 @@ public sealed class GlobalSettings
     /// <summary>Look up episode pictures on TVmaze for series whose service shows none.</summary>
     public bool EpisodeArt { get; set; } = true;
     public Dictionary<string, float> GameVolumes { get; set; } = new();
+    /// <summary>Highest volume (0-1) per output device id, for System Volume dials and keys with the limit on.</summary>
+    public Dictionary<string, float> DeviceLimits { get; set; } = new();
     public Dictionary<string, GameOverride> Overrides { get; set; } = new();
     public List<CustomGame> CustomGames { get; set; } = new();
     public HashSet<string> HiddenGames { get; set; } = new();
