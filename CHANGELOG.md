@@ -28,7 +28,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 - **Volume & Launcher**: **Lower Spotify while gaming** moved to the Better Spotify Dial. If Spotify was lowered when you update, it goes back to its normal volume.
-- **Volume & Launcher**: Game/Discord balance is now **Pressed turn** under Controls, and the game library is folded away so the settings are shorter.
+- **Volume & Launcher**: clearer settings: what the dial controls, display, controls and favorite volume first; the game library folded away and in a clearer order (pick a game, its name, logo, Not a game; adding a game starts with its .exe and fills in the name); online pictures and the Chrome extension (folded, with short steps) at the bottom; much less text. Game/Discord balance is now **Pressed turn** under Controls.
 - **Monitor**: the PlayStation section is now **Second device**: keeping the displays awake and the main display switch work for any device other than PC, not only a PS5. Your settings stay as they were.
 - **Scarlett Switch**: the status is one line when everything works; the MIDI settings are under Advanced.
 - **F1 Race Control**: shorter tooltips, and the settings headings name the key (Volume, Live delay, Go live, Pause) instead of "Settings". The README lists the keys that left the action list under Older keys.
