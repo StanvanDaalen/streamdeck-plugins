@@ -3,8 +3,11 @@ using NAudio.CoreAudioApi;
 
 namespace GameVolume;
 
-/// <summary>A Windows output device: its id, short name ("Speakers"), the hardware it is on, and whether it is worn.</summary>
-public sealed record OutputDevice(string Id, string Name, string Adapter, bool Headphones);
+/// <summary>
+/// A Windows output device: its id, its name and the line below it (your own, or Windows': "Speakers" on
+/// "Focusrite USB Audio"), Windows' own name and line, and whether it is worn (headphones, headset).
+/// </summary>
+public sealed record OutputDevice(string Id, string Name, string Adapter, bool Headphones, string AutoName, string AutoAdapter);
 
 /// <summary>
 /// The Windows volume itself: the volume and mute of an output device (the default one, or one you choose),
@@ -102,7 +105,29 @@ public static class SystemAudio
         }
         catch { }
         if (!worn) worn = System.Text.RegularExpressions.Regex.IsMatch(full, "headphone|headset|koptelefoon|hoofdtelefoon|earbud|buds", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return new OutputDevice(d.ID, name.Trim(), adapter.Trim(), worn);
+        name = English(name.Trim()); adapter = adapter.Trim();
+        var own = SettingsStore.Current.DeviceNames.GetValueOrDefault(d.ID);
+        return new OutputDevice(d.ID,
+            string.IsNullOrWhiteSpace(own?.Name) ? name : own.Name.Trim(),
+            string.IsNullOrWhiteSpace(own?.Label) ? adapter : own.Label.Trim(),
+            worn, name, adapter);
+    }
+
+    // Windows names devices in its own language; the plugin is in English.
+    private static readonly Dictionary<string, string> Words = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Luidsprekers"] = "Speakers", ["Luidspreker"] = "Speaker", ["Hoofdtelefoon"] = "Headphones", ["Koptelefoon"] = "Headphones",
+        ["Microfoon"] = "Microphone", ["Microfoonmatrix"] = "Microphone Array", ["Digitale audio"] = "Digital Audio",
+        ["Lautsprecher"] = "Speakers", ["Kopfhörer"] = "Headphones", ["Mikrofon"] = "Microphone",
+        ["Haut-parleurs"] = "Speakers", ["Casque"] = "Headphones", ["Altavoces"] = "Speakers", ["Auriculares"] = "Headphones",
+    };
+
+    private static string English(string name)
+    {
+        foreach (var (word, english) in Words)
+            if (name.StartsWith(word, StringComparison.OrdinalIgnoreCase) && (name.Length == word.Length || !char.IsLetter(name[word.Length])))
+                return english + name[word.Length..];
+        return name;
     }
 
     /// <summary>Makes a device the default for everything (music, games and calls), like choosing it in the volume flyout.</summary>
@@ -129,6 +154,14 @@ public static class SystemAudio
             : en.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
         return (d.AudioEndpointVolume.MasterVolumeLevelScalar, d.AudioEndpointVolume.Mute);
     }, "microphone");
+
+    /// <summary>The default microphone's name and hardware, or null.</summary>
+    public static OutputDevice? MicrophoneDevice() => With(en =>
+    {
+        if (!en.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) return null;
+        using var d = en.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+        return Describe(d);
+    }, "microphone name");
 
     /// <summary>Sets the microphone level (also of the communications microphone when that is another one); returns it.</summary>
     public static float? SetMicrophone(float value) => With<float?>(en =>

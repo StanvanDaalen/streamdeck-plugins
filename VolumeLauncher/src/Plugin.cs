@@ -18,7 +18,7 @@ internal sealed class Ctx
     public IntPtr MinimizedWindow;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public string? Overlay;
-    public DateTime OverlayUntil, VolumeUntil, SeekUntil;
+    public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
     public int Clicks;
     public TimeSpan SeekTarget;
@@ -1300,6 +1300,14 @@ internal sealed partial class Plugin
                     break;
                 case "piLog": SettingsStore.Log("pi file: " + v); break;
                 case "limit": SetLimit(c, v.ToString()); break;
+                case "deviceName" when p["renameId"]?.GetValue<string>() is { Length: > 0 } nameId:
+                    RenameDevice(nameId, v.GetValue<string>(), null);
+                    foreach (var x in _contexts.Values) x.KeyHash = null;
+                    break;
+                case "deviceLabel" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
+                    RenameDevice(labelId, null, v.GetValue<string>());
+                    foreach (var x in _contexts.Values) x.KeyHash = null;
+                    break;
                 case "startFavorite": G.StartOnFavorite = v.GetValue<bool>(); break;
                 case "favorite":
                     if (FavoriteKey(c) is { } favKey)

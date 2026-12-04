@@ -8,7 +8,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
-- **Volume & Launcher**: **System Volume** dial for the Windows volume, of the device in use or of one device you choose. Extras, each with its own switch: shows what Windows is playing (with play/pause), switches the output device, a volume limit per device, a fixed level, and the microphone (pressed turn: microphone level; a small microphone shows whether it is muted).
+- **Volume & Launcher**: **System Volume** dial for the Windows volume, of the device in use or of one device you choose. Extras, each with its own switch: shows what Windows is playing (with play/pause), switches the output device, a volume limit per device, a fixed level, and the microphone (pressed turn: the dial shows the microphone and sets its level). Output devices can get your own name and second line, shown on every System dial and key; Windows' own names are shown in English.
 - **Volume & Launcher**: **System Key**: the System Volume dial as a key.
 - **Volume & Launcher**: **Output Device** key: switches to the next output device, or to one device you choose and back (bright while that device is in use).
 - **Volume & Launcher**: **Microphone** key: mutes the Windows microphone, bright while on and dim with a stroke while muted.

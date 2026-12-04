@@ -36,41 +36,34 @@
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .hide { display: none !important; }
-  .sub { margin-left: 22px; }
-  .devs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+
+  /* On/off switches for the extras, with their options indented below them. */
+  .tog { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; min-height: 20px; cursor: pointer; color: #d8d8d8; }
+  .tog span { flex: 1; min-width: 0; }
+  .tog small { display: block; color: #8a8a8a; font-size: 11px; }
+  .sw { appearance: none; -webkit-appearance: none; flex: none; width: 30px; height: 16px; margin: 0; border-radius: 8px; background: #4a4a4a; position: relative; cursor: pointer; transition: background .15s; }
+  .sw::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #9a9a9a; transition: left .15s, background .15s; }
+  .sw:checked { background: #e6e6e6; }
+  .sw:checked::before { left: 16px; background: #1e1e1e; }
+  .sub { margin: 0 0 6px 2px; padding: 1px 0 1px 10px; border-left: 2px solid #3f3f3f; }
+  .sub .row > label:not(.check):first-child, .sub .lbl { flex-basis: 84px; }
+  .devs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .devs label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .devs input { margin: 0; flex: none; }
+  .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
+  .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
+  .row input[type=number] { flex: 0 0 64px; }
 </style>
 </head>
 <body>
-  <!-- What it controls -->
+  <!-- ===== System Volume dial and System Key ===== -->
   <div class="only vol">
-    <h4 class="first">Output</h4>
-    <div class="row"><label>Device</label><select id="device"></select></div>
-  </div>
-  <div class="only out">
-    <h4 class="first">Output device</h4>
-    <div class="row"><label>Switches to</label><select id="target"></select></div>
-    <p class="muted" id="targetHint"></p>
-    <div class="row" id="cycleRow"><span class="lbl">Between</span><div class="devs" id="cycleOut"></div></div>
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="showAdapter">Show the hardware name</label></div>
-  </div>
-  <div class="only mic">
-    <h4 class="first">Microphone</h4>
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="showLevel">Show the microphone level</label></div>
-    <p class="muted">Mutes the default recording device, and the communications microphone when that is another one.</p>
-  </div>
+    <h4 class="first">Device</h4>
+    <div class="row"><label>Controls</label><select id="device"></select></div>
+    <label class="tog"><span>Second line<small>The hardware, or your own text</small></span><input type="checkbox" class="sw" id="showAdapter"></label>
 
-  <!-- How it looks -->
-  <h4>Display</h4>
-  <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
-    <button value="app">Name</button><button value="custom">Custom text</button></div></div>
-  <div class="row hide" id="customTitleRow"><label>Custom title</label><input type="text" id="customTitle" placeholder="e.g. Headset"></div>
-
-  <!-- Extras, each with its own switch -->
-  <div class="only vol">
     <h4>Extras</h4>
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="featureMedia">Show what's playing</label></div>
+    <label class="tog"><span>Show what's playing</span><input type="checkbox" class="sw" id="featureMedia"></label>
     <div class="sub" id="mediaOpts">
       <div class="row only dial"><span class="lbl">Style</span><div class="seg" data-group="mediaStyle">
         <button value="player">Player</button><button value="background">Picture</button><button value="compact">Compact</button></div></div>
@@ -79,35 +72,47 @@
         <label><input type="checkbox" id="accentTimeline">Timeline</label>
         <label><input type="checkbox" id="accentLogo">Logo</label></div></div>
       <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label></div>
-      <p class="muted">Whatever Windows shows as playing (Spotify, YouTube, …), with play/pause. Nothing playing: the volume.</p>
     </div>
 
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="featureSwitch">Switch output device</label></div>
+    <label class="tog"><span>Switch output device</span><input type="checkbox" class="sw" id="featureSwitch"></label>
     <div class="sub" id="switchOpts">
       <div class="row"><span class="lbl">Between</span><div class="devs" id="cycleVol"></div></div>
-      <p class="muted">None ticked: all devices. Set a gesture to "Switch output device" below.</p>
+      <p class="muted">None ticked: all devices.</p>
     </div>
 
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="featureLimit">Volume limit</label></div>
+    <label class="tog"><span>Volume limit</span><input type="checkbox" class="sw" id="featureLimit"></label>
     <div class="sub" id="limitOpts">
-      <div class="row"><span class="lbl" id="limitFor">Max</span><input type="number" id="limit" min="1" max="99" placeholder="No limit"><span class="hint">%</span></div>
-      <p class="muted">Per device. Also holds when the volume is raised elsewhere.</p>
+      <div class="row"><label>Highest</label><input type="number" id="limit" min="1" max="99" placeholder="—"><span class="unit">%</span></div>
+      <p class="muted" id="limitFor"></p>
     </div>
 
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="featurePreset">Fixed level</label></div>
+    <label class="tog"><span>Fixed level</span><input type="checkbox" class="sw" id="featurePreset"></label>
     <div class="sub" id="presetOpts">
-      <div class="row"><label>Level</label><input type="number" id="presetLevel" min="0" max="100"><span class="hint">%</span></div>
-      <p class="muted">Set a gesture to "Fixed level" below (hold, by default).</p>
+      <div class="row"><label>Level</label><input type="number" id="presetLevel" min="0" max="100"><span class="unit">%</span></div>
     </div>
 
-    <div class="row"><label class="check"><input type="checkbox" class="feature" id="featureMic">Microphone</label></div>
-    <div class="sub" id="micOpts">
-      <p class="muted only dial">Pressed turn: microphone level. A small microphone shows whether it is on.</p>
-      <p class="muted only syskey">A small microphone shows when it is muted.</p>
+    <div class="only dial">
+      <label class="tog"><span>Microphone<small>Pressed turn: microphone level</small></span><input type="checkbox" class="sw" id="featureMic"></label>
     </div>
   </div>
 
-  <!-- What it does -->
+  <!-- ===== Output Device key ===== -->
+  <div class="only out">
+    <h4 class="first">Device</h4>
+    <div class="row"><label>Switches to</label><select id="target"></select></div>
+    <p class="muted" id="targetHint"></p>
+    <div class="row" id="cycleRow"><span class="lbl">Between</span><div class="devs" id="cycleOut"></div></div>
+    <label class="tog"><span>Second line<small>The hardware, or your own text</small></span><input type="checkbox" class="sw" id="showAdapterOut"></label>
+  </div>
+
+  <!-- ===== Microphone key ===== -->
+  <div class="only mic">
+    <h4 class="first">Microphone</h4>
+    <label class="tog"><span>Show the level</span><input type="checkbox" class="sw" id="showLevel"></label>
+    <p class="muted">Mutes the default microphone, and the one for calls when that is another one.</p>
+  </div>
+
+  <!-- ===== Gestures ===== -->
   <h4>Controls</h4>
   <div class="row only dial"><label>Volume step</label>
     <select id="step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -120,12 +125,25 @@
   <div class="row only dial"><label>Tap screen</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row only dial"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
 
+  <!-- ===== Your own device names: shared by every System dial and key ===== -->
+  <div class="only vol out">
+    <details class="fold" id="namesFold">
+    <summary>Device names</summary>
+    <p class="muted">Shown on every System dial and key. Empty: the name Windows uses.</p>
+    <div class="row"><label>Device</label><select id="renameId"></select></div>
+    <div class="row"><label>Name</label><input type="text" id="deviceName"></div>
+    <div class="row"><label>Second line</label><input type="text" id="deviceLabel"></div>
+    </details>
+  </div>
+
 <script>
-let ws, uuid, actionId = '', kind = 'dial', state = {};
+let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null;
 const $ = id => document.getElementById(id);
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const label = d => d.name + (d.adapter ? ' \u2013 ' + d.adapter : '');
+const options = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`).join('');
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -138,38 +156,52 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
 }
 
-const deviceName = d => d.name + (d.adapter ? ' (' + d.adapter + ')' : '');
-
 function apply(p) {
-  state = p;
+  outs = p.outputs || [];
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'showLevel', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
     $(k).checked = !!p[k];
-  const outs = p.outputs || [];
-  $('device').innerHTML = '<option value="">Device in use</option>' + outs.map(d => `<option value="${esc(d.id)}">${esc(deviceName(d))}</option>`).join('');
+  $('showAdapterOut').checked = !!p.showAdapter;
+
+  $('device').innerHTML = options(outs, 'Device in use');
   $('device').value = p.device || '';
-  $('target').innerHTML = '<option value="">Next device</option>' + outs.map(d => `<option value="${esc(d.id)}">${esc(deviceName(d))}</option>`).join('');
+  $('target').innerHTML = options(outs, 'Next device');
   $('target').value = p.target || '';
-  $('targetHint').textContent = p.target ? 'Bright while this device is in use. Pressed again: back to the device before.' : 'Each press: the next device. The key shows the device in use.';
+  $('targetHint').textContent = p.target
+    ? 'Bright while this device is in use. Pressed again: back to the one before.'
+    : 'Each press: the next device. The key shows the one in use.';
   $('cycleRow').classList.toggle('hide', !!p.target);
   const ticked = new Set((p.switchDevices || '').split(',').filter(Boolean));
   for (const box of ['cycleOut', 'cycleVol'])
-    $(box).innerHTML = outs.map(d => `<label title="${esc(deviceName(d))}"><input type="checkbox" value="${esc(d.id)}"${ticked.has(d.id) ? ' checked' : ''}>${esc(deviceName(d))}</label>`).join('') || '<span class="muted">No devices</span>';
-  $('limitFor').textContent = p.limitFor ? 'Max ' + p.limitFor : 'Max';
+    $(box).innerHTML = outs.map(d => `<label title="${esc(label(d))}"><input type="checkbox" value="${esc(d.id)}"${ticked.has(d.id) ? ' checked' : ''}>${esc(d.name)}${d.adapter ? `<span class="dim">${esc(d.adapter)}</span>` : ''}</label>`).join('')
+      || '<span class="muted">No devices</span>';
+
+  $('limitFor').textContent = 'For ' + (p.limitFor || 'this device') + ', also when the volume is raised elsewhere.';
   if (document.activeElement !== $('limit')) $('limit').value = p.limit == null ? '' : p.limit;
   if (document.activeElement !== $('presetLevel')) $('presetLevel').value = p.presetLevel;
-  $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
-  if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle || '';
   $('step').value = p.step;
   $('seekStep').value = p.seekStep || '5';
-  $('mediaOpts').classList.toggle('hide', !p.featureMedia);
-  $('switchOpts').classList.toggle('hide', !p.featureSwitch);
-  $('limitOpts').classList.toggle('hide', !p.featureLimit);
-  $('presetOpts').classList.toggle('hide', !p.featurePreset);
-  $('micOpts').classList.toggle('hide', !p.featureMic);
+  for (const [sw, box] of [['featureMedia', 'mediaOpts'], ['featureSwitch', 'switchOpts'], ['featureLimit', 'limitOpts'], ['featurePreset', 'presetOpts']])
+    $(box).classList.toggle('hide', !p[sw]);
+  // Seeking only exists while something plays, and a pressed turn is the microphone when that extra is on.
   if (kind === 'dial') $('seekRow').classList.toggle('hide', !p.featureMedia || p.featureMic);
   fillGestures(p);
+
+  // Device names: the device in use is selected first; the choice stays while you type.
+  if (!renameSel || !outs.some(d => d.id === renameSel)) renameSel = p.target || p.device || p.defaultId || (outs[0] && outs[0].id);
+  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.autoName)}${d.autoAdapter ? ' \u2013 ' + esc(d.autoAdapter) : ''}</option>`).join('');
+  $('renameId').value = renameSel || '';
+  showRename();
+}
+
+function showRename() {
+  const d = outs.find(x => x.id === renameSel);
+  if (!d) return;
+  if (document.activeElement !== $('deviceName')) $('deviceName').value = d.ownName || '';
+  if (document.activeElement !== $('deviceLabel')) $('deviceLabel').value = d.ownLabel || '';
+  $('deviceName').placeholder = d.autoName;
+  $('deviceLabel').placeholder = d.autoAdapter || 'None';
 }
 
 // Only the gestures that apply: the extras that are off are left out.
@@ -186,11 +218,10 @@ function fillGestures(p) {
   }
   list.push(['none', 'Nothing']);
   document.querySelectorAll('.gesture').forEach(s => {
-    const options = (s.classList.contains('touch') ? [['dial', 'Same as the dial']] : []).concat(list);
-    s.innerHTML = options.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    const opts = (s.classList.contains('touch') ? [['dial', 'Same as the dial']] : []).concat(list);
+    s.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     const value = p[s.id] || 'none';
-    // A gesture set to an extra that is off now does nothing; show that.
-    s.value = options.some(o => o[0] === value) ? value : 'none';
+    s.value = opts.some(o => o[0] === value) ? value : 'none';  // an extra that is off: the gesture does nothing
   });
 }
 
@@ -200,14 +231,17 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
 })));
 for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'showLevel', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
+$('showAdapterOut').addEventListener('change', () => send({ showAdapter: $('showAdapterOut').checked }));
 for (const k of ['device', 'target', 'step', 'seekStep'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value }));
 for (const box of ['cycleOut', 'cycleVol'])
   $(box).addEventListener('change', () => send({ switchDevices: [...$(box).querySelectorAll('input:checked')].map(i => i.value).join(',') }));
 $('limit').addEventListener('change', () => send({ limit: $('limit').value }));
 $('presetLevel').addEventListener('change', () => send({ presetLevel: $('presetLevel').value }));
-$('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
 document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
+$('renameId').addEventListener('change', () => { renameSel = $('renameId').value; showRename(); });
+$('deviceName').addEventListener('change', () => send({ renameId: renameSel, deviceName: $('deviceName').value }));
+$('deviceLabel').addEventListener('change', () => send({ renameId: renameSel, deviceLabel: $('deviceLabel').value }));
 </script>
 </body>
 </html>

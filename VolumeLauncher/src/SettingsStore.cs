@@ -2,6 +2,13 @@ using System.Text.Json;
 
 namespace GameVolume;
 
+/// <summary>Your own name for an output device and the line below it; empty means Windows' own.</summary>
+public sealed class DeviceName
+{
+    public string? Name { get; set; }
+    public string? Label { get; set; }
+}
+
 public sealed class GameOverride
 {
     public string? Name { get; set; }
@@ -23,6 +30,8 @@ public sealed class GlobalSettings
     public Dictionary<string, float> GameVolumes { get; set; } = new();
     /// <summary>Highest volume (0-1) per output device id, for System Volume dials and keys with the limit on.</summary>
     public Dictionary<string, float> DeviceLimits { get; set; } = new();
+    /// <summary>Your own names for output devices (by device id), shown on every System dial and key.</summary>
+    public Dictionary<string, DeviceName> DeviceNames { get; set; } = new();
     public Dictionary<string, GameOverride> Overrides { get; set; } = new();
     public List<CustomGame> CustomGames { get; set; } = new();
     public HashSet<string> HiddenGames { get; set; } = new();

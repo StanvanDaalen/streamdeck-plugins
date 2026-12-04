@@ -92,8 +92,13 @@ internal sealed partial class Plugin
         {
             var mic = SystemAudio.Microphone();
             if (mic == null) { await ShowOverlay(c, "No microphone"); return; }
-            var set = SystemAudio.SetMicrophone(MathF.Round((mic.Value.Volume + ticks * Step(c) / 100f) * 100f) / 100f);
-            await ShowOverlay(c, $"Mic {Math.Round((set ?? 0f) * 100)}%");
+            SystemAudio.SetMicrophone(MathF.Round((mic.Value.Volume + ticks * Step(c) / 100f) * 100f) / 100f);
+            // The dial shows the microphone for a moment: its icon, name and level, then the volume again.
+            var shown = TimeSpan.FromMilliseconds(1500);
+            c.MicUntil = DateTime.UtcNow + shown;
+            await RenderDial(c);
+            _ = Task.Delay(shown + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>
+                _contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.MicUntil ? RenderDial(c) : Task.CompletedTask));
             return;
         }
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
@@ -199,7 +204,8 @@ internal sealed partial class Plugin
     {
         if (c.Action == OutputKeyAction) { await RenderOutputKey(c); return; }
         if (c.Action == MicKeyAction) { await RenderMicKey(c); return; }
-        if (MediaFor(c) is { } media)
+        bool micShown = c.Encoder && DateTime.UtcNow < c.MicUntil;
+        if (!micShown && MediaFor(c) is { } media)
         {
             if (c.Encoder) await RenderMedia(c, media);
             else await RenderSystemKeyMedia(c, media);
@@ -211,9 +217,7 @@ internal sealed partial class Plugin
         int volume = (int)Math.Round((level?.Volume ?? 0f) * 100f);
         bool muted = level?.Muted ?? false;
         var name = device?.Name ?? "No output";
-        if (device != null && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
         var deviceIcon = Icons.Get(device?.Headphones == true ? "headphones" : "speakers");
-        var mic = Feature(c, "featureMic") ? SystemAudio.Microphone() : null;
         string? overlay = null;
         if (c.Overlay != null)
         {
@@ -223,8 +227,7 @@ internal sealed partial class Plugin
         if (!c.Encoder)
         {
             var svg = KeySvg(overlay ?? name, deviceIcon, level != null && !muted, muted,
-                level == null ? "—" : muted ? "Mute" : $"{volume}%", level == null ? null : volume,
-                mic is { Muted: true } ? Icons.Get("micOff") : null);
+                level == null ? "—" : muted ? "Mute" : $"{volume}%", level == null ? null : volume);
             await SetKeyImage(c, svg);
             return;
         }
@@ -239,13 +242,23 @@ internal sealed partial class Plugin
         {
             ["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = device == null ? 0.4 : 1 },
             ["name"] = new() { ["value"] = name },
-            ["status"] = new() { ["value"] = overlay ?? device?.Adapter ?? "" },
-            // Microphone on: bright; muted: dim with a stroke through it.
-            ["mic"] = new() { ["value"] = Icons.Get(mic is { Muted: true } ? "micOff" : "mic"), ["opacity"] = mic == null ? 0 : mic.Value.Muted ? 0.5 : 1 },
+            ["status"] = new() { ["value"] = overlay ?? (Feature(c, "showAdapter") ? device?.Adapter ?? "" : "") },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
             ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
         };
+        if (micShown && SystemAudio.Microphone() is { } mic)
+        {
+            // Pressed turn: the same screen, for the microphone.
+            int micLevel = (int)Math.Round(mic.Volume * 100f);
+            var micIcon = Icons.Get(mic.Muted ? "micOff" : "mic");
+            items["icon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
+            items["name"] = new() { ["value"] = "Microphone" };
+            items["status"] = new() { ["value"] = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "" };
+            items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
+            items["percent"] = new() { ["value"] = mic.Muted ? "Mute" : $"{micLevel}%", ["color"] = mic.Muted ? "#8C8C8C" : Standard };
+            items["progress"] = new() { ["value"] = micLevel, ["bar_fill_c"] = Standard, ["opacity"] = mic.Muted ? 0.3 : 0.8 };
+        }
         await SendChanged(c, items);
     }
 
@@ -289,12 +302,11 @@ internal sealed partial class Plugin
         var shown = target.Length > 0 ? all.FirstOrDefault(d => d.Id == target) : all.FirstOrDefault(d => d.Id == current);
         bool active = shown != null && shown.Id == current;
         var name = shown?.Name ?? (target.Length > 0 ? "Not connected" : "No output");
-        if (shown != null && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
         var icon = Icons.Get(shown?.Headphones == true ? "headphones" : "speakers");
         // Following the device in use: always bright. One device: bright only while that one is in use.
         bool bright = target.Length == 0 ? shown != null : active;
         var subtitle = Feature(c, "showAdapter") && shown != null ? shown.Adapter : "";
-        await SetKeyImage(c, KeySvg(name, icon, bright, !bright, subtitle, null, null, bigIcon: true));
+        await SetKeyImage(c, KeySvg(name, icon, bright, !bright, subtitle, null, bigIcon: true));
     }
 
     /// <summary>Microphone key: bright microphone while it is on, dim with a stroke while muted, and its level.</summary>
@@ -302,9 +314,9 @@ internal sealed partial class Plugin
     {
         var mic = SystemAudio.Microphone();
         bool on = mic is { Muted: false };
-        var name = Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom ? custom : mic == null ? "No mic" : on ? "Mic on" : "Muted";
+        var name = mic == null ? "No mic" : on ? "Mic on" : "Muted";
         var level = mic == null ? "" : Feature(c, "showLevel") ? $"{Math.Round(mic.Value.Volume * 100)}%" : "";
-        await SetKeyImage(c, KeySvg(name, Icons.Get(on ? "mic" : "micOff"), on, false, level, null, null, bigIcon: true));
+        await SetKeyImage(c, KeySvg(name, Icons.Get(on ? "mic" : "micOff"), on, false, level, null, bigIcon: true));
     }
 
     private async Task SetKeyImage(Ctx c, string svg)
@@ -319,7 +331,7 @@ internal sealed partial class Plugin
     /// A system key: name on top, the icon in the middle, a value below and an optional volume bar, like the other keys.
     /// Off: dim, with a stroke through the icon.
     /// </summary>
-    internal static string KeySvg(string name, string icon, bool bright, bool strike, string value, int? bar, string? corner, bool bigIcon = false)
+    internal static string KeySvg(string name, string icon, bool bright, bool strike, string value, int? bar, bool bigIcon = false)
     {
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\"><rect width=\"144\" height=\"144\" fill=\"#000\"/>");
@@ -331,7 +343,6 @@ internal sealed partial class Plugin
         if (strike)
             sb.Append($"<path d=\"M{72 - size / 2 - 2} {top - 2}L{72 + size / 2 + 2} {top + size + 2}\" stroke=\"#000\" stroke-width=\"9\" stroke-linecap=\"round\"/>")
               .Append($"<path d=\"M{72 - size / 2 - 2} {top - 2}L{72 + size / 2 + 2} {top + size + 2}\" stroke=\"#777777\" stroke-width=\"4\" stroke-linecap=\"round\"/>");
-        if (corner != null) sb.Append(InlineIcon(corner, 10, 100, 20, 0.7)); // beside the value, clear of the name
         if (value.Length > 0)
         {
             int y = bar != null ? 119 : 128;
@@ -375,7 +386,11 @@ internal sealed partial class Plugin
     {
         var outputs = new JsonArray();
         foreach (var d in SystemAudio.Outputs())
-            outputs.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter });
+            outputs.Add(new JsonObject
+            {
+                ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter, ["autoName"] = d.AutoName, ["autoAdapter"] = d.AutoAdapter,
+                ["ownName"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Name ?? "", ["ownLabel"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Label ?? "",
+            });
         var resolved = DeviceId(c) ?? SystemAudio.DefaultId();
         var payload = new JsonObject
         {
@@ -383,7 +398,8 @@ internal sealed partial class Plugin
             ["device"] = Str(c, "device", ""),
             ["target"] = Str(c, "target", ""),
             ["defaultId"] = SystemAudio.DefaultId(),
-            ["limitFor"] = resolved != null ? SystemAudio.Device(resolved)?.Name : null,
+            ["limitFor"] = resolved != null && SystemAudio.Device(resolved) is { } limited
+                ? limited.Name + (limited.Adapter.Length > 0 ? " – " + limited.Adapter : "") : null,
             ["limit"] = resolved != null && G.DeviceLimits.TryGetValue(resolved, out var max) ? (int)Math.Round(max * 100) : null,
             ["presetLevel"] = Preset(c),
             ["switchDevices"] = Str(c, "switchDevices", ""),
@@ -391,8 +407,6 @@ internal sealed partial class Plugin
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
             ["accentLogo"] = Indicators(c).Logo,
-            ["titleMode"] = Str(c, "titleMode", "app"),
-            ["customTitle"] = Str(c, "customTitle", ""),
             ["step"] = Str(c, "step", "2"),
             ["seekStep"] = SeekStep(c).ToString(),
             ["episodeArt"] = G.EpisodeArt,
@@ -405,6 +419,15 @@ internal sealed partial class Plugin
         {
             ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = payload,
         });
+    }
+
+    /// <summary>Your own name or second line for an output device, from the settings; empty goes back to Windows' own.</summary>
+    private static void RenameDevice(string id, string? name, string? label)
+    {
+        if (!G.DeviceNames.TryGetValue(id, out var own)) G.DeviceNames[id] = own = new DeviceName();
+        if (name != null) own.Name = name.Trim().Length > 0 ? name.Trim() : null;
+        if (label != null) own.Label = label.Trim().Length > 0 ? label.Trim() : null;
+        if (own.Name == null && own.Label == null) G.DeviceNames.Remove(id);
     }
 
     /// <summary>The volume limit typed in the settings, for the device the dial controls.</summary>
