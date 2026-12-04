@@ -17,18 +17,24 @@ internal static partial class Program
 
     private static async Task RenderDial(Ctx c)
     {
-        if (!c.LayoutSet)
-        {
-            c.LayoutSet = true;
-            c.Sent.Clear();
-            await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/discord.json" } });
-        }
         string? overlay = null;
         if (c.Overlay != null)
         {
             if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
         }
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
+        if (Str(c, "show", "person") == "call" && !keys && connected && DiscordRpc.ChannelId != null
+            && DateTime.UtcNow >= c.PersonUntil && DateTime.UtcNow >= c.MicUntil)
+        {
+            await SetLayout(c, "layouts/discord-call.json");
+            var canvas = new JsonObject { ["value"] = CallCanvas(c, overlay) };
+            var json = canvas.ToJsonString();
+            if (c.Sent.GetValueOrDefault("canvas") == json) return;
+            c.Sent["canvas"] = json;
+            await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["canvas"] = canvas } });
+            return;
+        }
+        await SetLayout(c, "layouts/discord.json");
         var turn = keys ? "none" : DateTime.UtcNow < c.MicUntil ? "input" : Turn(c);
         // Second line: muted or deafened, and the call you are in.
         var self = DiscordRpc.SelfDeaf ? "Deafened" : DiscordRpc.SelfMute ? "Muted" : null;
@@ -81,11 +87,11 @@ internal static partial class Program
         var items = new Dictionary<string, JsonObject>
         {
             ["icon"] = new() { ["value"] = icon, ["opacity"] = iconOpacity },
-            ["name"] = new() { ["value"] = name, ["color"] = speaking ? Green : White },
+            ["name"] = new() { ["value"] = name, ["color"] = speaking ? TalkColor(c) : White },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = turn == "input" ? Icon(off ? "micOff" : "mic") : VolumeIcon(value ?? 0, off), ["opacity"] = value == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = value == null ? "—" : off ? "Mute" : $"{value}%", ["color"] = value != null && !off ? White : Grey },
-            ["progress"] = new() { ["value"] = value == null ? 0 : Math.Clamp(bar, 0, 100), ["bar_fill_c"] = speaking ? Green : White, ["opacity"] = off ? 0.3 : value == null ? 0.4 : 0.8 },
+            ["progress"] = new() { ["value"] = value == null ? 0 : Math.Clamp(bar, 0, 100), ["bar_fill_c"] = speaking ? TalkColor(c) : White, ["opacity"] = off ? 0.3 : value == null ? 0.4 : 0.8 },
         };
         var payload = new JsonObject();
         foreach (var (key, item) in items)
@@ -96,6 +102,114 @@ internal static partial class Program
             payload[key] = item;
         }
         if (payload.Count > 0) await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private static async Task SetLayout(Ctx c, string layout)
+    {
+        if (c.Layout == layout) return;
+        c.Layout = layout;
+        c.Sent.Clear();
+        await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+    }
+
+    /// <summary>The color around someone who talks: Discord's green by default, or your own.</summary>
+    private static string TalkColor(Ctx c) =>
+        Str(c, "talkColor", Green) is var s && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s.ToUpperInvariant() : Green;
+
+    /// <summary>Everyone in the call side by side (you first), up to 10, with a ring around who talks.</summary>
+    private static string CallCanvas(Ctx c, string? overlay)
+    {
+        var people = new List<(string Id, string Name, string? Avatar, bool Talking, bool Muted, bool Deaf)>();
+        if (DiscordRpc.UserId is { } me)
+            people.Add((me, DiscordRpc.UserName ?? "You", DiscordRpc.UserAvatar, DiscordRpc.Speaking(me), DiscordRpc.SelfMute, DiscordRpc.SelfDeaf));
+        foreach (var m in DiscordRpc.Members)
+            people.Add((m.Id, m.Name, m.Avatar, DiscordRpc.Speaking(m.Id), m.SelfMute || m.Muted, m.SelfDeaf));
+        var chosen = Turn(c) is "call" or "person" ? PersonFor(c)?.Id : null;
+        int extra = people.Count > 10 ? people.Count - 9 : 0;
+        var shown = extra > 0 ? people.Take(9).ToList() : people;
+        int slots = shown.Count + (extra > 0 ? 1 : 0);
+        int rows = slots <= 5 ? 1 : 2, perRow = (slots + rows - 1) / rows;
+        int size = rows == 1 ? Math.Min(52, (192 - (perRow - 1) * 8) / perRow) : 32;
+        int gap = rows == 1 ? 8 : 6;
+        var ring = ColorTranslator.FromHtml(TalkColor(c));
+
+        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.Black);
+            var self = DiscordRpc.SelfDeaf ? "Deafened · " : DiscordRpc.SelfMute ? "Muted · " : "";
+            var top = overlay ?? self + (DiscordRpc.ChannelName ?? "Call");
+            using (var font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (var brush = new SolidBrush(overlay != null ? Color.White : Color.FromArgb(0xB4, 0xB4, 0xB4)))
+                g.DrawString(top, font, brush, new RectangleF(6, 3, 188, 18), fmt);
+
+            int areaTop = 24, areaHeight = 76;
+            int blockHeight = rows * size + (rows - 1) * gap;
+            int y0 = areaTop + (areaHeight - blockHeight) / 2;
+            for (int i = 0; i < slots; i++)
+            {
+                int row = i / perRow, inRow = Math.Min(perRow, slots - row * perRow), col = i % perRow;
+                int rowWidth = inRow * size + (inRow - 1) * gap;
+                int x = (200 - rowWidth) / 2 + col * (size + gap), y = y0 + row * (size + gap);
+                var box = new Rectangle(x, y, size, size);
+                if (i >= shown.Count)
+                {
+                    using var more = new SolidBrush(Color.FromArgb(0x3A, 0x3C, 0x42));
+                    g.FillEllipse(more, box);
+                    DrawCentered(g, "+" + extra, box, size * 0.38f, Color.White);
+                    continue;
+                }
+                var p = shown[i];
+                var url = Avatars.Get(p.Id, p.Avatar);
+                if (url != null)
+                {
+                    using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+                    using var img = Image.FromStream(ms);
+                    g.DrawImage(img, box);
+                }
+                else
+                {
+                    using var fill = new SolidBrush(Color.FromArgb(0x58, 0x65, 0xF2));
+                    g.FillEllipse(fill, box);
+                    DrawCentered(g, p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?", box, size * 0.45f, Color.White);
+                }
+                if (p.Talking)
+                {
+                    using var pen = new Pen(ring, size >= 40 ? 3.5f : 3f);
+                    g.DrawEllipse(pen, x - 2.5f, y - 2.5f, size + 5, size + 5);
+                }
+                if (p.Muted || p.Deaf)
+                {
+                    // A small red dot bottom right: muted or deafened.
+                    float d = size * 0.34f;
+                    using var black = new SolidBrush(Color.Black);
+                    using var red = new SolidBrush(Color.FromArgb(0xF2, 0x3F, 0x43));
+                    g.FillEllipse(black, x + size - d + 1 - 2, y + size - d + 1 - 2, d + 4, d + 4);
+                    g.FillEllipse(red, x + size - d + 1, y + size - d + 1, d, d);
+                }
+                if (p.Id == chosen && slots > 1)
+                {
+                    // The person you set the volume of by turning.
+                    using var line = new SolidBrush(Color.White);
+                    g.FillRectangle(line, x + size / 4, y + size + (rows == 1 ? 4 : 2), size / 2, 2);
+                }
+            }
+        }
+        using var output = new MemoryStream();
+        bmp.Save(output, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    private static void DrawCentered(Graphics g, string text, Rectangle box, float size, Color color)
+    {
+        using var font = new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(color);
+        using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(text, font, brush, box, fmt);
     }
 
     // ---------- the keys ----------

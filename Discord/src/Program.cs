@@ -9,9 +9,9 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required string Action { get; init; }
     public JsonObject Settings { get; set; } = new();
-    public bool Encoder, LayoutSet, HoldFired, RotatedWhilePressed;
-    public string? KeyHash, Overlay;
-    public DateTime OverlayUntil, MicUntil;
+    public bool Encoder, HoldFired, RotatedWhilePressed;
+    public string? KeyHash, Overlay, Layout;
+    public DateTime OverlayUntil, MicUntil, PersonUntil;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public int Clicks;
     public readonly Dictionary<string, string> Sent = new();

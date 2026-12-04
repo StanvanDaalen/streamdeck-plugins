@@ -73,6 +73,7 @@ internal static partial class Program
         i = ((i + ticks) % members.Count + members.Count) % members.Count;
         ChosenPerson[c.Id] = members[i].Id;
         c.KeyHash = null;
+        ShowPersonAWhile(c);
         await Render(c);
     }
 
@@ -92,6 +93,15 @@ internal static partial class Program
         await TurnVolume(c, turn, ticks);
     }
 
+    /// <summary>With everyone in the call on the screen, turning shows the one person you set for a moment.</summary>
+    private static void ShowPersonAWhile(Ctx c)
+    {
+        if (!c.Encoder || Str(c, "show", "person") != "call") return;
+        c.PersonUntil = DateTime.UtcNow + TimeSpan.FromMilliseconds(1500);
+        _ = Task.Delay(1560).ContinueWith(_ => Locked(() =>
+            Contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.PersonUntil ? Render(c) : Task.CompletedTask));
+    }
+
     private static async Task TurnVolume(Ctx c, string what, int ticks)
     {
         int step = Step(c);
@@ -101,6 +111,7 @@ internal static partial class Program
             case "call" or "person":
                 if (PersonFor(c) is not { } person) { await ShowOverlay(c, what == "call" ? "Nobody in your call" : "Choose a person"); return; }
                 ok = await DiscordRpc.SetUserVolume(person.Id, person.Volume + ticks * step);
+                if (ok) ShowPersonAWhile(c);
                 break;
             case "output":
                 ok = await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * step);
@@ -221,7 +232,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -255,6 +266,8 @@ internal static partial class Program
             ["pressTurn"] = Str(c, "pressTurn", Turn(c) == "call" ? "choose" : "input"),
             ["step"] = Step(c).ToString(),
             ["keyStyle"] = KeyStyle(c),
+            ["show"] = Str(c, "show", "person"),
+            ["talkColor"] = TalkColor(c),
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");
