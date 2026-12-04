@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace GameVolume;
+namespace DiscordControl;
 
 /// <summary>How the plugin reaches Discord, saved in discord.json; the secret and tokens are encrypted for this Windows user.</summary>
 public sealed class DiscordLogin
@@ -35,7 +35,7 @@ public static class DiscordRpc
     private const string Api = "https://discord.com/api/oauth2/token";
     private const string Redirect = "http://localhost";
     private static readonly string[] Scopes = { "rpc", "rpc.voice.read", "rpc.voice.write" };
-    private static readonly string FilePath = Path.Combine(SettingsStore.Dir, "discord.json");
+    private static readonly string FilePath = Path.Combine(Store.Dir, "discord.json");
     private static readonly object FileLock = new();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
@@ -89,7 +89,7 @@ public static class DiscordRpc
     {
         lock (FileLock)
         {
-            Directory.CreateDirectory(SettingsStore.Dir);
+            Directory.CreateDirectory(Store.Dir);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(login, new JsonSerializerOptions { WriteIndented = true }));
         }
     }
@@ -183,7 +183,7 @@ public static class DiscordRpc
             Save(login);
             _ready = true;
             Status = "Logged in as " + (UserName ?? "you");
-            SettingsStore.Log("discord: " + Status);
+            Store.Log("discord: " + Status);
 
             await Subscribe("VOICE_SETTINGS_UPDATE");
             await Subscribe("VOICE_CHANNEL_SELECT");
@@ -196,7 +196,7 @@ public static class DiscordRpc
         catch (Exception e)
         {
             Status = e is DiscordException or TimeoutException or IOException ? e.Message : "Discord: " + e.Message;
-            SettingsStore.Log("discord connect: " + e.Message);
+            Store.Log("discord connect: " + e.Message);
             Close();
             return Fail();
         }
@@ -253,7 +253,7 @@ public static class DiscordRpc
         }
         if (!response.IsSuccessStatusCode)
         {
-            SettingsStore.Log("discord token: " + (int)response.StatusCode + " " + text);
+            Store.Log("discord token: " + (int)response.StatusCode + " " + text);
             if (grant == "refresh_token") { login.Refresh = login.Access = ""; Save(login); return ""; }
             throw new DiscordException(text.Contains("invalid_client") ? "Client ID or Secret is wrong"
                 : text.Contains("redirect") ? "Add http://localhost as a Redirect in your Discord app"
@@ -338,7 +338,7 @@ public static class DiscordRpc
         catch (Exception e)
         {
             if (pipe != _pipe) return;
-            SettingsStore.Log("discord: connection lost (" + e.Message + ")");
+            Store.Log("discord: connection lost (" + e.Message + ")");
             Disconnect("Discord is not running");
         }
     }
@@ -406,7 +406,7 @@ public static class DiscordRpc
             }
             Changed?.Invoke();
         }
-        catch (Exception e) { SettingsStore.Log("discord event " + evt + ": " + e.Message); }
+        catch (Exception e) { Store.Log("discord event " + evt + ": " + e.Message); }
     }
 
     /// <summary>The call you are in now (or none): who is in it, and its events from now on.</summary>
@@ -450,7 +450,7 @@ public static class DiscordRpc
             if (!await EnsureAsync()) return false;
             try { await change(); return true; }
             catch (IOException) { Disconnect("Reconnecting…"); }
-            catch (Exception e) { SettingsStore.Log("discord: " + e.Message); Status = e.Message; return false; }
+            catch (Exception e) { Store.Log("discord: " + e.Message); Status = e.Message; return false; }
         }
         return false;
     }

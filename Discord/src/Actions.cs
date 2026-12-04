@@ -1,0 +1,317 @@
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+
+namespace DiscordControl;
+
+/// <summary>What the Discord dial and keys do: turning, every gesture, and the settings panel.</summary>
+internal static partial class Program
+{
+    private const string DialAction = "com.stan.discord.dial";
+    private const string PersonKey = "com.stan.discord.person";
+
+    /// <summary>Each key starts with its own click, double-click and hold; every gesture can be changed.</summary>
+    private static readonly Dictionary<string, (string Single, string Double, string Hold)> KeyDefaults = new()
+    {
+        ["com.stan.discord.mute"] = ("mute", "none", "deafen"),
+        ["com.stan.discord.deafen"] = ("deafen", "none", "none"),
+        ["com.stan.discord.call"] = ("join", "none", "leave"),
+        [PersonKey] = ("personmute", "none", "personreset"),
+        ["com.stan.discord.voice"] = ("noise", "none", "none"),
+        ["com.stan.discord.text"] = ("text", "none", "window"),
+    };
+
+    private static bool UsesKeybinds => DiscordRpc.Load().Mode == "keys";
+
+    private static string GestureDefault(Ctx c, string gesture)
+    {
+        if (KeyDefaults.TryGetValue(c.Action, out var key))
+            return gesture switch { "singleAction" => key.Single, "doubleAction" => key.Double, "holdAction" => key.Hold, _ => "none" };
+        // The dial: click and tap mute you, hold and long touch deafen you (the screen also works in a dial stack).
+        return gesture switch
+        {
+            "singleAction" or "tapAction" => "mute",
+            "holdAction" or "touchHoldAction" => "deafen",
+            _ => "none",
+        };
+    }
+
+    private static string Gesture(Ctx c, string gesture) => Str(c, gesture, GestureDefault(c, gesture));
+
+    private static int Step(Ctx c) => int.TryParse(Str(c, "step", "5"), out var s) && s > 0 ? s : 5;
+
+    /// <summary>What turning does: "call" (people in your call), "person" (one person), "output" (everyone), "input" (your microphone).</summary>
+    private static string Turn(Ctx c) => Str(c, "turn", c.Action == PersonKey ? "person" : "call");
+
+    // ---------- who a dial or key is about ----------
+
+    /// <summary>The person a dial or key set to "people in the call" is on.</summary>
+    private static readonly Dictionary<string, string> ChosenPerson = new();
+
+    private static DiscordMember? PersonFor(Ctx c)
+    {
+        switch (Turn(c))
+        {
+            case "person":
+                var id = Str(c, "personId", "");
+                return id.Length == 0 ? null : DiscordRpc.Member(id) ?? new DiscordMember(id, Str(c, "personName", "Someone"), null, 100, false, false, false);
+            case "call":
+                var members = DiscordRpc.Members;
+                if (members.Count == 0) return null;
+                var chosen = ChosenPerson.GetValueOrDefault(c.Id);
+                return members.FirstOrDefault(m => m.Id == chosen) ?? members[0];
+            default:
+                return null;
+        }
+    }
+
+    private static async Task NextPerson(Ctx c, int ticks)
+    {
+        var members = DiscordRpc.Members;
+        if (members.Count == 0) { await Say(c, "Nobody in your call"); return; }
+        if (Turn(c) != "call") { await Say(c, "Set to one person"); return; }
+        int i = members.FindIndex(m => m.Id == PersonFor(c)?.Id);
+        i = ((i + ticks) % members.Count + members.Count) % members.Count;
+        ChosenPerson[c.Id] = members[i].Id;
+        c.KeyHash = null;
+        await Render(c);
+    }
+
+    // ---------- turning ----------
+
+    private static async Task Rotate(Ctx c, int ticks, bool pressed)
+    {
+        if (UsesKeybinds) { await ShowOverlay(c, "Log in to use this"); return; }
+        var turn = Turn(c);
+        if (pressed)
+        {
+            var press = Str(c, "pressTurn", turn == "call" ? "choose" : "input");
+            if (press == "choose") await NextPerson(c, ticks);
+            else if (press == "input") await TurnVolume(c, "input", ticks);
+            return;
+        }
+        await TurnVolume(c, turn, ticks);
+    }
+
+    private static async Task TurnVolume(Ctx c, string what, int ticks)
+    {
+        int step = Step(c);
+        bool ok;
+        switch (what)
+        {
+            case "call" or "person":
+                if (PersonFor(c) is not { } person) { await ShowOverlay(c, what == "call" ? "Nobody in your call" : "Choose a person"); return; }
+                ok = await DiscordRpc.SetUserVolume(person.Id, person.Volume + ticks * step);
+                break;
+            case "output":
+                ok = await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * step);
+                break;
+            case "input":
+                ok = await DiscordRpc.SetInputVolume(DiscordRpc.InputVolume + ticks * step);
+                if (ok && what != Turn(c))
+                {
+                    // Pressed turn: the dial shows the microphone for a moment.
+                    c.MicUntil = DateTime.UtcNow + TimeSpan.FromMilliseconds(1500);
+                    _ = Task.Delay(1560).ContinueWith(_ => Locked(() =>
+                        Contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.MicUntil ? Render(c) : Task.CompletedTask));
+                }
+                break;
+            default: return;
+        }
+        if (!ok) { await Failed(c); return; }
+        await Render(c);
+    }
+
+    // ---------- gestures ----------
+
+    private static async Task Perform(Ctx c, string action)
+    {
+        if (action is "none" or "dial") return;
+        if (action == "window") { ToggleWindow(); return; }
+        if (action == "nextperson") { await NextPerson(c, 1); return; }
+        if (UsesKeybinds)
+        {
+            if (action is not ("mute" or "deafen")) { await Say(c, "Log in to use this"); return; }
+            if (Keybinds.Toggle(action == "deafen")) { if (!c.Encoder) await Ok(c); }
+            else await Failed(c);
+            return;
+        }
+        var person = PersonFor(c);
+        var voiceChannel = Str(c, "voiceChannelId", "");
+        var textChannel = Str(c, "textChannelId", "");
+        if (action is "personmute" or "personreset" && person == null) { await Say(c, Turn(c) == "call" ? "Nobody in your call" : "Choose a person"); return; }
+        if (action == "join" && voiceChannel.Length == 0) { await Say(c, "Choose a channel"); return; }
+        if (action == "text" && textChannel.Length == 0) { await Say(c, "Choose a channel"); return; }
+        bool ok = action switch
+        {
+            "mute" => await DiscordRpc.ToggleMute(),
+            "deafen" => await DiscordRpc.ToggleDeafen(),
+            "personmute" => await DiscordRpc.ToggleUserMute(person!.Id),
+            "personreset" => await DiscordRpc.SetUserVolume(person!.Id, 100),
+            // Join the chosen call, or leave it when you are in it.
+            "join" => await DiscordRpc.SelectVoiceChannel(DiscordRpc.ChannelId == voiceChannel ? null : voiceChannel),
+            "leave" => DiscordRpc.ChannelId == null || await DiscordRpc.SelectVoiceChannel(null),
+            "noise" => await DiscordRpc.ToggleFlag("noise_suppression"),
+            "echo" => await DiscordRpc.ToggleFlag("echo_cancellation"),
+            "agc" => await DiscordRpc.ToggleFlag("automatic_gain_control"),
+            "ptt" => await DiscordRpc.TogglePushToTalk(),
+            "text" => await DiscordRpc.SelectTextChannel(textChannel),
+            _ => true,
+        };
+        if (!ok) { await Failed(c); return; }
+        if (action == "text") ToggleWindow(onlyShow: true);
+        if (c.Encoder && action is "noise" or "echo" or "agc" or "ptt")
+            await ShowOverlay(c, action switch
+            {
+                "noise" => "Noise suppression " + OnOff(DiscordRpc.Flag("noise_suppression")),
+                "echo" => "Echo cancellation " + OnOff(DiscordRpc.Flag("echo_cancellation")),
+                "agc" => "Automatic gain " + OnOff(DiscordRpc.Flag("automatic_gain_control")),
+                _ => DiscordRpc.PushToTalk ? "Push to talk" : "Voice activity",
+            });
+        await RenderAll();
+    }
+
+    private static string OnOff(bool on) => on ? "on" : "off";
+
+    /// <summary>A short message: on the dial's screen, or an alert on a key.</summary>
+    private static async Task Say(Ctx c, string text)
+    {
+        if (c.Encoder) await ShowOverlay(c, text);
+        else await Alert(c);
+    }
+
+    /// <summary>Discord could not do it: the reason (not logged in, Discord closed, …) on the dial, an alert on a key.</summary>
+    private static Task Failed(Ctx c) => Say(c, UsesKeybinds ? "Discord is not running" : DiscordRpc.Status);
+
+    // ---------- Discord's window ----------
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+
+    /// <summary>Brings Discord to the front, or minimizes it when it already is; opens it from the tray or starts it when it has no window.</summary>
+    private static void ToggleWindow(bool onlyShow = false)
+    {
+        IntPtr window = IntPtr.Zero;
+        foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+            {
+                if (window == IntPtr.Zero && p.MainWindowHandle != IntPtr.Zero) window = p.MainWindowHandle;
+                p.Dispose();
+            }
+        try
+        {
+            if (window == IntPtr.Zero)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("discord://") { UseShellExecute = true });
+                return;
+            }
+            if (!onlyShow && GetForegroundWindow() == window && !IsIconic(window)) { ShowWindow(window, 6); return; } // minimize
+            if (IsIconic(window)) ShowWindow(window, 9); // restore
+            SetForegroundWindow(window);
+        }
+        catch (Exception e) { Store.Log("window: " + e.Message); }
+    }
+
+    // ---------- settings panel ----------
+
+    private static List<(string Id, string Name)> _guilds = new();
+    private static readonly Dictionary<string, List<(string Id, string Name, bool Voice)>> ChannelsByGuild = new();
+
+    private static readonly string[] Fields =
+    {
+        "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle",
+        "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
+    };
+
+    private static async Task SendPi(Ctx c, bool refreshLists = false)
+    {
+        var login = DiscordRpc.Load();
+        if (refreshLists && DiscordRpc.Connected)
+        {
+            _guilds = await DiscordRpc.Guilds();
+            foreach (var guild in new[] { Str(c, "guildId", ""), Str(c, "textGuildId", "") }.Where(g => g.Length > 0).Distinct())
+                ChannelsByGuild[guild] = await DiscordRpc.Channels(guild);
+        }
+        JsonArray Channels(string guild, bool voice) => new(ChannelsByGuild.GetValueOrDefault(guild)?.Where(x => x.Voice == voice)
+            .Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["name"] = x.Name }).ToArray() ?? Array.Empty<JsonNode>());
+        var payload = new JsonObject
+        {
+            ["discord"] = new JsonObject
+            {
+                ["mode"] = login.Mode,
+                ["clientId"] = login.ClientId,
+                ["hasSecret"] = login.Secret.Length > 0,
+                ["status"] = UsesKeybinds ? "Using keybinds" : DiscordRpc.Status,
+                ["connected"] = DiscordRpc.Connected,
+                ["guilds"] = new JsonArray(_guilds.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray()),
+                ["voiceChannels"] = Channels(Str(c, "guildId", ""), true),
+                ["textChannels"] = Channels(Str(c, "textGuildId", ""), false),
+                ["people"] = new JsonArray(DiscordRpc.Members.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name }).ToArray()),
+            },
+            ["encoder"] = c.Encoder,
+            ["turn"] = Turn(c),
+            ["pressTurn"] = Str(c, "pressTurn", Turn(c) == "call" ? "choose" : "input"),
+            ["step"] = Step(c).ToString(),
+            ["keyStyle"] = KeyStyle(c),
+        };
+        foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
+            payload[f] = Str(c, f, "");
+        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" })
+            payload[g] = Gesture(c, g);
+        await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = payload });
+    }
+
+    private static async Task OnPi(Ctx c, JsonObject p)
+    {
+        // The login is shared by every Discord dial and key.
+        if (p["discordMode"] is JsonValue mode)
+        {
+            DiscordRpc.SetMode(mode.ToString());
+            await RenderAll();
+            await SendPi(c);
+            return;
+        }
+        if (p["discordApp"] is JsonObject app)
+        {
+            DiscordRpc.SetApplication(app["clientId"]?.GetValue<string>() ?? "", app["secret"]?.GetValue<string>() ?? "");
+            await SendPi(c);
+            return;
+        }
+        if (p["discordLogin"] != null)
+        {
+            // Discord asks you to allow the app; that can take a while, so outside the gate.
+            var id = c.Id;
+            _ = Task.Run(async () =>
+            {
+                await DiscordRpc.EnsureAsync(interactive: true);
+                await Locked(async () =>
+                {
+                    await RenderAll();
+                    if (Contexts.TryGetValue(id, out var x)) await SendPi(x, refreshLists: true);
+                });
+            });
+            await SendPi(c);
+            return;
+        }
+        if (p["discordLogout"] != null)
+        {
+            DiscordRpc.LogOut();
+            await RenderAll();
+            await SendPi(c);
+            return;
+        }
+        if (p["discordRefresh"] != null) { await SendPi(c, refreshLists: true); return; }
+
+        bool changed = false;
+        foreach (var (key, node) in p.ToList())
+            if (Fields.Contains(key) && node is JsonValue) { c.Settings[key] = node.DeepClone(); changed = true; }
+        if (!changed) { await SendPi(c); return; }
+        await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+        if (p["turn"] != null) ChosenPerson.Remove(c.Id);
+        c.KeyHash = null;
+        await Render(c);
+        await SendPi(c, refreshLists: p["guildId"] != null || p["textGuildId"] != null);
+    }
+}

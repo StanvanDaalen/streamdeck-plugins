@@ -113,8 +113,6 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
         _ = Task.Run(MediaLoop);
-        _ = Task.Run(DiscordLoop);
-        DiscordRpc.Changed += () => _ = WithGate(RenderDiscordAll);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -653,7 +651,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => IsDiscordAction(c) ? PerformDiscord(c, action) : IsSystem(c) ? PerformSystem(c, action)
+    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
@@ -1043,8 +1041,7 @@ internal sealed partial class Plugin
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
-                if (IsDiscordAction(ctx)) await SendDiscordPi(ctx, refreshLists: true);
-                else await SendPi(ctx);
+                await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":
                 _piContext = null;
@@ -1077,7 +1074,6 @@ internal sealed partial class Plugin
             if (c.Overlay == Closing) c.Overlay = null;
         }
 
-        if (IsDiscordAction(c)) { await RotateDiscord(c, ticks, pressed); return; }
         if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
 
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
@@ -1189,7 +1185,6 @@ internal sealed partial class Plugin
     private async Task RenderDial(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return;
-        if (IsDiscordAction(c)) { await RenderDiscord(c); return; }
         if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
@@ -1306,7 +1301,6 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
-        if (IsDiscordAction(c) && await OnDiscordPi(c, p)) return;
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject
@@ -1325,9 +1319,7 @@ internal sealed partial class Plugin
             {
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices"
-                    or "turn" or "pressTurn" or "personId" or "personName" or "guildId" or "voiceChannelId" or "voiceChannelName"
-                    or "textGuildId" or "textChannelId" or "textChannelName":
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
@@ -1385,7 +1377,6 @@ internal sealed partial class Plugin
         if (p.Count > 0) SettingsStore.MarkDirty();
         if (perAction)
             await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
-        if (IsDiscordAction(c)) { c.KeyHash = null; await AfterDiscordFields(c, p); return; }
 
         if (artChanged) foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
         c.LastJson = null; c.KeyHash = null;
@@ -1402,7 +1393,6 @@ internal sealed partial class Plugin
 
     private async Task SendPi(Ctx c)
     {
-        if (IsDiscordAction(c)) { await SendDiscordPi(c); return; }
         if (IsSystem(c)) { await SendSystemPi(c); return; }
         var apps = new JsonArray();
         var appNames = new SortedSet<string>(_knownAppExe.Keys, StringComparer.OrdinalIgnoreCase);

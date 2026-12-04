@@ -1,0 +1,219 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace DiscordControl;
+
+internal sealed class Ctx
+{
+    public required string Id { get; init; }
+    public required string Action { get; init; }
+    public JsonObject Settings { get; set; } = new();
+    public bool Encoder, LayoutSet, HoldFired, RotatedWhilePressed;
+    public string? KeyHash, Overlay;
+    public DateTime OverlayUntil, MicUntil;
+    public CancellationTokenSource? HoldTimer, ClickTimer;
+    public int Clicks;
+    public readonly Dictionary<string, string> Sent = new();
+}
+
+/// <summary>Talks with Stream Deck: one dial and six keys, all handled here; what they do is in Actions.cs, how they look in Draw.cs.</summary>
+internal static partial class Program
+{
+    private static readonly ClientWebSocket Ws = new();
+    private static readonly SemaphoreSlim Gate = new(1, 1), SendLock = new(1, 1);
+    private static readonly Dictionary<string, Ctx> Contexts = new();
+
+    private static async Task<int> Main(string[] args)
+    {
+        string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        Store.ResetLog();
+        var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var reg = Arg("-registerEvent");
+        if (port == null || uuid == null || reg == null) return 1;
+
+        await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
+        await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
+        DiscordRpc.Changed += () => _ = Locked(RenderAll);
+        Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
+        _ = Task.Run(ConnectLoop);
+
+        var buffer = new byte[1 << 16];
+        using var ms = new MemoryStream();
+        while (Ws.State == WebSocketState.Open)
+        {
+            ms.SetLength(0);
+            WebSocketReceiveResult r;
+            do
+            {
+                r = await Ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (r.MessageType == WebSocketMessageType.Close) return 0;
+                ms.Write(buffer, 0, r.Count);
+            } while (!r.EndOfMessage);
+            var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            await Locked(() => Handle(message));
+        }
+        return 0;
+    }
+
+    private static async Task Locked(Func<Task> f)
+    {
+        await Gate.WaitAsync();
+        try { await f(); }
+        catch (Exception e) { Store.Log("error: " + e); }
+        finally { Gate.Release(); }
+    }
+
+    private static async Task Send(JsonObject msg)
+    {
+        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
+        await SendLock.WaitAsync();
+        try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { SendLock.Release(); }
+    }
+
+    /// <summary>While a Discord dial or key is on the Stream Deck: stay connected, also after Discord restarts.</summary>
+    private static async Task ConnectLoop()
+    {
+        while (Ws.State == WebSocketState.Open)
+        {
+            bool wanted = false;
+            await Locked(() => { wanted = Contexts.Count > 0; return Task.CompletedTask; });
+            if (wanted && !DiscordRpc.Connected && !UsesKeybinds) await DiscordRpc.EnsureAsync();
+            await Task.Delay(5000);
+        }
+    }
+
+    private static async Task Handle(JsonObject m)
+    {
+        var ev = m["event"]?.GetValue<string>();
+        var id = m["context"]?.GetValue<string>();
+        var action = m["action"]?.GetValue<string>();
+        var payload = m["payload"] as JsonObject;
+
+        if (ev == "willAppear" && id != null && action != null)
+        {
+            var c = new Ctx
+            {
+                Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
+                Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
+            };
+            Contexts[id] = c;
+            await Render(c);
+            return;
+        }
+        if (ev == "willDisappear" && id != null) { Contexts.Remove(id); return; }
+        if (id == null || !Contexts.TryGetValue(id, out var ctx)) return;
+
+        switch (ev)
+        {
+            case "didReceiveSettings":
+                ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                ctx.KeyHash = null;
+                await Render(ctx);
+                break;
+            case "dialRotate":
+                bool pressed = payload?["pressed"]?.GetValue<bool>() ?? false;
+                if (pressed) { ctx.RotatedWhilePressed = true; ctx.HoldTimer?.Cancel(); ctx.HoldTimer = null; }
+                await Rotate(ctx, payload!["ticks"]!.GetValue<int>(), pressed);
+                break;
+            case "dialDown" or "keyDown":
+                OnDown(ctx);
+                break;
+            case "dialUp" or "keyUp":
+                await OnUp(ctx);
+                break;
+            case "touchTap":
+                // The screen has its own gestures, or ("dial") does what pressing the dial does.
+                if (payload?["hold"]?.GetValue<bool>() == true)
+                    await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
+                else await OnClick(ctx);
+                break;
+            case "propertyInspectorDidAppear":
+                await SendPi(ctx, refreshLists: true);
+                break;
+            case "sendToPlugin":
+                await OnPi(ctx, payload ?? new());
+                break;
+        }
+    }
+
+    internal static string Str(Ctx c, string key, string fallback) =>
+        c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
+
+    // ---------- gestures: click, double-click, triple-click and hold; the touch strip and keys behave the same ----------
+
+    private static void Schedule(Ctx c, CancellationTokenSource cts, int ms, Func<Task> action) =>
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(ms, cts.Token); } catch (OperationCanceledException) { return; }
+            await Locked(() => cts.IsCancellationRequested || !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : action());
+        });
+
+    private static void OnDown(Ctx c)
+    {
+        c.RotatedWhilePressed = false;
+        c.HoldFired = false;
+        c.HoldTimer?.Cancel();
+        var hold = Gesture(c, "holdAction");
+        if (hold == "none") return;
+        var cts = c.HoldTimer = new CancellationTokenSource();
+        Schedule(c, cts, 1000, () =>
+        {
+            c.HoldTimer = null;
+            c.HoldFired = true;
+            return Perform(c, hold);
+        });
+    }
+
+    private static async Task OnUp(Ctx c)
+    {
+        c.HoldTimer?.Cancel();
+        c.HoldTimer = null;
+        if (!c.RotatedWhilePressed && !c.HoldFired) await OnClick(c);
+    }
+
+    private static async Task OnClick(Ctx c)
+    {
+        var actions = new[] { Gesture(c, "singleAction"), Gesture(c, "doubleAction"), c.Encoder ? Gesture(c, "tripleAction") : "none" };
+        int most = actions[2] != "none" ? 3 : actions[1] != "none" ? 2 : 1;
+        c.ClickTimer?.Cancel();
+        c.ClickTimer = null;
+        c.Clicks = Math.Min(c.Clicks + 1, most);
+        if (c.Clicks >= most)
+        {
+            // Nothing more can follow: act now instead of waiting.
+            var n = c.Clicks;
+            c.Clicks = 0;
+            await Perform(c, actions[n - 1]);
+            return;
+        }
+        var cts = c.ClickTimer = new CancellationTokenSource();
+        Schedule(c, cts, 300, () =>
+        {
+            c.ClickTimer = null;
+            var n = c.Clicks;
+            c.Clicks = 0;
+            return Perform(c, actions[n - 1]);
+        });
+    }
+
+    private static async Task ShowOverlay(Ctx c, string text)
+    {
+        c.Overlay = text;
+        c.OverlayUntil = DateTime.UtcNow.AddMilliseconds(1500);
+        await Render(c);
+        _ = Task.Delay(1600).ContinueWith(_ => Locked(() =>
+            Contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.OverlayUntil ? Render(c) : Task.CompletedTask));
+    }
+
+    private static Task Alert(Ctx c) => Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+    private static Task Ok(Ctx c) => Send(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
+
+    private static async Task RenderAll()
+    {
+        foreach (var c in Contexts.Values.ToList()) await Render(c);
+    }
+
+    private static Task Render(Ctx c) => !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : c.Encoder ? RenderDial(c) : RenderKey(c);
+}

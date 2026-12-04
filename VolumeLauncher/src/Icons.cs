@@ -26,18 +26,6 @@ internal static class Icons
         ["headphones"] = ("-", "images/media/headphones.svg"),
         ["mic"] = ("-", "images/media/mic.svg"),
         ["micOff"] = ("-", "images/media/mic-off.svg"),
-        // Discord dial and key.
-        ["headphonesOff"] = ("-", "images/media/headphones-off.svg"),
-        ["call"] = ("-", "images/media/call.svg"),
-        ["callEnd"] = ("-", "images/media/call-end.svg"),
-        ["noise"] = ("-", "images/media/noise.svg"),
-        ["tune"] = ("-", "images/media/tune.svg"),
-        ["person"] = ("-", "images/media/person.svg"),
-        ["personOff"] = ("-", "images/media/person-off.svg"),
-        ["hash"] = ("-", "images/media/hash.svg"),
-        ["push"] = ("-", "images/media/push.svg"),
-        ["echo"] = ("-", "images/media/echo.svg"),
-        ["chat"] = ("-", "images/media/chat.svg"),
     };
 
     private static readonly Dictionary<string, string> Cache = new();

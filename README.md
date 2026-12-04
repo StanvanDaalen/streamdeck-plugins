@@ -10,6 +10,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Scarlett Switch](#scarlett-switch) | `ScarlettSwitch.streamDeckPlugin` | Switch a Focusrite Scarlett between speakers and headphones |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
+| [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
 | [PlayStation 5 for OBS](#playstation-5-for-obs) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a PS5 you hear through OBS and a capture card |
 | [F1 Race Control](#f1-race-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 
@@ -95,16 +96,6 @@ Switches the Windows output device.
 
 Mutes the Windows microphone (the default recording device, and the communications microphone when that is another one, so Discord, Teams and games all stop hearing you). Bright while on, dim with a stroke while muted, with the microphone level below it in the Full style. Hold opens the sound settings.
 
-### Discord (dial) and Discord keys
-
-Controls Discord itself, through Discord's own link (the one Discord's official Stream Deck plugin uses).
-
-- **Connect by**: **Log in** (everything below) or **Keybinds** (only mute and deafen; nothing to set up except two keybinds in Discord: **Toggle Mute** = Ctrl + Shift + Alt + Numpad 7, **Toggle Deafen** = Ctrl + Shift + Alt + Numpad 9). Keybinds can get in the way of games, so Log in is the default.
-- **Log in, once**: Discord only lets other programs control it through an app you make yourself. Open discord.com/developers/applications, click **New Application**, then under **OAuth2** copy the **Client ID**, click **Reset Secret** and copy the **Client Secret**, and add **http://localhost** under **Redirects**. Paste both in the settings of any Discord dial or key, click **Save** and **Log in**, and click **Authorize** in Discord. The secret and login stay on your PC, encrypted for your Windows account; the plugin logs in again by itself after Discord restarts. A friend can use your app once you add them under **App Testers**, or make their own.
-- **Discord dial**: **Turn** sets the volume of the **people in your call** (a pressed turn picks the next person), **one person** you choose, **Discord volume** (everyone) or **your microphone**. The screen shows the person's picture and name (green while they talk), your call, whether you are muted or deafened, and the volume. Click, double-click, triple-click, hold, tap screen and long touch are each your choice; by default click and tap mute you and hold and long touch deafen you, so the screen also works in a dial stack.
-- **Discord keys**: **Mute** (hold: deafen), **Deafen**, **Call** (joins the voice channel you choose and leaves it when you are in it; hold: leave), **Person** (their picture and volume; click mutes them for you, hold puts them back at 100%), **Voice Option** (noise suppression; or echo cancellation, automatic gain, push to talk) and **Text Channel** (opens the channel you choose; hold: show or hide Discord). A key shows what its click does: bright while on, dim while off. Every gesture of every key can be changed.
-- **Everything a gesture can do**: mute or deafen yourself, join or leave a call, leave any call, mute a person for you, put a person back at 100%, next person in the call, noise suppression, echo cancellation, automatic gain, push to talk or voice activity, open a text channel, show or hide Discord, or nothing.
-
 ### Game Key (key)
 
 A key with the logo, name and playtime of a game.
@@ -175,6 +166,16 @@ Spotify on a Stream Deck + dial, with the same screen as the official Spotify pl
 - **Lower Spotify while gaming** (off by default, applies to all Spotify dials): while a game from Steam, Epic, Xbox or your Volume & Launcher game list is open, Spotify goes down to 10 to 80% of its volume, and back up when the game closes.
 
 Works with the Spotify app for Windows, without a sign-in in the plugin: everything goes through Windows' media controls, unless you turn on the Spotify account. If Elgato's official Spotify plugin is also installed, the dial uses its icons, so it looks exactly the same.
+
+## Discord Control
+
+Controls Discord itself, through Discord's own link (the one Discord's official Stream Deck plugin uses): a Discord dial and six keys. One login for all of them, set in the **Discord login** block at the bottom of the settings of any Discord dial or key (folded away once you are set up).
+
+- **Connect by**: **Log in** (everything below) or **Keybinds** (only mute and deafen; nothing to set up except two keybinds in Discord: **Toggle Mute** = Ctrl + Shift + Alt + Numpad 7, **Toggle Deafen** = Ctrl + Shift + Alt + Numpad 9). Keybinds can get in the way of games, so Log in is the default.
+- **Log in, once**: Discord only lets other programs control it through an app you make yourself. Open discord.com/developers/applications, click **New Application**, then under **OAuth2** copy the **Client ID**, click **Reset Secret** and copy the **Client Secret**, and add **http://localhost** under **Redirects**. Paste both under **Discord login** in the settings of any Discord dial or key, click **Save** and **Log in**, and click **Authorize** in Discord. The secret and login stay on your PC, encrypted for your Windows account; the plugin logs in again by itself after Discord restarts. Kept in `%APPDATA%\StanDiscord`. A friend can use your app once you add them under **App Testers**, or make their own.
+- **Discord dial**: **Turn** sets the volume of the **people in your call** (a pressed turn picks the next person), **one person** you choose, **Discord volume** (everyone) or **your microphone**. The screen shows the person's picture and name (green while they talk), your call, whether you are muted or deafened, and the volume. Click, double-click, triple-click, hold, tap screen and long touch are each your choice; by default click and tap mute you and hold and long touch deafen you, so the screen also works in a dial stack.
+- **Discord keys**: **Mute** (hold: deafen), **Deafen**, **Call** (joins the voice channel you choose and leaves it when you are in it; hold: leave), **Person** (their picture and volume; click mutes them for you, hold puts them back at 100%), **Voice Option** (noise suppression; or echo cancellation, automatic gain, push to talk) and **Text Channel** (opens the channel you choose; hold: show or hide Discord). A key shows what its click does: bright while on, dim while off. Every gesture of every key can be changed.
+- **Everything a gesture can do**: mute or deafen yourself, join or leave a call, leave any call, mute a person for you, put a person back at 100%, next person in the call, noise suppression, echo cancellation, automatic gain, push to talk or voice activity, open a text channel, show or hide Discord, or nothing.
 
 ## PlayStation 5 for OBS
 

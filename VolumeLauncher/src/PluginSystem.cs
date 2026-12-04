@@ -40,7 +40,6 @@ internal sealed partial class Plugin
 
     private static string GestureDefault(Ctx c, string gesture) => (c.Action, gesture) switch
     {
-        _ when IsDiscordAction(c) => DiscordGestureDefault(c, gesture),
         (OutputKeyAction, "singleAction") => "device",
         (MicKeyAction, "singleAction") => "micmute",
         (OutputKeyAction or MicKeyAction, "holdAction") => "soundsettings",

@@ -36,6 +36,7 @@
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .hide { display: none !important; }
+  .sumst { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }
 
   /* On/off switches for the extras, with their options indented below them. */
   .tog { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; min-height: 20px; cursor: pointer; color: #d8d8d8; }
@@ -56,37 +57,6 @@
 </style>
 </head>
 <body>
-  <h4 class="first">Discord</h4>
-  <div class="row"><span class="lbl">Connect by</span><div class="seg" data-group="mode">
-    <button value="rpc">Log in</button><button value="keys">Keybinds</button></div></div>
-
-  <div id="rpcBox">
-    <p class="muted" id="status">—</p>
-    <div class="row"><button id="login">Log in</button><button id="logout" class="side">Log out</button><button id="refresh" class="side">Refresh lists</button></div>
-    <details class="fold" id="appFold">
-    <summary>Your Discord app</summary>
-    <p class="muted">Discord only lets other programs control it through an app you make yourself, once and for free:</p>
-    <ol class="steps">
-      <li>Open <b>discord.com/developers/applications</b>, click <b>New Application</b> and give it a name (e.g. Stream Deck).</li>
-      <li>Open <b>OAuth2</b>: copy the <b>Client ID</b>, click <b>Reset Secret</b> and copy the <b>Client Secret</b>.</li>
-      <li>Under <b>Redirects</b> on that page, add <b>http://localhost</b> and save.</li>
-      <li>Paste both below and click <b>Save</b>, then <b>Log in</b> and click <b>Authorize</b> in Discord.</li>
-    </ol>
-    <div class="row"><label>Client ID</label><input type="text" id="clientId" autocomplete="off"></div>
-    <div class="row"><label>Client Secret</label><input type="password" id="secret" autocomplete="off"></div>
-    <div class="row"><button id="saveApp">Save</button></div>
-    <p class="muted">The secret and your login stay on this PC, encrypted for your Windows account. A friend can use your app once you add them under <b>App Testers</b>, or make their own.</p>
-    </details>
-  </div>
-
-  <div id="keysBox" class="hide">
-    <p class="muted">With keybinds only mute and deafen work; everything else needs <b>Log in</b>. Add these once in Discord under User Settings → Keybinds → Add a Keybind (type them on your keyboard, with Num Lock on):</p>
-    <ol class="steps">
-      <li><b>Toggle Mute</b>: Ctrl + Shift + Alt + Numpad 7</li>
-      <li><b>Toggle Deafen</b>: Ctrl + Shift + Alt + Numpad 9</li>
-    </ol>
-  </div>
-
   <div class="only dial">
     <h4>Turn</h4>
     <div class="row"><label>Turn</label><select id="turn">
@@ -132,6 +102,38 @@
       <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </div>
 
+  <details class="fold" id="loginFold">
+    <summary>Discord login <span id="sumStatus" class="sumst"></span></summary>
+    <p class="muted">One login for all Discord dials and keys.</p>
+    <div class="row"><span class="lbl">Connect by</span><div class="seg" data-group="mode">
+      <button value="rpc">Log in</button><button value="keys">Keybinds</button></div></div>
+
+    <div id="rpcBox">
+      <p class="muted" id="status">—</p>
+      <div class="row"><button id="login">Log in</button><button id="logout" class="side">Log out</button><button id="refresh" class="side">Refresh lists</button></div>
+      <h5>Your Discord app</h5>
+      <p class="muted">Discord only lets other programs control it through an app you make yourself, once and for free:</p>
+      <ol class="steps">
+        <li>Open <b>discord.com/developers/applications</b>, click <b>New Application</b> and give it a name (e.g. Stream Deck).</li>
+        <li>Open <b>OAuth2</b>: copy the <b>Client ID</b>, click <b>Reset Secret</b> and copy the <b>Client Secret</b>.</li>
+        <li>Under <b>Redirects</b> on that page, add <b>http://localhost</b> and save.</li>
+        <li>Paste both below and click <b>Save</b>, then <b>Log in</b> and click <b>Authorize</b> in Discord.</li>
+      </ol>
+      <div class="row"><label>Client ID</label><input type="text" id="clientId" autocomplete="off"></div>
+      <div class="row"><label>Client Secret</label><input type="password" id="secret" autocomplete="off"></div>
+      <div class="row"><button id="saveApp">Save</button></div>
+      <p class="muted">The secret and your login stay on this PC, encrypted for your Windows account. A friend can use your app once you add them under <b>App Testers</b>, or make their own.</p>
+    </div>
+
+    <div id="keysBox" class="hide">
+      <p class="muted">With keybinds only mute and deafen work; everything else needs <b>Log in</b>. Add these once in Discord under User Settings → Keybinds → Add a Keybind (type them on your keyboard, with Num Lock on):</p>
+      <ol class="steps">
+        <li><b>Toggle Mute</b>: Ctrl + Shift + Alt + Numpad 7</li>
+        <li><b>Toggle Deafen</b>: Ctrl + Shift + Alt + Numpad 9</li>
+      </ol>
+    </div>
+  </details>
+
 <script>
 let ws, uuid, actionId = '', last = {};
 const $ = id => document.getElementById(id);
@@ -151,7 +153,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   uuid = inUuid;
   let controller = '';
   try { const a = JSON.parse(actionInfo); actionId = a.action; controller = a.controller || ''; } catch {}
-  layout(controller === 'Encoder' || actionId.endsWith('.discord'));
+  layout(controller === 'Encoder' || actionId.endsWith('.dial'));
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
@@ -165,6 +167,15 @@ function layout(dial) {
     s.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   });
   window.isDial = dial;
+  topLine();
+}
+
+// The first heading you see has no line above it.
+function topLine() {
+  const all = [...document.querySelectorAll('h4')];
+  all.forEach(h => h.classList.remove('first'));
+  const top = all.find(h => h.offsetParent !== null);
+  if (top) top.classList.add('first');
 }
 
 function options(sel, list, value, empty) {
@@ -191,7 +202,10 @@ function apply(p) {
   $('login').textContent = d.connected ? 'Log in again' : 'Log in';
   if (document.activeElement !== $('clientId')) $('clientId').value = d.clientId || '';
   $('secret').placeholder = d.hasSecret ? 'Saved (paste to replace)' : 'Paste your Client Secret';
-  if (!d.clientId || !d.hasSecret) $('appFold').open = true;
+  $('sumStatus').textContent = keys ? '· keybinds' : d.connected ? '· connected' : '· not connected';
+  $('sumStatus').style.color = d.connected && !keys ? '#23A55A' : '';
+  // Open by itself only the first time, while nothing is set up yet; after that it stays as you leave it.
+  if (!window.foldSet) { window.foldSet = true; if (!keys && (!d.clientId || !d.hasSecret)) $('loginFold').open = true; }
 
   $('turn').value = p.turn;
   $('pressTurn').value = p.pressTurn;
@@ -199,7 +213,7 @@ function apply(p) {
   for (const g of GESTURES) if (p[g]) $(g).value = p[g];
 
   const uses = a => GESTURES.some(g => p[g] === a);
-  const isPersonKey = actionId.endsWith('.discordperson');
+  const isPersonKey = actionId.endsWith('.person');
   const personUsed = window.isDial ? p.turn === 'person' : (isPersonKey || uses('personmute') || uses('personreset'));
   $('personBox').classList.toggle('hide', !personUsed);
   $('person').dataset.name = p.personName || 'Saved person';
@@ -216,6 +230,7 @@ function apply(p) {
     $(c).dataset.name = p[nameKey] || 'Saved channel';
     options($(c), list || [], p[c], p[g] ? 'Choose a channel' : '—');
   }
+  topLine();
 }
 
 document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
