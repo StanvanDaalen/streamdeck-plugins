@@ -12,6 +12,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.72 (2026-12-04)
+
+### Fixed
+
 - **Discord Control**: logging in no longer stops with "The operation was canceled" when another program (or a stuck old Discord) holds Discord's connection; the plugin now tries each one until Discord answers, and says clearly what went wrong when it can't log in.
 
 ## 1.1.71 (2026-12-04)
