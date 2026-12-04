@@ -491,7 +491,10 @@ public static class DiscordRpc
         Changed?.Invoke();
     }
 
-    public static Task<bool> ToggleMute() => Run(() => SetVoice(new JsonObject { ["mute"] = !SelfMute }));
+    /// <summary>Like Discord's own mute button: while deafened it undeafens you (and your microphone comes on).</summary>
+    public static Task<bool> ToggleMute() => Run(() => SetVoice(SelfDeaf
+        ? new JsonObject { ["deaf"] = false, ["mute"] = false }
+        : new JsonObject { ["mute"] = !SelfMute }));
     public static Task<bool> ToggleDeafen() => Run(() => SetVoice(new JsonObject { ["deaf"] = !SelfDeaf }));
     public static Task<bool> ToggleFlag(string name) => Run(() => SetVoice(new JsonObject { [name] = !Flag(name) }));
 

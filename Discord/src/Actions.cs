@@ -29,16 +29,16 @@ internal static partial class Program
         // The dial does everything at once: click and tap mute you, hold and long touch deafen you (the screen also works
         // in a dial stack); with everyone in the call a double-click joins or leaves the linked call and a triple-click
         // mutes the selected person. Turning, a pressed turn and tapping a picture do the rest.
-        // With everyone in the call nothing is on both the dial and the screen: the dial picks the next person (click),
-        // mutes them (double-click) and deafens you (hold); the screen mutes you (tap), joins or leaves the call (long
-        // touch), and a tap on a picture selects that person.
+        // With everyone in the call nothing is on both the dial and the screen: the dial mutes you (click), deafens you
+        // (double-click) and mutes the selected person (hold); the screen goes to the next person (tap beside the pictures;
+        // a tap on a picture selects that person) and joins or leaves the call (long touch).
         if (Everyone(c))
             return gesture switch
             {
-                "singleAction" => "nextperson",
-                "doubleAction" => "personmute",
-                "holdAction" => "deafen",
-                "tapAction" => "mute",
+                "singleAction" => "mute",
+                "doubleAction" => "deafen",
+                "holdAction" => "personmute",
+                "tapAction" => "nextperson",
                 "touchHoldAction" => "join",
                 _ => "none",
             };
