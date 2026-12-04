@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.65 (2026-12-04)
+
+### Improved
+
+- **Better Spotify Dial**: the Spotify account settings moved to the bottom and fold away; they open by themselves only while the account still needs to be set up.
+
 ## 1.1.64 (2026-12-04)
 
 ### New

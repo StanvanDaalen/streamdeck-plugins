@@ -28,6 +28,14 @@
   .pl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pl button { padding: 0 7px; margin-left: 4px; }
   details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: 1; }
+  .sumState { text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #1ED760; }
   ol.muted { padding-left: 18px; } ol.muted li { margin: 3px 0; }
   a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
 </style>
@@ -68,10 +76,23 @@
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action sides"></select></div>
   <p class="muted" id="likeNote">Add to Liked Songs without a Spotify account uses Spotify's own shortcut: Spotify comes to the front for a moment, and doing it again removes the song. If Spotify is closed, any action starts it.</p>
 
-  <h4>Spotify account <span class="all">all dials</span></h4>
+  <h4>Playlists <span class="all">all dials</span></h4>
+  <div id="plList"></div>
+  <div class="row hide" id="plMineRow"><select id="plMine"></select><button id="plMineAdd">Add</button></div>
+  <div class="row"><input type="text" id="plLink" placeholder="Paste a playlist, album or artist link" spellcheck="false"><button id="plLinkAdd">Add</button></div>
+  <p class="muted hide" id="plMsg"></p>
+  <p class="muted">These are the choices for <b>Play playlist</b>. Pick the playlist per gesture under that gesture.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
+
+  <h4>Gaming</h4>
+  <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
+  <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
+    <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
+  <p class="muted">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at this share of its normal volume, and goes back when the game closes. Applies to all Spotify dials.</p>
+
+  <details id="accountBox" class="section"><summary><span class="sumTitle">Spotify account</span><span class="sumState" id="accountSummary">Off</span></summary>
   <div class="row"><span class="lbl">Account</span><div class="seg" id="account">
     <button value="0">Off</button><button value="1">On</button></div></div>
-  <p class="muted" id="accountOff">Off: everything works through Windows' media controls, no login. On: log in with your own Spotify app for a liked mark on the dial, liking without Spotify coming to the front, your playlists in the list below, and playlists that start playing right away. Needs Spotify Premium.</p>
+  <p class="muted" id="accountOff">Off: everything works through Windows' media controls, no login. On: log in with your own Spotify app for a liked mark on the dial, liking without Spotify coming to the front, your playlists in the Playlists list, and playlists that start playing right away. Needs Spotify Premium.</p>
   <div id="accountOn" class="hide">
     <div class="row"><span class="lbl">Status</span><span id="accountStatus" class="status">Not logged in</span></div>
     <div class="row" id="clientRow"><label for="clientId">Client ID</label><input type="text" id="clientId" placeholder="From your app at developer.spotify.com" spellcheck="false"></div>
@@ -86,19 +107,7 @@
       <p class="muted">Each app works for its owner plus up to 4 people you add under User Management, so a friend best makes an own app.</p>
     </details>
   </div>
-
-  <h4>Playlists <span class="all">all dials</span></h4>
-  <div id="plList"></div>
-  <div class="row hide" id="plMineRow"><select id="plMine"></select><button id="plMineAdd">Add</button></div>
-  <div class="row"><input type="text" id="plLink" placeholder="Paste a playlist, album or artist link" spellcheck="false"><button id="plLinkAdd">Add</button></div>
-  <p class="muted hide" id="plMsg"></p>
-  <p class="muted">These are the choices for <b>Play playlist</b>. Pick the playlist per gesture under that gesture.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
-
-  <h4>Gaming</h4>
-  <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
-  <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
-    <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
-  <p class="muted">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at this share of its normal volume, and goes back when the game closes. Applies to all Spotify dials.</p>
+  </details>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -128,7 +137,7 @@ function indicator(key) {
   return { accentPlay: 'play', accentTimeline: 'timeline', accentLogo: 'logo' }[key] === old;
 }
 let ws, uuid, settings = {}, globalSettings = {}, gotGlobal = false;
-let account = { loggedIn: false }, myPlaylists = [];
+let account = { loggedIn: false }, myPlaylists = [], accountToggled = false;
 
 for (const sel of document.querySelectorAll('select.action')) {
   const list = sel.classList.contains('hold') ? [...ACTIONS, ['showVolume', 'Show volume']]
@@ -181,6 +190,11 @@ function render() {
   const st = $('accountStatus');
   st.textContent = account.loggedIn ? 'Logged in as ' + (account.name || 'you') : account.loggingIn ? 'Waiting for the browser…' : 'Not logged in';
   st.classList.toggle('ok', !!account.loggedIn);
+  const sum = $('accountSummary');
+  sum.textContent = !accountOn() ? 'Off' : account.loggedIn ? (account.name || 'Logged in') : 'Not logged in';
+  sum.classList.toggle('ok', apiOn());
+  // Open while it still needs setting up; once logged in (or off) it stays folded unless you open it.
+  if (!accountToggled) $('accountBox').open = accountOn() && !account.loggedIn;
   $('clientRow').classList.toggle('hide', !!account.loggedIn);
   $('login').classList.toggle('hide', !!account.loggedIn);
   $('logout').classList.toggle('hide', !account.loggedIn);
@@ -257,6 +271,7 @@ $('login').addEventListener('click', () => {
   globalSettings.clientId = $('clientId').value.trim(); saveGlobal();
   toPlugin({ cmd: 'login', clientId: globalSettings.clientId });
 });
+$('accountBox').querySelector('summary').addEventListener('click', () => { accountToggled = true; });
 $('logout').addEventListener('click', () => { myPlaylists = []; toPlugin({ cmd: 'logout' }); });
 $('dashLink').addEventListener('click', e => {
   e.preventDefault();
