@@ -178,7 +178,7 @@ internal static partial class Program
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            g.Clear(Color.Black);
+            g.Clear(Color.Transparent);
             using (var font = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
             using (var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
             using (var brush = new SolidBrush(Color.White))
@@ -421,7 +421,7 @@ internal static partial class Program
     private static string KeySvg(string name, string icon, bool bright, bool strike, string value, string style)
     {
         var sb = new StringBuilder();
-        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\"><rect width=\"144\" height=\"144\" fill=\"#000\"/>");
+        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\">");
         var main = bright ? White : "#777777";
         if (style != "full") value = "";
         if (style != "icon") sb.Append(Text(Fit(name, 19, true), 72, 27, 19, main, 600));
