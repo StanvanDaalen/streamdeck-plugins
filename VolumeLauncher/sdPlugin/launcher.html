@@ -148,7 +148,7 @@ function fillGestures(discord) {
   if (discord === gestureKind) return;
   gestureKind = discord;
   const list = discord
-    ? GESTURES.flatMap(g => g[0] === 'micmute' ? [['micmute', 'Mute in Discord'], ['deafen', 'Deafen in Discord']] : [g])
+    ? GESTURES.flatMap(g => g[0] === 'micmute' ? [['micmute', 'Mute myself in Discord'], ['deafen', 'Deafen myself in Discord']] : g[0] === 'mute' ? [['mute', 'Mute call sound']] : [g])
     : GESTURES;
   document.querySelectorAll('.gesture').forEach(s => {
     const keep = s.value;

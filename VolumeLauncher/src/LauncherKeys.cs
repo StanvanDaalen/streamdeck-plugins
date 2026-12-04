@@ -135,7 +135,7 @@ internal sealed class LauncherKeys
         k.HoldFired = false;
         k.HoldTimer?.Cancel();
         k.HoldTimer = null;
-        if (k.Action == AppKey && Str(k, "holdAction", "close") == "none") return;
+        if (k.Action == AppKey && KeyGesture(k, "holdAction", "close") == "none") return;
         var cts = k.HoldTimer = new CancellationTokenSource();
         _ = Task.Run(async () =>
         {
@@ -147,7 +147,7 @@ internal sealed class LauncherKeys
                 k.HoldFired = true;
                 k.ClickTimer?.Cancel();
                 k.Clicks = 0;
-                if (k.Action == AppKey && Str(k, "holdAction", "close") != "close") { await RunApp(k, Str(k, "holdAction", "close")); return; }
+                if (k.Action == AppKey && KeyGesture(k, "holdAction", "close") != "close") { await RunApp(k, KeyGesture(k, "holdAction", "close")); return; }
                 Close(k);
                 await _send(new JsonObject { ["event"] = "showOk", ["context"] = k.Id });
             });
@@ -203,8 +203,8 @@ internal sealed class LauncherKeys
     /// <summary>Click and double-click on an App Key, each with its own action (like the App Volume dial).</summary>
     private void ClickApp(Key k)
     {
-        var single = Str(k, "singleAction", "window");
-        var dbl = Str(k, "doubleAction", "playpause");
+        var single = KeyGesture(k, "singleAction", "window");
+        var dbl = KeyGesture(k, "doubleAction", "playpause");
         k.ClickTimer?.Cancel();
         k.ClickTimer = null;
         if (dbl == "none") { _ = _withGate(() => RunApp(k, single)); return; }
@@ -474,6 +474,12 @@ internal sealed class LauncherKeys
 
     // ---------- settings panel ----------
 
+    // On a Discord key a click mutes you and a hold deafens you, in Discord.
+    private static string KeyGesture(Key k, string gesture, string fallback) =>
+        Str(k, gesture, k.Action == AppKey && Discord.IsDiscord(Str(k, "app", ""))
+            ? gesture switch { "singleAction" => "micmute", "holdAction" => "deafen", _ => fallback }
+            : fallback);
+
     private async Task OnPi(Key k, JsonObject p)
     {
         if (p["discordTest"] is JsonValue test)
@@ -543,9 +549,9 @@ internal sealed class LauncherKeys
                 ["showMedia"] = Bool(k, "showMedia", true),
                 ["accentTimeline"] = Bool(k, "accentTimeline", true),
                 ["accentLogo"] = Bool(k, "accentLogo", true),
-                ["singleAction"] = Str(k, "singleAction", "window"),
-                ["doubleAction"] = Str(k, "doubleAction", "playpause"),
-                ["holdAction"] = Str(k, "holdAction", "close"),
+                ["singleAction"] = KeyGesture(k, "singleAction", "window"),
+                ["doubleAction"] = KeyGesture(k, "doubleAction", "playpause"),
+                ["holdAction"] = KeyGesture(k, "holdAction", "close"),
                 ["apps"] = apps, ["games"] = games,
             },
         });

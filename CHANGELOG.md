@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: App Volume dial and App Key with **Discord** chosen: click now mutes **you** in Discord and hold deafens you, by default. Before, a click muted Discord's sound, so you no longer heard the people in the call; that option is now called **Mute call sound**.
+
 ### Fixed
 
 ## 1.1.69 (2026-12-04)
