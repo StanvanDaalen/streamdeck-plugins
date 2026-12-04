@@ -144,6 +144,7 @@ public static class DiscordRpc
         if (Connected) return true;
         if (!interactive && DateTime.UtcNow < _retryAfter) return false;
         await ConnectLock.WaitAsync();
+        string step = "start";
         try
         {
             if (Connected) return true;
@@ -152,21 +153,21 @@ public static class DiscordRpc
             if (login.Mode == "keys") { Status = "Using keybinds"; return false; }
             var secret = Unprotect(login.Secret);
             if (login.ClientId.Length == 0 || secret.Length == 0) { Status = "Enter your Client ID and Secret"; return Fail(); }
-            if (!await OpenPipe()) { Status = "Discord is not running"; return Fail(); }
-            await WriteFrame(0, new JsonObject { ["v"] = 1, ["client_id"] = login.ClientId });
-            var hello = await ReadFrame(_pipe!, TimeSpan.FromSeconds(5));
-            if (hello.Op == 2 || hello.Json?["evt"]?.GetValue<string>() != "READY")
-                throw new DiscordException(hello.Json?["message"]?.GetValue<string>() ?? "Discord refused the connection");
+            step = "connect";
+            if (!await OpenPipe(login.ClientId)) return Fail();
             _ = Task.Run(ReadLoop);
 
             var access = login.Expires > DateTime.UtcNow.AddHours(1) ? Unprotect(login.Access) : "";
             bool refreshed = false;
+            step = "token";
             if (access.Length == 0 && login.Refresh.Length > 0) { access = await Token(login, secret, "refresh_token", Unprotect(login.Refresh)); refreshed = true; }
             if (access.Length == 0)
             {
                 if (!interactive) { Status = "Not logged in"; Close(); return Fail(); }
+                step = "authorize";
                 access = await Authorize(login, secret);
             }
+            step = "authenticate";
             JsonObject auth;
             try { auth = await Request("AUTHENTICATE", new JsonObject { ["access_token"] = access }); }
             catch (DiscordException) when (!refreshed && login.Refresh.Length > 0)
@@ -185,6 +186,7 @@ public static class DiscordRpc
             Status = "Logged in as " + (UserName ?? "you");
             Store.Log("discord: " + Status);
 
+            step = "voice settings";
             await Subscribe("VOICE_SETTINGS_UPDATE");
             await Subscribe("VOICE_CHANNEL_SELECT");
             Voice = (await Request("GET_VOICE_SETTINGS"))["data"] as JsonObject;
@@ -195,8 +197,15 @@ public static class DiscordRpc
         }
         catch (Exception e)
         {
-            Status = e is DiscordException or TimeoutException or IOException ? e.Message : "Discord: " + e.Message;
-            Store.Log("discord connect: " + e.Message);
+            Status = e switch
+            {
+                DiscordException or TimeoutException or IOException => e.Message,
+                OperationCanceledException when step is "token" or "authorize" => "discord.com did not answer; check your internet and try again",
+                OperationCanceledException => "Discord did not answer; try again",
+                HttpRequestException => "Could not reach discord.com; check your internet",
+                _ => "Discord: " + e.Message,
+            };
+            Store.Log($"discord connect failed at {step}: {e.GetType().Name}: {e.Message}");
             Close();
             return Fail();
         }
@@ -210,14 +219,34 @@ public static class DiscordRpc
         return false;
     }
 
-    private static async Task<bool> OpenPipe()
+    /// <summary>Finds the Discord that answers: another program (or a stuck old Discord) can hold one of the
+    /// discord-ipc pipes without answering, so each pipe gets a handshake and the first that says READY is used.</summary>
+    private static async Task<bool> OpenPipe(string clientId)
     {
+        bool any = false;
+        string? refused = null;
         for (int i = 0; i < 10; i++)
         {
             var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
-            try { await pipe.ConnectAsync(300); _pipe = pipe; return true; }
-            catch { pipe.Dispose(); }
+            try { await pipe.ConnectAsync(300); }
+            catch { pipe.Dispose(); continue; }
+            any = true;
+            try
+            {
+                _pipe = pipe;
+                await WriteFrame(0, new JsonObject { ["v"] = 1, ["client_id"] = clientId });
+                var hello = await ReadFrame(pipe, TimeSpan.FromSeconds(8));
+                if (hello.Op != 2 && hello.Json?["evt"]?.GetValue<string>() == "READY") return true;
+                refused = hello.Json?["message"]?.GetValue<string>() ?? "Discord refused the connection";
+                Store.Log($"discord: pipe {i} refused: {refused}");
+            }
+            catch (Exception e) { Store.Log($"discord: pipe {i} did not answer ({e.GetType().Name})"); }
+            _pipe = null;
+            pipe.Dispose();
+            if (refused?.Contains("Client ID", StringComparison.OrdinalIgnoreCase) == true) break;
         }
+        Status = refused != null && refused.Contains("Client ID", StringComparison.OrdinalIgnoreCase) ? "Client ID is wrong: copy it again from your Discord app"
+            : refused ?? (any ? "Discord did not answer: quit Discord fully (also in the tray) and start it again" : "Discord is not running");
         return false;
     }
 
