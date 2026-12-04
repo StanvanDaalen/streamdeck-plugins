@@ -1,0 +1,310 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace StanSpotify;
+
+/// <summary>
+/// Optional Spotify account link through the Web API, with the user's own Client ID (Spotify only lets
+/// Development Mode apps serve 5 users, so everyone makes their own app). Login is PKCE: no client secret.
+/// Gives the liked state of the current song, liking without keyboard shortcuts, the user's playlists and
+/// starting a playlist. The refresh token is kept encrypted for this Windows user (DPAPI).
+/// </summary>
+internal sealed class SpotifyApi
+{
+    public const int Port = 8971;
+    public const string RedirectUri = "http://127.0.0.1:8971/callback";
+    private const string Scopes = "user-library-read user-library-modify playlist-read-private playlist-read-collaborative " +
+                                  "user-read-currently-playing user-read-playback-state user-modify-playback-state";
+    private const string Api = "https://api.spotify.com/v1";
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly string File_ = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify", "account.dat");
+
+    private readonly SemaphoreSlim _tokenLock = new(1, 1);
+    private string? _clientId, _refresh, _access, _userId;
+    private DateTime _expires = DateTime.MinValue;
+    private CancellationTokenSource? _login;
+
+    public string? Name { get; private set; }
+    public string? ClientId => _clientId;
+    public bool LoggedIn => _refresh != null;
+    public bool LoggingIn => _login != null;
+
+    public SpotifyApi() => Load();
+
+    // ---------- storage ----------
+
+    private void Load()
+    {
+        try
+        {
+            if (!File.Exists(File_)) return;
+            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(File_), null, DataProtectionScope.CurrentUser);
+            var o = JsonNode.Parse(Encoding.UTF8.GetString(bytes))!.AsObject();
+            _clientId = (string?)o["clientId"];
+            _refresh = (string?)o["refresh"];
+            _userId = (string?)o["userId"];
+            Name = (string?)o["name"];
+        }
+        catch (Exception e) { Log.Write("account: could not read: " + e.Message); }
+    }
+
+    private void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File_)!);
+            var json = new JsonObject { ["clientId"] = _clientId, ["refresh"] = _refresh, ["userId"] = _userId, ["name"] = Name }.ToJsonString();
+            File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception e) { Log.Write("account: could not save: " + e.Message); }
+    }
+
+    public void Logout()
+    {
+        _login?.Cancel();
+        _refresh = _access = _userId = Name = null;
+        _expires = DateTime.MinValue;
+        try { File.Delete(File_); } catch { }
+        Log.Write("account: logged out");
+    }
+
+    // ---------- login ----------
+
+    /// <summary>Opens the Spotify login in the browser and waits (up to 3 minutes) for the answer on 127.0.0.1.</summary>
+    public async Task<string?> LoginAsync(string clientId)
+    {
+        clientId = clientId.Trim();
+        if (clientId.Length < 20) return "Fill in the Client ID of your Spotify app first.";
+        _login?.Cancel();
+        var cts = _login = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        TcpListener? listener = null;
+        try
+        {
+            listener = new TcpListener(IPAddress.Loopback, Port);
+            listener.Start();
+
+            var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
+            var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+            var state = Base64Url(RandomNumberGenerator.GetBytes(16));
+            var url = "https://accounts.spotify.com/authorize?response_type=code" +
+                      "&client_id=" + Uri.EscapeDataString(clientId) +
+                      "&scope=" + Uri.EscapeDataString(Scopes) +
+                      "&redirect_uri=" + Uri.EscapeDataString(RedirectUri) +
+                      "&code_challenge_method=S256&code_challenge=" + challenge +
+                      "&state=" + state;
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+            while (true)
+            {
+                using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                var (path, query) = await ReadRequest(client, cts.Token);
+                if (path != "/callback") { await Reply(client, 404, "Not found"); continue; }
+                if (query.GetValueOrDefault("state") != state) { await Reply(client, 400, "This login was not started by the Stream Deck plugin."); continue; }
+                if (query.TryGetValue("error", out var err))
+                {
+                    await Reply(client, 200, "Login cancelled. You can close this tab.");
+                    return err == "access_denied" ? "Login cancelled." : "Spotify said: " + err;
+                }
+                var code = query.GetValueOrDefault("code");
+                if (code == null) { await Reply(client, 400, "No code from Spotify."); continue; }
+
+                var token = await PostToken(new()
+                {
+                    ["grant_type"] = "authorization_code", ["code"] = code, ["redirect_uri"] = RedirectUri,
+                    ["client_id"] = clientId, ["code_verifier"] = verifier,
+                });
+                if (token == null)
+                {
+                    await Reply(client, 200, "Login failed. Check the Client ID and the Redirect URI of your Spotify app, then try again.");
+                    return "Login failed: check the Client ID and the Redirect URI of your app.";
+                }
+                _clientId = clientId;
+                ApplyToken(token);
+                var me = await Get("/me");
+                _userId = (string?)me?["id"];
+                Name = (string?)me?["display_name"] ?? _userId;
+                if (me == null)
+                {
+                    await Reply(client, 200, "Logged in, but Spotify refused this account. In your app's dashboard, add this account under User Management.");
+                    Logout();
+                    return "Spotify refused this account: add it under User Management in your app.";
+                }
+                Save();
+                await Reply(client, 200, "Logged in as " + WebUtility.HtmlEncode(Name) + ". You can close this tab and go back to Stream Deck.");
+                Log.Write("account: logged in as " + Name);
+                return null;
+            }
+        }
+        catch (OperationCanceledException) { return LoggedIn ? null : "Login timed out or was stopped."; }
+        catch (SocketException) { return $"Port {Port} is in use by another program."; }
+        catch (Exception e) { Log.Write("login: " + e); return "Login failed: " + e.Message; }
+        finally
+        {
+            listener?.Stop();
+            if (_login == cts) _login = null;
+            cts.Dispose();
+        }
+    }
+
+    private static async Task<(string Path, Dictionary<string, string> Query)> ReadRequest(TcpClient client, CancellationToken ct)
+    {
+        var stream = client.GetStream();
+        var buf = new byte[8192];
+        int n = await stream.ReadAsync(buf, ct);
+        var line = Encoding.ASCII.GetString(buf, 0, n).Split("\r\n")[0]; // GET /callback?code=...&state=... HTTP/1.1
+        var target = line.Split(' ').ElementAtOrDefault(1) ?? "/";
+        var q = target.IndexOf('?');
+        var path = q < 0 ? target : target[..q];
+        var query = new Dictionary<string, string>();
+        if (q >= 0)
+            foreach (var part in target[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq > 0) query[Uri.UnescapeDataString(part[..eq])] = Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
+            }
+        return (path, query);
+    }
+
+    private static async Task Reply(TcpClient client, int status, string text)
+    {
+        var html = "<!DOCTYPE html><meta charset=utf-8><title>Better Spotify Dial</title>" +
+                   "<body style=\"background:#121212;color:#fff;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:90vh\">" +
+                   "<p>" + text + "</p></body>";
+        var body = Encoding.UTF8.GetBytes(html);
+        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+        var s = client.GetStream();
+        await s.WriteAsync(head);
+        await s.WriteAsync(body);
+    }
+
+    private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static async Task<JsonObject?> PostToken(Dictionary<string, string> form)
+    {
+        try
+        {
+            using var r = await Http.PostAsync("https://accounts.spotify.com/api/token", new FormUrlEncodedContent(form));
+            var text = await r.Content.ReadAsStringAsync();
+            if (!r.IsSuccessStatusCode) { Log.Write($"token: {(int)r.StatusCode} {text}"); return null; }
+            return JsonNode.Parse(text) as JsonObject;
+        }
+        catch (Exception e) { Log.Write("token: " + e.Message); return null; }
+    }
+
+    private void ApplyToken(JsonObject t)
+    {
+        _access = (string?)t["access_token"];
+        _expires = DateTime.UtcNow.AddSeconds(((int?)t["expires_in"] ?? 3600) - 60);
+        if ((string?)t["refresh_token"] is { } r) _refresh = r; // Spotify may hand out a new refresh token
+    }
+
+    private async Task<string?> Token()
+    {
+        if (_refresh == null || _clientId == null) return null;
+        await _tokenLock.WaitAsync();
+        try
+        {
+            if (_access != null && DateTime.UtcNow < _expires) return _access;
+            var t = await PostToken(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = _refresh, ["client_id"] = _clientId });
+            if (t == null) return null;
+            var old = _refresh;
+            ApplyToken(t);
+            if (_refresh != old) Save();
+            return _access;
+        }
+        finally { _tokenLock.Release(); }
+    }
+
+    // ---------- requests ----------
+
+    /// <summary>Last HTTP status of a request; 0 when it could not be sent.</summary>
+    public int LastStatus { get; private set; }
+
+    private async Task<JsonNode?> Send(HttpMethod method, string path, JsonObject? body = null)
+    {
+        var token = await Token();
+        if (token == null) { LastStatus = 401; return null; }
+        try
+        {
+            using var req = new HttpRequestMessage(method, Api + path);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (body != null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var r = await Http.SendAsync(req);
+            LastStatus = (int)r.StatusCode;
+            var text = await r.Content.ReadAsStringAsync();
+            if (!r.IsSuccessStatusCode) { Log.Write($"api {method} {path}: {LastStatus} {Trim(text)}"); return null; }
+            return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
+        }
+        catch (Exception e) { LastStatus = 0; Log.Write($"api {method} {path}: {e.Message}"); return null; }
+    }
+
+    private static string Trim(string s) => s.Length > 200 ? s[..200] : s;
+
+    private Task<JsonNode?> Get(string path) => Send(HttpMethod.Get, path);
+
+    /// <summary>Spotify URI of the song that plays now (spotify:track:...), or null.</summary>
+    public async Task<string?> CurrentTrackUri()
+    {
+        var n = await Get("/me/player/currently-playing");
+        return n?["item"]?["uri"] is JsonValue v && v.TryGetValue(out string? uri) ? uri : null;
+    }
+
+    public async Task<bool?> IsSaved(string uri)
+    {
+        var n = await Get("/me/library/contains?uris=" + Uri.EscapeDataString(uri));
+        return n is JsonArray a && a.Count > 0 && a[0] is JsonValue v && v.TryGetValue(out bool b) ? b : null;
+    }
+
+    /// <summary>Adds the song to Liked Songs, or takes it out.</summary>
+    public async Task<bool> SetSaved(string uri, bool saved)
+    {
+        var method = saved ? HttpMethod.Put : HttpMethod.Delete;
+        if (await Send(method, "/me/library?uris=" + Uri.EscapeDataString(uri)) != null) return true;
+        // The guide shows the URIs in the body; the reference in the query. Try the other one too.
+        return await Send(method, "/me/library", new JsonObject { ["uris"] = new JsonArray(uri) }) != null;
+    }
+
+    public async Task<List<(string Name, string Uri)>> Playlists()
+    {
+        var list = new List<(string, string)>();
+        for (int offset = 0; offset < 500; offset += 50)
+        {
+            var n = await Get($"/me/playlists?limit=50&offset={offset}");
+            if (n?["items"] is not JsonArray items) break;
+            foreach (var p in items)
+                if ((string?)p?["uri"] is { } uri) list.Add(((string?)p["name"] ?? "Playlist", uri));
+            if (items.Count < 50) break;
+        }
+        return list;
+    }
+
+    /// <summary>Starts a playlist (or "liked" for Liked Songs). False when Spotify has no active device or refuses.</summary>
+    public async Task<bool> Play(string uri)
+    {
+        if (uri == "liked")
+        {
+            if (_userId == null) return false;
+            uri = $"spotify:user:{_userId}:collection";
+        }
+        return await Send(HttpMethod.Put, "/me/player/play", new JsonObject { ["context_uri"] = uri }) != null;
+    }
+
+    /// <summary>Name of a playlist from its link, without login (Spotify's public oEmbed).</summary>
+    public static async Task<string?> PublicName(string link)
+    {
+        try
+        {
+            var url = link.StartsWith("spotify:") ? "https://open.spotify.com/" + string.Join('/', link.Split(':').Skip(1)) : link;
+            var n = JsonNode.Parse(await Http.GetStringAsync("https://open.spotify.com/oembed?url=" + Uri.EscapeDataString(url)));
+            return (string?)n?["title"];
+        }
+        catch { return null; }
+    }
+}

@@ -17,6 +17,6 @@ New-Item -ItemType Directory -Force "$target\bin" | Out-Null
 Copy-Item "$root\sdPlugin\*" $target -Recurse -Force
 Copy-Item "$root\out\*" "$target\bin" -Recurse -Force
 
-Start-Process $exe
+Start-Process explorer.exe -ArgumentList "`"$exe`""
 Write-Output 'Stream Deck restarted.'
 & "$root\..\publish.ps1" -Message $Message

@@ -295,6 +295,58 @@ internal static class SpotifyWindow
         return best;
     }
 
+    /// <summary>
+    /// Sends one of Spotify's keyboard shortcuts: brings Spotify to the front for a moment, presses the keys and
+    /// gives the focus back to the window that had it (Spotify goes back to the taskbar if it was minimized).
+    /// </summary>
+    public static bool SendShortcut(byte key, bool alt = false, bool shift = false, bool ctrl = false)
+    {
+        var hwnd = Find();
+        if (hwnd == IntPtr.Zero) return false;
+        var previous = Native.GetForegroundWindow();
+        bool wasMinimized = Native.IsIconic(hwnd);
+        if (previous != hwnd || wasMinimized)
+        {
+            if (wasMinimized) Native.ShowWindowAsync(hwnd, 9);
+            Focus(hwnd);
+            for (int i = 0; i < 20 && Native.GetForegroundWindow() != hwnd; i++) Thread.Sleep(15);
+            if (Native.GetForegroundWindow() != hwnd) { if (wasMinimized) Native.ShowWindowAsync(hwnd, 7); return false; }
+            Thread.Sleep(120); // Spotify needs a moment after getting the focus before it takes keys
+        }
+        var mods = new List<byte>();
+        if (ctrl) mods.Add(0x11);
+        if (alt) mods.Add(0x12);
+        if (shift) mods.Add(0x10);
+        foreach (var m in mods) Native.keybd_event(m, 0, 0, UIntPtr.Zero);
+        Native.keybd_event(key, 0, 0, UIntPtr.Zero);
+        Native.keybd_event(key, 0, 2, UIntPtr.Zero);
+        for (int i = mods.Count - 1; i >= 0; i--) Native.keybd_event(mods[i], 0, 2, UIntPtr.Zero);
+        if (previous != hwnd || wasMinimized)
+        {
+            Thread.Sleep(80);
+            if (wasMinimized) Native.ShowWindowAsync(hwnd, 7);  // back to the taskbar, without taking the focus
+            if (previous != IntPtr.Zero && previous != hwnd) Focus(previous);
+        }
+        return true;
+    }
+
+    private static void Focus(IntPtr hwnd)
+    {
+        var fg = Native.GetForegroundWindow();
+        uint fgThread = Native.GetWindowThreadProcessId(fg, out _);
+        uint me = Native.GetCurrentThreadId();
+        var attached = fgThread != 0 && fgThread != me && Native.AttachThreadInput(me, fgThread, true);
+        Native.BringWindowToTop(hwnd);
+        Native.SetForegroundWindow(hwnd);
+        if (attached) Native.AttachThreadInput(me, fgThread, false);
+        if (Native.GetForegroundWindow() != hwnd)
+        {
+            Native.keybd_event(0x12, 0, 0, UIntPtr.Zero);
+            Native.keybd_event(0x12, 0, 2, UIntPtr.Zero);
+            Native.SetForegroundWindow(hwnd);
+        }
+    }
+
     public static void Toggle()
     {
         var hwnd = Find();
@@ -316,15 +368,18 @@ internal static class SpotifyWindow
         }
     }
 
-    public static void Open(string uri)
+    /// <summary>A share link like https://open.spotify.com/playlist/&lt;id&gt;?si=... or a spotify: URI, as a spotify: URI.</summary>
+    public static string? ToUri(string link)
     {
-        if (!uri.StartsWith("spotify:", StringComparison.OrdinalIgnoreCase))
-        {
-            // Accept a share link like https://open.spotify.com/playlist/<id>?si=...
-            var m = System.Text.RegularExpressions.Regex.Match(uri, @"open\.spotify\.com/(?:intl-[a-z-]+/)?([a-z]+)/([A-Za-z0-9]+)");
-            if (!m.Success) return;
-            uri = $"spotify:{m.Groups[1].Value}:{m.Groups[2].Value}";
-        }
+        link = link.Trim();
+        if (link.StartsWith("spotify:", StringComparison.OrdinalIgnoreCase)) return link;
+        var m = System.Text.RegularExpressions.Regex.Match(link, @"open\.spotify\.com/(?:intl-[a-z-]+/)?([a-z]+)/([A-Za-z0-9]+)");
+        return m.Success ? $"spotify:{m.Groups[1].Value}:{m.Groups[2].Value}" : null;
+    }
+
+    public static void Open(string link)
+    {
+        if (ToUri(link) is not { } uri) return;
         try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
         catch (Exception e) { Log.Write("open: " + e.Message); }
     }

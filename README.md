@@ -126,14 +126,14 @@ You can choose your own icon per input. The plugin ships its own drawings of a P
 
 Spotify on a Stream Deck + dial, with the same screen as the official Spotify plugin: cover, title, artist, time, progress, shuffle, play and repeat. The difference: you choose what the dial does.
 
-- **Click 1x, 2x and 3x, hold and tap the screen**: per gesture choose play/pause, next or previous track, volume, mute, shuffle, repeat, show the Spotify window or open a playlist. Default: click = play/pause, double-click = next track, triple-click = previous track, hold = show or hide Spotify.
+- **Dial and screen gestures**: click 1x, 2x and 3x, hold, click + hold (click, then press again and keep it down), tap, double tap and long touch. Per gesture choose play/pause, next or previous track, volume, mute, shuffle, repeat (off / playlist / song, like the button in Spotify), add to Liked Songs, play a playlist or show the Spotify window. Default: click = play/pause, double-click = next track, triple-click = previous track, hold = show or hide Spotify, tap = repeat, long touch = add to Liked Songs. Long touch can also be left = previous, right = next.
+- **Playlists** (all dials): Liked Songs plus the playlists you add, by link or, with the account on, from your own Spotify playlists. Each gesture set to **Play playlist** has its own choice from that list.
 - **Turn**: Spotify volume or previous/next. A pressed turn seeks 5, 10, 15, 30 or 60 seconds per step (**Seek step**), or does the other one.
 - **Styles**: Player (like the official dial), Picture (the cover across the whole screen) or Compact. Spotify green on the play button, the timeline and/or as a small logo (each can be ticked) makes the dial recognizable next to other media dials.
-- **Long touch on the screen**: left = previous track, right = next track.
 - If Spotify is closed, every action starts Spotify.
 - **Lower Spotify while gaming** (off by default, applies to all Spotify dials): while a game from Steam, Epic, Xbox or your Volume & Launcher game list is open, Spotify goes down to 10 to 80% of its volume, and back up when the game closes.
 
-Works with the Spotify app for Windows, without a Spotify account or sign-in in the plugin: everything goes through Windows' media controls. If Elgato's official Spotify plugin is also installed, the dial uses its icons, so it looks exactly the same.
+Works with the Spotify app for Windows, without a sign-in in the plugin: everything goes through Windows' media controls, unless you turn on the Spotify account. If Elgato's official Spotify plugin is also installed, the dial uses its icons, so it looks exactly the same.
 
 ## PlayStation 5 for OBS
 

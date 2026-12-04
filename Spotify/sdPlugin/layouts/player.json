@@ -19,7 +19,7 @@
       "rect": [
         60,
         12,
-        134,
+        106,
         20
       ],
       "font": {
@@ -36,7 +36,7 @@
       "rect": [
         60,
         32,
-        134,
+        106,
         20
       ],
       "font": {
@@ -219,6 +219,19 @@
       ],
       "opacity": 0,
       "zOrder": 15
+    },
+    {
+      "key": "liked",
+      "type": "pixmap",
+      "rect": [
+        170,
+        13,
+        18,
+        18
+      ],
+      "value": "imgs/liked-off.svg",
+      "opacity": 0,
+      "zOrder": 16
     }
   ]
 }

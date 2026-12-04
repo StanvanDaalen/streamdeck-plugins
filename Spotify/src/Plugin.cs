@@ -17,6 +17,9 @@ internal sealed class Ctx
     public int Count, Seq;
     public DateTime LastUp = DateTime.MinValue;
 
+    // Screen taps (double tap waits a moment for a second tap)
+    public int Taps, TapSeq;
+
     public DateTime VolumeUntil = DateTime.MinValue;
 
     // Hold + turn = seek: the screen shows where the track will be right away.
@@ -41,7 +44,10 @@ internal sealed class Plugin
         ["press2"] = "next",
         ["press3"] = "previous",
         ["pressHold"] = "window",
-        ["touch"] = "playPause",
+        ["pressClickHold"] = "none",
+        ["touch"] = "repeat",
+        ["touch2"] = "none",
+        ["touchHold"] = "like",
     };
 
     private readonly int _port;
@@ -54,6 +60,16 @@ internal sealed class Plugin
     private readonly GameDuck _duck = new();
     /// <summary>Plugin-wide "Lower Spotify while gaming" (off by default); null until Stream Deck sent the global settings.</summary>
     private JsonObject? _global;
+
+    // Spotify account (optional, "Spotify account" switch in the settings)
+    private readonly SpotifyApi _api = new();
+    private string? _piContext;
+    private string _likedKey = "";
+    private string? _likedUri;
+    private bool? _liked;
+    private DateTime _likedAt = DateTime.MinValue;
+    private bool _likedBusy;
+    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -110,9 +126,156 @@ internal sealed class Plugin
                 if (_global != null) _duck.Update(DuckPercent());
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
+                CheckLiked();
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
             });
             await Task.Delay(500);
+        }
+    }
+
+    // ---------- Spotify account ----------
+
+    /// <summary>The account features only work with the switch on and a login.</summary>
+    private bool AccountOn => _global?["account"] is JsonValue v && v.TryGetValue(out bool b) && b;
+    private bool ApiOn => AccountOn && _api.LoggedIn;
+
+    /// <summary>Looks up whether the current song is in Liked Songs: on a new song, and every 20 s for changes made in Spotify.</summary>
+    private void CheckLiked(bool force = false)
+    {
+        var s = _media.State;
+        if (!ApiOn || !SpotifyMedia.IsRunning || !s.HasSession || s.Title.Length == 0)
+        {
+            if (_liked != null || _likedUri != null) { _liked = null; _likedUri = null; _likedKey = ""; }
+            return;
+        }
+        var key = s.Title + "\n" + s.Artist;
+        bool changed = key != _likedKey;
+        if (changed) { _likedKey = key; _liked = null; _likedUri = null; }
+        if (_likedBusy || (!force && !changed && DateTime.UtcNow - _likedAt < LikedRecheck)) return;
+        _likedBusy = true;
+        _likedAt = DateTime.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (changed) await Task.Delay(700); // Spotify's servers lag a little behind the app on a new song
+                var uri = await _api.CurrentTrackUri();
+                bool? liked = uri != null && uri.StartsWith("spotify:track:") ? await _api.IsSaved(uri) : null;
+                await WithGate(async () =>
+                {
+                    if (_likedKey != key) return; // the song changed meanwhile
+                    _likedUri = uri; _liked = liked;
+                    foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+                });
+            }
+            finally { _likedBusy = false; }
+        });
+    }
+
+    private async Task<bool> ToggleLikedAsync()
+    {
+        var uri = _likedUri ?? await _api.CurrentTrackUri();
+        if (uri == null || !uri.StartsWith("spotify:track:")) return false;
+        bool? now = _likedUri == uri ? _liked : await _api.IsSaved(uri);
+        if (now == null) return false;
+        if (!await _api.SetSaved(uri, !now.Value)) return false;
+        _likedUri = uri; _liked = !now.Value; _likedAt = DateTime.UtcNow;
+        Log.Write(_liked.Value ? "added to Liked Songs" : "removed from Liked Songs");
+        return true;
+    }
+
+    /// <summary>Starts a playlist; without the account, or when Spotify has no active device, it is opened in Spotify instead.</summary>
+    private async Task PlayPlaylistAsync(Ctx c, string uri)
+    {
+        if (ApiOn)
+        {
+            if (await _api.Play(uri)) return;
+            if (_api.LastStatus == 404) // no active device: open Spotify on the playlist, then try once more
+            {
+                SpotifyWindow.Open(uri == "liked" ? "spotify:collection:tracks" : uri);
+                await Task.Delay(2500);
+                if (await _api.Play(uri)) return;
+            }
+        }
+        SpotifyWindow.Open(uri == "liked" ? "spotify:collection:tracks" : uri);
+    }
+
+    /// <summary>The playlist of a gesture; older versions had one playlist link per dial.</summary>
+    private static string PlaylistOf(Ctx c, string gesture)
+    {
+        if (c.Settings[gesture + "Playlist"] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s))
+            return s.StartsWith("pending:") ? s["pending:".Length..] : s; // a link the settings window has not looked up yet
+        var old = Str(c, "playlistUri").Trim();
+        return old.Length > 0 ? old : "liked";
+    }
+
+    private async Task SendAccountAsync(string context, string? message = null, bool playlists = false)
+    {
+        var payload = new JsonObject
+        {
+            ["account"] = new JsonObject
+            {
+                ["loggedIn"] = _api.LoggedIn,
+                ["loggingIn"] = _api.LoggingIn,
+                ["name"] = _api.Name,
+                ["clientId"] = _api.ClientId,
+                ["message"] = message,
+                ["redirectUri"] = SpotifyApi.RedirectUri,
+            },
+        };
+        if (playlists && _api.LoggedIn)
+        {
+            var arr = new JsonArray();
+            foreach (var (name, uri) in await _api.Playlists()) arr.Add(new JsonObject { ["name"] = name, ["uri"] = uri });
+            payload["playlists"] = arr;
+        }
+        await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction, ["payload"] = payload });
+    }
+
+    private async Task OnPropertyInspectorMessage(string context, JsonObject p)
+    {
+        try { await OnPropertyInspectorMessageCore(context, p); }
+        catch (Exception e) { Log.Write("settings window: " + e); }
+    }
+
+    private async Task OnPropertyInspectorMessageCore(string context, JsonObject p)
+    {
+        _piContext = context;
+        switch ((string?)p["cmd"])
+        {
+            case "status":
+                await SendAccountAsync(context, playlists: (bool?)p["playlists"] ?? false);
+                break;
+            case "login":
+                var clientId = (string?)p["clientId"] ?? "";
+                _ = Task.Run(async () =>
+                {
+                    var error = await _api.LoginAsync(clientId);
+                    await SendAccountAsync(_piContext ?? context, error, playlists: error == null);
+                    if (error == null) await WithGate(() => { CheckLiked(force: true); return Task.CompletedTask; });
+                });
+                await Task.Delay(300);
+                await SendAccountAsync(context, "Log in in the browser window that opened.");
+                break;
+            case "logout":
+                _api.Logout();
+                await SendAccountAsync(context);
+                await WithGate(async () =>
+                {
+                    _liked = null; _likedUri = null; _likedKey = "";
+                    foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+                });
+                break;
+            case "resolve":
+                var link = (string?)p["link"] ?? "";
+                var uri = SpotifyWindow.ToUri(link);
+                var name = uri == null ? null : await SpotifyApi.PublicName(uri);
+                await SendAsync(new JsonObject
+                {
+                    ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+                    ["payload"] = new JsonObject { ["resolved"] = new JsonObject { ["uri"] = uri, ["name"] = name ?? "Playlist", ["link"] = link } },
+                });
+                break;
         }
     }
 
@@ -185,6 +348,13 @@ internal sealed class Plugin
 
         switch (ev)
         {
+            case "sendToPlugin":
+                // Off the gate: logging in and loading playlists wait for the network.
+                if (payload != null) _ = Task.Run(() => OnPropertyInspectorMessage(context, payload));
+                return;
+            case "propertyInspectorDidAppear":
+                _piContext = context;
+                return;
             case "willAppear":
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new() };
@@ -211,10 +381,24 @@ internal sealed class Plugin
             case "touchTap":
                 bool hold = (bool?)payload?["hold"] ?? false;
                 int x = (int?)payload?["tapPos"]?[0] ?? 0;
-                if (hold) await RunAsync(ctx, x > 100 ? "next" : "previous");
-                else await RunAsync(ctx, Str(ctx, "touch"));
+                if (!hold) await OnTap(ctx);
+                else if (Str(ctx, "touchHold") == "sides") await RunAsync(ctx, x > 100 ? "next" : "previous");
+                else await RunAsync(ctx, Str(ctx, "touchHold"), "touchHold");
                 break;
         }
+    }
+
+    private async Task OnTap(Ctx c)
+    {
+        if (Str(c, "touch2") == "none") { await RunAsync(c, Str(c, "touch"), "touch"); return; }
+        int seq = ++c.TapSeq;
+        if (++c.Taps >= 2) { c.Taps = 0; await RunAsync(c, Str(c, "touch2"), "touch2"); return; }
+        _ = Task.Delay(ClickWindow).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.TapSeq != seq || c.Taps != 1) return;
+            c.Taps = 0;
+            await RunAsync(c, Str(c, "touch"), "touch");
+        }));
     }
 
     private void OnDown(Ctx c)
@@ -226,12 +410,13 @@ internal sealed class Plugin
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
         c.Count++;
         int seq = ++c.Seq;
-        if (c.Count == 1)
+        bool clickHold = Str(c, "pressClickHold") != "none";
+        if (c.Count == 1 || (c.Count == 2 && clickHold))
             _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
             {
                 if (c.Seq != seq || !c.Pressed || c.Turned) return;
                 c.HoldFired = true;
-                if (Str(c, "pressHold") == "showVolume") { c.VolumeUntil = DateTime.MaxValue; await RenderAsync(c); }
+                if (c.Count == 1 && Str(c, "pressHold") == "showVolume") { c.VolumeUntil = DateTime.MaxValue; await RenderAsync(c); }
             }));
     }
 
@@ -243,9 +428,15 @@ internal sealed class Plugin
         if (c.VolumeUntil == DateTime.MaxValue) { c.VolumeUntil = DateTime.UtcNow + VolumeShown; await RenderAsync(c); }
 
         if (c.Turned) { c.Count = 0; return; }           // press + turn is its own gesture
-        if (c.HoldFired) { c.Count = 0; await RunAsync(c, Str(c, "pressHold")); return; }
+        if (c.HoldFired)
+        {
+            var gesture = c.Count >= 2 ? "pressClickHold" : "pressHold";
+            c.Count = 0;
+            await RunAsync(c, Str(c, gesture), gesture);
+            return;
+        }
 
-        bool more2 = Str(c, "press2") != "none", more3 = Str(c, "press3") != "none";
+        bool more2 = Str(c, "press2") != "none" || Str(c, "pressClickHold") != "none", more3 = Str(c, "press3") != "none";
         bool final = c.Count >= 3 || (c.Count == 2 && !more3) || (c.Count == 1 && !more2 && !more3);
         if (final) { await Fire(c); return; }
 
@@ -259,7 +450,7 @@ internal sealed class Plugin
     {
         var key = c.Count switch { 1 => "press1", 2 => "press2", _ => "press3" };
         c.Count = 0;
-        await RunAsync(c, Str(c, key));
+        await RunAsync(c, Str(c, key), key);
     }
 
     private async Task OnRotate(Ctx c, int ticks)
@@ -309,19 +500,20 @@ internal sealed class Plugin
 
     // ---------- actions ----------
 
-    private async Task RunAsync(Ctx c, string action)
+    private async Task RunAsync(Ctx c, string action, string gesture = "")
     {
-        if (action is "" or "none" or "showVolume") return;
+        if (action is "" or "none" or "showVolume" or "sides") return;
         Log.Write("action: " + action);
 
         if (!SpotifyMedia.IsRunning)
         {
             // Like the official plugin: anything wakes Spotify up; play/pause also starts the music.
             SpotifyMedia.Launch();
-            if (action == "playPause" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
+            if (action is "playPause" or "playlist" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
             {
                 await Task.Delay(1500);
-                await _media.Play();
+                if (action == "playlist") await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
+                else await _media.Play();
             }
             return;
         }
@@ -334,14 +526,18 @@ internal sealed class Plugin
             case "previous": await _media.Previous(); break;
             case "shuffle": await _media.ToggleShuffle(); break;
             case "repeat": await _media.CycleRepeat(); break;
+            case "like":
+                // With the account: through the Web API. Without: Spotify's own shortcut for "Save to Liked Songs"
+                // (it toggles: a second time removes the song again).
+                bool liked = ApiOn ? await ToggleLikedAsync() : SpotifyWindow.SendShortcut(0x42, alt: true, shift: true);
+                await SendAsync(new JsonObject { ["event"] = liked ? "showOk" : "showAlert", ["context"] = c.Id });
+                break;
             case "volumeUp": SpotifyAudio.Change(Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "volumeDown": SpotifyAudio.Change(-Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "mute": SpotifyAudio.ToggleMute(); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "window": SpotifyWindow.Toggle(); break;
             case "playlist":
-                var uri = Str(c, "playlistUri").Trim();
-                if (uri.Length > 0) SpotifyWindow.Open(uri);
-                else await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+                await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
                 break;
         }
         await Task.Delay(150);
@@ -394,6 +590,8 @@ internal sealed class Plugin
             // Colour is for the timeline; the volume bar is always white (grey when muted), like App Volume.
             ["volumeBar"] = new() { ["value"] = volume ?? 0, ["bar_fill_c"] = muted ? "#555555" : "#FFFFFF", ["opacity"] = showVolume ? 1 : 0 },
         };
+        bool showLiked = ApiOn && hasTrack && _liked != null;
+        items["liked"] = new() { ["value"] = Icons.Get(_liked == true ? "likedOn" : "likedOff"), ["opacity"] = showLiked ? 1 : 0 };
         if (look is "player" or "picture")
             items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
         if (look is "player" or "picture")

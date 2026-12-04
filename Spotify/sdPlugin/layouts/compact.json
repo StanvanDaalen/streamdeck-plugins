@@ -18,7 +18,7 @@
       "rect": [
         60,
         12,
-        104,
+        80,
         20
       ],
       "font": {
@@ -178,6 +178,19 @@
       "value": "imgs/notrunning.svg",
       "opacity": 1,
       "zOrder": 100
+    },
+    {
+      "key": "liked",
+      "type": "pixmap",
+      "rect": [
+        146,
+        15,
+        18,
+        18
+      ],
+      "value": "imgs/liked-off.svg",
+      "opacity": 0,
+      "zOrder": 16
     }
   ]
 }

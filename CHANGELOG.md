@@ -12,6 +12,21 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.64 (2026-12-04)
+
+### New
+
+- **Better Spotify Dial**: **Add to Liked Songs** as an action, by default on a long touch of the screen.
+- **Better Spotify Dial**: a tap on the screen now switches the repeat mode by default: off, repeat playlist, repeat song.
+- **Better Spotify Dial**: long touch on the screen can now be set like the other gestures; the old left = previous, right = next is still one of the choices.
+- **Better Spotify Dial**: new gestures **Click + hold** on the dial and **Double tap** on the screen.
+- **Better Spotify Dial**: optional **Spotify account** (off by default): log in with your own Spotify app to see on the dial whether a song is in Liked Songs, like songs without Spotify coming to the front, pick your own playlists and start them right away.
+- **Better Spotify Dial**: **Play playlist** with a shared list of Liked Songs and your own playlists; every gesture picks its own playlist. The old single playlist link moves into the list by itself.
+
+### Improved
+
+- **Better Spotify Dial**: settings grouped into Dial, Screen, Spotify account and Playlists.
+
 ## 1.1.63 (2026-12-04)
 
 ### Fixed
