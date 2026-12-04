@@ -239,7 +239,7 @@ function apply(p) {
   $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
   $('showHint').innerHTML = everyone
-    ? 'Everyone in your call side by side, all at once (by default):<br>Turn: the volume of who is selected (yours: your mic).<br>Hold and turn: the volume of all of Discord.<br>Tap a picture: select someone, or yourself; tap again or triple-click: mute them for you (or mute yourself).<br>Click or tap beside the pictures: mute yourself. Hold or long touch: deafen.<br>Double-click: join or leave the linked call.'
+    ? 'Everyone in your call side by side, all at once (by default):<br>Turn: the volume of who is selected (yours: your mic). Hold and turn: all of Discord.<br>Click: next person. Double-click: mute them for you (or yourself). Hold: deafen.<br>Tap a picture: select that person; tap again: mute them. Tap beside the pictures: mute yourself. Long touch: join or leave the linked call.'
     : 'Turn: how loud you hear this person. Their name lights up while they talk.<br>Hold and turn: the volume of all of Discord.<br>Click: mute yourself. Double-click: mute them for you. Hold: deafen.';
 
   for (const g of GESTURES) if (p[g]) $(g).value = p[g];
