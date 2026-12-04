@@ -630,7 +630,10 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action) : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
+    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action)
+        : action is "micmute" or "deafen" && c.Action == AppAction && Discord.IsDiscord(Str(c, "app", "")) ? DiscordToggle(c, action == "deafen")
+        : action == "deafen" ? Task.CompletedTask
+        : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
         "mute" => ToggleMute(c),
         "window" => ToggleWindow(c),
@@ -654,6 +657,10 @@ internal sealed partial class Plugin
             default: return Task.CompletedTask;
         }
     }
+
+    /// <summary>Mute or deafen inside Discord (its own keybinds); a check mark, or an alert while Discord is closed.</summary>
+    private Task DiscordToggle(Ctx c, bool deafen) =>
+        SendAsync(new JsonObject { ["event"] = Discord.Toggle(deafen) ? "showOk" : "showAlert", ["context"] = c.Id });
 
     /// <summary>Mutes or unmutes the Windows microphone; the dial confirms with a check mark (or an alert without a microphone).</summary>
     private async Task ToggleMic(Ctx c)
@@ -1276,6 +1283,13 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
+        if (p["discordTest"] is JsonValue test)
+        {
+            // In 5 seconds, so you can click "Record Keybind" in Discord in the meantime.
+            bool deafen = test.ToString() == "deafen";
+            _ = Task.Delay(5000).ContinueWith(_ => Discord.Toggle(deafen));
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject

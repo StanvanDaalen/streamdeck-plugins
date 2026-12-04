@@ -85,6 +85,16 @@ internal static class Native
         for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
     }
 
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint mapType);
+
+    /// <summary>A key combination with real scan codes, so apps with global keybinds (Discord) recognize it.</summary>
+    public static void ChordScan(params byte[] keys)
+    {
+        foreach (var k in keys) keybd_event(k, (byte)MapVirtualKey(k, 0), 0, UIntPtr.Zero);
+        Thread.Sleep(30);
+        for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], (byte)MapVirtualKey(keys[i], 0), 2, UIntPtr.Zero);
+    }
+
     public static void Tap(byte vk)
     {
         keybd_event(vk, 0, 0, UIntPtr.Zero);

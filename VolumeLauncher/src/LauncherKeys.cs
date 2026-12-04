@@ -226,6 +226,12 @@ internal sealed class LauncherKeys
     private async Task RunApp(Key k, string action)
     {
         var app = Str(k, "app", "");
+        if (action is "micmute" or "deafen" && Discord.IsDiscord(app))
+        {
+            await _send(new JsonObject { ["event"] = Discord.Toggle(action == "deafen") ? "showOk" : "showAlert", ["context"] = k.Id });
+            return;
+        }
+        if (action == "deafen") return;
         if (action == "micmute")
         {
             var muted = Microphone.ToggleMute();
@@ -470,6 +476,13 @@ internal sealed class LauncherKeys
 
     private async Task OnPi(Key k, JsonObject p)
     {
+        if (p["discordTest"] is JsonValue test)
+        {
+            // In 5 seconds, so you can click "Record Keybind" in Discord in the meantime.
+            bool deafen = test.ToString() == "deafen";
+            _ = Task.Delay(5000).ContinueWith(_ => Discord.Toggle(deafen));
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await _send(new JsonObject
