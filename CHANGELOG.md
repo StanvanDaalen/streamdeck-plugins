@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.62 (2026-12-04)
+
+### Fixed
+
+- **Better Spotify Dial**: without the official Spotify plugin installed, the play/pause, shuffle and repeat icons now look the same as with it (a plain play triangle and pause bars instead of a white circle).
+
 ## 1.1.61 (2026-12-04)
 
 ### New
