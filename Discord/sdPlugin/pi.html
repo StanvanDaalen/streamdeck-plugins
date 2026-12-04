@@ -60,6 +60,14 @@
 </head>
 <body>
   <div class="only dial">
+    <h4>Display</h4>
+    <div class="row"><span class="lbl">Screen shows</span><div class="seg" data-group="show">
+      <button value="person">One person</button><button value="call">Everyone in call</button></div></div>
+    <div class="row"><span class="lbl">Talking</span><div class="seg" id="talkSeg">
+      <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button><button value="own">Own</button></div>
+      <input type="color" id="talkColor" class="side hide"></div>
+    <p class="muted" id="showHint"></p>
+
     <h4>Turn</h4>
     <div class="row"><span class="lbl">Volume of</span><div class="seg" id="volumeOf">
       <button value="people">People</button><button value="everyone">Everyone</button><button value="mic">My mic</button></div></div>
@@ -72,13 +80,6 @@
       <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
     <p class="muted" id="turnHint"></p>
 
-    <h4>Display</h4>
-    <div class="row"><span class="lbl">Screen shows</span><div class="seg" data-group="show">
-      <button value="person">One person</button><button value="call">Everyone in call</button></div></div>
-    <div class="row"><span class="lbl">Talking</span><div class="seg" id="talkSeg">
-      <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button><button value="own">Own</button></div>
-      <input type="color" id="talkColor" class="side hide"></div>
-    <p class="muted" id="showHint"></p>
   </div>
 
   <div id="personBox" class="only key">
@@ -277,7 +278,7 @@ function apply(p) {
   $('talkColor').classList.toggle('hide', !own);
   if (document.activeElement !== $('talkColor')) $('talkColor').value = color.toLowerCase();
   $('showHint').textContent = p.show === 'call'
-    ? 'Everyone in your call side by side (up to 10), with a ring around who talks and a red dot on who is muted. Turning shows the person you set for a moment.'
+    ? 'Everyone in your call side by side (up to 10), with a ring around who talks. Tap a picture to select that person, tap them again to mute them for you; tap yourself to mute. Turning sets the volume of who is selected.'
     : 'The person you set the volume of, with their name in this color while they talk.';
   topLine();
 }

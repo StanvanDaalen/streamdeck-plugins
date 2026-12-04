@@ -64,8 +64,59 @@ internal static partial class Program
         }
     }
 
+    // ---------- everyone in the call on the dial's screen ----------
+
+    private static bool CallView(Ctx c) => c.Encoder && Str(c, "show", "person") == "call" && !UsesKeybinds
+        && DiscordRpc.Connected && DiscordRpc.ChannelId != null;
+
+    /// <summary>The people on the screen, in order: you first, then the others.</summary>
+    private static List<string> CallOrder()
+    {
+        var list = new List<string>();
+        if (DiscordRpc.UserId is { } me) list.Add(me);
+        list.AddRange(DiscordRpc.Members.Select(m => m.Id));
+        return list;
+    }
+
+    private static bool IsMe(string? id) => id != null && id == DiscordRpc.UserId;
+
+    /// <summary>Who is selected on the screen (that can be you): turning sets their volume, "mute this person" mutes them.</summary>
+    private static string? Selected(Ctx c)
+    {
+        var order = CallOrder();
+        if (order.Count == 0) return null;
+        var chosen = ChosenPerson.GetValueOrDefault(c.Id);
+        if (chosen != null && order.Contains(chosen)) return chosen;
+        if (PersonFor(c)?.Id is { } p && order.Contains(p)) return p;
+        return order.Count > 1 ? order[1] : order[0];
+    }
+
+    /// <summary>A tap on a picture: on yours it mutes you, on someone else it selects them, and on who is selected it mutes them (for you).</summary>
+    private static async Task<bool> TapPerson(Ctx c, int x, int y)
+    {
+        if (!CallView(c)) return false;
+        var id = HitPerson(x, y);
+        if (id == null) return false;
+        bool ok = true;
+        if (IsMe(id)) ok = await DiscordRpc.ToggleMute();
+        else if (id == Selected(c)) ok = await DiscordRpc.ToggleUserMute(id);
+        else ChosenPerson[c.Id] = id;
+        if (!ok) { await Failed(c); return true; }
+        if (IsMe(id)) await Render(c);
+        else await ShowOverlay(c, SelectedLabel(c));
+        return true;
+    }
+
     private static async Task NextPerson(Ctx c, int ticks)
     {
+        if (CallView(c))
+        {
+            var order = CallOrder();
+            int at = order.IndexOf(Selected(c) ?? "");
+            ChosenPerson[c.Id] = order[((at + ticks) % order.Count + order.Count) % order.Count];
+            await ShowOverlay(c, SelectedLabel(c));
+            return;
+        }
         var members = DiscordRpc.Members;
         if (members.Count == 0) { await Say(c, "Nobody in your call"); return; }
         if (Turn(c) != "call") { await Say(c, "Set to one person"); return; }
@@ -73,7 +124,6 @@ internal static partial class Program
         i = ((i + ticks) % members.Count + members.Count) % members.Count;
         ChosenPerson[c.Id] = members[i].Id;
         c.KeyHash = null;
-        ShowPersonAWhile(c);
         await Render(c);
     }
 
@@ -90,16 +140,19 @@ internal static partial class Program
             else if (press == "input") await TurnVolume(c, "input", ticks);
             return;
         }
+        if (turn is "call" or "person" && CallView(c))
+        {
+            // The selected person's volume, or your microphone when you are selected.
+            var id = Selected(c);
+            if (id == null) { await ShowOverlay(c, "Nobody in your call"); return; }
+            bool done = IsMe(id)
+                ? await DiscordRpc.SetInputVolume(DiscordRpc.InputVolume + ticks * Step(c))
+                : DiscordRpc.Member(id) is { } m && await DiscordRpc.SetUserVolume(id, m.Volume + ticks * Step(c));
+            if (!done) { await Failed(c); return; }
+            await ShowOverlay(c, SelectedLabel(c));
+            return;
+        }
         await TurnVolume(c, turn, ticks);
-    }
-
-    /// <summary>With everyone in the call on the screen, turning shows the one person you set for a moment.</summary>
-    private static void ShowPersonAWhile(Ctx c)
-    {
-        if (!c.Encoder || Str(c, "show", "person") != "call") return;
-        c.PersonUntil = DateTime.UtcNow + TimeSpan.FromMilliseconds(1500);
-        _ = Task.Delay(1560).ContinueWith(_ => Locked(() =>
-            Contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.PersonUntil ? Render(c) : Task.CompletedTask));
     }
 
     private static async Task TurnVolume(Ctx c, string what, int ticks)
@@ -111,7 +164,6 @@ internal static partial class Program
             case "call" or "person":
                 if (PersonFor(c) is not { } person) { await ShowOverlay(c, what == "call" ? "Nobody in your call" : "Choose a person"); return; }
                 ok = await DiscordRpc.SetUserVolume(person.Id, person.Volume + ticks * step);
-                if (ok) ShowPersonAWhile(c);
                 break;
             case "output":
                 ok = await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * step);
@@ -147,6 +199,17 @@ internal static partial class Program
             return;
         }
         var person = PersonFor(c);
+        if (action is "personmute" or "personreset" && CallView(c) && Selected(c) is { } selected)
+        {
+            if (IsMe(selected))
+            {
+                // You are selected: mute yourself, or your microphone back to 100%.
+                if (!(action == "personmute" ? await DiscordRpc.ToggleMute() : await DiscordRpc.SetInputVolume(100))) await Failed(c);
+                await Render(c);
+                return;
+            }
+            person = DiscordRpc.Member(selected) ?? person;
+        }
         var voiceChannel = Str(c, "voiceChannelId", "");
         var textChannel = Str(c, "textChannelId", "");
         if (action is "personmute" or "personreset" && person == null) { await Say(c, Turn(c) == "call" ? "Nobody in your call" : "Choose a person"); return; }

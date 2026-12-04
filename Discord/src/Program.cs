@@ -11,7 +11,7 @@ internal sealed class Ctx
     public JsonObject Settings { get; set; } = new();
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
-    public DateTime OverlayUntil, MicUntil, PersonUntil;
+    public DateTime OverlayUntil, MicUntil;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public int Clicks;
     public readonly Dictionary<string, string> Sent = new();
@@ -126,6 +126,8 @@ internal static partial class Program
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                else if (payload?["tapPos"] is JsonArray pos && pos.Count == 2
+                    && await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())) { }
                 else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
                 break;

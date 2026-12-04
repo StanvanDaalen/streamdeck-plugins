@@ -24,7 +24,7 @@ internal static partial class Program
         }
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
         if (Str(c, "show", "person") == "call" && !keys && connected && DiscordRpc.ChannelId != null
-            && DateTime.UtcNow >= c.PersonUntil && DateTime.UtcNow >= c.MicUntil)
+            && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
             var canvas = new JsonObject { ["value"] = CallCanvas(c, overlay) };
@@ -38,7 +38,7 @@ internal static partial class Program
         var turn = keys ? "none" : DateTime.UtcNow < c.MicUntil ? "input" : Turn(c);
         // Second line: muted or deafened, and the call you are in.
         var self = DiscordRpc.SelfDeaf ? "Deafened" : DiscordRpc.SelfMute ? "Muted" : null;
-        var where = DiscordRpc.ChannelName ?? "Not in a call";
+        var where = DiscordRpc.ChannelName is { } channel ? CleanName(channel) : "Not in a call";
         string status = overlay ?? (keys ? "Keybinds" : !connected ? DiscordRpc.Status : self != null ? self + " · " + where : where);
 
         string icon, name;
@@ -116,22 +116,54 @@ internal static partial class Program
     private static string TalkColor(Ctx c) =>
         Str(c, "talkColor", Green) is var s && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s.ToUpperInvariant() : Green;
 
-    /// <summary>Everyone in the call side by side (you first), up to 10, with a ring around who talks.</summary>
+    /// <summary>Where each picture sits on the 200x100 screen: one row up to 5, two rows up to 10 (the 10th place says "+N" when more are in the call).</summary>
+    private static List<Rectangle> CallBoxes(int people)
+    {
+        int slots = Math.Min(people, 10);
+        int rows = slots <= 5 ? 1 : 2, perRow = Math.Max(1, (slots + rows - 1) / rows);
+        int gap = rows == 1 ? 8 : 5;
+        int size = rows == 1 ? Math.Min(50, (192 - (perRow - 1) * gap) / perRow) : 30;
+        int areaTop = 22, areaHeight = 78;
+        int blockHeight = rows * size + (rows - 1) * gap;
+        int y0 = areaTop + (areaHeight - blockHeight) / 2;
+        var boxes = new List<Rectangle>();
+        for (int i = 0; i < slots; i++)
+        {
+            int row = i / perRow, inRow = Math.Min(perRow, slots - row * perRow), col = i % perRow;
+            int rowWidth = inRow * size + (inRow - 1) * gap;
+            boxes.Add(new Rectangle((200 - rowWidth) / 2 + col * (size + gap), y0 + row * (size + gap), size, size));
+        }
+        return boxes;
+    }
+
+    /// <summary>The person whose picture is at this spot of the screen, if any.</summary>
+    private static string? HitPerson(int x, int y)
+    {
+        var order = CallOrder();
+        var boxes = CallBoxes(order.Count);
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            if (order.Count > 10 && i == 9) return null; // "+N"
+            var b = boxes[i];
+            b.Inflate(4, 4);
+            if (b.Contains(x, y)) return order[i];
+        }
+        return null;
+    }
+
+    /// <summary>Everyone in the call side by side (you first), up to 10: a ring around who talks, Discord's mute and deafen marks,
+    /// and the selected person underlined, with their name and volume on top.</summary>
     private static string CallCanvas(Ctx c, string? overlay)
     {
-        var people = new List<(string Id, string Name, string? Avatar, bool Talking, bool Muted, bool Deaf)>();
-        if (DiscordRpc.UserId is { } me)
-            people.Add((me, DiscordRpc.UserName ?? "You", DiscordRpc.UserAvatar, DiscordRpc.Speaking(me), DiscordRpc.SelfMute, DiscordRpc.SelfDeaf));
-        foreach (var m in DiscordRpc.Members)
-            people.Add((m.Id, m.Name, m.Avatar, DiscordRpc.Speaking(m.Id), m.SelfMute || m.Muted, m.SelfDeaf));
-        var chosen = Turn(c) is "call" or "person" ? PersonFor(c)?.Id : null;
-        int extra = people.Count > 10 ? people.Count - 9 : 0;
-        var shown = extra > 0 ? people.Take(9).ToList() : people;
-        int slots = shown.Count + (extra > 0 ? 1 : 0);
-        int rows = slots <= 5 ? 1 : 2, perRow = (slots + rows - 1) / rows;
-        int size = rows == 1 ? Math.Min(52, (192 - (perRow - 1) * 8) / perRow) : 32;
-        int gap = rows == 1 ? 8 : 6;
+        var order = CallOrder();
+        var me = DiscordRpc.UserId;
+        var selected = Selected(c);
+        var boxes = CallBoxes(order.Count);
+        int extra = order.Count > 10 ? order.Count - 9 : 0;
         var ring = ColorTranslator.FromHtml(TalkColor(c));
+
+        // On top the call's name; while you turn or pick someone, briefly who it is and their volume.
+        string top = overlay ?? CleanName(DiscordRpc.ChannelName ?? "Call");
 
         using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
@@ -140,31 +172,32 @@ internal static partial class Program
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Black);
-            var self = DiscordRpc.SelfDeaf ? "Deafened · " : DiscordRpc.SelfMute ? "Muted · " : "";
-            var top = overlay ?? self + (DiscordRpc.ChannelName ?? "Call");
-            using (var font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var font = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
             using (var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            using (var brush = new SolidBrush(overlay != null ? Color.White : Color.FromArgb(0xB4, 0xB4, 0xB4)))
-                g.DrawString(top, font, brush, new RectangleF(6, 3, 188, 18), fmt);
+            using (var brush = new SolidBrush(Color.White))
+                g.DrawString(top, font, brush, new RectangleF(4, 3, 192, 20), fmt);
 
-            int areaTop = 24, areaHeight = 76;
-            int blockHeight = rows * size + (rows - 1) * gap;
-            int y0 = areaTop + (areaHeight - blockHeight) / 2;
-            for (int i = 0; i < slots; i++)
+            for (int i = 0; i < boxes.Count; i++)
             {
-                int row = i / perRow, inRow = Math.Min(perRow, slots - row * perRow), col = i % perRow;
-                int rowWidth = inRow * size + (inRow - 1) * gap;
-                int x = (200 - rowWidth) / 2 + col * (size + gap), y = y0 + row * (size + gap);
-                var box = new Rectangle(x, y, size, size);
-                if (i >= shown.Count)
+                var box = boxes[i];
+                int size = box.Width;
+                if (extra > 0 && i == 9)
                 {
                     using var more = new SolidBrush(Color.FromArgb(0x3A, 0x3C, 0x42));
                     g.FillEllipse(more, box);
                     DrawCentered(g, "+" + extra, box, size * 0.38f, Color.White);
                     continue;
                 }
-                var p = shown[i];
-                var url = Avatars.Get(p.Id, p.Avatar);
+                var id = order[i];
+                bool isMe = id == me;
+                var m = DiscordRpc.Member(id);
+                string name = isMe ? DiscordRpc.UserName ?? "You" : m?.Name ?? "?";
+                string? avatar = isMe ? DiscordRpc.UserAvatar : m?.Avatar;
+                bool deaf = isMe ? DiscordRpc.SelfDeaf : m?.SelfDeaf == true;
+                bool muted = isMe ? DiscordRpc.SelfMute : m?.SelfMute == true;
+                bool mutedByMe = !isMe && m?.Muted == true;
+
+                var url = Avatars.Get(id, avatar);
                 if (url != null)
                 {
                     using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
@@ -175,33 +208,111 @@ internal static partial class Program
                 {
                     using var fill = new SolidBrush(Color.FromArgb(0x58, 0x65, 0xF2));
                     g.FillEllipse(fill, box);
-                    DrawCentered(g, p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "?", box, size * 0.45f, Color.White);
+                    DrawCentered(g, name.Length > 0 ? name[..1].ToUpperInvariant() : "?", box, size * 0.45f, Color.White);
                 }
-                if (p.Talking)
+                if (mutedByMe)
+                {
+                    // Muted for you: the picture goes dark.
+                    using var shade = new SolidBrush(Color.FromArgb(150, 0, 0, 0));
+                    g.FillEllipse(shade, box);
+                }
+                if (DiscordRpc.Speaking(id) && !mutedByMe)
                 {
                     using var pen = new Pen(ring, size >= 40 ? 3.5f : 3f);
-                    g.DrawEllipse(pen, x - 2.5f, y - 2.5f, size + 5, size + 5);
+                    g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
                 }
-                if (p.Muted || p.Deaf)
+                // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
+                var mark = deaf ? "deaf" : muted ? "mute" : mutedByMe ? "speaker" : null;
+                if (mark != null) DrawMark(g, mark, box);
+                if (id == selected && order.Count > 1)
                 {
-                    // A small red dot bottom right: muted or deafened.
-                    float d = size * 0.34f;
-                    using var black = new SolidBrush(Color.Black);
-                    using var red = new SolidBrush(Color.FromArgb(0xF2, 0x3F, 0x43));
-                    g.FillEllipse(black, x + size - d + 1 - 2, y + size - d + 1 - 2, d + 4, d + 4);
-                    g.FillEllipse(red, x + size - d + 1, y + size - d + 1, d, d);
-                }
-                if (p.Id == chosen && slots > 1)
-                {
-                    // The person you set the volume of by turning.
                     using var line = new SolidBrush(Color.White);
-                    g.FillRectangle(line, x + size / 4, y + size + (rows == 1 ? 4 : 2), size / 2, 2);
+                    g.FillRectangle(line, box.X + size / 5, box.Bottom + (boxes.Count > 5 ? 2 : 4), size * 3 / 5, 3);
                 }
             }
         }
         using var output = new MemoryStream();
         bmp.Save(output, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    /// <summary>A red slashed microphone, headphones or speaker on a black disc, like Discord shows next to someone muted or deafened.</summary>
+    private static void DrawMark(Graphics g, string mark, Rectangle box)
+    {
+        float d = Math.Max(17, box.Width * 0.5f);
+        float x = box.Right - d + 4, y = box.Bottom - d + 4;
+        using (var bg = new SolidBrush(Color.Black)) g.FillEllipse(bg, x - 1, y - 1, d + 2, d + 2);
+        var red = Color.FromArgb(0xF2, 0x3F, 0x43);
+        float w = Math.Max(1.5f, d * 0.085f);
+        using var pen = new Pen(red, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var brush = new SolidBrush(red);
+        float P(float f) => f * d;
+        switch (mark)
+        {
+            case "mute":
+                using (var capsule = new GraphicsPath())
+                {
+                    float cw = P(0.24f), ch = P(0.36f), cx = x + P(0.5f) - cw / 2, cy = y + P(0.16f);
+                    capsule.AddArc(cx, cy, cw, cw, 180, 180);
+                    capsule.AddArc(cx, cy + ch - cw, cw, cw, 0, 180);
+                    capsule.CloseFigure();
+                    g.FillPath(brush, capsule);
+                }
+                g.DrawArc(pen, x + P(0.30f), y + P(0.26f), P(0.40f), P(0.38f), 0, 180);
+                g.DrawLine(pen, x + P(0.5f), y + P(0.64f), x + P(0.5f), y + P(0.80f));
+                break;
+            case "deaf":
+                g.DrawArc(pen, x + P(0.22f), y + P(0.22f), P(0.56f), P(0.56f), 180, 180);
+                g.FillRectangle(brush, x + P(0.20f), y + P(0.48f), P(0.15f), P(0.26f));
+                g.FillRectangle(brush, x + P(0.65f), y + P(0.48f), P(0.15f), P(0.26f));
+                g.DrawLine(pen, x + P(0.22f), y + P(0.50f), x + P(0.22f), y + P(0.62f));
+                g.DrawLine(pen, x + P(0.78f), y + P(0.50f), x + P(0.78f), y + P(0.62f));
+                break;
+            default: // speaker
+                g.FillPolygon(brush, new[]
+                {
+                    new PointF(x + P(0.20f), y + P(0.40f)), new PointF(x + P(0.36f), y + P(0.40f)), new PointF(x + P(0.56f), y + P(0.22f)),
+                    new PointF(x + P(0.56f), y + P(0.78f)), new PointF(x + P(0.36f), y + P(0.60f)), new PointF(x + P(0.20f), y + P(0.60f)),
+                });
+                break;
+        }
+        // The slash, with a black edge so it stands out from the icon.
+        using (var edge = new Pen(Color.Black, w * 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            g.DrawLine(edge, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
+        g.DrawLine(pen, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
+    }
+
+    /// <summary>The selected person and their volume, as shown for a moment on top.</summary>
+    private static string SelectedLabel(Ctx c)
+    {
+        var id = Selected(c);
+        if (id == null) return "Nobody in your call";
+        if (IsMe(id)) return $"You · mic {DiscordRpc.InputVolume}%";
+        return DiscordRpc.Member(id) is { } m ? CleanName(m.Name) + " · " + (m.Muted ? "Muted" : $"{m.Volume}%") : "Someone";
+    }
+
+    /// <summary>A channel or person's name without emoji and without the brackets or separators left around them: "【🎮】 Gaming |" → "Gaming".</summary>
+    private static string CleanName(string name)
+    {
+        var sb = new StringBuilder();
+        foreach (var rune in name.EnumerateRunes())
+        {
+            var cat = Rune.GetUnicodeCategory(rune);
+            bool emoji = rune.Value >= 0x1F000 || rune.Value is >= 0x2600 and <= 0x27BF or >= 0x2B00 and <= 0x2BFF or >= 0x2190 and <= 0x21FF
+                || rune.Value is 0x200D or 0xFE0F or 0xFE0E or 0x20E3 || cat is System.Globalization.UnicodeCategory.OtherSymbol;
+            sb.Append(emoji ? " " : rune.ToString());
+        }
+        var s = sb.ToString();
+        // Brackets that only held an emoji (or nothing), then separators left at the start or end.
+        string before;
+        do
+        {
+            before = s;
+            s = Regex.Replace(s, @"[\(\[\{【「『〔〖⟨<]\s*[\p{P}\p{S}\s]*\s*[\)\]\}】」』〕〗⟩>]", " ");
+        } while (s != before);
+        s = Regex.Replace(s, @"\s+", " ").Trim();
+        s = Regex.Replace(s, @"^[\s\-|·・•┃│:~_=+*.,]+|[\s\-|·・•┃│:~_=+*.,]+$", "").Trim();
+        return s.Length > 0 ? s : name.Trim();
     }
 
     private static void DrawCentered(Graphics g, string text, Rectangle box, float size, Color color)
