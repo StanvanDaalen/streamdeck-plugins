@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.71 (2026-12-04)
+
+### New
+
 - **Discord Control** (new plugin): a **Discord** dial and six Discord keys (**Mute**, **Deafen**, **Call**, **Person**, **Voice Option**, **Text Channel**). Log in once with your own Discord app (in a folded **Discord login** block at the bottom of the settings, shared by all Discord dials and keys), or use keybinds for only mute and deafen. Turn the dial for the volume of a person in your call, one chosen person, everyone or your microphone; the screen shows their picture and lights up while they talk, or shows **everyone in the call** side by side (up to 10) with a ring around who talks and Discord's mute and deafen marks; tap a picture to select someone and turn for their volume, or tap again to mute them, in green, blurple, white or your own color. Every gesture is your choice: mute, deafen, join or leave a call, mute a person, noise suppression, echo cancellation, automatic gain, push to talk, open a text channel, show Discord and more.
 
 ### Improved
@@ -16,8 +24,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: **App color** is now called **Identify app** (play button, timeline, logo), and all three are on for a new App Volume or System Volume dial.
 - **All plugins**: the volume step of a new dial is 5% (was 2% on Volume & Launcher, F1 Race Control and Scarlett Switch).
 - **Volume & Launcher**: dials and keys you set up before keep how they worked after an update: their volume step and app identifiers stay as they were.
-
-### Fixed
 
 ## 1.1.70 (2026-12-04)
 
