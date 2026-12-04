@@ -8,14 +8,20 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.69 (2026-12-04)
+
+### New
+
 - **Volume & Launcher**: App Volume dial and App Key with **Discord** chosen: *Mute microphone* mutes you in Discord itself (not the Windows microphone), and the new **Deafen** gesture deafens you in Discord, on any gesture including tap screen and long touch. Set two keybinds in Discord once; the settings show how, with buttons that type the keys for you.
 
 ### Improved
 
 - **Volume & Launcher**: System Key, Output Device and Microphone keys: choose **Icon**, **Icon + name** or **Full**, and whether the name is the device (Focusrite, AirPods, …) or its type (Speakers, Headphones).
 - **Volume & Launcher**: **Device names** now changes the device's own name (the line below Speakers or Headphones), for example *AirPods* instead of *Realtek USB Audio*.
-
-### Fixed
 
 ## 1.1.68 (2026-12-04)
 
