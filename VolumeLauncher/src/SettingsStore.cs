@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace GameVolume;
 
-/// <summary>Your own name for an output device and the line below it; empty means Windows' own.</summary>
+/// <summary>Your own name for an output device (the line below "Speakers": Focusrite, AirPods, …); empty means Windows' own.</summary>
 public sealed class DeviceName
 {
     public string? Name { get; set; }

@@ -66,7 +66,7 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 
 ### System Volume (dial)
 
-Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device's name, its hardware below it (turn off with **Second line**), and the volume. Each extra below has its own switch under **Extras**; all are on to start with.
+Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device type (Speakers, Headphones), the device's name below it (turn off with **Device name**), and the volume. Each extra below has its own switch under **Extras**; all are on to start with.
 
 - **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**).
 - **Click, double-click, triple-click and hold** (also tap and long touch): mute, switch output device, fixed level, mute microphone, play/pause, next, previous, sound settings or nothing. Only the gestures of extras that are on are offered. Default: click = mute, double-click = switch output device, hold = fixed level.
@@ -75,11 +75,13 @@ Controls the Windows volume: of the device in use (default), or of one device yo
 - **Volume limit**: a highest volume per device, for example 60% for a headset. The dial stops there, and the volume goes back down when it is raised elsewhere (keyboard, Windows).
 - **Fixed level**: a gesture sets the volume to one level, for example 25%, and unmutes.
 - **Microphone**: a pressed turn sets the microphone level; while you turn, the dial shows the microphone (its icon, name and level), then the volume again.
-- **Device names**: under **Device names** you give each output device your own name and second line, for example *Speakers* with *Focusrite* below it. They show on every System dial and key. Left empty, the name Windows uses is shown, in English (*Luidsprekers* becomes *Speakers*).
+- **Device names**: under **Device names** you give each output device your own name, for example *AirPods* instead of *Realtek USB Audio*. It shows on every System dial and key. Left empty, the name Windows uses is shown. The type is always in English (*Luidsprekers* becomes *Speakers*).
 
 ### System Key (key)
 
 The System Volume dial as a key: the device in use with the volume and a volume bar, or what plays. The same extras (except the microphone level, which needs a dial) and gestures: click, double-click, triple-click and hold.
+
+**Display** (System Key, Output Device and Microphone): **Icon** (only the icon, large), **Icon + name**, or **Full** (name, icon and the volume with a bar, the other name, or the microphone level). **Name**: the device's name (Focusrite, AirPods, …) or its type (Speakers, Headphones).
 
 ### Output Device (key)
 
@@ -91,7 +93,7 @@ Switches the Windows output device.
 
 ### Microphone (key)
 
-Mutes the Windows microphone (the default recording device, and the communications microphone when that is another one, so Discord, Teams and games all stop hearing you). Bright while on, dim with a stroke while muted, with the microphone level below it (can be turned off). Hold opens the sound settings.
+Mutes the Windows microphone (the default recording device, and the communications microphone when that is another one, so Discord, Teams and games all stop hearing you). Bright while on, dim with a stroke while muted, with the microphone level below it in the Full style. Hold opens the sound settings.
 
 ### Game Key (key)
 

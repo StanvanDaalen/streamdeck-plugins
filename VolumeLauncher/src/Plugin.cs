@@ -1294,18 +1294,14 @@ internal sealed partial class Plugin
             {
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "showLevel" or "presetLevel" or "switchDevices":
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
                 case "piLog": SettingsStore.Log("pi file: " + v); break;
                 case "limit": SetLimit(c, v.ToString()); break;
-                case "deviceName" when p["renameId"]?.GetValue<string>() is { Length: > 0 } nameId:
-                    RenameDevice(nameId, v.GetValue<string>(), null);
-                    foreach (var x in _contexts.Values) x.KeyHash = null;
-                    break;
                 case "deviceLabel" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
-                    RenameDevice(labelId, null, v.GetValue<string>());
+                    RenameDevice(labelId, v.GetValue<string>());
                     foreach (var x in _contexts.Values) x.KeyHash = null;
                     break;
                 case "startFavorite": G.StartOnFavorite = v.GetValue<bool>(); break;

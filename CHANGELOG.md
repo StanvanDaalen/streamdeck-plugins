@@ -10,6 +10,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: System Key, Output Device and Microphone keys: choose **Icon**, **Icon + name** or **Full**, and whether the name is the device (Focusrite, AirPods, …) or its type (Speakers, Headphones).
+- **Volume & Launcher**: **Device names** now changes the device's own name (the line below Speakers or Headphones), for example *AirPods* instead of *Realtek USB Audio*.
+
 ### Fixed
 
 ## 1.1.68 (2026-12-04)

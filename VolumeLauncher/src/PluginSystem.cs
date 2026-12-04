@@ -153,7 +153,7 @@ internal sealed partial class Plugin
         if (!SystemAudio.SetDefault(next.Id)) { await Alert(c); return; }
         _previousOutput = current;
         SettingsStore.Log("output: " + next.Name);
-        if (c.Encoder || c.Action == SystemKeyAction) await ShowOverlay(c, "→ " + next.Name);
+        if (c.Encoder || c.Action == SystemKeyAction) await ShowOverlay(c, "→ " + (next.Adapter.Length > 0 ? next.Adapter : next.Name));
         await RenderSystemAll();
     }
 
@@ -226,8 +226,8 @@ internal sealed partial class Plugin
 
         if (!c.Encoder)
         {
-            var svg = KeySvg(overlay ?? name, deviceIcon, level != null && !muted, muted,
-                level == null ? "—" : muted ? "Mute" : $"{volume}%", level == null ? null : volume);
+            var svg = KeySvg(overlay ?? KeyName(c, device) ?? "No output", deviceIcon, level != null && !muted, muted,
+                level == null ? "—" : muted ? "Mute" : $"{volume}%", level == null ? null : volume, KeyStyle(c));
             await SetKeyImage(c, svg);
             return;
         }
@@ -301,12 +301,13 @@ internal sealed partial class Plugin
         var target = Str(c, "target", "");
         var shown = target.Length > 0 ? all.FirstOrDefault(d => d.Id == target) : all.FirstOrDefault(d => d.Id == current);
         bool active = shown != null && shown.Id == current;
-        var name = shown?.Name ?? (target.Length > 0 ? "Not connected" : "No output");
+        var name = KeyName(c, shown) ?? (target.Length > 0 ? "Not connected" : "No output");
         var icon = Icons.Get(shown?.Headphones == true ? "headphones" : "speakers");
         // Following the device in use: always bright. One device: bright only while that one is in use.
         bool bright = target.Length == 0 ? shown != null : active;
-        var subtitle = Feature(c, "showAdapter") && shown != null ? shown.Adapter : "";
-        await SetKeyImage(c, KeySvg(name, icon, bright, !bright, subtitle, null, bigIcon: true));
+        // Full: the other name below (Speakers under Focusrite, or the other way round).
+        var other = shown == null ? "" : Str(c, "keyName", "device") == "type" ? shown.Adapter : shown.Adapter.Length > 0 ? shown.Name : "";
+        await SetKeyImage(c, KeySvg(name, icon, bright, !bright, other, null, KeyStyle(c)));
     }
 
     /// <summary>Microphone key: bright microphone while it is on, dim with a stroke while muted, and its level.</summary>
@@ -315,8 +316,8 @@ internal sealed partial class Plugin
         var mic = SystemAudio.Microphone();
         bool on = mic is { Muted: false };
         var name = mic == null ? "No mic" : on ? "Mic on" : "Muted";
-        var level = mic == null ? "" : Feature(c, "showLevel") ? $"{Math.Round(mic.Value.Volume * 100)}%" : "";
-        await SetKeyImage(c, KeySvg(name, Icons.Get(on ? "mic" : "micOff"), on, false, level, null, bigIcon: true));
+        var level = mic == null ? "" : $"{Math.Round(mic.Value.Volume * 100)}%";
+        await SetKeyImage(c, KeySvg(name, Icons.Get(on ? "mic" : "micOff"), on, false, level, null, KeyStyle(c)));
     }
 
     private async Task SetKeyImage(Ctx c, string svg)
@@ -327,18 +328,29 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
     }
 
+    /// <summary>How a system key looks: "icon" (only the icon, large), "name" (name and icon) or "full" (also the value below).</summary>
+    private static string KeyStyle(Ctx c) => Str(c, "keyStyle", "full") is "icon" or "name" ? Str(c, "keyStyle", "full") : "full";
+
+    /// <summary>The name on a key: the device's own name (Focusrite, AirPods, …) or its type (Speakers, Headphones).</summary>
+    private static string? KeyName(Ctx c, OutputDevice? d) =>
+        d == null ? null : Str(c, "keyName", "device") == "type" || d.Adapter.Length == 0 ? d.Name : d.Adapter;
+
     /// <summary>
-    /// A system key: name on top, the icon in the middle, a value below and an optional volume bar, like the other keys.
-    /// Off: dim, with a stroke through the icon.
+    /// A system key, in one of three styles: only the icon, large; the name on top with a large icon; or (full) the
+    /// name, the icon and a value below it, with a volume bar on the System Key. Off: dim, with a stroke through the icon.
     /// </summary>
-    internal static string KeySvg(string name, string icon, bool bright, bool strike, string value, int? bar, bool bigIcon = false)
+    internal static string KeySvg(string name, string icon, bool bright, bool strike, string value, int? bar, string style = "full")
     {
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\"><rect width=\"144\" height=\"144\" fill=\"#000\"/>");
         var main = bright ? "#FFFFFF" : "#777777";
-        sb.Append(Text(KeyMedia.Fit(name, 18, true), 72, 27, 18, main, 600));
-        int size = bigIcon ? (value.Length > 0 ? 62 : 74) : 50;
-        int top = bigIcon ? 38 : 36;
+        if (style != "full") { value = ""; bar = null; }
+        if (style != "icon") sb.Append(Text(KeyMedia.Fit(name, 19, true), 72, 27, 19, main, 600));
+        int size, top;
+        if (style == "icon") (size, top) = (92, 26);
+        else if (style == "name") (size, top) = (80, 44);
+        else if (bar != null) (size, top) = (52, 37);
+        else (size, top) = value.Length > 0 ? (62, 38) : (80, 44);
         sb.Append(InlineIcon(icon, (144 - size) / 2, top, size, bright ? 1 : 0.4));
         if (strike)
             sb.Append($"<path d=\"M{72 - size / 2 - 2} {top - 2}L{72 + size / 2 + 2} {top + size + 2}\" stroke=\"#000\" stroke-width=\"9\" stroke-linecap=\"round\"/>")
@@ -346,8 +358,8 @@ internal sealed partial class Plugin
         if (value.Length > 0)
         {
             int y = bar != null ? 119 : 128;
-            int fontSize = bigIcon ? 17 : 26;
-            sb.Append(Text(KeyMedia.Fit(value, fontSize, false), 72, y, fontSize, bright ? "#FFFFFF" : "#8C8C8C", bigIcon ? 400 : 600));
+            int fontSize = bar != null ? 26 : 17;
+            sb.Append(Text(KeyMedia.Fit(value, fontSize, false), 72, y, fontSize, bright ? "#FFFFFF" : "#8C8C8C", bar != null ? 600 : 400));
         }
         if (bar != null)
         {
@@ -389,7 +401,7 @@ internal sealed partial class Plugin
             outputs.Add(new JsonObject
             {
                 ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter, ["autoName"] = d.AutoName, ["autoAdapter"] = d.AutoAdapter,
-                ["ownName"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Name ?? "", ["ownLabel"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Label ?? "",
+                ["ownLabel"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Label ?? "",
             });
         var resolved = DeviceId(c) ?? SystemAudio.DefaultId();
         var payload = new JsonObject
@@ -411,8 +423,10 @@ internal sealed partial class Plugin
             ["seekStep"] = SeekStep(c).ToString(),
             ["episodeArt"] = G.EpisodeArt,
         };
-        foreach (var f in new[] { "featureMedia", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "showAdapter", "showLevel" })
+        foreach (var f in new[] { "featureMedia", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "showAdapter" })
             payload[f] = Feature(c, f);
+        payload["keyStyle"] = KeyStyle(c);
+        payload["keyName"] = Str(c, "keyName", "device");
         foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" })
             payload[g] = Gesture(c, g);
         await SendAsync(new JsonObject
@@ -421,13 +435,13 @@ internal sealed partial class Plugin
         });
     }
 
-    /// <summary>Your own name or second line for an output device, from the settings; empty goes back to Windows' own.</summary>
-    private static void RenameDevice(string id, string? name, string? label)
+    /// <summary>Your own name for an output device (the line below Speakers or Headphones); empty goes back to Windows' own.</summary>
+    private static void RenameDevice(string id, string label)
     {
+        if (label.Trim().Length == 0) { G.DeviceNames.Remove(id); return; }
         if (!G.DeviceNames.TryGetValue(id, out var own)) G.DeviceNames[id] = own = new DeviceName();
-        if (name != null) own.Name = name.Trim().Length > 0 ? name.Trim() : null;
-        if (label != null) own.Label = label.Trim().Length > 0 ? label.Trim() : null;
-        if (own.Name == null && own.Label == null) G.DeviceNames.Remove(id);
+        own.Name = null;
+        own.Label = label.Trim();
     }
 
     /// <summary>The volume limit typed in the settings, for the device the dial controls.</summary>

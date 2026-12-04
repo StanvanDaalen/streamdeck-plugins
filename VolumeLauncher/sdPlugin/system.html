@@ -60,7 +60,9 @@
   <div class="only vol">
     <h4 class="first">Device</h4>
     <div class="row"><label>Controls</label><select id="device"></select></div>
-    <label class="tog"><span>Second line<small>The hardware, or your own text</small></span><input type="checkbox" class="sw" id="showAdapter"></label>
+    <div class="only dial">
+      <label class="tog"><span>Device name<small>Below Speakers or Headphones</small></span><input type="checkbox" class="sw" id="showAdapter"></label>
+    </div>
 
     <h4>Extras</h4>
     <label class="tog"><span>Show what's playing</span><input type="checkbox" class="sw" id="featureMedia"></label>
@@ -102,14 +104,22 @@
     <div class="row"><label>Switches to</label><select id="target"></select></div>
     <p class="muted" id="targetHint"></p>
     <div class="row" id="cycleRow"><span class="lbl">Between</span><div class="devs" id="cycleOut"></div></div>
-    <label class="tog"><span>Second line<small>The hardware, or your own text</small></span><input type="checkbox" class="sw" id="showAdapterOut"></label>
   </div>
 
   <!-- ===== Microphone key ===== -->
   <div class="only mic">
     <h4 class="first">Microphone</h4>
-    <label class="tog"><span>Show the level</span><input type="checkbox" class="sw" id="showLevel"></label>
     <p class="muted">Mutes the default microphone, and the one for calls when that is another one.</p>
+  </div>
+
+  <!-- ===== How a key looks ===== -->
+  <div class="only syskey out mic">
+    <h4>Display</h4>
+    <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
+      <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+    <div class="row only syskey out"><span class="lbl">Name</span><div class="seg" data-group="keyName">
+      <button value="device">Device</button><button value="type">Type</button></div></div>
+    <p class="muted" id="keyHint"></p>
   </div>
 
   <!-- ===== Gestures ===== -->
@@ -129,10 +139,9 @@
   <div class="only vol out">
     <details class="fold" id="namesFold">
     <summary>Device names</summary>
-    <p class="muted">Shown on every System dial and key. Empty: the name Windows uses.</p>
+    <p class="muted">Your own name for a device, such as AirPods instead of Realtek USB Audio. Shown on every System dial and key; empty: the name Windows uses.</p>
     <div class="row"><label>Device</label><select id="renameId"></select></div>
-    <div class="row"><label>Name</label><input type="text" id="deviceName"></div>
-    <div class="row"><label>Second line</label><input type="text" id="deviceLabel"></div>
+    <div class="row"><label>Name</label><input type="text" id="deviceLabel"></div>
     </details>
   </div>
 
@@ -160,9 +169,10 @@ function apply(p) {
   outs = p.outputs || [];
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'showLevel', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
+  for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
     $(k).checked = !!p[k];
-  $('showAdapterOut').checked = !!p.showAdapter;
+  const other = kind === 'syskey' ? 'the volume with a bar' : kind === 'out' ? (p.keyName === 'type' ? 'the device name' : 'Speakers or Headphones') : 'the microphone level';
+  $('keyHint').textContent = { icon: 'Only the icon: bright when on, dim with a stroke when off.', name: 'The name on top, with a large icon.', full: 'Name, icon and ' + other + '.' }[p.keyStyle] || '';
 
   $('device').innerHTML = options(outs, 'Device in use');
   $('device').value = p.device || '';
@@ -190,7 +200,7 @@ function apply(p) {
 
   // Device names: the device in use is selected first; the choice stays while you type.
   if (!renameSel || !outs.some(d => d.id === renameSel)) renameSel = p.target || p.device || p.defaultId || (outs[0] && outs[0].id);
-  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.autoName)}${d.autoAdapter ? ' \u2013 ' + esc(d.autoAdapter) : ''}</option>`).join('');
+  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.name)} \u2013 ${esc(d.adapter || 'no name')}</option>`).join('');
   $('renameId').value = renameSel || '';
   showRename();
 }
@@ -198,9 +208,7 @@ function apply(p) {
 function showRename() {
   const d = outs.find(x => x.id === renameSel);
   if (!d) return;
-  if (document.activeElement !== $('deviceName')) $('deviceName').value = d.ownName || '';
   if (document.activeElement !== $('deviceLabel')) $('deviceLabel').value = d.ownLabel || '';
-  $('deviceName').placeholder = d.autoName;
   $('deviceLabel').placeholder = d.autoAdapter || 'None';
 }
 
@@ -229,9 +237,8 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send({ [s.dataset.group]: b.value });
 })));
-for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'showLevel', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
+for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
-$('showAdapterOut').addEventListener('change', () => send({ showAdapter: $('showAdapterOut').checked }));
 for (const k of ['device', 'target', 'step', 'seekStep'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value }));
 for (const box of ['cycleOut', 'cycleVol'])
@@ -240,7 +247,6 @@ $('limit').addEventListener('change', () => send({ limit: $('limit').value }));
 $('presetLevel').addEventListener('change', () => send({ presetLevel: $('presetLevel').value }));
 document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
 $('renameId').addEventListener('change', () => { renameSel = $('renameId').value; showRename(); });
-$('deviceName').addEventListener('change', () => send({ renameId: renameSel, deviceName: $('deviceName').value }));
 $('deviceLabel').addEventListener('change', () => send({ renameId: renameSel, deviceLabel: $('deviceLabel').value }));
 </script>
 </body>

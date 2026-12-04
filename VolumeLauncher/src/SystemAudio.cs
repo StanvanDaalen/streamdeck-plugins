@@ -108,7 +108,7 @@ public static class SystemAudio
         name = English(name.Trim()); adapter = adapter.Trim();
         var own = SettingsStore.Current.DeviceNames.GetValueOrDefault(d.ID);
         return new OutputDevice(d.ID,
-            string.IsNullOrWhiteSpace(own?.Name) ? name : own.Name.Trim(),
+            name,
             string.IsNullOrWhiteSpace(own?.Label) ? adapter : own.Label.Trim(),
             worn, name, adapter);
     }
