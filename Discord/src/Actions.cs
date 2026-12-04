@@ -47,6 +47,9 @@ internal static partial class Program
     /// <summary>What turning does: "call" (people in your call), "person" (one person), "output" (everyone), "input" (your microphone).</summary>
     private static string Turn(Ctx c) => c.Encoder ? (Everyone(c) ? "call" : "person") : Str(c, "turn", c.Action == PersonKey ? "person" : "call");
 
+    /// <summary>What a pressed turn (hold and turn) does: "output" (Discord's volume, the default), "choose" (next person), "input" (your mic) or "none".</summary>
+    private static string PressTurn(Ctx c) => Str(c, "pressTurn", "output");
+
     /// <summary>The dial controls everyone in the call (the default) or one person.</summary>
     private static bool Everyone(Ctx c) => c.Encoder && Str(c, "show", "call") == "call";
 
@@ -145,8 +148,14 @@ internal static partial class Program
         var turn = Turn(c);
         if (pressed)
         {
-            var press = Str(c, "pressTurn", turn == "call" ? "choose" : "input");
+            var press = PressTurn(c);
             if (press == "choose") await NextPerson(c, ticks);
+            else if (press == "output")
+            {
+                // Hold and turn: all of Discord louder or quieter.
+                if (!await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * Step(c))) { await Failed(c); return; }
+                await ShowOverlay(c, $"Discord · {DiscordRpc.OutputVolume}%");
+            }
             else if (press == "input") await TurnVolume(c, "input", ticks);
             return;
         }
@@ -336,7 +345,7 @@ internal static partial class Program
             },
             ["encoder"] = c.Encoder,
             ["turn"] = Turn(c),
-            ["pressTurn"] = Str(c, "pressTurn", Turn(c) == "call" ? "choose" : "input"),
+            ["pressTurn"] = PressTurn(c),
             ["step"] = Step(c).ToString(),
             ["keyStyle"] = KeyStyle(c),
             ["show"] = Everyone(c) ? "call" : "person",

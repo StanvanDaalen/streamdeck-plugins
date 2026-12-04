@@ -72,7 +72,7 @@
       <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button><button value="own">Own</button></div>
       <input type="color" id="talkColor" class="side hide"></div>
     <div class="row"><label>Pressed turn</label><select id="pressTurn">
-      <option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
+      <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
     <div class="row"><label>Volume step</label><select id="step">
       <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   </div>
@@ -239,8 +239,8 @@ function apply(p) {
   $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
   $('showHint').innerHTML = everyone
-    ? 'Everyone in your call side by side, all at once (by default):<br>Turn: the volume of who is selected (yours: your mic).<br>Pressed turn or tap a picture: select someone, or yourself; tap again or triple-click: mute them for you (or mute yourself).<br>Click or tap beside the pictures: mute yourself. Hold or long touch: deafen.<br>Double-click: join or leave the linked call.'
-    : 'Turn: how loud you hear this person. Their name lights up while they talk.<br>Click: mute yourself. Double-click: mute them for you. Hold: deafen.';
+    ? 'Everyone in your call side by side, all at once (by default):<br>Turn: the volume of who is selected (yours: your mic).<br>Hold and turn: the volume of all of Discord.<br>Tap a picture: select someone, or yourself; tap again or triple-click: mute them for you (or mute yourself).<br>Click or tap beside the pictures: mute yourself. Hold or long touch: deafen.<br>Double-click: join or leave the linked call.'
+    : 'Turn: how loud you hear this person. Their name lights up while they talk.<br>Hold and turn: the volume of all of Discord.<br>Click: mute yourself. Double-click: mute them for you. Hold: deafen.';
 
   for (const g of GESTURES) if (p[g]) $(g).value = p[g];
   const uses = a => GESTURES.some(g => p[g] === a);

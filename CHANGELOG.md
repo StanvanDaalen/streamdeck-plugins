@@ -12,7 +12,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Discord Control**: the dial's screen and the keys no longer have a fixed black background, so your own Stream Deck background shows through.
 
-- **Discord Control**: the dial controls **Everyone in call** (the default) or **One person**. With everyone in the call it does everything at once: turn for the volume of who is selected (your microphone when that is you), pressed turn or tap a picture to select, tap again or triple-click to mute them, click to mute yourself, hold to deafen, and double-click to join or leave the call you link to the dial.
+- **Discord Control**: the dial controls **Everyone in call** (the default) or **One person**. With everyone in the call it does everything at once: turn for the volume of who is selected (your microphone when that is you), hold and turn for the volume of all of Discord, tap a picture to select someone, tap again or triple-click to mute them, click to mute yourself, hold to deafen, and double-click to join or leave the call you link to the dial.
 
 ### Fixed
 
