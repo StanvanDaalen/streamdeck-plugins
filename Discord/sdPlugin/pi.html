@@ -60,26 +60,21 @@
 </head>
 <body>
   <div class="only dial">
-    <h4>Display</h4>
-    <div class="row"><span class="lbl">Screen shows</span><div class="seg" data-group="show">
-      <button value="person">One person</button><button value="call">Everyone in call</button></div></div>
+    <h4>Dial</h4>
+    <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="show">
+      <button value="call">Everyone in call</button><button value="person">One person</button></div></div>
+    <div id="everyoneSub"></div>
+    <div class="sub" id="oneSub">
+      <div class="row"><label>Person</label><select id="dialPerson"></select></div>
+    </div>
+    <p class="muted" id="showHint"></p>
     <div class="row"><span class="lbl">Talking</span><div class="seg" id="talkSeg">
       <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button><button value="own">Own</button></div>
       <input type="color" id="talkColor" class="side hide"></div>
-    <p class="muted" id="showHint"></p>
-
-    <h4>Turn</h4>
-    <div class="row"><span class="lbl">Volume of</span><div class="seg" id="volumeOf">
-      <button value="people">People</button><button value="everyone">Everyone</button><button value="mic">My mic</button></div></div>
-    <div class="sub" id="peopleSub">
-      <div class="row"><label>Person</label><select id="dialPerson"></select></div>
-    </div>
     <div class="row"><label>Pressed turn</label><select id="pressTurn">
       <option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
     <div class="row"><label>Volume step</label><select id="step">
       <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-    <p class="muted" id="turnHint"></p>
-
   </div>
 
   <div id="personBox" class="only key">
@@ -164,12 +159,6 @@ const ACTIONS = [
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
   ['Other', [['text', 'Open a text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']]]];
 const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
-const HINTS = {
-  call: 'Turn sets how loud you hear the person on the screen. The name lights up while they talk.',
-  person: 'Turn sets how loud you hear this person, also after they leave and come back. The name lights up while they talk.',
-  output: 'Turn sets the volume of everything you hear in Discord.',
-  input: 'Turn sets how loud the others hear you.',
-  none: 'Turning does nothing.' };
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -240,17 +229,18 @@ function apply(p) {
   if (!window.foldSet) { window.foldSet = true; if (!keys && (!d.clientId || !d.hasSecret)) $('loginFold').open = true; }
 
   const people = d.people || [];
-  // Dial: what turning does.
-  const turn = p.turn || 'call';
-  const of = turn === 'output' ? 'everyone' : turn === 'input' ? 'mic' : turn === 'none' ? '' : 'people';
-  $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === of));
-  $('peopleSub').classList.toggle('hide', of !== 'people');
+  // Dial: everyone in the call, or one person.
+  const everyone = p.show !== 'person';
+  $('everyoneSub').classList.toggle('hide', !everyone);
+  $('oneSub').classList.toggle('hide', everyone);
   $('dialPerson').dataset.name = p.personName || 'Saved person';
-  options($('dialPerson'), people, turn === 'person' ? p.personId : '', 'Everyone in the call, one by one');
-  $('pressTurn').querySelector('[value=choose]').hidden = turn !== 'call';
-  $('pressTurn').value = turn !== 'call' && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
+  options($('dialPerson'), people, p.personId, 'Choose a person');
+  $('pressTurn').querySelector('[value=choose]').hidden = !everyone;
+  $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
-  $('turnHint').textContent = (HINTS[turn] || '') + (turn === 'call' && p.pressTurn === 'choose' ? ' A pressed turn goes to the next person.' : '');
+  $('showHint').innerHTML = everyone
+    ? 'Everyone in your call side by side, all at once (by default):<br>Turn: the volume of who is selected (yours: your mic).<br>Pressed turn or tap a picture: select someone, or yourself; tap again or triple-click: mute them for you (or mute yourself).<br>Click or tap beside the pictures: mute yourself. Hold or long touch: deafen.<br>Double-click: join or leave the linked call.'
+    : 'Turn: how loud you hear this person. Their name lights up while they talk.<br>Click: mute yourself. Double-click: mute them for you. Hold: deafen.';
 
   for (const g of GESTURES) if (p[g]) $(g).value = p[g];
   const uses = a => GESTURES.some(g => p[g] === a);
@@ -259,9 +249,11 @@ function apply(p) {
   const isPersonKey = actionId.endsWith('.person');
   $('personBox').classList.toggle('hide', window.isDial || !(isPersonKey || uses('personmute') || uses('personreset') || uses('nextperson')));
   $('keyPerson').dataset.name = p.personName || 'Saved person';
-  options($('keyPerson'), people, turn === 'person' ? p.personId : '', 'First person in your call');
+  options($('keyPerson'), people, p.turn === 'person' ? p.personId : '', 'First person in your call');
 
-  placeUnder($('voiceBox'), 'join', p);
+  // The call to join: linked to the dial with everyone in the call, otherwise under the gesture that joins.
+  if (window.isDial && everyone) { $('everyoneSub').appendChild($('voiceBox')); $('voiceBox').classList.remove('hide'); }
+  else placeUnder($('voiceBox'), 'join', p);
   placeUnder($('textBox'), 'text', p);
   const guilds = d.guilds || [];
   for (const [g, c, list, nameKey] of [['guildId', 'voiceChannelId', d.voiceChannels, 'voiceChannelName'], ['textGuildId', 'textChannelId', d.textChannels, 'textChannelName']]) {
@@ -277,9 +269,6 @@ function apply(p) {
   $('talkSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', own ? b.value === 'own' : b.value === color));
   $('talkColor').classList.toggle('hide', !own);
   if (document.activeElement !== $('talkColor')) $('talkColor').value = color.toLowerCase();
-  $('showHint').textContent = p.show === 'call'
-    ? 'Everyone in your call side by side (up to 10), with a ring around who talks. Tap a picture to select that person, tap them again to mute them for you; tap yourself to mute. Turning sets the volume of who is selected.'
-    : 'The person you set the volume of, with their name in this color while they talk.';
   topLine();
 }
 
@@ -296,16 +285,9 @@ document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('b
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send(s.dataset.group === 'mode' ? { discordMode: b.value } : { [s.dataset.group]: b.value });
 })));
-$('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-  const turn = b.value === 'everyone' ? 'output' : b.value === 'mic' ? 'input' : 'call';
-  send({ turn });
-  last.turn = turn; apply(last);
-}));
 $('dialPerson').addEventListener('change', () => {
   const v = $('dialPerson').value;
-  const msg = v ? { turn: 'person', personId: v, personName: $('dialPerson').selectedOptions[0].textContent } : { turn: 'call', personId: '', personName: '' };
-  if (v && last.pressTurn === 'choose') msg.pressTurn = 'input';
-  send(msg);
+  send({ show: 'person', turn: 'person', personId: v, personName: v ? $('dialPerson').selectedOptions[0].textContent : '' });
 });
 $('keyPerson').addEventListener('change', () => {
   const v = $('keyPerson').value;

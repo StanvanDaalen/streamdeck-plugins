@@ -23,8 +23,7 @@ internal static partial class Program
             if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
         }
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
-        if (Str(c, "show", "person") == "call" && !keys && connected && DiscordRpc.ChannelId != null
-            && DateTime.UtcNow >= c.MicUntil)
+        if (CallView(c) && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
             var canvas = new JsonObject { ["value"] = CallCanvas(c, overlay) };
@@ -50,6 +49,14 @@ internal static partial class Program
         {
             case "call" or "person":
                 var person = PersonFor(c);
+                if (person == null && Everyone(c) && DiscordRpc.ChannelId == null)
+                {
+                    // Not in a call: the linked call, and how to join it.
+                    icon = Icon("call");
+                    name = Str(c, "voiceChannelName", "") is { Length: > 0 } linked ? CleanName(linked) : "Not in a call";
+                    if (overlay == null && connected) status = JoinHint(c);
+                    break;
+                }
                 if (person == null)
                 {
                     icon = Icon("person");
@@ -280,6 +287,16 @@ internal static partial class Program
         using (var edge = new Pen(Color.Black, w * 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             g.DrawLine(edge, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
         g.DrawLine(pen, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
+    }
+
+    /// <summary>"Double-click to join", after the gesture that joins the linked call.</summary>
+    private static string JoinHint(Ctx c)
+    {
+        if (Str(c, "voiceChannelId", "").Length == 0) return "Link a call in the settings";
+        var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("touchHoldAction", "Long touch") };
+        foreach (var (g, label) in names)
+            if (Gesture(c, g) == "join") return label + " to join";
+        return "Not in this call";
     }
 
     /// <summary>The selected person and their volume, as shown for a moment on top.</summary>

@@ -26,11 +26,16 @@ internal static partial class Program
     {
         if (KeyDefaults.TryGetValue(c.Action, out var key))
             return gesture switch { "singleAction" => key.Single, "doubleAction" => key.Double, "holdAction" => key.Hold, _ => "none" };
-        // The dial: click and tap mute you, hold and long touch deafen you (the screen also works in a dial stack).
+        // The dial does everything at once: click and tap mute you, hold and long touch deafen you (the screen also works
+        // in a dial stack); with everyone in the call a double-click joins or leaves the linked call and a triple-click
+        // mutes the selected person. Turning, a pressed turn and tapping a picture do the rest.
+        bool everyone = Everyone(c);
         return gesture switch
         {
             "singleAction" or "tapAction" => "mute",
             "holdAction" or "touchHoldAction" => "deafen",
+            "doubleAction" => everyone ? "join" : "personmute",
+            "tripleAction" => everyone ? "personmute" : "none",
             _ => "none",
         };
     }
@@ -40,7 +45,10 @@ internal static partial class Program
     private static int Step(Ctx c) => int.TryParse(Str(c, "step", "5"), out var s) && s > 0 ? s : 5;
 
     /// <summary>What turning does: "call" (people in your call), "person" (one person), "output" (everyone), "input" (your microphone).</summary>
-    private static string Turn(Ctx c) => Str(c, "turn", c.Action == PersonKey ? "person" : "call");
+    private static string Turn(Ctx c) => c.Encoder ? (Everyone(c) ? "call" : "person") : Str(c, "turn", c.Action == PersonKey ? "person" : "call");
+
+    /// <summary>The dial controls everyone in the call (the default) or one person.</summary>
+    private static bool Everyone(Ctx c) => c.Encoder && Str(c, "show", "call") == "call";
 
     // ---------- who a dial or key is about ----------
 
@@ -66,7 +74,7 @@ internal static partial class Program
 
     // ---------- everyone in the call on the dial's screen ----------
 
-    private static bool CallView(Ctx c) => c.Encoder && Str(c, "show", "person") == "call" && !UsesKeybinds
+    private static bool CallView(Ctx c) => Everyone(c) && !UsesKeybinds
         && DiscordRpc.Connected && DiscordRpc.ChannelId != null;
 
     /// <summary>The people on the screen, in order: you first, then the others.</summary>
@@ -91,19 +99,21 @@ internal static partial class Program
         return order.Count > 1 ? order[1] : order[0];
     }
 
-    /// <summary>A tap on a picture: on yours it mutes you, on someone else it selects them, and on who is selected it mutes them (for you).</summary>
+    /// <summary>A tap on a picture selects that person (or you); a tap on who is selected mutes them for you, or mutes you.</summary>
     private static async Task<bool> TapPerson(Ctx c, int x, int y)
     {
         if (!CallView(c)) return false;
         var id = HitPerson(x, y);
         if (id == null) return false;
         bool ok = true;
-        if (IsMe(id)) ok = await DiscordRpc.ToggleMute();
-        else if (id == Selected(c)) ok = await DiscordRpc.ToggleUserMute(id);
-        else ChosenPerson[c.Id] = id;
+        // The first tap selects (you too, so turning sets your microphone); a tap on who is selected mutes them, or you.
+        bool select = id != Selected(c);
+        if (select) ChosenPerson[c.Id] = id;
+        else if (IsMe(id)) ok = await DiscordRpc.ToggleMute();
+        else ok = await DiscordRpc.ToggleUserMute(id);
         if (!ok) { await Failed(c); return true; }
-        if (IsMe(id)) await Render(c);
-        else await ShowOverlay(c, SelectedLabel(c));
+        if (select) await ShowOverlay(c, SelectedLabel(c));
+        else await Render(c);
         return true;
     }
 
@@ -329,7 +339,7 @@ internal static partial class Program
             ["pressTurn"] = Str(c, "pressTurn", Turn(c) == "call" ? "choose" : "input"),
             ["step"] = Step(c).ToString(),
             ["keyStyle"] = KeyStyle(c),
-            ["show"] = Str(c, "show", "person"),
+            ["show"] = Everyone(c) ? "call" : "person",
             ["talkColor"] = TalkColor(c),
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
