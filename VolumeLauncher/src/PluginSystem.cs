@@ -48,9 +48,10 @@ internal sealed partial class Plugin
         (SystemAction or SystemKeyAction, "doubleAction") => "device",
         (SystemAction or SystemKeyAction, "holdAction") => "preset",
         (SystemAction or SystemKeyAction, "tripleAction") => "none",
-        // On a Discord dial a click mutes you and a hold deafens you, in Discord; muting Discord's sound would silence the people in the call.
-        (AppAction, "singleAction") when Discord.IsDiscord(Str(c, "app", "")) => "micmute",
-        (AppAction, "holdAction") when Discord.IsDiscord(Str(c, "app", "")) => "deafen",
+        // On a Discord dial a click or tap mutes you and a hold or long touch deafens you, in Discord (the screen also works in a dial stack,
+        // where pressing the dial switches dials); muting Discord's sound would silence the people in the call.
+        (AppAction, "singleAction" or "tapAction") when Discord.IsDiscord(Str(c, "app", "")) => "micmute",
+        (AppAction, "holdAction" or "touchHoldAction") when Discord.IsDiscord(Str(c, "app", "")) => "deafen",
         (_, "singleAction") => "mute",
         (_, "doubleAction") => "window",
         (_, "tripleAction") => c.Action == AppAction ? "previous" : "none",
