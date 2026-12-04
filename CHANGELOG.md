@@ -10,9 +10,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
-- **Volume & Launcher**: App Volume dial and App Key with **Discord** chosen: **Mute Discord** (mutes you) is now the default for click and tap screen, and **Deafen Discord** for hold and long touch, so the screen still works in a dial stack. Set tap screen and long touch to *Same as the dial* to follow click and hold. Before, a click muted Discord's sound, so you no longer heard the people in the call; that option is now called **Mute call sound**.
-
 ### Fixed
+
+## 1.1.70 (2026-12-04)
+
+### Improved
+
+- **Volume & Launcher**: App Volume dial and App Key with **Discord** chosen: **Mute Discord** (mutes you) is now the default for click and tap screen, and **Deafen Discord** for hold and long touch, so the screen still works in a dial stack. Set tap screen and long touch to *Same as the dial* to follow click and hold. Before, a click muted Discord's sound, so you no longer heard the people in the call; that option is now called **Mute call sound**.
 
 ## 1.1.69 (2026-12-04)
 
