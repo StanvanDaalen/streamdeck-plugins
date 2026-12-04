@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, and keys for the Windows volume, output device and microphone. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.9.4.0",
+  "Version": "4.0.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -102,6 +102,80 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-mickey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discord",
+      "Name": "Discord",
+      "Tooltip": "Dial for Discord: turn for the volume of one person, of everyone in your call, of Discord or of your microphone; the screen shows who it is and lights up green while they talk. Click, double-click, triple-click, hold, tap and long touch: mute, deafen, join or leave a call, noise suppression and more, your choice.",
+      "Icon": "images/action-discord",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/key-discord", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/system-player.json",
+        "Icon": "images/action-discord",
+        "TriggerDescription": { "Rotate": "Volume (pressed: next person)", "Push": "Mute (hold: deafen)", "Touch": "Mute", "LongTouch": "Deafen" }
+      }
+    },
+    {
+      "UUID": "com.stan.gamevolume.discordmute",
+      "Name": "Discord Mute",
+      "Tooltip": "Mutes you in Discord: bright while your microphone is on, dim while muted. Hold: deafen. Every gesture can be changed.",
+      "Icon": "images/action-discordmute",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discordmute", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discorddeafen",
+      "Name": "Discord Deafen",
+      "Tooltip": "Deafens you in Discord: bright while you hear the call, dim while deafened. Every gesture can be changed.",
+      "Icon": "images/action-discorddeafen",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discorddeafen", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discordcall",
+      "Name": "Discord Call",
+      "Tooltip": "Joins the voice channel you choose, and leaves it when you are in it. Hold: leave any call. Every gesture can be changed.",
+      "Icon": "images/action-discordcall",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discordcall", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discordperson",
+      "Name": "Discord Person",
+      "Tooltip": "One person in your call: their picture and volume; click mutes them for you, hold puts them back at 100%. Every gesture can be changed.",
+      "Icon": "images/action-discordperson",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discordperson", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discordvoice",
+      "Name": "Discord Voice Option",
+      "Tooltip": "Turns noise suppression on and off (or echo cancellation, automatic gain or push to talk): bright while on. Every gesture can be changed.",
+      "Icon": "images/action-discordvoice",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discordvoice", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.discordtext",
+      "Name": "Discord Text Channel",
+      "Tooltip": "Opens the text channel you choose in Discord. Hold: show or hide Discord. Every gesture can be changed.",
+      "Icon": "images/action-discordtext",
+      "PropertyInspectorPath": "discord.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-discordtext", "ShowTitle": false }]
     }
   ]
 }

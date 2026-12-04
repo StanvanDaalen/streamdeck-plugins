@@ -1,0 +1,533 @@
+using System.Collections.Concurrent;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace GameVolume;
+
+/// <summary>How the plugin reaches Discord, saved in discord.json; the secret and tokens are encrypted for this Windows user.</summary>
+public sealed class DiscordLogin
+{
+    /// <summary>"rpc": logged in through your own Discord application. "keys": presses Discord keybinds (mute and deafen only).</summary>
+    public string Mode { get; set; } = "rpc";
+    public string ClientId { get; set; } = "";
+    public string Secret { get; set; } = "";
+    public string Refresh { get; set; } = "";
+    public string Access { get; set; } = "";
+    public DateTime Expires { get; set; }
+    public string User { get; set; } = "";
+}
+
+/// <summary>Someone in your voice call: their name, picture, the volume you hear them at, and whether you muted them.</summary>
+public sealed record DiscordMember(string Id, string Name, string? Avatar, int Volume, bool Muted, bool SelfMute, bool SelfDeaf);
+
+public sealed class DiscordException(string message) : Exception(message);
+
+/// <summary>
+/// Discord's local RPC link (the named pipe discord-ipc-0): the same link Discord's own Stream Deck plugin uses. You log in
+/// once with your own Discord application (Client ID and Secret); after that the plugin mutes, deafens, joins and leaves
+/// calls, sets volumes and follows who is in your call and who is talking.
+/// </summary>
+public static class DiscordRpc
+{
+    private const string Api = "https://discord.com/api/oauth2/token";
+    private const string Redirect = "http://localhost";
+    private static readonly string[] Scopes = { "rpc", "rpc.voice.read", "rpc.voice.write" };
+    private static readonly string FilePath = Path.Combine(SettingsStore.Dir, "discord.json");
+    private static readonly object FileLock = new();
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    private static NamedPipeClientStream? _pipe;
+    private static readonly SemaphoreSlim ConnectLock = new(1, 1), WriteLock = new(1, 1);
+    private static readonly ConcurrentDictionary<string, TaskCompletionSource<JsonObject>> Pending = new();
+    private static bool _ready;
+    private static DateTime _retryAfter;
+
+    /// <summary>Raised (on a background thread) whenever something Discord shows changed: voice settings, call, people, talking.</summary>
+    public static event Action? Changed;
+
+    public static string Status { get; private set; } = "Not connected";
+    public static bool Connected => _ready && _pipe?.IsConnected == true;
+    public static string? UserId { get; private set; }
+    public static string? UserName { get; private set; }
+    public static string? UserAvatar { get; private set; }
+    public static JsonObject? Voice { get; private set; }
+    public static string? ChannelId { get; private set; }
+    public static string? ChannelName { get; private set; }
+    public static string? GuildId { get; private set; }
+    private static readonly ConcurrentDictionary<string, DiscordMember> MembersById = new();
+    private static readonly ConcurrentDictionary<string, bool> SpeakingIds = new();
+
+    /// <summary>The people in your call (you not included), in the order they joined.</summary>
+    public static List<DiscordMember> Members => MembersById.Values.Where(m => m.Id != UserId).ToList();
+    public static DiscordMember? Member(string id) => MembersById.GetValueOrDefault(id);
+    public static bool Speaking(string id) => SpeakingIds.ContainsKey(id);
+
+    public static bool SelfMute => Voice?["mute"]?.GetValue<bool>() ?? false;
+    public static bool SelfDeaf => Voice?["deaf"]?.GetValue<bool>() ?? false;
+    public static int InputVolume => (int)Math.Round(Voice?["input"]?["volume"]?.GetValue<double>() ?? 0);
+    public static int OutputVolume => (int)Math.Round(Voice?["output"]?["volume"]?.GetValue<double>() ?? 0);
+    public static bool Flag(string name) => name == "noise_suppression"
+        ? Voice?["noise_suppression"]?.GetValue<bool>() ?? false
+        : Voice?[name]?.GetValue<bool>() ?? false;
+    public static bool PushToTalk => Voice?["mode"]?["type"]?.GetValue<string>() == "PUSH_TO_TALK";
+
+    // ---------- saved login ----------
+
+    public static DiscordLogin Load()
+    {
+        lock (FileLock)
+        {
+            try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<DiscordLogin>(File.ReadAllText(FilePath)) ?? new() : new(); }
+            catch { return new(); }
+        }
+    }
+
+    public static void Save(DiscordLogin login)
+    {
+        lock (FileLock)
+        {
+            Directory.CreateDirectory(SettingsStore.Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(login, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    internal static string Protect(string plain) => plain.Length == 0 ? "" :
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, DataProtectionScope.CurrentUser));
+
+    internal static string Unprotect(string stored)
+    {
+        if (stored.Length == 0) return "";
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser)); }
+        catch { return ""; }
+    }
+
+    /// <summary>Saves a new Client ID and/or Secret (an empty secret keeps the saved one) and forgets the old login.</summary>
+    public static void SetApplication(string clientId, string secret)
+    {
+        var login = Load();
+        bool changed = clientId.Trim() != login.ClientId || secret.Length > 0;
+        login.ClientId = clientId.Trim();
+        if (secret.Length > 0) login.Secret = Protect(secret.Trim());
+        if (changed) { login.Access = login.Refresh = login.User = ""; login.Expires = default; }
+        Save(login);
+        if (changed) Disconnect("Not logged in");
+    }
+
+    public static void LogOut()
+    {
+        var login = Load();
+        login.Access = login.Refresh = login.User = "";
+        login.Expires = default;
+        Save(login);
+        Disconnect("Logged out");
+    }
+
+    public static void SetMode(string mode)
+    {
+        var login = Load();
+        login.Mode = mode == "keys" ? "keys" : "rpc";
+        Save(login);
+        if (login.Mode == "keys") Disconnect("Using keybinds");
+    }
+
+    // ---------- connecting ----------
+
+    /// <summary>
+    /// Connects and logs in when needed. Interactive (the Log in button): Discord asks you to allow the app. Otherwise only
+    /// a saved login is used, and a failed attempt is not repeated for a few seconds.
+    /// </summary>
+    public static async Task<bool> EnsureAsync(bool interactive = false)
+    {
+        if (Connected) return true;
+        if (!interactive && DateTime.UtcNow < _retryAfter) return false;
+        await ConnectLock.WaitAsync();
+        try
+        {
+            if (Connected) return true;
+            Close();
+            var login = Load();
+            if (login.Mode == "keys") { Status = "Using keybinds"; return false; }
+            var secret = Unprotect(login.Secret);
+            if (login.ClientId.Length == 0 || secret.Length == 0) { Status = "Enter your Client ID and Secret"; return Fail(); }
+            if (!await OpenPipe()) { Status = "Discord is not running"; return Fail(); }
+            await WriteFrame(0, new JsonObject { ["v"] = 1, ["client_id"] = login.ClientId });
+            var hello = await ReadFrame(_pipe!, TimeSpan.FromSeconds(5));
+            if (hello.Op == 2 || hello.Json?["evt"]?.GetValue<string>() != "READY")
+                throw new DiscordException(hello.Json?["message"]?.GetValue<string>() ?? "Discord refused the connection");
+            _ = Task.Run(ReadLoop);
+
+            var access = login.Expires > DateTime.UtcNow.AddHours(1) ? Unprotect(login.Access) : "";
+            bool refreshed = false;
+            if (access.Length == 0 && login.Refresh.Length > 0) { access = await Token(login, secret, "refresh_token", Unprotect(login.Refresh)); refreshed = true; }
+            if (access.Length == 0)
+            {
+                if (!interactive) { Status = "Not logged in"; Close(); return Fail(); }
+                access = await Authorize(login, secret);
+            }
+            JsonObject auth;
+            try { auth = await Request("AUTHENTICATE", new JsonObject { ["access_token"] = access }); }
+            catch (DiscordException) when (!refreshed && login.Refresh.Length > 0)
+            {
+                access = await Token(login, secret, "refresh_token", Unprotect(login.Refresh));
+                auth = await Request("AUTHENTICATE", new JsonObject { ["access_token"] = access });
+            }
+            var user = auth["data"]?["user"];
+            UserId = user?["id"]?.GetValue<string>();
+            UserName = user?["global_name"]?.GetValue<string>() ?? user?["username"]?.GetValue<string>();
+            UserAvatar = user?["avatar"]?.GetValue<string>();
+            login = Load();
+            login.User = UserName ?? "";
+            Save(login);
+            _ready = true;
+            Status = "Logged in as " + (UserName ?? "you");
+            SettingsStore.Log("discord: " + Status);
+
+            await Subscribe("VOICE_SETTINGS_UPDATE");
+            await Subscribe("VOICE_CHANNEL_SELECT");
+            Voice = (await Request("GET_VOICE_SETTINGS"))["data"] as JsonObject;
+            var selected = (await Request("GET_SELECTED_VOICE_CHANNEL"))["data"] as JsonObject;
+            await SetChannel(selected);
+            Changed?.Invoke();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Status = e is DiscordException or TimeoutException or IOException ? e.Message : "Discord: " + e.Message;
+            SettingsStore.Log("discord connect: " + e.Message);
+            Close();
+            return Fail();
+        }
+        finally { ConnectLock.Release(); }
+    }
+
+    private static bool Fail()
+    {
+        _retryAfter = DateTime.UtcNow.AddSeconds(5);
+        Changed?.Invoke();
+        return false;
+    }
+
+    private static async Task<bool> OpenPipe()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try { await pipe.ConnectAsync(300); _pipe = pipe; return true; }
+            catch { pipe.Dispose(); }
+        }
+        return false;
+    }
+
+    /// <summary>Discord shows "Authorize" for your app; then the code becomes a token.</summary>
+    private static async Task<string> Authorize(DiscordLogin login, string secret)
+    {
+        Status = "Allow the app in Discord…";
+        Changed?.Invoke();
+        var args = new JsonObject { ["client_id"] = login.ClientId, ["scopes"] = new JsonArray(Scopes.Select(s => (JsonNode)s).ToArray()) };
+        var reply = await Request("AUTHORIZE", args, TimeSpan.FromMinutes(2));
+        var code = reply["data"]?["code"]?.GetValue<string>() ?? throw new DiscordException("Discord gave no login code");
+        return await Token(login, secret, "authorization_code", code);
+    }
+
+    private static async Task<string> Token(DiscordLogin login, string secret, string grant, string value)
+    {
+        async Task<HttpResponseMessage> Post(bool withRedirect)
+        {
+            var form = new Dictionary<string, string>
+            {
+                ["client_id"] = login.ClientId, ["client_secret"] = secret, ["grant_type"] = grant,
+                [grant == "refresh_token" ? "refresh_token" : "code"] = value,
+            };
+            if (withRedirect) form["redirect_uri"] = Redirect;
+            return await Http.PostAsync(Api, new FormUrlEncodedContent(form));
+        }
+        var response = await Post(true);
+        var text = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode && grant == "authorization_code" && text.Contains("redirect", StringComparison.OrdinalIgnoreCase))
+        {
+            response = await Post(false);
+            text = await response.Content.ReadAsStringAsync();
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            SettingsStore.Log("discord token: " + (int)response.StatusCode + " " + text);
+            if (grant == "refresh_token") { login.Refresh = login.Access = ""; Save(login); return ""; }
+            throw new DiscordException(text.Contains("invalid_client") ? "Client ID or Secret is wrong"
+                : text.Contains("redirect") ? "Add http://localhost as a Redirect in your Discord app"
+                : "Discord refused the login");
+        }
+        var json = JsonNode.Parse(text)!;
+        var access = json["access_token"]!.GetValue<string>();
+        login.Access = Protect(access);
+        login.Refresh = Protect(json["refresh_token"]?.GetValue<string>() ?? "");
+        login.Expires = DateTime.UtcNow.AddSeconds(json["expires_in"]?.GetValue<double>() ?? 3600);
+        Save(login);
+        return access;
+    }
+
+    public static void Disconnect(string status)
+    {
+        Close();
+        Status = status;
+        Changed?.Invoke();
+    }
+
+    private static void Close()
+    {
+        _ready = false;
+        try { _pipe?.Dispose(); } catch { }
+        _pipe = null;
+        foreach (var p in Pending.Values) p.TrySetException(new IOException("Discord closed the connection"));
+        Pending.Clear();
+        Voice = null;
+        ChannelId = ChannelName = GuildId = null;
+        MembersById.Clear();
+        SpeakingIds.Clear();
+    }
+
+    // ---------- frames ----------
+
+    private static async Task WriteFrame(int op, JsonObject body)
+    {
+        var pipe = _pipe ?? throw new IOException("Not connected to Discord");
+        var data = Encoding.UTF8.GetBytes(body.ToJsonString());
+        var frame = new byte[8 + data.Length];
+        BitConverter.GetBytes(op).CopyTo(frame, 0);
+        BitConverter.GetBytes(data.Length).CopyTo(frame, 4);
+        data.CopyTo(frame, 8);
+        await WriteLock.WaitAsync();
+        try { await pipe.WriteAsync(frame); await pipe.FlushAsync(); }
+        finally { WriteLock.Release(); }
+    }
+
+    private static async Task<(int Op, JsonObject? Json)> ReadFrame(Stream pipe, TimeSpan? timeout = null)
+    {
+        using var cts = timeout is { } t ? new CancellationTokenSource(t) : new CancellationTokenSource();
+        var head = new byte[8];
+        await pipe.ReadExactlyAsync(head, cts.Token);
+        int op = BitConverter.ToInt32(head, 0), length = BitConverter.ToInt32(head, 4);
+        if (length < 0 || length > 16 << 20) throw new IOException("Bad frame from Discord");
+        var data = new byte[length];
+        await pipe.ReadExactlyAsync(data, cts.Token);
+        return (op, length == 0 ? null : JsonNode.Parse(data) as JsonObject);
+    }
+
+    private static async Task ReadLoop()
+    {
+        var pipe = _pipe;
+        try
+        {
+            while (pipe != null && pipe == _pipe && pipe.IsConnected)
+            {
+                var (op, json) = await ReadFrame(pipe);
+                if (op == 3) { await WriteFrame(4, json ?? new JsonObject()); continue; }
+                if (op == 2) throw new IOException(json?["message"]?.GetValue<string>() ?? "Discord closed the connection");
+                if (json == null) continue;
+                if (json["nonce"]?.GetValue<string>() is { } nonce && Pending.TryRemove(nonce, out var waiting))
+                {
+                    waiting.TrySetResult(json);
+                    continue;
+                }
+                if (json["cmd"]?.GetValue<string>() == "DISPATCH" && json["evt"]?.GetValue<string>() is { } evt)
+                    _ = Task.Run(() => OnEvent(evt, json["data"] as JsonObject));
+            }
+        }
+        catch (Exception e)
+        {
+            if (pipe != _pipe) return;
+            SettingsStore.Log("discord: connection lost (" + e.Message + ")");
+            Disconnect("Discord is not running");
+        }
+    }
+
+    /// <summary>One command; throws a DiscordException with Discord's message when it refuses.</summary>
+    public static async Task<JsonObject> Request(string cmd, JsonObject? args = null, TimeSpan? timeout = null, string? evt = null)
+    {
+        var nonce = Guid.NewGuid().ToString();
+        var waiting = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Pending[nonce] = waiting;
+        var body = new JsonObject { ["cmd"] = cmd, ["args"] = args ?? new JsonObject(), ["nonce"] = nonce };
+        if (evt != null) body["evt"] = evt;
+        try
+        {
+            await WriteFrame(1, body);
+            var reply = await waiting.Task.WaitAsync(timeout ?? TimeSpan.FromSeconds(8));
+            if (reply["evt"]?.GetValue<string>() == "ERROR")
+                throw new DiscordException(reply["data"]?["message"]?.GetValue<string>() ?? "Discord refused " + cmd);
+            return reply;
+        }
+        catch (TimeoutException) { throw new TimeoutException("Discord did not answer"); }
+        finally { Pending.TryRemove(nonce, out _); }
+    }
+
+    private static Task Subscribe(string evt, JsonObject? args = null) => Request("SUBSCRIBE", args, evt: evt);
+
+    private static async Task Unsubscribe(string evt, JsonObject? args = null)
+    {
+        try { await Request("UNSUBSCRIBE", args, evt: evt); } catch { }
+    }
+
+    // ---------- events ----------
+
+    private static readonly string[] ChannelEvents = { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" };
+
+    private static async Task OnEvent(string evt, JsonObject? data)
+    {
+        try
+        {
+            switch (evt)
+            {
+                case "VOICE_SETTINGS_UPDATE":
+                    Voice = data;
+                    break;
+                case "VOICE_CHANNEL_SELECT":
+                    var id = data?["channel_id"]?.GetValue<string>();
+                    if (id == ChannelId) return;
+                    JsonObject? channel = null;
+                    if (id != null) channel = (await Request("GET_CHANNEL", new JsonObject { ["channel_id"] = id }))["data"] as JsonObject;
+                    await SetChannel(channel);
+                    break;
+                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE":
+                    if (data != null && ToMember(data) is { } m) MembersById[m.Id] = m;
+                    break;
+                case "VOICE_STATE_DELETE":
+                    if (data?["user"]?["id"]?.GetValue<string>() is { } gone) { MembersById.TryRemove(gone, out _); SpeakingIds.TryRemove(gone, out _); }
+                    break;
+                case "SPEAKING_START":
+                    if (data?["user_id"]?.GetValue<string>() is { } talking) SpeakingIds[talking] = true;
+                    break;
+                case "SPEAKING_STOP":
+                    if (data?["user_id"]?.GetValue<string>() is { } quiet) SpeakingIds.TryRemove(quiet, out _);
+                    break;
+                default: return;
+            }
+            Changed?.Invoke();
+        }
+        catch (Exception e) { SettingsStore.Log("discord event " + evt + ": " + e.Message); }
+    }
+
+    /// <summary>The call you are in now (or none): who is in it, and its events from now on.</summary>
+    private static async Task SetChannel(JsonObject? channel)
+    {
+        var old = ChannelId;
+        if (old != null)
+            foreach (var e in ChannelEvents) await Unsubscribe(e, new JsonObject { ["channel_id"] = old });
+        MembersById.Clear();
+        SpeakingIds.Clear();
+        ChannelId = channel?["id"]?.GetValue<string>();
+        ChannelName = channel?["name"]?.GetValue<string>();
+        GuildId = channel?["guild_id"]?.GetValue<string>();
+        if (ChannelId == null) return;
+        if (channel?["voice_states"] is JsonArray states)
+            foreach (var s in states.OfType<JsonObject>())
+                if (ToMember(s) is { } m) MembersById[m.Id] = m;
+        foreach (var e in ChannelEvents) await Subscribe(e, new JsonObject { ["channel_id"] = ChannelId });
+    }
+
+    private static DiscordMember? ToMember(JsonObject s)
+    {
+        var user = s["user"];
+        var id = user?["id"]?.GetValue<string>();
+        if (id == null) return null;
+        var name = s["nick"]?.GetValue<string>() is { Length: > 0 } nick ? nick
+            : user?["global_name"]?.GetValue<string>() ?? user?["username"]?.GetValue<string>() ?? "Someone";
+        var state = s["voice_state"];
+        return new DiscordMember(id, name, user?["avatar"]?.GetValue<string>(),
+            (int)Math.Round(s["volume"]?.GetValue<double>() ?? 100), s["mute"]?.GetValue<bool>() ?? false,
+            state?["self_mute"]?.GetValue<bool>() ?? false, state?["self_deaf"]?.GetValue<bool>() ?? false);
+    }
+
+    // ---------- what the dials and keys do ----------
+
+    /// <summary>Runs one change; reconnects once if the connection dropped. False when Discord could not do it.</summary>
+    public static async Task<bool> Run(Func<Task> change)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (!await EnsureAsync()) return false;
+            try { await change(); return true; }
+            catch (IOException) { Disconnect("Reconnecting…"); }
+            catch (Exception e) { SettingsStore.Log("discord: " + e.Message); Status = e.Message; return false; }
+        }
+        return false;
+    }
+
+    private static async Task SetVoice(JsonObject args)
+    {
+        var reply = await Request("SET_VOICE_SETTINGS", args);
+        if (reply["data"] is JsonObject data) Voice = data;
+        Changed?.Invoke();
+    }
+
+    public static Task<bool> ToggleMute() => Run(() => SetVoice(new JsonObject { ["mute"] = !SelfMute }));
+    public static Task<bool> ToggleDeafen() => Run(() => SetVoice(new JsonObject { ["deaf"] = !SelfDeaf }));
+    public static Task<bool> ToggleFlag(string name) => Run(() => SetVoice(new JsonObject { [name] = !Flag(name) }));
+
+    public static Task<bool> TogglePushToTalk() => Run(() =>
+    {
+        var mode = Voice?["mode"]?.DeepClone() as JsonObject ?? new JsonObject();
+        mode["type"] = PushToTalk ? "VOICE_ACTIVITY" : "PUSH_TO_TALK";
+        return SetVoice(new JsonObject { ["mode"] = mode });
+    });
+
+    public static Task<bool> SetInputVolume(int volume) =>
+        Run(() => SetVoice(new JsonObject { ["input"] = new JsonObject { ["volume"] = Math.Clamp(volume, 0, 100) } }));
+
+    public static Task<bool> SetOutputVolume(int volume) =>
+        Run(() => SetVoice(new JsonObject { ["output"] = new JsonObject { ["volume"] = Math.Clamp(volume, 0, 200) } }));
+
+    public static Task<bool> SetUserVolume(string userId, int volume) => Run(async () =>
+    {
+        volume = Math.Clamp(volume, 0, 200);
+        await Request("SET_USER_VOICE_SETTINGS", new JsonObject { ["user_id"] = userId, ["volume"] = volume });
+        if (MembersById.TryGetValue(userId, out var m)) MembersById[userId] = m with { Volume = volume };
+        Changed?.Invoke();
+    });
+
+    public static Task<bool> ToggleUserMute(string userId) => Run(async () =>
+    {
+        bool mute = !(MembersById.GetValueOrDefault(userId)?.Muted ?? false);
+        await Request("SET_USER_VOICE_SETTINGS", new JsonObject { ["user_id"] = userId, ["mute"] = mute });
+        if (MembersById.TryGetValue(userId, out var m)) MembersById[userId] = m with { Muted = mute };
+        Changed?.Invoke();
+    });
+
+    /// <summary>Joins a voice channel, or leaves the call (null).</summary>
+    public static Task<bool> SelectVoiceChannel(string? channelId) =>
+        Run(() => Request("SELECT_VOICE_CHANNEL", new JsonObject { ["channel_id"] = channelId, ["force"] = true, ["navigate"] = false }));
+
+    public static Task<bool> SelectTextChannel(string channelId) =>
+        Run(() => Request("SELECT_TEXT_CHANNEL", new JsonObject { ["channel_id"] = channelId }));
+
+    /// <summary>Your servers (id, name), for choosing a channel in the settings.</summary>
+    public static async Task<List<(string Id, string Name)>> Guilds()
+    {
+        var list = new List<(string, string)>();
+        await Run(async () =>
+        {
+            var reply = await Request("GET_GUILDS");
+            foreach (var g in reply["data"]?["guilds"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+                list.Add((g["id"]!.GetValue<string>(), g["name"]?.GetValue<string>() ?? "Server"));
+        });
+        return list;
+    }
+
+    /// <summary>A server's channels: voice (type 2 and 13) and text (type 0 and 5).</summary>
+    public static async Task<List<(string Id, string Name, bool Voice)>> Channels(string guildId)
+    {
+        var list = new List<(string, string, bool)>();
+        await Run(async () =>
+        {
+            var reply = await Request("GET_CHANNELS", new JsonObject { ["guild_id"] = guildId });
+            foreach (var c in reply["data"]?["channels"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+            {
+                int type = c["type"]?.GetValue<int>() ?? -1;
+                if (type is 2 or 13 or 0 or 5) list.Add((c["id"]!.GetValue<string>(), c["name"]?.GetValue<string>() ?? "", type is 2 or 13));
+            }
+        });
+        return list;
+    }
+}

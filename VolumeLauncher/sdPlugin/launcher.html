@@ -67,17 +67,6 @@
   </div>
   <p class="muted" id="help"></p>
 
-  <div id="discordBox" class="hide">
-    <h4>Discord mute and deafen</h4>
-    <p class="muted">With Discord chosen, Mute and Deafen work inside Discord. Set these keybinds once in Discord (User Settings → Keybinds → Add a Keybind):</p>
-    <ol class="muted steps">
-      <li><b>Toggle Mute</b>: Ctrl + Shift + Alt + Numpad 7</li>
-      <li><b>Toggle Deafen</b>: Ctrl + Shift + Alt + Numpad 9</li>
-    </ol>
-    <p class="muted">Or click <b>Record Keybind</b> in Discord, then a button below within 5 seconds.</p>
-    <div class="row"><button id="discordMute" style="margin-left:0">Send mute keys</button><button id="discordDeafen">Send deafen keys</button></div>
-  </div>
-
 <script src="iconlib.js"></script>
 <script>
 let ws, uuid, actionId = '';
@@ -135,32 +124,15 @@ function apply(p) {
   const apps = [...new Set([...p.apps, ...(p.app ? [p.app] : [])])];
   setApps(apps, p.app);
   for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo']) $(k).checked = p[k];
-  fillGestures(isApp && isDiscord(p.app));
   for (const k of ['singleAction', 'doubleAction', 'holdAction']) if (p[k]) $(k).value = p[k];
 }
 
 const GESTURES = [['window', 'Minimize / open'], ['playpause', 'Play / pause'], ['next', 'Next'], ['previous', 'Previous'],
   ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
-const isDiscord = a => /^discord(ptb|canary)?$/i.test(a || '');
-let gestureKind = null;
-// With Discord chosen, the microphone is muted in Discord and Deafen is added.
-function fillGestures(discord) {
-  if (discord === gestureKind) return;
-  gestureKind = discord;
-  const list = discord
-    ? GESTURES.flatMap(g => g[0] === 'micmute' ? [['micmute', 'Mute Discord'], ['deafen', 'Deafen Discord']] : g[0] === 'mute' ? [['mute', 'Mute call sound']] : [g])
-    : GESTURES;
-  document.querySelectorAll('.gesture').forEach(s => {
-    const keep = s.value;
-    s.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-    if (keep) s.value = keep;
-  });
-  $('discordBox').classList.toggle('hide', !discord);
-}
-fillGestures(false);
-document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
-$('discordMute').addEventListener('click', () => send({ discordTest: 'mute' }));
-$('discordDeafen').addEventListener('click', () => send({ discordTest: 'deafen' }));
+document.querySelectorAll('.gesture').forEach(s => {
+  s.innerHTML = GESTURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  s.addEventListener('change', () => send({ [s.id]: s.value }));
+});
 
 $('gameId').addEventListener('change', () => { layout($('gameId').value); send({ gameId: $('gameId').value }); });
 
@@ -194,7 +166,6 @@ $('appItems').addEventListener('click', e => {
   appValue = item.dataset.v;
   $('appBtn').textContent = appValue;
   $('appList').classList.add('hide');
-  fillGestures(isDiscord(appValue));
   send({ app: appValue });
 });
 

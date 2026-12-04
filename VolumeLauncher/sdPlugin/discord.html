@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .opts { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .opts label, .check { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .opts input, .check input { margin: 0; flex: none; }
+  .check { flex: 1; min-width: 0; }
+  details.fold { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.fold > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; list-style: none; }
+  details.fold > summary::before { content: '▸ '; }
+  details.fold[open] > summary::before { content: '▾ '; }
+  h5 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; }
+  .opts.three { grid-template-columns: 1fr 1fr 1fr; }
+  .side { margin-left: 6px; flex: none; }
+  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
+  .path { word-break: break-all; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
+  .file input { display: none; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .hide { display: none !important; }
+
+  /* On/off switches for the extras, with their options indented below them. */
+  .tog { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; min-height: 20px; cursor: pointer; color: #d8d8d8; }
+  .tog span { flex: 1; min-width: 0; }
+  .tog small { display: block; color: #8a8a8a; font-size: 11px; }
+  .sw { appearance: none; -webkit-appearance: none; flex: none; width: 30px; height: 16px; margin: 0; border-radius: 8px; background: #4a4a4a; position: relative; cursor: pointer; transition: background .15s; }
+  .sw::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #9a9a9a; transition: left .15s, background .15s; }
+  .sw:checked { background: #e6e6e6; }
+  .sw:checked::before { left: 16px; background: #1e1e1e; }
+  .sub { margin: 0 0 6px 2px; padding: 1px 0 1px 10px; border-left: 2px solid #3f3f3f; }
+  .sub .row > label:not(.check):first-child, .sub .lbl { flex-basis: 84px; }
+  .devs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .devs label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .devs input { margin: 0; flex: none; }
+  .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
+  .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
+  .row input[type=number] { flex: 0 0 64px; }
+</style>
+</head>
+<body>
+  <h4 class="first">Discord</h4>
+  <div class="row"><span class="lbl">Connect by</span><div class="seg" data-group="mode">
+    <button value="rpc">Log in</button><button value="keys">Keybinds</button></div></div>
+
+  <div id="rpcBox">
+    <p class="muted" id="status">—</p>
+    <div class="row"><button id="login">Log in</button><button id="logout" class="side">Log out</button><button id="refresh" class="side">Refresh lists</button></div>
+    <details class="fold" id="appFold">
+    <summary>Your Discord app</summary>
+    <p class="muted">Discord only lets other programs control it through an app you make yourself, once and for free:</p>
+    <ol class="steps">
+      <li>Open <b>discord.com/developers/applications</b>, click <b>New Application</b> and give it a name (e.g. Stream Deck).</li>
+      <li>Open <b>OAuth2</b>: copy the <b>Client ID</b>, click <b>Reset Secret</b> and copy the <b>Client Secret</b>.</li>
+      <li>Under <b>Redirects</b> on that page, add <b>http://localhost</b> and save.</li>
+      <li>Paste both below and click <b>Save</b>, then <b>Log in</b> and click <b>Authorize</b> in Discord.</li>
+    </ol>
+    <div class="row"><label>Client ID</label><input type="text" id="clientId" autocomplete="off"></div>
+    <div class="row"><label>Client Secret</label><input type="password" id="secret" autocomplete="off"></div>
+    <div class="row"><button id="saveApp">Save</button></div>
+    <p class="muted">The secret and your login stay on this PC, encrypted for your Windows account. A friend can use your app once you add them under <b>App Testers</b>, or make their own.</p>
+    </details>
+  </div>
+
+  <div id="keysBox" class="hide">
+    <p class="muted">With keybinds only mute and deafen work; everything else needs <b>Log in</b>. Add these once in Discord under User Settings → Keybinds → Add a Keybind (type them on your keyboard, with Num Lock on):</p>
+    <ol class="steps">
+      <li><b>Toggle Mute</b>: Ctrl + Shift + Alt + Numpad 7</li>
+      <li><b>Toggle Deafen</b>: Ctrl + Shift + Alt + Numpad 9</li>
+    </ol>
+  </div>
+
+  <div class="only dial">
+    <h4>Turn</h4>
+    <div class="row"><label>Turn</label><select id="turn">
+      <option value="call">People in your call</option><option value="person">One person</option>
+      <option value="output">Discord volume (everyone)</option><option value="input">Your microphone</option><option value="none">Nothing</option></select></div>
+    <div class="row"><label>Pressed turn</label><select id="pressTurn">
+      <option value="choose">Choose a person</option><option value="input">Your microphone</option><option value="none">Nothing</option></select></div>
+    <div class="row"><label>Volume step</label><select id="step">
+      <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+    <p class="muted">People in your call: turn sets the volume you hear them at, a pressed turn picks the next person. The name turns green while they talk.</p>
+  </div>
+
+  <div id="personBox">
+    <h4>Person</h4>
+    <div class="row"><label>Person</label><select id="person"></select></div>
+    <p class="muted">Pick from the people in your call right now; the choice is kept after they leave.</p>
+  </div>
+
+  <div id="voiceBox">
+    <h4>Call to join</h4>
+    <div class="row"><label>Server</label><select id="guildId"></select></div>
+    <div class="row"><label>Channel</label><select id="voiceChannelId"></select></div>
+  </div>
+  <div id="textBox">
+    <h4>Text channel</h4>
+    <div class="row"><label>Server</label><select id="textGuildId"></select></div>
+    <div class="row"><label>Channel</label><select id="textChannelId"></select></div>
+  </div>
+
+  <h4>Controls</h4>
+  <div class="row"><label>Click</label><select id="singleAction" class="gesture"></select></div>
+  <div class="row"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
+  <div class="row only dial"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
+  <div class="row"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
+  <div class="row only dial"><label>Tap screen</label><select id="tapAction" class="gesture touch"></select></div>
+  <div class="row only dial"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+  <p class="muted only dial">Tap screen and long touch also work in a dial stack, where pressing the dial switches dials.</p>
+  <p class="muted only key">The key shows what its click does: bright while on, dim while off.</p>
+
+  <div class="only key">
+    <h4>Display</h4>
+    <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
+      <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+  </div>
+
+<script>
+let ws, uuid, actionId = '', last = {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const send = payload => ws && ws.readyState === 1 &&
+  ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
+
+const ACTIONS = [
+  ['mute', 'Mute / unmute yourself'], ['deafen', 'Deafen / undeafen yourself'],
+  ['join', 'Join / leave the chosen call'], ['leave', 'Leave the call'],
+  ['personmute', 'Mute the person (for you)'], ['personreset', 'Person back to 100%'], ['nextperson', 'Next person in the call'],
+  ['noise', 'Noise suppression on / off'], ['echo', 'Echo cancellation on / off'], ['agc', 'Automatic gain on / off'],
+  ['ptt', 'Push to talk / voice activity'], ['text', 'Open the chosen text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']];
+const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  let controller = '';
+  try { const a = JSON.parse(actionInfo); actionId = a.action; controller = a.controller || ''; } catch {}
+  layout(controller === 'Encoder' || actionId.endsWith('.discord'));
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
+}
+
+function layout(dial) {
+  document.querySelectorAll('.only.dial').forEach(el => el.classList.toggle('hide', !dial));
+  document.querySelectorAll('.only.key').forEach(el => el.classList.toggle('hide', dial));
+  document.querySelectorAll('.gesture').forEach(s => {
+    const list = (s.classList.contains('touch') ? [['dial', 'Same as the dial']] : []).concat(ACTIONS);
+    s.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  });
+  window.isDial = dial;
+}
+
+function options(sel, list, value, empty) {
+  const known = list.some(x => x.id === value);
+  sel.innerHTML = `<option value="">${esc(empty)}</option>` +
+    (value && !known ? `<option value="${esc(value)}">${esc(sel.dataset.name || value)}</option>` : '') +
+    list.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  sel.value = value || '';
+}
+
+function apply(p) {
+  last = p;
+  const d = p.discord || {};
+  if (p.encoder !== undefined && p.encoder !== window.isDial) layout(p.encoder);
+  document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b =>
+    b.classList.toggle('on', b.value === (s.dataset.group === 'mode' ? d.mode : p[s.dataset.group]))));
+  const keys = d.mode === 'keys';
+  $('rpcBox').classList.toggle('hide', keys);
+  $('keysBox').classList.toggle('hide', !keys);
+  $('status').textContent = d.status || '—';
+  $('status').style.color = d.connected ? '#23A55A' : '';
+  $('logout').classList.toggle('hide', !d.connected);
+  $('refresh').classList.toggle('hide', !d.connected);
+  $('login').textContent = d.connected ? 'Log in again' : 'Log in';
+  if (document.activeElement !== $('clientId')) $('clientId').value = d.clientId || '';
+  $('secret').placeholder = d.hasSecret ? 'Saved (paste to replace)' : 'Paste your Client Secret';
+  if (!d.clientId || !d.hasSecret) $('appFold').open = true;
+
+  $('turn').value = p.turn;
+  $('pressTurn').value = p.pressTurn;
+  $('step').value = p.step;
+  for (const g of GESTURES) if (p[g]) $(g).value = p[g];
+
+  const uses = a => GESTURES.some(g => p[g] === a);
+  const isPersonKey = actionId.endsWith('.discordperson');
+  const personUsed = window.isDial ? p.turn === 'person' : (isPersonKey || uses('personmute') || uses('personreset'));
+  $('personBox').classList.toggle('hide', !personUsed);
+  $('person').dataset.name = p.personName || 'Saved person';
+  const people = d.people || [];
+  if (window.isDial) options($('person'), people, p.personId, 'Choose a person');
+  else options($('person'), people, p.turn === 'person' ? p.personId : '', 'First person in your call');
+
+  $('voiceBox').classList.toggle('hide', !uses('join'));
+  $('textBox').classList.toggle('hide', !uses('text'));
+  const guilds = d.guilds || [];
+  for (const [g, c, list, nameKey] of [['guildId', 'voiceChannelId', d.voiceChannels, 'voiceChannelName'], ['textGuildId', 'textChannelId', d.textChannels, 'textChannelName']]) {
+    $(g).dataset.name = 'Saved server';
+    options($(g), guilds, p[g], d.connected ? 'Choose a server' : 'Log in first');
+    $(c).dataset.name = p[nameKey] || 'Saved channel';
+    options($(c), list || [], p[c], p[g] ? 'Choose a channel' : '—');
+  }
+}
+
+document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  send(s.dataset.group === 'mode' ? { discordMode: b.value } : { [s.dataset.group]: b.value });
+})));
+$('login').addEventListener('click', () => { $('status').textContent = 'Connecting… click Authorize in Discord when it asks.'; send({ discordLogin: true }); });
+$('logout').addEventListener('click', () => send({ discordLogout: true }));
+$('refresh').addEventListener('click', () => send({ discordRefresh: true }));
+$('saveApp').addEventListener('click', () => {
+  send({ discordApp: { clientId: $('clientId').value.trim(), secret: $('secret').value.trim() } });
+  $('secret').value = '';
+});
+for (const k of ['turn', 'pressTurn', 'step']) $(k).addEventListener('change', () => send({ [k]: $(k).value }));
+document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => { send({ [s.id]: s.value }); last[s.id] = s.value; apply(last); }));
+$('person').addEventListener('change', () => {
+  const o = $('person').selectedOptions[0];
+  if (!window.isDial) send($('person').value ? { turn: 'person', personId: $('person').value, personName: o.textContent } : { turn: 'call' });
+  else send({ personId: $('person').value, personName: $('person').value ? o.textContent : '' });
+});
+for (const [g, c, nameKey] of [['guildId', 'voiceChannelId', 'voiceChannelName'], ['textGuildId', 'textChannelId', 'textChannelName']]) {
+  $(g).addEventListener('change', () => send({ [g]: $(g).value, [c]: '', [nameKey]: '' }));
+  $(c).addEventListener('change', () => send({ [c]: $(c).value, [nameKey]: $(c).value ? $(c).selectedOptions[0].textContent : '' }));
+}
+</script>
+</body>
+</html>

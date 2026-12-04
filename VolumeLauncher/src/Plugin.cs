@@ -113,6 +113,8 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
         _ = Task.Run(MediaLoop);
+        _ = Task.Run(DiscordLoop);
+        DiscordRpc.Changed += () => _ = WithGate(RenderDiscordAll);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -250,9 +252,30 @@ internal sealed partial class Plugin
     /// </summary>
     private static (bool Play, bool Timeline, bool Logo) Indicators(Ctx c)
     {
-        var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
-        bool Flag(string key, bool fallback) => c.Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
-        return (Flag("accentPlay", old == "play"), Flag("accentTimeline", old == "timeline"), Flag("accentLogo", old == "logo"));
+        // All three are on for a new dial.
+        var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : null;
+        bool Flag(string key, string choice) => c.Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : old == null || old == choice;
+        return (Flag("accentPlay", "play"), Flag("accentTimeline", "timeline"), Flag("accentLogo", "logo"));
+    }
+
+    /// <summary>
+    /// Settings version 2 changed defaults: volume step 5% (was 2%) and all three app identifiers on (was only the play
+    /// button). A dial or key set up before keeps how it worked: its missing values get the old defaults, written once.
+    /// </summary>
+    private const int SettingsVersion = 2;
+
+    private static bool UpgradeSettings(Ctx c)
+    {
+        if (c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= SettingsVersion) return false;
+        if (c.Settings.Count > 0)
+        {
+            if (c.Settings["step"] == null) c.Settings["step"] = "2";
+            var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
+            foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
+                if (c.Settings[key] == null) c.Settings[key] = old == choice;
+        }
+        c.Settings["v"] = SettingsVersion;
+        return true;
     }
 
     /// <summary>
@@ -630,8 +653,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action)
-        : action is "micmute" or "deafen" && c.Action == AppAction && Discord.IsDiscord(Str(c, "app", "")) ? DiscordToggle(c, action == "deafen")
+    private Task Perform(Ctx c, string action) => IsDiscordAction(c) ? PerformDiscord(c, action) : IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
@@ -657,10 +679,6 @@ internal sealed partial class Plugin
             default: return Task.CompletedTask;
         }
     }
-
-    /// <summary>Mute or deafen inside Discord (its own keybinds); a check mark, or an alert while Discord is closed.</summary>
-    private Task DiscordToggle(Ctx c, bool deafen) =>
-        SendAsync(new JsonObject { ["event"] = Discord.Toggle(deafen) ? "showOk" : "showAlert", ["context"] = c.Id });
 
     /// <summary>Mutes or unmutes the Windows microphone; the dial confirms with a check mark (or an alert without a microphone).</summary>
     private async Task ToggleMic(Ctx c)
@@ -986,6 +1004,8 @@ internal sealed partial class Plugin
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
             };
             _contexts[id] = c;
+            if (UpgradeSettings(c))
+                await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             await RenderAsync(c);
             return;
         }
@@ -1023,7 +1043,8 @@ internal sealed partial class Plugin
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
-                await SendPi(ctx);
+                if (IsDiscordAction(ctx)) await SendDiscordPi(ctx, refreshLists: true);
+                else await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":
                 _piContext = null;
@@ -1037,7 +1058,7 @@ internal sealed partial class Plugin
     private static string Str(Ctx c, string key, string fallback) =>
         c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
 
-    private static int Step(Ctx c) => int.TryParse(Str(c, "step", "2"), out var s) ? s : 2;
+    private static int Step(Ctx c) => int.TryParse(Str(c, "step", "5"), out var s) ? s : 5;
 
     private List<Session> SessionsFor(Ctx c)
     {
@@ -1056,6 +1077,7 @@ internal sealed partial class Plugin
             if (c.Overlay == Closing) c.Overlay = null;
         }
 
+        if (IsDiscordAction(c)) { await RotateDiscord(c, ticks, pressed); return; }
         if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
 
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
@@ -1167,6 +1189,7 @@ internal sealed partial class Plugin
     private async Task RenderDial(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return;
+        if (IsDiscordAction(c)) { await RenderDiscord(c); return; }
         if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
@@ -1283,13 +1306,7 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
-        if (p["discordTest"] is JsonValue test)
-        {
-            // In 5 seconds, so you can click "Record Keybind" in Discord in the meantime.
-            bool deafen = test.ToString() == "deafen";
-            _ = Task.Delay(5000).ContinueWith(_ => Discord.Toggle(deafen));
-            return;
-        }
+        if (IsDiscordAction(c) && await OnDiscordPi(c, p)) return;
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject
@@ -1308,7 +1325,9 @@ internal sealed partial class Plugin
             {
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices"
+                    or "turn" or "pressTurn" or "personId" or "personName" or "guildId" or "voiceChannelId" or "voiceChannelName"
+                    or "textGuildId" or "textChannelId" or "textChannelName":
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
@@ -1366,6 +1385,7 @@ internal sealed partial class Plugin
         if (p.Count > 0) SettingsStore.MarkDirty();
         if (perAction)
             await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+        if (IsDiscordAction(c)) { c.KeyHash = null; await AfterDiscordFields(c, p); return; }
 
         if (artChanged) foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
         c.LastJson = null; c.KeyHash = null;
@@ -1382,6 +1402,7 @@ internal sealed partial class Plugin
 
     private async Task SendPi(Ctx c)
     {
+        if (IsDiscordAction(c)) { await SendDiscordPi(c); return; }
         if (IsSystem(c)) { await SendSystemPi(c); return; }
         var apps = new JsonArray();
         var appNames = new SortedSet<string>(_knownAppExe.Keys, StringComparer.OrdinalIgnoreCase);
@@ -1411,7 +1432,7 @@ internal sealed partial class Plugin
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,
                 ["theme"] = Str(c, "theme", "standard"),
-                ["step"] = Str(c, "step", "2"),
+                ["step"] = Str(c, "step", "5"),
                 ["seekStep"] = SeekStep(c).ToString(),
                 ["singleAction"] = Gesture(c, "singleAction"),
                 ["doubleAction"] = Gesture(c, "doubleAction"),

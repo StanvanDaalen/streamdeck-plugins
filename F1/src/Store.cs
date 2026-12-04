@@ -64,7 +64,7 @@ public sealed class F1Settings
     public bool VscPulse { get; set; } = true;
 
     // ---- Volume, latency, pause, live
-    public int VolumeStep { get; set; } = 2;
+    public int VolumeStep { get; set; } = 5;
     public int LatencyStep { get; set; } = 1;
     /// <summary>What pushing the latency dial does: "live" (back to live / 0s) or "pause".</summary>
     public string LatencyPush { get; set; } = "live";

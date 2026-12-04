@@ -37,7 +37,7 @@ Games are found automatically through Steam, Epic, Xbox and Lunar Client. You ca
 
 Controls the volume of the game that is open right now, with that game's name and logo. Choose one game under **Game** and the dial always belongs to that game; while it is closed, the dial shows it greyed out.
 
-- **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**).
+- **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**, 5% for a new dial).
 - **Click, double-click, triple-click and hold** (also tap and long touch on the screen): for each gesture choose mute, mute microphone, minimize/open, close, favorite volume or nothing. Default: click = mute, double-click = minimize/open, hold = close.
 - **Pressed turn** (under Controls): with **Game/Discord balance** chosen, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
 - **Display**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's color.
@@ -52,10 +52,9 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 
 - **Turn**: volume. While the app plays something, a **pressed turn** rewinds or fast-forwards per step, by 5, 10, 15, 30 or 60 seconds (**Seek step**, 5 by default).
 - **Click, double-click, triple-click and hold**: the same choices as Game Volume, plus play/pause, next track, previous track and **fullscreen on / off** (brings the window with the video to the front and presses F, or Esc when it is already fullscreen). Default: click = mute, double-click = minimize/open, triple-click = previous track, hold = close.
-- **Discord**: with Discord chosen, **Mute microphone** becomes **Mute Discord** (mutes you in Discord itself, not the Windows microphone), and **Deafen Discord** is added to every gesture, also tap screen and long touch. By default click and tap screen mute you and hold and long touch deafen you, so the screen also works in a dial stack (where pressing the dial switches dials); set tap screen and long touch to *Same as the dial* to have them follow click and hold. **Mute call sound** mutes Discord's own sound (the people in the call). The plugin presses Discord keybinds, so set these once in Discord under User Settings → Keybinds → Add a Keybind: **Toggle Mute** = Ctrl + Shift + Alt + Numpad 7 and **Toggle Deafen** = Ctrl + Shift + Alt + Numpad 9. The dial's settings show this, with buttons that press the keys 5 seconds later, so you can click **Record Keybind** in Discord first. The key flashes a check mark, or a warning when Discord is not running.
 - **Tap screen and long touch**: the touch screen can have gestures of its own from the same list, for example tap = fullscreen. **Same as the dial** (default): a tap is a click and a long touch is a hold.
 - **While playing**: when the app plays something, for example a YouTube video, the dial shows the title, channel, picture, play/pause and a timeline. Styles: **Player**, **Picture** (the picture across the whole screen), **Compact** or **Off** (normal display). A short turn briefly shows the volume.
-- **App indicator**: so you can tell the dial apart from the Spotify dial, a browser gets YouTube red and Spotify gets green. Tick any of: on the play button, on the timeline and as a small black-and-white logo.
+- **Identify app**: shows which app or service plays, so you can tell the dial apart from the Spotify dial: a browser gets YouTube red and Spotify gets green. Tick any of: the play button, the timeline and a small black-and-white logo; all three are on for a new dial.
 - **Streaming services**: in a browser or in the service's own app, the dial recognizes YouTube, Netflix, HBO Max, Paramount+, Viaplay, Videoland, SkyShowtime, F1 TV, MotoGP, WEC, Disney+, Apple TV and Prime Video. It then uses that service's color and small logo, and shows the episode on top with the series below in lighter grey. A browser is recognized by its active tab; when no service is found it counts as YouTube. When a service reports no episode (Netflix in a browser), the dial shows the service's name. Titles like "Watch Sheriff Country Season 1 Episode 8: Death & Taxes - Paramount+" are split into the episode (Death & Taxes) and the series (Sheriff Country).
 - **Service logos**: the small white logo is made on your PC from the service's real logo, fetched once from the service's own site, Google's icon service (only the service's web address is sent) or Wikimedia Commons, and kept in `%APPDATA%\StanGameVolume\logos\services`. With **Look up pictures online** off, the plugin uses its own simple drawings.
 - **Episode pictures**: when a service gives no picture of its own (Paramount+, Netflix), the episode's still is looked up on TVmaze, a free public TV database (only the series name is sent), with the series poster as fallback. Turn it off under **Streaming** (Look up pictures online).
@@ -69,7 +68,7 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 
 Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device type (Speakers, Headphones), the device's name below it (turn off with **Device name**), and the volume. Each extra below has its own switch under **Extras**; all are on to start with.
 
-- **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**).
+- **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**, 5% for a new dial).
 - **Click, double-click, triple-click and hold** (also tap and long touch): mute, switch output device, fixed level, mute microphone, play/pause, next, previous, sound settings or nothing. Only the gestures of extras that are on are offered. Default: click = mute, double-click = switch output device, hold = fixed level.
 - **Show what's playing**: whatever Windows shows as playing (Spotify, a YouTube video, …) appears on the dial like on App Volume, in the Player, Picture or Compact style, with the app's color and logo. Play/pause, next and previous work on that app. With nothing playing, the dial shows the volume.
 - **Switch output device**: a gesture switches Windows to the next output device, for music, games and calls at once. Tick the devices to switch between; with none ticked it goes through all of them.
@@ -96,6 +95,16 @@ Switches the Windows output device.
 
 Mutes the Windows microphone (the default recording device, and the communications microphone when that is another one, so Discord, Teams and games all stop hearing you). Bright while on, dim with a stroke while muted, with the microphone level below it in the Full style. Hold opens the sound settings.
 
+### Discord (dial) and Discord keys
+
+Controls Discord itself, through Discord's own link (the one Discord's official Stream Deck plugin uses).
+
+- **Connect by**: **Log in** (everything below) or **Keybinds** (only mute and deafen; nothing to set up except two keybinds in Discord: **Toggle Mute** = Ctrl + Shift + Alt + Numpad 7, **Toggle Deafen** = Ctrl + Shift + Alt + Numpad 9). Keybinds can get in the way of games, so Log in is the default.
+- **Log in, once**: Discord only lets other programs control it through an app you make yourself. Open discord.com/developers/applications, click **New Application**, then under **OAuth2** copy the **Client ID**, click **Reset Secret** and copy the **Client Secret**, and add **http://localhost** under **Redirects**. Paste both in the settings of any Discord dial or key, click **Save** and **Log in**, and click **Authorize** in Discord. The secret and login stay on your PC, encrypted for your Windows account; the plugin logs in again by itself after Discord restarts. A friend can use your app once you add them under **App Testers**, or make their own.
+- **Discord dial**: **Turn** sets the volume of the **people in your call** (a pressed turn picks the next person), **one person** you choose, **Discord volume** (everyone) or **your microphone**. The screen shows the person's picture and name (green while they talk), your call, whether you are muted or deafened, and the volume. Click, double-click, triple-click, hold, tap screen and long touch are each your choice; by default click and tap mute you and hold and long touch deafen you, so the screen also works in a dial stack.
+- **Discord keys**: **Mute** (hold: deafen), **Deafen**, **Call** (joins the voice channel you choose and leaves it when you are in it; hold: leave), **Person** (their picture and volume; click mutes them for you, hold puts them back at 100%), **Voice Option** (noise suppression; or echo cancellation, automatic gain, push to talk) and **Text Channel** (opens the channel you choose; hold: show or hide Discord). A key shows what its click does: bright while on, dim while off. Every gesture of every key can be changed.
+- **Everything a gesture can do**: mute or deafen yourself, join or leave a call, leave any call, mute a person for you, put a person back at 100%, next person in the call, noise suppression, echo cancellation, automatic gain, push to talk or voice activity, open a text channel, show or hide Discord, or nothing.
+
 ### Game Key (key)
 
 A key with the logo, name and playtime of a game.
@@ -110,7 +119,7 @@ A key with the logo, name and playtime of a game.
 A key with the icon and name of one app.
 
 - **While playing**: when the app plays something, the key shows it like the App Volume dial: the picture across the key (video thumbnail, episode still, album cover or the race weekend's flag), the title with the series, channel or artist below it in grey, and a timeline. The timeline can take the service's color and a small black-and-white logo shows the service (Netflix, YouTube, Spotify, …), each switchable. A small sign top right shows paused or muted. Turn it off with **Show what's playing**.
-- **Gestures**: click, double-click and hold each do what you choose: minimize / open, play / pause, next, previous, mute, mute microphone, close or nothing. Defaults: click minimizes or opens, double-click plays or pauses, hold closes. A closed app opens with any gesture. Set double-click to Nothing to make a click act at once. With **Discord** chosen, mute microphone mutes you in Discord, and **Deafen** is added; by default click is **Mute Discord** and hold is **Deafen Discord**.
+- **Gestures**: click, double-click and hold each do what you choose: minimize / open, play / pause, next, previous, mute, mute microphone, close or nothing. Defaults: click minimizes or opens, double-click plays or pauses, hold closes. A closed app opens with any gesture. Set double-click to Nothing to make a click act at once.
 - **Close**: if the app keeps running in the system tray, like Discord, it is shut down completely after 3 seconds, unless a window is still open (for example a save prompt).
 - **Display**: with or without the name.
 

@@ -40,6 +40,7 @@ internal sealed partial class Plugin
 
     private static string GestureDefault(Ctx c, string gesture) => (c.Action, gesture) switch
     {
+        _ when IsDiscordAction(c) => DiscordGestureDefault(c, gesture),
         (OutputKeyAction, "singleAction") => "device",
         (MicKeyAction, "singleAction") => "micmute",
         (OutputKeyAction or MicKeyAction, "holdAction") => "soundsettings",
@@ -48,10 +49,6 @@ internal sealed partial class Plugin
         (SystemAction or SystemKeyAction, "doubleAction") => "device",
         (SystemAction or SystemKeyAction, "holdAction") => "preset",
         (SystemAction or SystemKeyAction, "tripleAction") => "none",
-        // On a Discord dial a click or tap mutes you and a hold or long touch deafens you, in Discord (the screen also works in a dial stack,
-        // where pressing the dial switches dials); muting Discord's sound would silence the people in the call.
-        (AppAction, "singleAction" or "tapAction") when Discord.IsDiscord(Str(c, "app", "")) => "micmute",
-        (AppAction, "holdAction" or "touchHoldAction") when Discord.IsDiscord(Str(c, "app", "")) => "deafen",
         (_, "singleAction") => "mute",
         (_, "doubleAction") => "window",
         (_, "tripleAction") => c.Action == AppAction ? "previous" : "none",
@@ -383,6 +380,9 @@ internal sealed partial class Plugin
     {
         try
         {
+            var op0 = opacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            if (dataUrl.StartsWith("data:image/png"))
+                return $"<image href=\"{dataUrl}\" x=\"{x}\" y=\"{y}\" width=\"{size}\" height=\"{size}\" opacity=\"{op0}\"/>";
             var svg = dataUrl.StartsWith("data:")
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]))
                 : File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", dataUrl));
@@ -423,7 +423,7 @@ internal sealed partial class Plugin
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
             ["accentLogo"] = Indicators(c).Logo,
-            ["step"] = Str(c, "step", "2"),
+            ["step"] = Str(c, "step", "5"),
             ["seekStep"] = SeekStep(c).ToString(),
             ["episodeArt"] = G.EpisodeArt,
         };

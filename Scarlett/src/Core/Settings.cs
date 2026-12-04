@@ -25,7 +25,7 @@ public sealed class Settings
     /// <summary>Part of the MIDI output port name that Focusrite Control 2 listens to.</summary>
     public string MidiPort { get; set; } = "Scarlett Switch";
     /// <summary>Windows volume change per dial tick, in percent.</summary>
-    public int VolumeStep { get; set; } = 2;
+    public int VolumeStep { get; set; } = 5;
     public FocusriteMode FocusriteMode { get; set; } = FocusriteMode.AutoClose;
     /// <summary>Extra idle seconds (after the ~7 s start-up window) before an auto-started FC2 is closed.</summary>
     public int CloseAfterSeconds { get; set; } = 3;
