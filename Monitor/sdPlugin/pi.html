@@ -3,74 +3,138 @@
 <head>
 <meta charset="utf-8">
 <style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .lbl { flex: 0 0 96px; color: #9a9a9a; }
-  select, input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  .check { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; flex: 1; min-width: 0; }
-  .check input { margin: 0; flex: none; }
-  .now { margin-left: auto; color: #8a8a8a; font-size: 11px; }
-  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 8px; font: inherit; cursor: pointer; flex: none; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
-  .file { flex: 1; min-width: 0; display: flex; gap: 5px; align-items: center; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
-  .hide { display: none !important; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
+  .now { margin-left: auto; color: #8a8a8a; font-size: 11px; }
 </style>
 </head>
 <body>
-  <h4 class="first">Monitor</h4>
-  <div class="row"><span class="lbl">Monitor</span><select id="monitor"></select></div>
+  <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
+  <div class="row"><label for="monitor">Monitor</label><select id="monitor"></select></div>
+  <div class="row needsMonitor"><label for="monitorName">Monitor name<span class="info" tabindex="0">i<span class="tip">Shown on every key of this monitor; empty: the model name.</span></span></label><input type="text" id="monitorName" list="monitorNames" maxlength="16"></div>
+  <datalist id="monitorNames"><option value="Main"><option value="Top"><option value="Left"><option value="Right"><option value="Bottom"></datalist>
+  <p class="muted" id="empty">Choose a monitor above.</p>
+  </details>
 
   <div id="details" class="hide">
-    <div class="row"><span class="lbl">Monitor name</span><input type="text" id="monitorName" list="monitorNames" maxlength="16"></div>
-    <datalist id="monitorNames"><option value="Main"><option value="Top"><option value="Left"><option value="Right"><option value="Bottom"></datalist>
-
-    <h4>Inputs in use</h4>
-    <div id="inputs"></div>
-    <p class="muted" id="hint"></p>
-
-    <h4>Edit input</h4>
-    <div class="row"><span class="lbl">Input</span><select id="editInput"></select></div>
-    <div class="row"><span class="lbl">Name</span><input type="text" id="inputName"></div>
-    <div class="row"><span class="lbl">Device</span><select id="inputDevice">
-      <option value="auto">Automatic</option><option value="pc">PC</option><option value="ps5">PlayStation 5 Pro</option><option value="xbox">Xbox</option><option value="switch">Switch</option><option value="steamdeck">Steam Deck / handheld</option><option value="laptop">Laptop</option><option value="googletv">Google TV</option><option value="media">Media player (Apple TV, Shield…)</option><option value="other">Other device</option><option value="none">None</option>
-    </select></div>
-    <div class="row"><span class="lbl">Icon</span><div class="file">
-      <span id="iconName">Default</span>
-      <button id="libBtn">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
-      <input type="file" id="iconFile" accept="image/png,image/jpeg"></div></div>
-    <div id="libPanel" class="hide"></div>
-
-    <h4>Display</h4>
-    <div class="row"><span class="lbl">Style</span><select id="style">
-      <option value="basic">Basic</option><option value="tile">Tile</option><option value="icon">Icon only</option>
-    </select></div>
-    <div class="row" id="showTextRow"><label class="check"><input type="checkbox" id="showText">Show text on the key</label></div>
-
-    <h4>Second device</h4>
-    <p class="muted">A second device is any input with a device other than PC (under Edit input): a console, handheld, laptop or media player.</p>
-    <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake while a second device is on screen</label></div>
-    <p class="muted">The PC and the other displays then stay awake, so OBS and Discord keep running.</p>
-    <div class="row"><span class="lbl">Main display</span><select id="primaryOnPs5"></select></div>
-    <p class="muted">Which display becomes the main display (with the system tray) while a second device is on screen. Switching back to the PC restores the old main display; desktop icons stay where they are.</p>
-
-    <h4>Controls</h4>
-    <div class="row"><span class="lbl">Click</span><select id="click" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
-    <div class="row"><span class="lbl">Double-click</span><select id="doubleClick" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
-    <div class="row"><span class="lbl">Hold</span><select id="hold" class="gesture"><option value="next">Next input</option><option value="previous">Previous input</option><option value="pc">Switch to this PC</option><option value="second">Switch to second device</option><option value="none">Nothing</option></select></div>
-    <p class="muted">Switch to this PC goes to the input set to PC under Edit input (or This PC's input under Windows). Set double-click to Nothing and a click acts at once.</p>
-
-    <h4>Windows</h4>
-    <div class="row"><label class="check"><input type="checkbox" id="detach">Disconnect while not on this PC</label></div>
-    <div class="row" id="pcRow"><span class="lbl">This PC's input</span><select id="pcInput"></select></div>
-    <p class="muted" id="detachHint">When the monitor is on another input, such as a console, Windows removes it from the display layout, so the mouse goes straight to the next display. Switching back to this PC restores everything. This setting only applies to this key on this PC.</p>
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="grp">Pressing<span class="info" tabindex="0">i<span class="tip"><div><span>Switch to this PC</span><span>The input set to PC under Edit input (or PC input under Windows)</span></div><div><span>Second device</span><span>Any input with a device other than PC: a console, handheld, laptop or media player</span></div><div><span>Double-click</span><span>Set to Nothing and a click acts at once</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="click">Click</label><select id="click" class="gesture"></select></div>
+  <div class="row"><label for="doubleClick">Double-click</label><select id="doubleClick" class="gesture"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
   </div>
-  <p class="muted" id="empty">Choose a monitor above.</p>
+
+  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake</label></div>
+  <div class="row"><label for="primaryOnPs5">Main display</label><select id="primaryOnPs5"></select></div>
+  </div>
+
+  <div class="grp">Windows <small>this PC only</small><span class="info" tabindex="0">i<span class="tip">When the monitor is on another input, Windows removes it from the display layout, so the mouse goes straight to the next display. Switching back to this PC restores everything.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="detach">Disconnect while not on this PC</label></div>
+  <div class="row sub" id="pcRow"><label for="pcInput">PC input</label><select id="pcInput"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><span class="lbl">Style</span><div class="seg" id="style">
+    <button value="basic">Basic</button><button value="tile">Tile</button><button value="icon">Icon only</button></div></div>
+  <div class="row" id="showTextRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showText">Show text on the key</label></div>
+  </details>
+
+  <details class="section" id="secInputs" open><summary><span class="sumTitle">Inputs<span class="info" tabindex="0">i<span class="tip"><div><span>Ticked</span><span>The key only switches between these inputs; only tick inputs that have something connected</span></div><div><span>Edit input</span><span>Its name, device and icon show on every key of this monitor</span></div></span></span></span></summary>
+  <div id="inputs"></div>
+  <p class="warn hide" id="hint">Tick at least two inputs to switch.</p>
+  <div class="grp">Edit input</div>
+  <div class="grpbody">
+  <div class="row"><label for="editInput">Input</label><select id="editInput"></select></div>
+  <div class="row"><label for="inputName">Name</label><input type="text" id="inputName"></div>
+  <div class="row"><label for="inputDevice">Device</label><select id="inputDevice">
+    <option value="auto">Automatic</option><option value="pc">PC</option><option value="ps5">PlayStation 5 Pro</option><option value="xbox">Xbox</option><option value="switch">Switch</option><option value="steamdeck">Steam Deck / handheld</option><option value="laptop">Laptop</option><option value="googletv">Google TV</option><option value="media">Media player (Apple TV, Shield…)</option><option value="other">Other device</option><option value="none">None</option>
+  </select></div>
+  <div class="row"><span class="lbl">Icon</span><div class="file">
+    <span id="iconName">Default</span>
+    <button id="libBtn">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
+    <input type="file" id="iconFile" accept="image/png,image/jpeg"></div></div>
+  </div>
+  <div id="libPanel" class="hide"></div>
+  </details>
+
+  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing, Second device and Windows of this key</span></div><div><span>Look</span><span>Style and text of this key</span></div><div><span>All</span><span>Both; the monitor and its inputs stay</span></div></span></span></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
+  </div>
+  </details>
+  </div>
 
 <script>
 let ws, uuid, actionId = '', state = null, selected = null;
@@ -81,6 +145,8 @@ const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
 const baseName = p => p.split('\\').pop();
 const display = i => i.name || i.default;
+const ACTIONS = [['next', 'Next input'], ['previous', 'Previous input'], ['pc', 'Switch to this PC'], ['second', 'Switch to second device'], ['none', 'Nothing']];
+for (const k of ['click', 'doubleClick', 'hold']) for (const [v, t] of ACTIONS) $(k).add(new Option(t, v));
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -102,19 +168,19 @@ function apply(p) {
   const has = p.inputs.length > 0;
   $('details').classList.toggle('hide', !has);
   $('empty').classList.toggle('hide', has);
+  document.querySelectorAll('.needsMonitor').forEach(el => el.classList.toggle('hide', !has));
   if (!has) return;
 
   if (document.activeElement !== $('monitorName')) $('monitorName').value = p.monitorName;
   $('monitorName').placeholder = p.model;
   for (const k of ['click', 'doubleClick', 'hold']) $(k).value = p[k];
-  $('style').value = p.style;
+  $('style').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p.style));
   $('showText').checked = p.showText;
   $('detach').checked = p.detach;
   $('pcInput').innerHTML = '<option value="-1">Choose…</option>' + p.inputs.filter(i => i.enabled)
     .map(i => `<option value="${i.code}">${esc(display(i))}</option>`).join('');
   $('pcInput').value = String(p.inputs.some(i => i.enabled && i.code === p.pcInput) ? p.pcInput : -1);
   $('pcRow').classList.toggle('hide', !p.detach);
-  $('detachHint').classList.toggle('hide', !p.detach);
   $('keepAwake').checked = p.keepAwake;
   $('primaryOnPs5').innerHTML = '<option value="">Keep current</option>' +
     p.monitors.filter(m => m.key !== p.monitor).map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('');
@@ -123,10 +189,7 @@ function apply(p) {
 
   $('inputs').innerHTML = p.inputs.map(i => `<div class="row"><label class="check">
     <input type="checkbox" data-code="${i.code}" ${i.enabled ? 'checked' : ''}>${esc(display(i))}${i.code === p.current ? '<span class="now">active</span>' : ''}</label></div>`).join('');
-  const count = p.inputs.filter(i => i.enabled).length;
-  $('hint').textContent = count < 2
-    ? 'Tick at least two inputs to switch. Only tick inputs that have something connected.'
-    : 'The key only switches between these inputs.';
+  $('hint').classList.toggle('hide', p.inputs.filter(i => i.enabled).length >= 2);
 
   if (!p.inputs.some(i => i.code === selected)) selected = p.current > 0 && p.inputs.some(i => i.code === p.current) ? p.current : p.inputs[0].code;
   $('editInput').innerHTML = p.inputs.map(i => `<option value="${i.code}">${esc(display(i))}</option>`).join('');
@@ -146,7 +209,6 @@ function showInput() {
 function deliverLibrary() {
   if (libSource && packs) libSource.postMessage({ type: 'packs', packs, label: libLabel }, '*');
 }
-
 function closeLibrary() {
   clearTimeout(libTimer);
   try { if (libWindow) libWindow.close(); } catch {}
@@ -154,7 +216,6 @@ function closeLibrary() {
   $('libPanel').innerHTML = '';
   $('libPanel').classList.add('hide');
 }
-
 function openLibrary() {
   closeLibrary();
   libCode = selected;
@@ -167,7 +228,6 @@ function openLibrary() {
     $('libPanel').classList.remove('hide');
   }, 1500);
 }
-
 window.addEventListener('message', e => {
   const d = e.data || {};
   if (d.type === 'ready') { clearTimeout(libTimer); libSource = e.source; deliverLibrary(); }
@@ -178,7 +238,11 @@ window.addEventListener('message', e => {
 $('monitor').addEventListener('change', () => { selected = null; send({ monitor: $('monitor').value }); });
 $('monitorName').addEventListener('change', () => send({ monitorName: $('monitorName').value.trim() }));
 for (const k of ['click', 'doubleClick', 'hold']) $(k).addEventListener('change', () => send({ [k]: $(k).value }));
-$('style').addEventListener('change', () => send({ style: $('style').value }));
+$('style').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  $('style').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('showTextRow').classList.toggle('hide', b.value !== 'basic');
+  send({ style: b.value });
+}));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));
 $('keepAwake').addEventListener('change', () => send({ keepAwake: $('keepAwake').checked }));
 $('primaryOnPs5').addEventListener('change', () => send({ primaryOnPs5: $('primaryOnPs5').value }));
@@ -206,6 +270,41 @@ $('iconFile').addEventListener('change', e => {
     send({ code: selected, inputIcon: path.replace(/\//g, '\\') });
   }
   e.target.value = '';
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+const RESET_QUESTIONS = {
+  controls: "Reset this key's pressing, Second device and Windows settings to the suggested settings?",
+  look: "Reset this key's style and text to the suggested settings?",
+  all: 'Reset all settings of this key to the suggested defaults? The monitor and its inputs stay.',
+};
+let resetWhat = null;
+function askReset(what) {
+  resetWhat = what;
+  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
+  $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  $('resetConfirm').classList.toggle('hide', !what);
+}
+for (const b of document.querySelectorAll('button.reset'))
+  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
+$('resetNo').addEventListener('click', () => askReset(null));
+$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secGeneral', 'secControls', 'secLook', 'secInputs', 'secDefaults'];
+try {
+  const open = JSON.parse(localStorage.getItem('monitorSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('monitorSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
 });
 </script>
 </body>

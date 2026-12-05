@@ -339,6 +339,20 @@ internal static class Program
         return Current.TryGetValue(key, out var cur) && caps.Inputs.Contains(cur) ? new() { cur } : new();
     }
 
+    // Defaults of a new key: the user's own setup. Keep in step with the Look section of pi.html.
+    // Keys set up before settings version 2 get the old default (basic) written in, so they don't change.
+    private const string DefaultStyle = "tile";
+    private const int PinDefaults = 2;
+
+    /// <summary>Writes the old defaults into a key from before settings version 2; a new, empty key only gets the version.</summary>
+    private static async Task PinOldDefaults(Ctx c)
+    {
+        if (c.Settings["defaults"] != null) return;
+        if (c.Settings.Count > 0 && c.Settings["style"] == null) c.Settings["style"] = "basic";
+        c.Settings["defaults"] = PinDefaults;
+        await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+    }
+
     private static async Task Handle(JsonObject m)
     {
         var ev = m["event"]?.GetValue<string>();
@@ -351,6 +365,7 @@ internal static class Program
             Contexts[id] = added;
             Remembered[id] = added;
             Log.Write($"button: {Str(added, "monitor", "(geen monitor)")}");
+            await PinOldDefaults(added);
             await RefreshFor(added);
             await Render(added);
             return;
@@ -368,6 +383,7 @@ internal static class Program
         {
             case "didReceiveSettings":
                 c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                await PinOldDefaults(c);
                 await Render(c);
                 break;
             case "keyDown": KeyDown(c); break;
@@ -538,7 +554,7 @@ internal static class Program
         bool online = chosen && _connected.Contains(key);
         int cur = Current.GetValueOrDefault(key, -1);
         bool showText = Bool(c, "showText", true);
-        string style = Str(c, "style", "basic");
+        string style = Str(c, "style", DefaultStyle);
         if (style is not ("basic" or "tile" or "icon")) style = "basic";
 
         string? icon = cur > 0 ? Mapped(c, "icons", cur) : null;
@@ -569,6 +585,16 @@ internal static class Program
         if (p["piLog"] != null) { Log.Write("pi file: " + p["piLog"]); return; }
 
         bool changed = false;
+        // Reset to defaults: clear the keys of that part, so the defaults apply again; "defaults" stays,
+        // so no old default is written back. The monitor and its inputs (enabled, names, icons, devices) stay.
+        if (p["reset"]?.GetValue<string>() is { } part)
+        {
+            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "detach", "pcInput" };
+            string[] look = { "style", "showText" };
+            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
+                changed |= c.Settings.Remove(key);
+            c.Settings["defaults"] = PinDefaults;
+        }
         foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
@@ -637,7 +663,7 @@ internal static class Program
                 ["showText"] = Bool(c, "showText", true),
                 ["detach"] = Bool(c, "detach", false),
                 ["pcInput"] = Int(c, "pcInput", -1),
-                ["style"] = Str(c, "style", "basic"),
+                ["style"] = Str(c, "style", DefaultStyle),
                 ["keepAwake"] = Bool(c, "keepAwake", true),
                 ["primaryOnPs5"] = Str(c, "primaryOnPs5", ""),
                 ["monitorName"] = MonitorName(c, key),
