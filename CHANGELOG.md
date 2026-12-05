@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 - **Discord Control**: every part of the settings folds open and closed (and stays as you leave it): **General** (what the dial controls and which call it joins), **Controls** (in three clear groups: **Turning**, **Pressing the dial** and **Touch screen**), **Look**, **Names** and **Discord login**. The (i) explanations show while you hover over them, like on the Spotify dial, with a line between items; each (i) only explains its own section (General: what the dial is for, Controls: the gestures, Look: what you see).
+- **Discord Control**: under **Turning**, **Turn** shows the volume step right behind it (no separate Volume step line), and **Pressed turn** is now **Press and turn**, worded like Better Spotify Dial.
 - **Discord Control**: the header of the call screen and of choosing a call sits 12 pixels in from the edges with a larger title, like the title on the other plugins' dials, instead of high in the corner.
 - **Discord Control**: while you turn, the volume ring has your speaking color, and turning your own microphone shows a small microphone and **Mic** instead of a cut-off "Your microphone".
 

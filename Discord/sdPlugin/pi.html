@@ -55,7 +55,7 @@
   .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
   .grp small { color: #7a7a7a; font-weight: 400; }
   .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
-  .grpbody .row > label:first-child { flex-basis: 84px; }
+  .grpbody .row > label:first-child { flex-basis: 90px; }
   /* Own color: a small color wheel that opens the color picker. */
   .wheel { position: relative; flex: none; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; cursor: pointer;
            background: conic-gradient(#ff4d4d, #ffd24d, #5dff4d, #4dfff0, #4d6bff, #e04dff, #ff4d4d); box-shadow: 0 0 0 1px #4a4a4a; }
@@ -82,6 +82,9 @@
   .devs label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .devs input { margin: 0; flex: none; }
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
+  /* A turn that always does one thing, with its step right behind it (as in Better Spotify Dial). */
+  .fixed { flex: 1; min-width: 0; padding: 3px 6px; color: #b8b8b8; border: 1px solid #3a3a3a; border-radius: 3px; }
+  .row select.step { flex: 0 0 74px; margin-left: 6px; }
   .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
   .row input[type=number] { flex: 0 0 64px; }
   #names .row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -113,10 +116,10 @@
     <div class="only dial">
       <div class="grp">Turning</div>
       <div class="grpbody">
-      <div class="row"><label>Pressed turn</label><select id="pressTurn">
-        <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
-      <div class="row"><label>Volume step</label><select id="step">
+      <div class="row"><label>Turn</label><span class="fixed">Volume</span><select id="step" class="step" title="Volume per step">
         <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+      <div class="row"><label>Press and turn</label><select id="pressTurn">
+        <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
       </div>
       <div class="grp">Pressing the dial</div>
     </div>
