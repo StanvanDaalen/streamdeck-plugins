@@ -52,6 +52,49 @@ public static class Matches
     private static readonly Regex Versus = new(@"^(?<a>.+?)\s+(?:v|vs\.?|versus|tegen)\s+(?<b>.+)$", RegexOptions.IgnoreCase);
     private static readonly Regex Dash = new(@"^(?<a>.+?)\s+[-–—]\s+(?<b>.+)$");
     private static readonly Regex Separators = new(@"\s+[|·•:]\s+|\s*\|\s*|:\s+");
+    private static readonly Regex BrowserSuffix = new(@"\s+[-–—]\s+(?:Google Chrome|Microsoft\s?Edge|Brave|Opera|Vivaldi|Mozilla Firefox|Firefox)(?:\s+[-–—]\s+.*)?$", RegexOptions.IgnoreCase);
+
+    // Football programmes that name no clubs, only the competition ("NOS WK-kwalificatie Voetbal"): the broadcaster
+    // tells which national team plays. The match is then the one of that team live now on ESPN's scoreboard.
+    private static readonly (Regex Broadcaster, string Team)[] NationalBroadcasters =
+    {
+        (new(@"\b(NOS|NPO\s?[123]?|Oranje|Leeuwinnen)\b", RegexOptions.IgnoreCase), "Netherlands"),
+        (new(@"\b(Sporza|VRT|E[ée]n|Rode Duivels|Red Flames)\b", RegexOptions.IgnoreCase), "Belgium"),
+    };
+    private static readonly Regex FootballWords = new(@"voetbal|football|soccer|fu(ss|ß)ball|kwalificatie|qualifi|interland|nations league|\b(WK|EK|WC|EURO)\b|oranje|leeuwinnen", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// For a football programme that names no clubs: the national team's match live now (or about to start), home
+    /// first, as ESPN names the teams. Null when the text is no such programme or no such match is on.
+    /// </summary>
+    public static (string Home, string Away)? NationalMatch(params string?[] texts)
+    {
+        var all = string.Join(" | ", texts.Where(t => !string.IsNullOrWhiteSpace(t)));
+        if (!FootballWords.IsMatch(all)) return null;
+        foreach (var (broadcaster, team) in NationalBroadcasters)
+        {
+            if (!broadcaster.IsMatch(all)) continue;
+            lock (BoardLock)
+            {
+                Refresh();
+                var now = DateTime.UtcNow;
+                foreach (var g in _board.Games.Values)
+                {
+                    if (!IsTeam(g.HomeNames, team) && !IsTeam(g.AwayNames, team)) continue;
+                    if (g.State == "in" || g.State == "pre" && g.Kickoff > now && g.Kickoff - now < TimeSpan.FromMinutes(30)
+                        || g.State == "post" && now - g.Kickoff < TimeSpan.FromHours(2.5))
+                        return (g.HomeNames.Split('\u0001')[0], g.AwayNames.Split('\u0001')[0]);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void Refresh()
+    {
+        if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && _boardLoading is not { IsCompleted: false })
+            _boardLoading = Task.Run(LoadBoard);
+    }
 
     /// <summary>The two clubs a title names, home first, or null. Only the text is read; nothing is looked up.</summary>
     public static (string Home, string Away)? Parse(params string?[] texts)
@@ -60,7 +103,9 @@ public static class Matches
         foreach (var text in texts)
         {
             if (string.IsNullOrWhiteSpace(text)) continue;
-            foreach (var part in Separators.Split(text))
+            // A window or tab title ends in the browser's name: "Odido - Google Chrome" names no match.
+            var bare = BrowserSuffix.Replace(text, "");
+            foreach (var part in Separators.Split(bare))
             {
                 // "Premier League - Chelsea v Liverpool": the dash then only separates the competition.
                 foreach (var piece in part.Split(new[] { " - ", " – ", " — " }, StringSplitOptions.RemoveEmptyEntries).Append(part))
@@ -109,8 +154,7 @@ public static class Matches
     {
         lock (BoardLock)
         {
-            if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && _boardLoading is not { IsCompleted: false })
-                _boardLoading = Task.Run(LoadBoard);
+            Refresh();
             foreach (var (id, g) in _board.Games)
             {
                 bool straight = IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away);

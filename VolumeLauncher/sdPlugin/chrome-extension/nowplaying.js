@@ -75,7 +75,7 @@
 
   // Player menus and badges whose names contain "title" but name no video: the captions menu ("Subtitles CC"),
   // audio tracks, Prime Video's "Entitled" badge.
-  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|untertitel|sous-titres|entitled)\b/i;
+  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|dovenondertiteling|geen selectie|op tv|films & series|instellingen|untertitel|sous-titres|entitled)\b/i;
   const titleText = el => { const t = usable(el?.textContent); return t && !NOT_A_TITLE.test(t) ? t : ''; };
 
   // Prime Video empties or removes its overlay while the controls are hidden, which happens when the window loses
@@ -101,13 +101,28 @@
     const names = el => `${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('data-testid') || ''} ${el.getAttribute('data-uia') || ''}`;
     // "title" as a word in the name ("player-title", not "entitled"); menus for captions and audio do not count.
     const menu = /subtitles|captions?|timedtext|(^|[^a-z])(cc|menu|audio)([^a-z]|$)/i;
-    const all = [...root.querySelectorAll('*')].filter(el => el.children.length <= 3 && !el.closest('button, [role="menu"], [role="dialog"]')
+    const all = [...root.querySelectorAll('*')].filter(el => el.children.length <= 3 && !el.closest('button, nav, header, [role="menu"], [role="dialog"], [role="navigation"]')
       && titleText(el) && !menu.test(names(el)));
     const sub = all.find(el => /(^|[^a-z])(sub-?title|episode|secondary)/i.test(names(el)));
     const title = all.find(el => /(^|[^a-z])title/i.test(names(el)) && !/sub-?title/i.test(names(el)));
     if (!title) return null;
     const t = titleText(title), s = sub && sub !== title ? titleText(sub) : '';
     return s && s !== t ? { title: s, artist: t } : { title: t, artist: '' };
+  }
+
+  // ---------- Odido: live TV names channel and programme in one line, "1 NPO 1 | NOS WK-kwalificatie Voetbal" ----------
+  let odidoSeen = null; // { page, info }: the line is only in the player while its controls show
+  function odido() {
+    const line = /^\d{1,4}\s+(.+?)\s*\|\s*(.+)$/;
+    const found = [...document.querySelectorAll('div, span, p, h1, h2, h3, h4')]
+      .filter(el => el.children.length <= 3 && !el.closest('nav, header'))
+      .map(el => clean(el.textContent)).filter(t => t.length < 120 && line.test(t))
+      .sort((a, b) => a.length - b.length)[0];
+    if (found) {
+      const [, channel, programme] = found.match(line);
+      odidoSeen = { page: location.href, info: { title: clean(programme), artist: clean(channel) } };
+    }
+    return odidoSeen && odidoSeen.page === location.href ? odidoSeen.info : null;
   }
 
   // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
@@ -166,6 +181,7 @@
     // Netflix: only while watching (its home page plays trailers too).
     if (host.endsWith('netflix.com')) return location.pathname.startsWith('/watch') ? netflix() : null;
     if (host.endsWith('motogp.com')) { const feed = motogp(); if (feed) return feed; }
+    if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
     if (host === 'f1tv.formula1.com') {
@@ -399,5 +415,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.4.3'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.4.4'; // to check which version runs in a tab
 })();

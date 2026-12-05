@@ -901,8 +901,23 @@ internal sealed partial class Plugin
         var match = sport ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
         // The site may report no match name at all (Prime Video's player menus), while its tab does: "Chelsea v Liverpool kijken".
         bool fromTab = false;
-        if (sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido")
-            fromTab = (match = Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray())) != null;
+        string[] tabs = sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido"
+            ? BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray() : Array.Empty<string>();
+        if (tabs.Length > 0)
+        {
+            // Only believed once it is a real match: ESPN has it, or both names turned out to be clubs. A tab title
+            // such as "TV kijken met Odido | Odido" names none.
+            match = Matches.Parse(tabs);
+            fromTab = match is { } t && (Matches.Score(t.Home, t.Away) != null || Matches.TryGet(t.Home, t.Away) != null);
+            if (!fromTab) match = null;
+        }
+        // A programme that names only the competition ("NOS WK-kwalificatie Voetbal" on Odido): the national team's
+        // match on now.
+        if (sport && match == null && Matches.NationalMatch(new[] { info.Title, info.Artist, info.RawTitle }.Concat(tabs).ToArray()) is { } national)
+        {
+            match = national;
+            fromTab = true;
+        }
         if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
             // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").
             info = System.Text.RegularExpressions.Regex.Match(score ?? "", @"^(\d+)-(\d+)$") is { Success: true } goals
