@@ -53,12 +53,13 @@ internal static class Program
             // Diagnostic: what the app reports now, the service, the tidied text and the match found in it.
             var app = Arg("--app") ?? "chrome";
             var lines = new List<string>();
-            for (int i = 0; i < 10; i++)
+            for (int i = 0, n = int.Parse(Arg("--count") ?? "10"); i < n; i++)
             {
                 var m = await MediaControl.GetAsync(app);
                 var svc = m == null ? null : StreamingServices.Detect(app, m);
                 var tidy = m != null && svc != null ? StreamingServices.Tidy(StreamingServices.FromTab(app, m, svc), svc) : m;
-                var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray());
+                var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray())
+                    ?? Matches.NationalMatch(tidy?.Title, tidy?.Artist, m.Title);
                 var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
                 lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
                 await Task.Delay(1000);
