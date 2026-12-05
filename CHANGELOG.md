@@ -10,7 +10,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- Volume & Launcher: live football shows the service it is on ("Odido TV", "Prime Video", "Ziggo GO") at the right of the dial instead of "LIVE" at the left; the left then only says Muted or how far behind live you watch.
+
 ### Fixed
+
+- Volume & Launcher: LIVE is white instead of red on services without a colour of their own (Odido, Apple TV), like their timeline.
 
 ## 1.1.80 (2026-12-05)
 

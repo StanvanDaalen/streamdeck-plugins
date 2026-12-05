@@ -480,6 +480,12 @@ internal sealed partial class Plugin
             if (DateTime.UtcNow < c.OverlayUntil) line = c.Overlay; else c.Overlay = null;
         }
         var lineText = new JsonObject { ["value"] = line };
+        // LIVE in the timeline's colour; a service without a colour of its own (Odido, Apple TV) has a white
+        // timeline, so its LIVE is white too. Red is for apps that are no known service.
+        var liveColor = show.Timeline && m.Service != null ? appColor ?? TimeWhite : show.Timeline && appColor != null ? appColor : LiveRed;
+        // Live football: the service it is on at the right instead of "LIVE" at the left (the badges and the score
+        // already say it is live); the left then only says Muted, or how far behind live you watch.
+        bool liveMatch = m.Live && m.Service != null && (m.MatchArt || m.Scoreboard != null) && style is "player" or "background";
 
         var items = new Dictionary<string, JsonObject>
         {
@@ -488,10 +494,13 @@ internal sealed partial class Plugin
             // behind live you watch once you rewound. It takes the timeline's colour (F2 blue, F3 orange, WEC
             // blue, …) when the timeline is coloured, and red otherwise.
             // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
-            ["time"] = m.Live
-                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = show.Timeline && appColor != null ? appColor : LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
+            ["time"] = liveMatch
+                ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
+                : m.Live
+                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = liveColor, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
-            ["duration"] = m.Live
+            ["duration"] = liveMatch ? new() { ["value"] = "", ["opacity"] = 0 }
+                : m.Live
                 ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(m.Duration) : "", ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["progress"] = new()
@@ -504,6 +513,8 @@ internal sealed partial class Plugin
             ["volumeLevel"] = new() { ["value"] = muted ? "Mute" : $"{volume}%", ["opacity"] = showVolume ? 1 : 0 },
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
+        if (style is "player" or "background")
+            items["service"] = new() { ["value"] = liveMatch ? m.Service!.Name : "", ["color"] = appColor ?? TimeWhite, ["opacity"] = liveMatch ? timeOpacity : 0 };
         if (style is "player" or "background")
             items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null && !(style == "player" && m.MatchArt) ? 1 : 0 };
         if (style is "player" or "background")

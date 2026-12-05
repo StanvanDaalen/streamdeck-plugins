@@ -280,6 +280,24 @@
       "alignment": "left",
       "opacity": 0,
       "zOrder": 13
+    },
+    {
+      "key": "service",
+      "type": "text",
+      "rect": [
+        106,
+        57,
+        78,
+        20
+      ],
+      "font": {
+        "size": 13,
+        "weight": 600
+      },
+      "alignment": "right",
+      "zOrder": 27,
+      "opacity": 0,
+      "value": ""
     }
   ]
 }
