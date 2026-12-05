@@ -50,12 +50,46 @@ internal sealed class Plugin
         ["press1"] = "playPause",
         ["press2"] = "next",
         ["press3"] = "previous",
-        ["pressHold"] = "window",
+        ["pressHold"] = "repeat",
         ["pressClickHold"] = "none",
+        ["touch"] = "shuffle",
+        ["touch2"] = "like",
+        ["touchHold"] = "showPlaylists",
+        ["volumeOf"] = "spotify",
+    };
+
+    /// <summary>Settings version: dials set up before 1.4.1 ran on other defaults.</summary>
+    private const int DefaultsVersion = 2;
+
+    /// <summary>The defaults before 1.4.1, for keys whose default changed.</summary>
+    private static readonly Dictionary<string, string> OldDefaults = new()
+    {
+        ["pressHold"] = "window",
         ["touch"] = "repeat",
         ["touch2"] = "none",
         ["touchHold"] = "like",
+        ["volumeOf"] = "windows",
     };
+
+    /// <summary>
+    /// Stamps a dial with the settings version. A dial someone already set up (any setting stored) keeps
+    /// working as before: the old defaults of untouched keys are written into its settings. A new dial gets
+    /// the current defaults. Returns true when the settings changed and must be saved.
+    /// </summary>
+    private static bool PinDefaults(JsonObject s)
+    {
+        if (s["defaults"] != null) return false;
+        if (s.Count > 0)
+        {
+            foreach (var (key, value) in OldDefaults)
+                if (s[key] == null) s[key] = value;
+            var old = s["accent"] is JsonValue a && a.TryGetValue(out string? acc) && acc != null ? acc : "play";
+            foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
+                if (s[key] == null) s[key] = old == choice;
+        }
+        s["defaults"] = DefaultsVersion;
+        return true;
+    }
 
     private readonly int _port;
     private readonly string _uuid, _register;
@@ -558,9 +592,10 @@ internal sealed class Plugin
     /// </summary>
     private static (bool Play, bool Timeline, bool Logo) Indicators(Ctx c)
     {
-        var old = c.Settings["accent"] is JsonValue a && a.TryGetValue(out string? s) && s != null ? s : "play";
-        bool Flag(string key, bool fallback) => c.Settings[key] is JsonValue v && v.TryGetValue(out bool b) ? b : fallback;
-        return (Flag("accentPlay", old == "play"), Flag("accentTimeline", old == "timeline"), Flag("accentLogo", old == "logo"));
+        var old = c.Settings["accent"] is JsonValue a && a.TryGetValue(out string? s) && s != null ? s : null;
+        bool Flag(string key, string choice) =>
+            c.Settings[key] is JsonValue v && v.TryGetValue(out bool b) ? b : old == null || old == choice; // new dials: all on
+        return (Flag("accentPlay", "play"), Flag("accentTimeline", "timeline"), Flag("accentLogo", "logo"));
     }
 
     /// <summary>The screen while Spotify runs: player (like the official dial), picture or compact.</summary>
@@ -615,6 +650,8 @@ internal sealed class Plugin
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new() };
                 _contexts[context] = c;
+                if (PinDefaults(c.Settings))
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);
                 return;
@@ -628,6 +665,8 @@ internal sealed class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
+                if (PinDefaults(ctx.Settings))
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);
                 break;

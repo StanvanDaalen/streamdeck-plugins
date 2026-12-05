@@ -8,7 +8,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.75 (2026-12-05)
+
+### New
+
 - **Discord Control**: give people your own short name ("Jeremy Claude" → "Jer") under **Names** in the settings; it shows on the dial and the keys, is shared by all of them, and stays when the person leaves. Leave it empty for their Discord name.
+- **Better Spotify Dial**: **Reset to defaults** section (above the Spotify login) to reset Controls, Look, Playlists or All to the suggested settings, with a Reset / Cancel question first; the login stays.
 
 ### Improved
 
@@ -16,8 +25,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**: under **Turning**, **Turn** shows the volume step right behind it (no separate Volume step line), and **Pressed turn** is now **Press and turn**, worded like Better Spotify Dial.
 - **Discord Control**: the header of the call screen and of choosing a call sits 12 pixels in from the edges with a larger title, like the title on the other plugins' dials, instead of high in the corner.
 - **Discord Control**: while you turn, the volume ring has your speaking color, and turning your own microphone shows a small microphone and **Mic** instead of a cut-off "Your microphone".
-
-### Fixed
+- **Better Spotify Dial**: settings in collapsible sections that stay as you left them, styled and worded like Discord Control: Controls (Turning, Pressing the dial, Touch screen and Gaming, each an indented group), Look, Playlists, Reset to defaults and Spotify login; the longer explanations sit in info icons with one line per item.
+- **Better Spotify Dial**: new suggested settings for new dials: hold = repeat, tap = shuffle, double tap = add to Liked Songs, long touch = show playlists, volume through the Spotify app, and all three app indicators on. Dials you already set up keep working exactly as before.
 
 ## 1.1.74 (2026-12-05)
 
