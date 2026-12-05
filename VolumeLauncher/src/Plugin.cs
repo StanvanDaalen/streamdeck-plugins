@@ -258,22 +258,53 @@ internal sealed partial class Plugin
 
     /// <summary>
     /// Settings version 2 changed defaults: volume step 5% (was 2%) and all three app identifiers on (was only the play
-    /// button). A dial or key set up before keeps how it worked: its missing values get the old defaults, written once.
+    /// button). Version 3 made the user's own setup the default: App Volume gestures (click play/pause, double-click next,
+    /// hold mute, tap fullscreen, long touch minimize/open), the System extras off except the microphone, and the System
+    /// key showing only its icon. A dial or key set up before keeps how it worked: its missing values get the old
+    /// defaults, written once. Keep the defaults in step with GestureDefault, Feature and KeyStyle (PluginSystem.cs);
+    /// the settings pages show what SendPi reports, so they hold no copy.
     /// </summary>
-    private const int SettingsVersion = 2;
+    private const int SettingsVersion = 3;
 
     private static bool UpgradeSettings(Ctx c)
     {
-        if (c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= SettingsVersion) return false;
+        int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+        if (version >= SettingsVersion) return false;
         if (c.Settings.Count > 0)
         {
-            if (c.Settings["step"] == null) c.Settings["step"] = "2";
-            var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
-            foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
-                if (c.Settings[key] == null) c.Settings[key] = old == choice;
+            if (version < 2)
+            {
+                if (c.Settings["step"] == null) c.Settings["step"] = "2";
+                var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
+                foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
+                    if (c.Settings[key] == null) c.Settings[key] = old == choice;
+            }
+            if (c.Action == AppAction)
+                foreach (var (key, value) in new[] { ("singleAction", "mute"), ("doubleAction", "window"), ("tripleAction", "previous"),
+                                                      ("holdAction", "close"), ("tapAction", "dial"), ("touchHoldAction", "dial") })
+                    c.Settings[key] ??= value;
+            if (c.Action is SystemAction or SystemKeyAction)
+                foreach (var key in new[] { "featureMedia", "featureSwitch", "featureLimit", "featurePreset" })
+                    c.Settings[key] ??= true;
+            if (c.Action == SystemKeyAction) c.Settings["keyStyle"] ??= "full";
         }
         c.Settings["v"] = SettingsVersion;
         return true;
+    }
+
+    // Reset to defaults: the keys of each part of the settings pages. Clearing them brings back the defaults; "v" stays,
+    // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
+    private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
+        "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
+        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName" };
+
+    private static bool ResetPart(JsonObject settings, string part)
+    {
+        bool changed = false;
+        foreach (var key in part == "controls" ? ResetControls : part == "look" ? ResetLook : part == "all" ? ResetControls.Concat(ResetLook) : [])
+            changed |= settings.Remove(key);
+        return changed;
     }
 
     /// <summary>
@@ -1015,6 +1046,8 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (UpgradeSettings(ctx))
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctx.Id, ["payload"] = ctx.Settings.DeepClone() });
                 await RenderAsync(ctx);
                 break;
             case "dialRotate":
@@ -1310,13 +1343,14 @@ internal sealed partial class Plugin
             });
             return;
         }
-        bool perAction = false, library = false, artChanged = false;
+        bool perAction = p["reset"]?.GetValue<string>() is { } part && ResetPart(c.Settings, part), library = false, artChanged = false;
         var editId = p["editId"]?.GetValue<string>() ?? _game?.Entry.Id;
         foreach (var (key, node) in p.ToList())
         {
             if (node is not JsonValue v) continue;
             switch (key)
             {
+                case "reset": break;
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":

@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **PlayStation 5 for OBS**: **Reset to defaults** section to reset Controls, Look or All of a dial, with a Reset / Cancel question first; the OBS sources stay.
 - **Scarlett Switch**: **Reset to defaults** section to reset Controls, Look or All, with a Reset / Cancel question first; the Focusrite settings stay.
 - **Monitor**: **Reset to defaults** section to reset Controls, Look or All of a key, with a Reset / Cancel question first; the monitor and its inputs stay.
+- **Volume & Launcher**: **Reset to defaults** section on every dial and key (Controls, Look, All), with a Reset / Cancel question first; the game or app, favorites, device names and other shared settings stay.
 
 ### Improved
 
@@ -18,6 +19,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Scarlett Switch**: settings in the same style as Better Spotify Dial and Discord Control: foldable **Controls** (Turning with the volume step behind **Turn**, Pressing the dial, Touch screen), **Look** (style, title, and name and icon per device), **Reset to defaults** and **Focusrite** at the bottom (status, mixes, start mode and MIDI; it opens by itself only when the Scarlett is not connected). The Speakers and Headphones keys show only the Focusrite part.
 - **Monitor**: settings in the same style as Better Spotify Dial and Discord Control: foldable **General** (monitor and its name), **Controls** (Pressing, Second device and Windows groups), **Look** (Basic | Tile | Icon only), **Inputs** (which inputs to switch between, and Edit input) and **Reset to defaults**; the explanations sit in (i) tips.
 - **Monitor**: new keys start with the **Tile** style. Keys you already set up keep their own style.
+- **Volume & Launcher**: all three settings pages (Game and App Volume, the System dial and keys, Game and App Key) in the same style as Better Spotify Dial and Discord Control: foldable **General**, **Controls** (Turning, Pressing the dial, Touch screen, plus Favorite volume or Volume), **Look**, the shared lists (**Game library**, **Streaming**, **Device names**) and **Reset to defaults**. **Turn** shows the volume step right behind it, **Pressed turn** is now **Press and turn** (with the seek step behind it), and the explanations sit in (i) tips.
+- **Volume & Launcher**: new suggested settings for new dials and keys: App Volume click = play/pause, double-click = next, hold = mute, tap = fullscreen, long touch = minimize/open; System Volume with only the microphone extra on; System Key showing only its icon. Dials and keys you already set up keep working exactly as before.
 
 ### Fixed
 

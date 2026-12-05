@@ -31,7 +31,8 @@ internal sealed partial class Plugin
     private string DialApp(Ctx c) => IsVolumeSystem(c) ? _systemApp ?? "" : Str(c, "app", "");
 
     /// <summary>An extra of the System Volume dial or key; all are on until turned off.</summary>
-    private static bool Feature(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : true;
+    // Defaults (settings version 3): the extras are off, except the microphone on a pressed turn and the device name.
+    private static bool Feature(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : key is "featureMic" or "showAdapter";
 
     /// <summary>The output device the dial is set to, or null for Windows' default device.</summary>
     private static string? DeviceId(Ctx c) => Str(c, "device", "") is { Length: > 0 } d ? d : null;
@@ -48,9 +49,16 @@ internal sealed partial class Plugin
         (SystemAction or SystemKeyAction, "doubleAction") => "device",
         (SystemAction or SystemKeyAction, "holdAction") => "preset",
         (SystemAction or SystemKeyAction, "tripleAction") => "none",
+        // App Volume (settings version 3): the user's own setup, like a media dial.
+        (AppAction, "singleAction") => "playpause",
+        (AppAction, "doubleAction") => "next",
+        (AppAction, "tripleAction") => "previous",
+        (AppAction, "holdAction") => "mute",
+        (AppAction, "tapAction") => "fullscreen",
+        (AppAction, "touchHoldAction") => "window",
         (_, "singleAction") => "mute",
         (_, "doubleAction") => "window",
-        (_, "tripleAction") => c.Action == AppAction ? "previous" : "none",
+        (_, "tripleAction") => "none",
         (_, "holdAction") => "close",
         _ => "dial",
     };
@@ -329,7 +337,12 @@ internal sealed partial class Plugin
     }
 
     /// <summary>How a system key looks: "icon" (only the icon, large), "name" (name and icon) or "full" (also the value below).</summary>
-    private static string KeyStyle(Ctx c) => Str(c, "keyStyle", "full") is "icon" or "name" ? Str(c, "keyStyle", "full") : "full";
+    private static string KeyStyle(Ctx c) => Str(c, "keyStyle", c.Action == SystemKeyAction ? "icon" : "full") switch
+    {
+        "icon" => "icon",
+        "name" => "name",
+        _ => "full",
+    };
 
     /// <summary>The name on a key: the device's own name (Focusrite, AirPods, …) or its type (Speakers, Headphones).</summary>
     private static string? KeyName(Ctx c, OutputDevice? d) =>

@@ -481,6 +481,14 @@ internal sealed class LauncherKeys
             return;
         }
         bool changed = false;
+        // Reset to defaults: clear the keys of that part; the game or app and the logo (shared by every key) stay.
+        if (p["reset"]?.GetValue<string>() is { } part)
+        {
+            string[] controls = { "singleAction", "doubleAction", "holdAction" };
+            string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo" };
+            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
+                changed |= k.Settings.Remove(key);
+        }
         foreach (var field in new[] { "app", "gameId", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
