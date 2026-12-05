@@ -11,7 +11,8 @@ internal sealed class Ctx
     public JsonObject Settings { get; set; } = new();
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
-    public DateTime OverlayUntil, MicUntil;
+    public string? Focus;
+    public DateTime OverlayUntil, MicUntil, FocusUntil;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public int Clicks;
     public readonly Dictionary<string, string> Sent = new();

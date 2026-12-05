@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Discord Control**: turning shows the person (or you, or all of Discord) large inside a volume ring with the percentage beside it; the selected person gets a rounded mark, and **Talking** is now **Speaking color** with a color wheel for your own color.
+
 - **Discord Control**: muting yourself while deafened undeafens you, like Discord's own mute button (dial and Mute key).
 
 - **Discord Control**: the dial's screen and the keys no longer have a fixed black background, so your own Stream Deck background shows through.

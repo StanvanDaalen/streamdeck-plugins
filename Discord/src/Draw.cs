@@ -23,10 +23,12 @@ internal static partial class Program
             if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
         }
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
-        if (CallView(c) && DateTime.UtcNow >= c.MicUntil)
+        bool focus = c.Focus != null && DateTime.UtcNow < c.FocusUntil && connected && !keys;
+        if (!focus) c.Focus = null;
+        if (focus || CallView(c) && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
-            var canvas = new JsonObject { ["value"] = CallCanvas(c, overlay) };
+            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : CallCanvas(c, overlay) };
             var json = canvas.ToJsonString();
             if (c.Sent.GetValueOrDefault("canvas") == json) return;
             c.Sent["canvas"] = json;
@@ -179,9 +181,9 @@ internal static partial class Program
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Transparent);
-            using (var font = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var font = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            using (var brush = new SolidBrush(Color.White))
+            using (var brush = new SolidBrush(Color.FromArgb(0xE6, 0xE6, 0xE6)))
                 g.DrawString(top, font, brush, new RectangleF(4, 3, 192, 20), fmt);
 
             for (int i = 0; i < boxes.Count; i++)
@@ -204,19 +206,7 @@ internal static partial class Program
                 bool muted = isMe ? DiscordRpc.SelfMute : m?.SelfMute == true;
                 bool mutedByMe = !isMe && m?.Muted == true;
 
-                var url = Avatars.Get(id, avatar);
-                if (url != null)
-                {
-                    using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
-                    using var img = Image.FromStream(ms);
-                    g.DrawImage(img, box);
-                }
-                else
-                {
-                    using var fill = new SolidBrush(Color.FromArgb(0x58, 0x65, 0xF2));
-                    g.FillEllipse(fill, box);
-                    DrawCentered(g, name.Length > 0 ? name[..1].ToUpperInvariant() : "?", box, size * 0.45f, Color.White);
-                }
+                DrawAvatar(g, id, avatar, name, box);
                 if (mutedByMe)
                 {
                     // Muted for you: the picture goes dark.
@@ -233,14 +223,167 @@ internal static partial class Program
                 if (mark != null) DrawMark(g, mark, box);
                 if (id == selected && order.Count > 1)
                 {
+                    // The selected person: a small rounded bar below the picture.
                     using var line = new SolidBrush(Color.White);
-                    g.FillRectangle(line, box.X + size / 5, box.Bottom + (boxes.Count > 5 ? 2 : 4), size * 3 / 5, 3);
+                    using var pill = Pill(box.X + size * 0.3f, box.Bottom + (boxes.Count > 5 ? 2.5f : 4.5f), size * 0.4f, 3);
+                    g.FillPath(line, pill);
                 }
             }
         }
         using var output = new MemoryStream();
         bmp.Save(output, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    /// <summary>A profile picture, or the first letter on Discord's blurple when there is none.</summary>
+    private static void DrawAvatar(Graphics g, string id, string? avatar, string name, Rectangle box)
+    {
+        var url = Avatars.Get(id, avatar);
+        if (url != null)
+        {
+            using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            using var img = Image.FromStream(ms);
+            g.DrawImage(img, box);
+            return;
+        }
+        using var fill = new SolidBrush(Color.FromArgb(0x58, 0x65, 0xF2));
+        g.FillEllipse(fill, box);
+        DrawCentered(g, name.Length > 0 ? name[..1].ToUpperInvariant() : "?", box, box.Width * 0.45f, Color.White);
+    }
+
+    private static GraphicsPath Pill(float x, float y, float w, float h)
+    {
+        var path = new GraphicsPath();
+        path.AddArc(x, y, h, h, 90, 180);
+        path.AddArc(x + w - h, y, h, h, 270, 180);
+        path.CloseFigure();
+        return path;
+    }
+
+    /// <summary>While you turn: who you set (a person, you, or all of Discord) large on the left inside a volume ring that starts
+    /// and ends at the bottom, and on the right their name, the percentage and what it is.</summary>
+    private static string FocusCanvas(Ctx c, string id)
+    {
+        string name, caption;
+        int value, max;
+        bool off;
+        string? avatar = null;
+        if (id == AllOfDiscord)
+        {
+            (name, caption, value, max, off) = ("Discord", "All of Discord", DiscordRpc.OutputVolume, 200, DiscordRpc.SelfDeaf);
+        }
+        else if (IsMe(id))
+        {
+            (name, caption, value, max, off) = (DiscordRpc.UserName ?? "You", "Your microphone", DiscordRpc.InputVolume, 100, DiscordRpc.SelfMute || DiscordRpc.SelfDeaf);
+            avatar = DiscordRpc.UserAvatar;
+        }
+        else
+        {
+            var m = DiscordRpc.Member(id);
+            (name, caption, value, max, off) = (m?.Name ?? "Someone", "Volume", m?.Volume ?? 100, 200, m?.Muted == true);
+            avatar = m?.Avatar;
+        }
+        name = CleanName(name);
+
+        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.Transparent);
+
+            const float cx = 50, cy = 50, r = 40, w = 6;
+            var inner = new Rectangle((int)(cx - r + w + 3), (int)(cy - r + w + 3), (int)(2 * (r - w - 3)), (int)(2 * (r - w - 3)));
+            if (id == AllOfDiscord)
+            {
+                using var disc = new SolidBrush(Color.FromArgb(0x31, 0x33, 0x38));
+                g.FillEllipse(disc, inner);
+                DrawHeadphones(g, inner, Color.White);
+            }
+            else DrawAvatar(g, id, avatar, name, inner);
+            if (off)
+            {
+                using var shade = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
+                g.FillEllipse(shade, inner);
+            }
+
+            // The ring: a faint track, the level from the bottom clockwise, and a notch at 100% when it goes up to 200%.
+            var accent = off ? Color.FromArgb(0xF2, 0x3F, 0x43) : Color.White;
+            using (var track = new Pen(Color.FromArgb(46, 255, 255, 255), w))
+                g.DrawEllipse(track, cx - r, cy - r, 2 * r, 2 * r);
+            float sweep = 360f * Math.Clamp(value, 0, max) / max;
+            if (sweep > 0.5f)
+            {
+                using var arc = new Pen(accent, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                if (sweep >= 359.5f) g.DrawEllipse(arc, cx - r, cy - r, 2 * r, 2 * r);
+                else g.DrawArc(arc, cx - r, cy - r, 2 * r, 2 * r, 90, sweep);
+            }
+            if (max == 200)
+            {
+                var mode = g.CompositingMode;
+                g.CompositingMode = CompositingMode.SourceCopy;
+                using (var notch = new Pen(Color.Transparent, 2.2f)) g.DrawLine(notch, cx, cy - r - w, cx, cy - r + w);
+                g.CompositingMode = mode;
+            }
+
+            // Right: name, a large percentage (or Muted), and what it is.
+            var left = 104f;
+            using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            using (var font = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var brush = new SolidBrush(Color.White))
+                g.DrawString(name, font, brush, new RectangleF(left, 14, 200 - left - 4, 20), fmt);
+            if (off)
+            {
+                using var font = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var brush = new SolidBrush(accent);
+                g.DrawString(id == AllOfDiscord ? "Deafened" : "Muted", font, brush, new RectangleF(left - 2, 35, 200 - left, 32), fmt);
+            }
+            else
+            {
+                using var big = new Font("Segoe UI Semibold", 30, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var small = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var brush = new SolidBrush(Color.White);
+                using var tight = StringFormat.GenericTypographic;
+                var number = value.ToString();
+                g.DrawString(number, big, brush, left - 1, 31, tight);
+                var width = g.MeasureString(number, big, int.MaxValue, tight).Width;
+                g.DrawString("%", small, brush, left + width + 1, 44, tight);
+            }
+            using (var font = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var brush = new SolidBrush(Color.FromArgb(0x9A, 0x9A, 0x9A)))
+                g.DrawString(caption, font, brush, new RectangleF(left, 70, 200 - left - 4, 18), fmt);
+        }
+        using var output = new MemoryStream();
+        bmp.Save(output, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    /// <summary>Headphones, for all of Discord.</summary>
+    private static void DrawHeadphones(Graphics g, Rectangle box, Color color)
+    {
+        float d = box.Width, x = box.X, y = box.Y;
+        float P(float f) => f * d;
+        using var pen = new Pen(color, Math.Max(2f, d * 0.07f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var brush = new SolidBrush(color);
+        g.DrawArc(pen, x + P(0.25f), y + P(0.24f), P(0.50f), P(0.50f), 180, 180);
+        g.DrawLine(pen, x + P(0.25f), y + P(0.49f), x + P(0.25f), y + P(0.60f));
+        g.DrawLine(pen, x + P(0.75f), y + P(0.49f), x + P(0.75f), y + P(0.60f));
+        g.FillPath(brush, RoundRect(x + P(0.21f), y + P(0.50f), P(0.15f), P(0.24f), P(0.05f)));
+        g.FillPath(brush, RoundRect(x + P(0.64f), y + P(0.50f), P(0.15f), P(0.24f), P(0.05f)));
+    }
+
+    private static GraphicsPath RoundRect(float x, float y, float w, float h, float r)
+    {
+        var path = new GraphicsPath();
+        float d = r * 2;
+        path.AddArc(x, y, d, d, 180, 90);
+        path.AddArc(x + w - d, y, d, d, 270, 90);
+        path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+        path.AddArc(x, y + h - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     /// <summary>A red slashed microphone, headphones or speaker on a black disc, like Discord shows next to someone muted or deafened.</summary>
@@ -304,8 +447,8 @@ internal static partial class Program
     {
         var id = Selected(c);
         if (id == null) return "Nobody in your call";
-        if (IsMe(id)) return $"You · mic {DiscordRpc.InputVolume}%";
-        return DiscordRpc.Member(id) is { } m ? CleanName(m.Name) + " · " + (m.Muted ? "Muted" : $"{m.Volume}%") : "Someone";
+        if (IsMe(id)) return "You";
+        return DiscordRpc.Member(id) is { } m ? CleanName(m.Name) : "Someone";
     }
 
     /// <summary>A channel or person's name without emoji and without the brackets or separators left around them: "【🎮】 Gaming |" → "Gaming".</summary>

@@ -102,6 +102,19 @@ internal static partial class Program
 
     private static bool IsMe(string? id) => id != null && id == DiscordRpc.UserId;
 
+    /// <summary>Stands for all of Discord when its volume is shown.</summary>
+    private const string AllOfDiscord = "*discord";
+
+    /// <summary>While you turn: the person (or you, or all of Discord) large on the screen, with a volume ring around them.</summary>
+    private static async Task ShowFocus(Ctx c, string id)
+    {
+        c.Focus = id;
+        c.FocusUntil = DateTime.UtcNow.AddMilliseconds(1500);
+        await Render(c);
+        _ = Task.Delay(1560).ContinueWith(_ => Locked(() =>
+            Contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.FocusUntil ? Render(c) : Task.CompletedTask));
+    }
+
     /// <summary>Who is selected on the screen (that can be you): turning sets their volume, "mute this person" mutes them.</summary>
     private static string? Selected(Ctx c)
     {
@@ -165,7 +178,7 @@ internal static partial class Program
             {
                 // Hold and turn: all of Discord louder or quieter.
                 if (!await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * Step(c))) { await Failed(c); return; }
-                await ShowOverlay(c, $"Discord · {DiscordRpc.OutputVolume}%");
+                await ShowFocus(c, AllOfDiscord);
             }
             else if (press == "input") await TurnVolume(c, "input", ticks);
             return;
@@ -179,7 +192,7 @@ internal static partial class Program
                 ? await DiscordRpc.SetInputVolume(DiscordRpc.InputVolume + ticks * Step(c))
                 : DiscordRpc.Member(id) is { } m && await DiscordRpc.SetUserVolume(id, m.Volume + ticks * Step(c));
             if (!done) { await Failed(c); return; }
-            await ShowOverlay(c, SelectedLabel(c));
+            await ShowFocus(c, id);
             return;
         }
         await TurnVolume(c, turn, ticks);
