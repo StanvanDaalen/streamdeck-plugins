@@ -105,6 +105,26 @@ internal static partial class Program
     /// <summary>Stands for all of Discord when its volume is shown.</summary>
     private const string AllOfDiscord = "*discord";
 
+    /// <summary>The volume of all of Discord: its volume in the Windows mixer (the default, 0-100%) or Discord's own output volume (0-200%).</summary>
+    private static bool ViaMixer(Ctx c) => Str(c, "volumeVia", "mixer") != "discord";
+
+    /// <summary>Discord's volume as shown: the level, its maximum and whether it is off; null when Discord is not in the mixer.</summary>
+    private static (int Value, int Max, bool Off)? DiscordLevel(Ctx c) => ViaMixer(c)
+        ? Mixer.Volume() is { } v ? (v, 100, Mixer.Muted() || DiscordRpc.SelfDeaf) : null
+        : (DiscordRpc.OutputVolume, 200, DiscordRpc.SelfDeaf);
+
+    private static async Task<bool> ChangeDiscordVolume(Ctx c, int ticks)
+    {
+        if (ViaMixer(c))
+        {
+            var now = Mixer.Volume();
+            if (now == null || !Mixer.SetVolume(now.Value + ticks * Step(c))) { await Say(c, "Discord is not in the mixer"); return false; }
+            return true;
+        }
+        if (!await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * Step(c))) { await Failed(c); return false; }
+        return true;
+    }
+
     /// <summary>While you turn: the person (or you, or all of Discord) large on the screen, with a volume ring around them.</summary>
     private static async Task ShowFocus(Ctx c, string id)
     {
@@ -177,7 +197,7 @@ internal static partial class Program
             else if (press == "output")
             {
                 // Hold and turn: all of Discord louder or quieter.
-                if (!await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * Step(c))) { await Failed(c); return; }
+                if (!await ChangeDiscordVolume(c, ticks)) return;
                 await ShowFocus(c, AllOfDiscord);
             }
             else if (press == "input") await TurnVolume(c, "input", ticks);
@@ -210,7 +230,8 @@ internal static partial class Program
                 ok = await DiscordRpc.SetUserVolume(person.Id, person.Volume + ticks * step);
                 break;
             case "output":
-                ok = await DiscordRpc.SetOutputVolume(DiscordRpc.OutputVolume + ticks * step);
+                if (!await ChangeDiscordVolume(c, ticks)) return;
+                ok = true;
                 break;
             case "input":
                 ok = await DiscordRpc.SetInputVolume(DiscordRpc.InputVolume + ticks * step);
@@ -341,7 +362,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join", "volumeVia",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -380,6 +401,7 @@ internal static partial class Program
             ["talkColor"] = TalkColor(c),
             ["serverLogo"] = ServerLogo(c),
             ["join"] = JoinMode(c),
+            ["volumeVia"] = ViaMixer(c) ? "mixer" : "discord",
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");

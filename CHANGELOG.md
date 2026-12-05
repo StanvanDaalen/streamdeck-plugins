@@ -8,7 +8,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Discord Control**: **Volume via** under Turning: press and turn sets Discord's volume in the Windows volume mixer (the default, 0-100%), or Discord's own output volume (0-200%).
+
 ### Improved
+
+- **Discord Control**: the volume ring has a small gap at the bottom where 0% and the maximum meet, and its rounded end no longer runs past it; no more mark at 100%.
+- **Discord Control**: cleaner mute and deafen marks on the pictures, and someone you muted for yourself gets the microphone mark (with a darker picture) instead of a speaker.
 
 ### Fixed
 

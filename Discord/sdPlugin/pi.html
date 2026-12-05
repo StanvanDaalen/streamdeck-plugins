@@ -120,6 +120,8 @@
         <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
       <div class="row"><label>Press and turn</label><select id="pressTurn">
         <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
+      <div class="row" id="viaRow"><span class="lbl">Volume via<span class="info" tabindex="0">i<span class="tip"><div><span>Windows mixer</span><span>Discord's volume in the Windows volume mixer, 0-100%</span></div><div><span>Discord</span><span>Discord's own output volume, 0-200%</span></div></span></span></span><div class="seg" data-group="volumeVia">
+        <button value="mixer">Windows mixer</button><button value="discord">Discord</button></div></div>
       </div>
       <div class="grp">Pressing the dial</div>
     </div>
@@ -295,6 +297,7 @@ function apply(p) {
   $('pressTurn').querySelector('[value=choose]').hidden = !everyone;
   $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
+  $('viaRow').classList.toggle('hide', $('pressTurn').value !== 'output');
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
   // Each (i) explains its own section: General what the dial is for, Controls what the gestures do, Look what you see.
   $('helpDial').innerHTML = everyone
