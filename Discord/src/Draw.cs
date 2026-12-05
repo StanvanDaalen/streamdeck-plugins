@@ -121,6 +121,9 @@ internal static partial class Program
         await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
     }
 
+    /// <summary>How the server's logo shows with everyone in the call: "both" (small logo and backdrop), "logo", "backdrop" or "off".</summary>
+    private static string ServerLogo(Ctx c) => Str(c, "serverLogo", "both") is "logo" or "backdrop" or "off" ? Str(c, "serverLogo", "both") : "both";
+
     /// <summary>The color around someone who talks: Discord's green by default, or your own.</summary>
     private static string TalkColor(Ctx c) =>
         Str(c, "talkColor", Green) is var s && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s.ToUpperInvariant() : Green;
@@ -186,16 +189,18 @@ internal static partial class Program
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Transparent);
-            if (logo != null) Backdrop(g, logo);
+            var style = ServerLogo(c);
+            if (logo != null && style is "both" or "backdrop") Backdrop(g, logo);
+            bool smallLogo = logo != null && style is "both" or "logo";
 
             using (var grey = new SolidBrush(Color.FromArgb(0x9A, 0x9A, 0x9A)))
             using (var white = new SolidBrush(Color.FromArgb(0xEE, 0xEE, 0xEE)))
             {
-                if (logo != null)
+                if (smallLogo)
                 {
                     using var clip = RoundRect(4, 3, 15, 15, 5);
                     g.SetClip(clip);
-                    g.DrawImage(logo, 4, 3, 15, 15);
+                    g.DrawImage(logo!, 4, 3, 15, 15);
                     g.ResetClip();
                 }
                 else Speaker(g, 7, 6, 11, grey);

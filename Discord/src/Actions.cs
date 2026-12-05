@@ -338,7 +338,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -374,6 +374,7 @@ internal static partial class Program
             ["keyStyle"] = KeyStyle(c),
             ["show"] = Everyone(c) ? "call" : "person",
             ["talkColor"] = TalkColor(c),
+            ["serverLogo"] = ServerLogo(c),
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");
