@@ -34,6 +34,9 @@ public sealed record MediaInfo(
     /// <summary>Motorsport: the race weekend's country (ISO code, e.g. "es"), for its flag.</summary>
     public string? Country { get; init; }
 
+    /// <summary>Football: both clubs with their goals, shown as a small scoreboard (home on top).</summary>
+    public (string HomeGoals, string Home, string AwayGoals, string Away)? Scoreboard { get; init; }
+
     /// <summary>Season and episode number, when the service's title names them (for looking up the episode picture).</summary>
     public int? Season { get; init; }
     public int? Episode { get; init; }

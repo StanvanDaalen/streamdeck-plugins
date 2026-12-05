@@ -196,6 +196,78 @@
         24
       ],
       "zOrder": 49
+    },
+    {
+      "key": "scoreHome",
+      "type": "text",
+      "rect": [
+        12,
+        10,
+        18,
+        22
+      ],
+      "font": {
+        "size": 16,
+        "weight": 700
+      },
+      "text-overflow": "fade",
+      "alignment": "center",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "homeName",
+      "type": "text",
+      "rect": [
+        34,
+        10,
+        154,
+        22
+      ],
+      "font": {
+        "size": 16,
+        "weight": 600
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "scoreAway",
+      "type": "text",
+      "rect": [
+        12,
+        32,
+        18,
+        22
+      ],
+      "font": {
+        "size": 16,
+        "weight": 700
+      },
+      "text-overflow": "fade",
+      "alignment": "center",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "awayName",
+      "type": "text",
+      "rect": [
+        34,
+        32,
+        154,
+        22
+      ],
+      "font": {
+        "size": 16,
+        "weight": 600
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0,
+      "zOrder": 13
     }
   ]
 }

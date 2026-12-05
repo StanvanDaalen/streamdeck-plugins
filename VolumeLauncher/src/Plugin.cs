@@ -512,6 +512,21 @@ internal sealed partial class Plugin
             items["prevIcon"] = new() { ["value"] = Icons.Get("previous"), ["opacity"] = m.Live ? 0 : m.CanPrevious ? 1 : 0.35 };
             items["nextIcon"] = new() { ["value"] = Icons.Get("next"), ["opacity"] = m.Live ? 0 : m.CanNext ? 1 : 0.35 };
         }
+        // Football with a score: a small scoreboard, goals in a bold column and both clubs in white, instead of title
+        // and grey subtitle. A short message (Paused, Next, …) still takes the top line.
+        if (style is "player" or "background")
+        {
+            var board = c.Overlay == null ? m.Scoreboard : null;
+            items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["opacity"] = board != null ? 1 : 0 };
+            items["homeName"] = new() { ["value"] = board?.Home ?? "", ["opacity"] = board != null ? 1 : 0 };
+            items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["opacity"] = board != null ? 1 : 0 };
+            items["awayName"] = new() { ["value"] = board?.Away ?? "", ["opacity"] = board != null ? 1 : 0 };
+            if (board != null)
+            {
+                lineText = new JsonObject { ["value"] = "" };
+                m = m with { Artist = "" };
+            }
+        }
         switch (style)
         {
             case "player":
@@ -885,7 +900,11 @@ internal sealed partial class Plugin
         if (sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido")
             fromTab = (match = Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray())) != null;
         if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
-            info = info with { Title = $"{teams.Home} v {teams.Away}", Artist = score ?? "" };
+            // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").
+            info = System.Text.RegularExpressions.Regex.Match(score ?? "", @"^(\d+)-(\d+)$") is { Success: true } goals
+                ? info with { Title = $"{goals.Groups[1].Value} {teams.Home}", Artist = $"{goals.Groups[2].Value} {teams.Away}",
+                              Scoreboard = (goals.Groups[1].Value, teams.Home, goals.Groups[2].Value, teams.Away) }
+                : info with { Title = $"{teams.Home} v {teams.Away}", Artist = score ?? "" };
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim };
         // Motorsport: the flag of the race weekend's country.
