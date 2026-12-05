@@ -48,6 +48,46 @@ internal static class Program
             }));
             return 0;
         }
+        if (Arg("--now-playing") is { } nowOut)
+        {
+            // Diagnostic: what the app reports now, the service, the tidied text and the match found in it.
+            var app = Arg("--app") ?? "chrome";
+            var lines = new List<string>();
+            for (int i = 0; i < 10; i++)
+            {
+                var m = await MediaControl.GetAsync(app);
+                var svc = m == null ? null : StreamingServices.Detect(app, m);
+                var tidy = m != null && svc != null ? StreamingServices.Tidy(StreamingServices.FromTab(app, m, svc), svc) : m;
+                var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray());
+                var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
+                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
+                await Task.Delay(1000);
+            }
+            File.WriteAllLines(nowOut, lines);
+            return 0;
+        }
+        if (Arg("--match-test") is { } matchDir)
+        {
+            // Diagnostic: which clubs titles name, and their match picture (cover, key, backdrop) as PNGs in a folder.
+            Directory.CreateDirectory(matchDir);
+            var report = new List<string>();
+            int n = 0;
+            foreach (var t in (Arg("--titles") ?? "").Split('|').Select(t => t.Replace("~", " | ")))
+            {
+                var match = Matches.Parse(t);
+                EpisodeArt.Art? art = null;
+                for (int i = 0; i < 40 && match is { } m && (art = Matches.TryGet(m.Home, m.Away)) == null; i++) await Task.Delay(500);
+                string? clock = null;
+                for (int i = 0; i < 10 && match is { } m2 && (clock = Matches.Score(m2.Home, m2.Away)) == null; i++) await Task.Delay(500);
+                report.Add($"{t}  =>  {match?.Home} {(match is { } c1 ? Matches.TeamColor(c1.Home) : "")} | {match?.Away} {(match is { } c2 ? Matches.TeamColor(c2.Away) : "")}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
+                if (art == null) continue;
+                n++;
+                void Save(string? url, string name) { if (url != null) File.WriteAllBytes(Path.Combine(matchDir, $"{n}-{name}.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); }
+                Save(art.Cover, "cover"); Save(art.Backdrop, "backdrop"); Save(MediaControl.KeyArtFor(art.Cover), "key");
+            }
+            File.WriteAllLines(Path.Combine(matchDir, "report.txt"), report);
+            return 0;
+        }
         ServiceLogos.Prepare(SettingsStore.Current.EpisodeArt);
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
         if (Arg("--media-list") is { } mediaOut)

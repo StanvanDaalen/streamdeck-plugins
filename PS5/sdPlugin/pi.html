@@ -3,76 +3,132 @@
 <head>
 <meta charset="utf-8">
 <style>
+  :root { --accent: #4DA3FF; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  .btn, button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
-  .btn:hover, button:hover { background: #474747; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
-  .status { flex: 1; padding: 3px 8px; border-radius: 4px; background: #3a3a3a; color: #bbb; }
-  .status.ok { background: #1f3a2a; color: #7fe3a8; }
-  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
-  .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-  .check input { margin: 0; }
-  .seg { flex: 1; display: flex; min-width: 0; }
-  .seg button { flex: 1; border-radius: 0; padding: 4px 4px; }
-  .seg button:first-child { border-radius: 3px 0 0 3px; }
-  .seg button:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
-  .seg button.on { background: #0070D1; border-color: #0070D1; color: #fff; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
 </style>
 </head>
 <body>
-  <h4 class="first">Status</h4>
-  <div class="row"><span class="lbl">OBS</span><span id="obsStatus" class="status">…</span></div>
-  <div class="row"><span class="lbl">PlayStation</span><span id="ps5Status" class="status">…</span></div>
-  <div class="row"><span class="lbl">Discord</span><span id="discordStatus" class="status">…</span></div>
+  <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Discord</span><span>Press and turn sets Discord's volume; the dial shows Discord's level meanwhile</span></div><div><span>PS5 1%</span><span>Press and turn sets the PS5 volume in steps of 1%</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">PS5 volume</span>
+    <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row"><span class="lbl">Press and turn</span><div class="seg" id="pressedTurn">
+    <button value="discord">Discord</button><button value="fine">PS5 1%</button></div>
+    <select id="discordStep" class="step" title="Discord volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  </div>
 
-  <h4>Display</h4>
-  <div class="row"><label for="title">Title</label><input type="text" id="title" placeholder="PlayStation 5"></div>
+  <div class="grp">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double-click to Nothing and a single click reacts a little faster: the dial no longer waits for a second click.</span></span></label><select id="press2" class="gesture"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
+  </div>
+
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
+  </div>
+  <div class="row hide" id="defaultRow"><label for="defaultVolume">Default volume</label><input type="number" id="defaultVolume" class="step" style="margin-left:0" min="0" max="100" step="1"><span class="unit">%</span></div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><label for="title">Title<span class="info" tabindex="0">i<span class="tip">A title typed in Stream Deck itself wins over this one.</span></span></label><input type="text" id="title" placeholder="PlayStation 5"></div>
   <div class="row"><span class="lbl">Icon</span><div class="file">
     <span id="iconName">Default</span>
     <button id="iconLib">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
     <input type="file" id="iconFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
   <div id="libPanel" class="hide"></div>
-  <div class="row"><span class="lbl">PlayStation blue</span>
-    <label class="check"><input type="checkbox" id="accentBar">Bar</label>
-    <label class="check" style="margin-left:14px"><input type="checkbox" id="accentLogo">Logo</label></div>
+  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Tells this dial apart from your other volume dials.</span></span></span><label class="check"><input type="checkbox" id="accentBar">Bar in PlayStation blue</label></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small PlayStation logo</label></div>
+  </details>
 
-  <h4>Volume</h4>
-  <div class="row"><label for="step">Volume step</label>
-    <select id="step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <div class="row"><label for="defaultVolume">Default volume</label><input type="number" id="defaultVolume" min="0" max="100" step="1"><span style="margin-left:6px">%</span></div>
+  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the default volume of this dial</span></div><div><span>Look</span><span>Title, icon and app indicator of this dial</span></div><div><span>All</span><span>Both; the OBS sources stay</span></div></span></span></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
+  </div>
+  </details>
 
-  <h4>Controls</h4>
-  <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="press2">Double-click</label><select id="press2" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="tap">Tap screen</label><select id="tap" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"><option value="mute">Mute (or start OBS)</option><option value="discord">Mute Discord</option><option value="default">Default volume</option><option value="none">Nothing</option></select></div>
-  <p class="muted">Turn: PS5 volume. Set double-click to Nothing and a click acts at once.</p>
-
-  <h4>Pressed turn</h4>
-  <div class="row"><span class="lbl">Controls</span><div class="seg" id="pressedTurn">
-    <button data-v="discord">Discord</button><button data-v="fine">PS5 in 1% steps</button></div></div>
-  <div class="row" id="discordRow"><label for="discordStep">Discord step</label>
-    <select id="discordStep"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <p class="muted" id="discordHelp">Press and turn to set Discord's volume; the dial shows Discord's level meanwhile.</p>
-
-  <h4>OBS sources</h4>
-  <div class="row"><label for="videoSource">Video</label><select id="videoSource"></select></div>
-  <div class="row"><label for="audioSource">Audio</label><select id="audioSource"></select></div>
-  <p class="muted">On or off is read from the picture and sound of these sources. Without the OBS WebSocket only the sound counts.<br>
-  The dial only changes what you hear (OBS and Discord in the Windows volume mixer), not your stream or recording.</p>
+  <details class="section" id="secObs"><summary><span class="sumTitle">OBS<span class="info up" tabindex="0">i<span class="tip"><div><span>On or off</span><span>Read from the picture and sound of these sources; without the OBS WebSocket only the sound counts</span></div><div><span>What you hear</span><span>The dial changes OBS and Discord in the Windows volume mixer, not your stream or recording</span></div></span></span></span><span class="sumState" id="obsSummary">· …</span></summary>
+  <div class="row"><span class="lbl">OBS</span><span id="obsStatus" class="status">…</span></div>
+  <div class="row"><span class="lbl">PlayStation</span><span id="ps5Status" class="status">…</span></div>
+  <div class="row"><span class="lbl">Discord</span><span id="discordStatus" class="status">…</span></div>
+  <div class="row"><label for="videoSource">Video source</label><select id="videoSource"></select></div>
+  <div class="row"><label for="audioSource">Audio source</label><select id="audioSource"></select></div>
+  </details>
 
 <script src="iconlib.js"></script>
 <script>
-let ws, uuid, actionId;
+let ws, uuid, actionId, obsToggled = false;
 const $ = id => document.getElementById(id);
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
@@ -83,6 +139,9 @@ const filePath = v => {
   return decoded.replace(/\//g, '\\');
 };
 const focused = el => document.activeElement === el;
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const ACTIONS = [['mute', 'Mute (or start OBS)'], ['discord', 'Mute Discord'], ['default', 'Default volume'], ['none', 'Nothing']];
+for (const k of GESTURES) for (const [v, t] of ACTIONS) $(k).add(new Option(t, v));
 
 function fillSources(sel, list, value) {
   const names = list.length ? [...list] : [];
@@ -91,19 +150,24 @@ function fillSources(sel, list, value) {
   if (sel.dataset.key === key) return;
   sel.dataset.key = key;
   sel.innerHTML = '';
-  for (const n of names) { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }
+  for (const n of names) sel.add(new Option(n, n));
   sel.value = value;
 }
 
 function apply(p) {
   $('obsStatus').textContent = p.obsStatus; $('obsStatus').classList.toggle('ok', !!p.obsOk);
   $('ps5Status').textContent = p.ps5Status; $('ps5Status').classList.toggle('ok', !!p.ps5On);
+  $('discordStatus').textContent = p.discordStatus; $('discordStatus').classList.toggle('ok', !!p.discordOk);
+  $('obsSummary').textContent = '· ' + (p.obsOk ? 'connected' : p.obsRunning ? 'not connected' : 'not running');
+  $('obsSummary').classList.toggle('ok', !!p.obsOk);
+  // Opens by itself only while OBS is running but not connected: something to fix.
+  if (!obsToggled) $('secObs').open = !!p.obsRunning && !p.obsOk;
   if (!focused($('title'))) $('title').value = p.title;
   if (!focused($('defaultVolume'))) $('defaultVolume').value = p.defaultVolume;
   $('accentBar').checked = !!p.accentBar;
-  for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) if (!focused($(k))) $(k).value = p[k];
   $('accentLogo').checked = !!p.accentLogo;
-  $('discordStatus').textContent = p.discordStatus; $('discordStatus').classList.toggle('ok', !!p.discordOk);
+  for (const k of GESTURES) if (!focused($(k))) $(k).value = p[k];
+  $('defaultRow').classList.toggle('hide', !GESTURES.some(k => p[k] === 'default'));
   setPressedTurn(p.pressedTurn);
   if (!focused($('discordStep'))) $('discordStep').value = p.discordStep;
   if (!focused($('step'))) $('step').value = p.step;
@@ -113,14 +177,16 @@ function apply(p) {
   if (!focused($('audioSource'))) fillSources($('audioSource'), p.sources || [], p.audioSource);
 }
 
-$('title').addEventListener('change', e => send({ title: e.target.value }));
 function setPressedTurn(v) {
-  for (const b of $('pressedTurn').children) b.classList.toggle('on', b.dataset.v === v);
-  const discord = v !== 'fine';
-  $('discordRow').style.display = $('discordHelp').style.display = discord ? '' : 'none';
+  for (const b of $('pressedTurn').children) b.classList.toggle('on', b.value === v);
+  $('discordStep').classList.toggle('hide', v === 'fine');
 }
-for (const b of $('pressedTurn').children) b.addEventListener('click', () => { setPressedTurn(b.dataset.v); send({ pressedTurn: b.dataset.v }); });
-document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
+for (const b of $('pressedTurn').children) b.addEventListener('click', () => { setPressedTurn(b.value); send({ pressedTurn: b.value }); });
+for (const k of GESTURES) $(k).addEventListener('change', () => {
+  $('defaultRow').classList.toggle('hide', !GESTURES.some(g => $(g).value === 'default'));
+  send({ [k]: $(k).value });
+});
+$('title').addEventListener('change', e => send({ title: e.target.value }));
 $('discordStep').addEventListener('change', e => send({ discordStep: e.target.value }));
 $('step').addEventListener('change', e => send({ step: e.target.value }));
 $('accentBar').addEventListener('change', e => send({ accentBar: e.target.checked }));
@@ -131,6 +197,42 @@ $('audioSource').addEventListener('change', e => send({ audioSource: e.target.va
 $('iconFile').addEventListener('change', e => { if (e.target.value) send({ icon: filePath(e.target.value) }); e.target.value = ''; });
 $('iconLib').addEventListener('click', () => IconLib.open(send, 'PlayStation 5', path => send({ icon: path })));
 $('iconClear').addEventListener('click', () => send({ icon: ' ' }));
+$('secObs').querySelector('summary').addEventListener('click', () => { obsToggled = true; });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+const RESET_QUESTIONS = {
+  controls: "Reset this dial's turning, pressing, touch and default volume to the suggested settings?",
+  look: "Reset this dial's title, icon and app indicator to the suggested settings?",
+  all: 'Reset all settings of this dial to the suggested defaults? The OBS sources stay.',
+};
+let resetWhat = null;
+function askReset(what) {
+  resetWhat = what;
+  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
+  $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  $('resetConfirm').classList.toggle('hide', !what);
+}
+for (const b of document.querySelectorAll('button.reset'))
+  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
+$('resetNo').addEventListener('click', () => askReset(null));
+$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secControls', 'secLook', 'secDefaults'];
+try {
+  const open = JSON.parse(localStorage.getItem('ps5Sections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('ps5Sections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;

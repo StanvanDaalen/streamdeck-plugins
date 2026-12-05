@@ -34,6 +34,12 @@ public sealed record MediaInfo(
     /// <summary>Motorsport: the race weekend's country (ISO code, e.g. "es"), for its flag.</summary>
     public string? Country { get; init; }
 
+    /// <summary>Football: the cover is both clubs' badges (no room for the service's small logo on it).</summary>
+    public bool MatchArt { get; init; }
+
+    /// <summary>Football: both clubs with their goals, shown as a small scoreboard (home on top).</summary>
+    public (string HomeGoals, string Home, string AwayGoals, string Away)? Scoreboard { get; init; }
+
     /// <summary>Season and episode number, when the service's title names them (for looking up the episode picture).</summary>
     public int? Season { get; init; }
     public int? Episode { get; init; }
@@ -277,6 +283,52 @@ public static class MediaControl
             return (coverUrl, Backdrop(src, 150), Backdrop(src, 215));
         }
         catch (Exception e) { SettingsStore.Log("flag: " + e.Message); return (null, null, null); }
+    }
+
+    /// <summary>
+    /// A football match: both clubs' badges side by side, home left. As the cover on a dark tile, on a key across its
+    /// top part (where a flag goes), and as the backdrop large on either side of the screen.
+    /// </summary>
+    public static (string?, string?, string?) RenderMatch(Bitmap home, Bitmap away)
+    {
+        try
+        {
+            using var cover = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
+            using (var g = ArtworkService.HighQuality(cover))
+            {
+                // Only the two badges, no tile: home top left, away bottom right (as in the scoreboard beside it).
+                Fit(g, home, new Rectangle(0, 0, 44, 44));
+                Fit(g, away, new Rectangle(36, 36, 44, 44));
+            }
+            var coverUrl = ArtworkService.DataUrl(cover);
+            using (var key = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            {
+                using (var g = ArtworkService.HighQuality(key))
+                {
+                    g.Clear(Color.Black);
+                    Fit(g, home, new Rectangle(4, 10, 62, 76));
+                    Fit(g, away, new Rectangle(78, 10, 62, 76));
+                }
+                RememberKeyArt(coverUrl, ArtworkService.DataUrl(key));
+            }
+            using var wide = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+            using (var g = ArtworkService.HighQuality(wide))
+            {
+                g.Clear(Color.FromArgb(20, 20, 20));
+                Fit(g, home, new Rectangle(30, 20, 140, 160));
+                Fit(g, away, new Rectangle(230, 20, 140, 160));
+            }
+            return (coverUrl, Backdrop(wide, 150), Backdrop(wide, 215));
+        }
+        catch (Exception e) { SettingsStore.Log("match art: " + e.Message); return (null, null, null); }
+    }
+
+    // The whole picture, as large as fits in the box, centred.
+    private static void Fit(Graphics g, Bitmap src, Rectangle box)
+    {
+        double scale = Math.Min((double)box.Width / src.Width, (double)box.Height / src.Height);
+        int w = (int)Math.Round(src.Width * scale), h = (int)Math.Round(src.Height * scale);
+        g.DrawImage(src, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
     }
 
     // The same picture at key size (144 x 144), found by its dial cover, for the App Key.

@@ -40,8 +40,8 @@ Controls the volume of the game that is open right now, with that game's name an
 
 - **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**, 5% for a new dial).
 - **Click, double-click, triple-click and hold** (also tap and long touch on the screen): for each gesture choose mute, mute microphone, minimize/open, close, favorite volume or nothing. Default: click = mute, double-click = minimize/open, hold = close.
-- **Pressed turn** (under Controls): with **Game/Discord balance** chosen, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
-- **Display**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's color.
+- **Press and turn** (under Controls, Turning): with **Game / Discord balance** chosen, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
+- **Look**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's color.
 - **Favorite volume**: set a fixed volume per game, or take the current one. With **Start games at favorite volume** the game always starts at that volume.
 - **Game options** (apply to all Game Volume dials):
   - **Remember volume per game**: every game starts at the volume it had last time.
@@ -51,14 +51,15 @@ Controls the volume of the game that is open right now, with that game's name an
 
 Controls the volume of one app, such as Discord, Chrome or Spotify.
 
-- **Turn**: volume. While the app plays something, a **pressed turn** rewinds or fast-forwards per step, by 5, 10, 15, 30 or 60 seconds (**Seek step**, 5 by default).
-- **Click, double-click, triple-click and hold**: the same choices as Game Volume, plus play/pause, next track, previous track and **fullscreen on / off** (brings the window with the video to the front and presses F, or Esc when it is already fullscreen). Default: click = mute, double-click = minimize/open, triple-click = previous track, hold = close.
-- **Tap screen and long touch**: the touch screen can have gestures of its own from the same list, for example tap = fullscreen. **Same as the dial** (default): a tap is a click and a long touch is a hold.
+- **Turn**: volume. While the app plays something, **press and turn** rewinds or fast-forwards per step, by 5, 10, 15, 30 or 60 seconds (the step right behind it, 5 by default).
+- **Click, double-click, triple-click and hold**: the same choices as Game Volume, plus play/pause, next track, previous track and **fullscreen on / off** (brings the window with the video to the front and presses F, or Esc when it is already fullscreen). Default for a new dial: click = play/pause, double-click = next track, triple-click = previous track, hold = mute.
+- **Tap and long touch**: the touch screen can have gestures of its own from the same list, or **Same as the dial** (a tap is a click and a long touch is a hold). Default for a new dial: tap = fullscreen, long touch = minimize/open.
 - **While playing**: when the app plays something, for example a YouTube video, the dial shows the title, channel, picture, play/pause and a timeline. Styles: **Player**, **Picture** (the picture across the whole screen), **Compact** or **Off** (normal display). A short turn briefly shows the volume.
 - **Identify app**: shows which app or service plays, so you can tell the dial apart from the Spotify dial: a browser gets YouTube red and Spotify gets green. Tick any of: the play button, the timeline and a small black-and-white logo; all three are on for a new dial.
-- **Streaming services**: in a browser or in the service's own app, the dial recognizes YouTube, Netflix, HBO Max, Paramount+, Viaplay, Videoland, SkyShowtime, F1 TV, MotoGP, WEC, Disney+, Apple TV and Prime Video. It then uses that service's color and small logo, and shows the episode on top with the series below in lighter grey. A browser is recognized by its active tab; when no service is found it counts as YouTube. When a service reports no episode (Netflix in a browser), the dial shows the service's name. Titles like "Watch Sheriff Country Season 1 Episode 8: Death & Taxes - Paramount+" are split into the episode (Death & Taxes) and the series (Sheriff Country).
+- **Streaming services**: in a browser or in the service's own app, the dial recognizes YouTube, Netflix, HBO Max, Paramount+, Viaplay, Videoland, SkyShowtime, F1 TV, MotoGP, WEC, Disney+, Apple TV, Prime Video, Ziggo GO, ESPN, KPN TV and Odido TV. It then uses that service's color and small logo, and shows the episode on top with the series below in lighter grey. A browser is recognized by its active tab; when no service is found it counts as YouTube. When a service reports no episode (Netflix in a browser), the dial shows the service's name. Titles like "Watch Sheriff Country Season 1 Episode 8: Death & Taxes - Paramount+" are split into the episode (Death & Taxes) and the series (Sheriff Country).
 - **Service logos**: the small white logo is made on your PC from the service's real logo, fetched once from the service's own site, Google's icon service (only the service's web address is sent) or Wikimedia Commons, and kept in `%APPDATA%\StanGameVolume\logos\services`. With **Look up pictures online** off, the plugin uses its own simple drawings.
 - **Episode pictures**: when a service gives no picture of its own (Paramount+, Netflix), the episode's still is looked up on TVmaze, a free public TV database (only the series name is sent), with the series poster as fallback. Turn it off under **Streaming** (Look up pictures online).
+- **Football matches**: when the title names a match (*Chelsea v Liverpool*, *Ajax - PSV*), the picture shows both clubs' badges side by side, and with the Picture style large on either side of the screen. With the Player and Picture styles a small scoreboard shows the clubs one above the other, each behind its goals (**1** Chelsea / **0** Liverpool), and before kick-off the start time, from ESPN's public scoreboard (nothing is sent but the request for today's matches). The score is shown a minute late, so a goal is not on the dial before it is on your screen; turn it off with **Score** under Streaming → Football. **Score in app colour** shows the goals in the service's colour (else white), and **Team colours** each club's name in its official colour (made lighter when it is too dark to read on black). The clubs are looked up on TheSportsDB, a free public sports database (only the club's name is sent); badges are kept in `%APPDATA%\StanGameVolume\teams`. Off with **Look up pictures online**.
 - **F1 TV, MotoGP and WEC**: the race on top (for example *Spanish GP*, *24 Hours of Le Mans*) and the session below (*Practice 1*, *Qualifying*, *Sprint*, *Race*, …), with the flag of the weekend's country as the picture (from flagcdn.com, only the country code is sent). Official names such as *Gran Premio Red Bull de España* become *Spanish GP*.
 - **Chrome extension**: Netflix tells Windows only "Netflix", and other services often little more than the page title. The Stream Deck Now Playing extension reads what is playing from the page of every service above and passes it on, so the dial (and the Windows media flyout) shows it; a service that already reports a proper title is left alone. It also makes **Next track** and **Previous track** work on these sites, which ignore the media keys themselves: next presses the site's own **Skip intro / recap / credits** button when it shows, and otherwise **Next episode**; previous starts the episode over. It ships inside the plugin (`VolumeLauncher/sdPlugin/chrome-extension`), and the plugin keeps a copy in `%LOCALAPPDATA%\Stream Deck Now Playing`, refreshed after every update. Chrome only loads such an extension by hand: in the dial's settings under **Chrome extension**, click **Open extension folder** (or **Copy folder path**), then in `chrome://extensions` turn on **Developer mode**, click **Load unpacked** and choose that folder. After an update, click **Reload** on the extension. The settings warn when Chrome reports only a service's name.
 - **When the app plays nothing**: **Player** shows the app in the same style, with the volume; **Classic** is the original look with icon, title and volume bar (where the logo as background and the bar color can also be chosen). You can set the volume before the app makes a sound; it applies as soon as it does.
@@ -67,7 +68,7 @@ Controls the volume of one app, such as Discord, Chrome or Spotify.
 
 ### System Volume (dial)
 
-Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device type (Speakers, Headphones), the device's name below it (turn off with **Device name**), and the volume. Each extra below has its own switch under **Extras**; all are on to start with.
+Controls the Windows volume: of the device in use (default), or of one device you choose under **Output**, so you can have a dial for your speakers and one for your headset side by side. The screen shows the device type (Speakers, Headphones), the device's name below it (turn off with **Device name**), and the volume. Each extra below has its own switch (Show what's playing under **Look**, the others under **Controls**); on a new dial only the microphone is on.
 
 - **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**, 5% for a new dial).
 - **Click, double-click, triple-click and hold** (also tap and long touch): mute, switch output device, fixed level, mute microphone, play/pause, next, previous, sound settings or nothing. Only the gestures of extras that are on are offered. Default: click = mute, double-click = switch output device, hold = fixed level.
@@ -75,14 +76,14 @@ Controls the Windows volume: of the device in use (default), or of one device yo
 - **Switch output device**: a gesture switches Windows to the next output device, for music, games and calls at once. Tick the devices to switch between; with none ticked it goes through all of them.
 - **Volume limit**: a highest volume per device, for example 60% for a headset. The dial stops there, and the volume goes back down when it is raised elsewhere (keyboard, Windows).
 - **Fixed level**: a gesture sets the volume to one level, for example 25%, and unmutes.
-- **Microphone**: a pressed turn sets the microphone level; while you turn, the dial shows the microphone (its icon, name and level), then the volume again.
+- **Microphone**: **Press and turn** set to **Microphone** sets the microphone level; while you turn, the dial shows the microphone (its icon, name and level), then the volume again.
 - **Device names**: under **Device names** you give each output device your own name, for example *AirPods* instead of *Realtek USB Audio*. It shows on every System dial and key. Left empty, the name Windows uses is shown. The type is always in English (*Luidsprekers* becomes *Speakers*).
 
 ### System Key (key)
 
 The System Volume dial as a key: the device in use with the volume and a volume bar, or what plays. The same extras (except the microphone level, which needs a dial) and gestures: click, double-click, triple-click and hold.
 
-**Display** (System Key, Output Device and Microphone): **Icon** (only the icon, large), **Icon + name**, or **Full** (name, icon and the volume with a bar, the other name, or the microphone level). **Name**: the device's name (Focusrite, AirPods, …) or its type (Speakers, Headphones).
+**Key** under **Look** (System Key, Output Device and Microphone): **Icon** (only the icon, large; the default for a new System Key), **Icon + name**, or **Full** (name, icon and the volume with a bar, the other name, or the microphone level). **Name**: the device's name (Focusrite, AirPods, …) or its type (Speakers, Headphones).
 
 ### Output Device (key)
 
@@ -102,7 +103,7 @@ A key with the logo, name and playtime of a game.
 
 - Without a chosen game the key **follows the game that is open**. Choose one game under **Game** and the key belongs to that game and can also **start** it (through Steam, Epic, Lunar Client or its .exe).
 - **Click**: start, minimize or show again. **Hold for 1 second**: close the game.
-- **Display**: show the name while playing, show the playtime while playing, and for a chosen game show its name while it is closed.
+- **Look**: show the name while playing, show the playtime while playing, and for a chosen game show its name while it is closed.
 - **Logo**: pick your own image (PNG, JPG or SVG) or an icon from the Stream Deck **Library**. On a key that follows the open game, the logo applies to the game that is open right now. The plugin keeps a copy in `%APPDATA%\StanGameVolume\logos`, so the logo stays when you move the file. The logo applies to every key and dial of that game.
 
 ### App Key (key)
@@ -112,7 +113,7 @@ A key with the icon and name of one app.
 - **While playing**: when the app plays something, the key shows it like the App Volume dial: the picture across the key (video thumbnail, episode still, album cover or the race weekend's flag), the title with the series, channel or artist below it in grey, and a timeline. The timeline can take the service's color and a small black-and-white logo shows the service (Netflix, YouTube, Spotify, …), each switchable. A small sign top right shows paused or muted. Turn it off with **Show what's playing**.
 - **Gestures**: click, double-click and hold each do what you choose: minimize / open, play / pause, next, previous, mute, mute microphone, close or nothing. Defaults: click minimizes or opens, double-click plays or pauses, hold closes. A closed app opens with any gesture. Set double-click to Nothing to make a click act at once.
 - **Close**: if the app keeps running in the system tray, like Discord, it is shut down completely after 3 seconds, unless a window is still open (for example a save prompt).
-- **Display**: with or without the name.
+- **Look**: with or without the name.
 
 ## Scarlett Switch
 
@@ -123,7 +124,7 @@ Switches a Focusrite Scarlett between speakers and headphones, from a key or a S
 
 Options:
 
-- **Status**: whether the Scarlett, Focusrite Control 2 and the MIDI port were found. Red means something is missing, with the reason.
+- **Focusrite** (at the bottom of the settings, the only part on the Speakers and Headphones keys): whether the Scarlett, Focusrite Control 2 and the MIDI port were found, with the reason when something is missing, plus the mixes, the start mode and MIDI below.
 - **Style** (dial): **Player**, in the style of the media and Spotify dials with the device name as title, or **Classic** with icon, title and volume bar. With Classic you choose the device or your own text as title.
 - **Speakers** / **Headphones** (dial): your own names, such as "Yamaha HS5" or "DT 1990 Pro".
 - **Custom icons** (Scarlett Switch): your own icon for speakers and for headphones, from a file or from the icons installed in Stream Deck (**Library**).
@@ -144,7 +145,7 @@ Options:
 
 - **Monitor**: which monitor the key controls, with your own name.
 - **Edit input**: per input your own name, the device connected to it (automatic, PC, PlayStation 5 Pro, Xbox, Switch, Steam Deck / handheld, laptop, Google TV, media player, other device or none, each with its own drawing and color) and your own icon from a file or the Library.
-- **Style**: **Basic**, **Tile** (bright while the display is connected) or **Icon only**, and whether text is shown on the key.
+- **Style**: **Basic**, **Tile** (bright while the display is connected; the default for a new key) or **Icon only**, and whether text is shown on the key.
 - **Second device**: keep the PC and the other displays awake while a second device (any input with a device other than PC) is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile.
 - **Disconnect while not on this PC**: see below.
 
@@ -183,7 +184,7 @@ Controls Discord itself, through Discord's own link (the one Discord's official 
 
 For anyone who hears a PlayStation 5 in OBS through a capture card with pass-through.
 
-- **PS5 Volume** (dial): turn to set how loud you hear the PlayStation. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Pressed turn** you set the Discord step, or choose 1% PlayStation steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
+- **PS5 Volume** (dial): turn to set how loud you hear the PlayStation. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% PlayStation steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
 - The dial looks like the Spotify dial: the name with **On** or **Off** below it, a speaker icon bottom left (crossed out when muted), the percentage bottom right and a PlayStation-blue bar. A small PlayStation logo sits in the corner of the tile. While the PlayStation is off, everything turns grey.
 - In the settings you turn the blue bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
 - The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognizes the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.

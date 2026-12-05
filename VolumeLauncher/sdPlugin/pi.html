@@ -3,40 +3,76 @@
 <head>
 <meta charset="utf-8">
 <style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
   .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  .opts { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
-  .opts label, .check { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-  .opts input, .check input { margin: 0; flex: none; }
-  .check { flex: 1; min-width: 0; }
-  details.fold { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  details.fold > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; list-style: none; }
-  details.fold > summary::before { content: '▸ '; }
-  details.fold[open] > summary::before { content: '▾ '; }
-  h5 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; }
-  .opts.three { grid-template-columns: 1fr 1fr 1fr; }
-  .side { margin-left: 6px; flex: none; }
-  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
-  .path { word-break: break-all; }
-  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
-  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; cursor: pointer; flex: none; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .row input.short { flex: 0 0 64px; }
+  .row .unit + button { margin-left: auto; }  /* a value with its unit, the button on the right */
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
-  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
-  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
-  .seg button + button { border-left: 1px solid #4a4a4a; }
-  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
-  .hide { display: none !important; }
-
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
   /* App picker: a list inside the panel. Stream Deck draws a long native drop-down empty, so no <select> here. */
   .picker { flex: 1; min-width: 0; }
   .pickbtn { width: 100%; margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; cursor: pointer; }
@@ -47,109 +83,125 @@
   .pickitem { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pickitem:hover { background: #4a4a4a; }
   .pickitem.on { color: #fff; background: #3a5a8a; }
-  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
+  .path { word-break: break-all; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  #libPanel iframe { height: 440px; }
 </style>
 </head>
 <body>
-  <!-- What the dial controls -->
-  <div id="gameRow" class="hide">
-    <h4 class="first">Game</h4>
-    <div class="row"><label>Game</label><select id="gameId"></select></div>
-  </div>
-  <div id="appRow">
-    <h4 class="first">App</h4>
-    <div class="row"><label>App</label><div class="picker"><button type="button" class="pickbtn" id="appBtn">Choose an app…</button>
-      <div class="picklist hide" id="appList"><input id="appSearch" placeholder="Search apps" autocomplete="off"><div class="pickitems" id="appItems"></div></div></div></div>
+  <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
+  <div id="gameRow" class="row hide"><label for="gameId">Game<span class="info" tabindex="0">i<span class="tip"><div><span>Current game</span><span>The game that is open right now</span></div><div><span>A game</span><span>Always that game, also while another one runs</span></div></span></span></label><select id="gameId"></select></div>
+  <div id="appRow" class="row"><span class="lbl">App</span><div class="picker"><button type="button" class="pickbtn" id="appBtn">Choose an app…</button>
+    <div class="picklist hide" id="appList"><input id="appSearch" placeholder="Search apps" autocomplete="off"><div class="pickitems" id="appItems"></div></div></div></div>
+  </details>
+
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="grp">Turning<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
+    <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row gameOnly"><label for="pressTurn">Press and turn</label>
+    <select id="pressTurn"><option value="balance">Game / Discord balance</option><option value="none">Nothing</option></select></div>
+  <div class="row appOnly"><span class="lbl">Press and turn</span><span class="fixed">Seek</span>
+    <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   </div>
 
-  <!-- How it looks -->
-  <h4>Display</h4>
-  <div class="row" id="titleRow"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
+  <div class="grp">Pressing the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Double-click</span><span>Set double- and triple-click to Nothing and a single click reacts a little faster</span></div><div><span>Favorite volume</span><span>Sets the volume you choose under Favorite volume below</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
+  <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
+  <div class="row"><label for="tripleAction">Triple-click</label><select id="tripleAction" class="gesture"></select></div>
+  <div class="row"><label for="holdAction">Hold</label><select id="holdAction" class="gesture"></select></div>
+  </div>
+
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
+  <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+  </div>
+
+  <div class="grp">Favorite volume<span class="info" tabindex="0">i<span class="tip">One favorite per game or app, shared by all its dials and keys.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl" id="favoriteFor">—</span><input type="number" id="favorite" class="short" min="0" max="100" placeholder="Not set"><span class="unit">%</span><button id="favoriteCurrent">Use current</button></div>
+  <div class="row gameOnly"><label class="check"><input type="checkbox" id="startFavorite">Start games at favorite volume<span class="hint">all dials</span></label></div>
+  <div class="row gameOnly"><label class="check"><input type="checkbox" id="rememberVolume">Remember volume per game<span class="hint">all dials</span></label></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
     <button value="app">Name</button><button value="custom">Custom text</button></div></div>
-  <div class="row hide" id="customTitleRow"><label>Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
-  <div class="row appOnly"><span class="lbl">Playing</span><div class="seg" data-group="mediaStyle">
+  <div class="row sub hide" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
+  <div class="row appOnly"><span class="lbl">Playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div><div><span>Compact</span><span>A small picture next to the title</span></div><div><span>Off</span><span>Only the volume, also while it plays</span></div></span></span></span><div class="seg" data-group="mediaStyle">
     <button value="player">Player</button><button value="background">Picture</button><button value="compact">Compact</button><button value="off">Off</button></div></div>
-  <div class="row appOnly"><span class="lbl">Not playing</span><div class="seg" data-group="idleStyle">
+  <div class="row appOnly"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Logo, name and a volume bar, like the PS5 dial</span></div><div><span>Classic</span><span>The old look, with the Logo and Bar choices below</span></div></span></span></span><div class="seg" data-group="idleStyle">
     <button value="player">Player</button><button value="classic">Classic</button></div></div>
   <div class="row" id="displayRow"><span class="lbl">Logo</span><div class="seg" data-group="display">
     <button value="icon">Icon</button><button value="background">Background</button></div></div>
   <div class="row" id="themeRow"><span class="lbl">Bar</span><div class="seg" data-group="theme">
     <button value="standard">White</button><button value="game">Game color</button></div></div>
-  <div class="row appOnly"><span class="lbl" title="Shows which app or service plays">Identify app</span><div class="opts three">
-    <label><input type="checkbox" id="accentPlay">Play button</label>
-    <label><input type="checkbox" id="accentTimeline">Timeline</label>
-    <label><input type="checkbox" id="accentLogo">Logo</label></div></div>
-  <p class="muted appOnly">Shows which app or service plays: its color on the play button and timeline (YouTube red, Spotify green, …) and its small logo.</p>
-
-  <!-- What the dial does -->
-  <h4>Controls</h4>
-  <div class="row"><label>Volume step</label>
-    <select id="step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <div class="row appOnly"><label>Seek step</label>
-    <select id="seekStep"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
-  <div class="row gameOnly"><label>Pressed turn</label>
-    <select id="pressTurn"><option value="balance">Game/Discord balance</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label>Click</label><select id="singleAction" class="gesture"></select></div>
-  <div class="row"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
-  <div class="row"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
-  <div class="row"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
-  <div class="row"><label>Tap screen</label><select id="tapAction" class="gesture touch"></select></div>
-  <div class="row"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
-  <p class="muted appOnly">Hold and turn: seek while something plays.</p>
-
-  <h4>Favorite volume</h4>
-  <div class="row"><span class="lbl" id="favoriteFor">—</span><input type="number" id="favorite" min="0" max="100" placeholder="Not set"><button id="favoriteCurrent" class="side">Use current</button></div>
-  <div class="row gameOnly"><label class="check"><input type="checkbox" id="startFavorite">Start games at favorite volume</label></div>
-
-  <!-- Games: shared by all Game Volume dials -->
-  <div class="gameOnly">
-    <h4>All games</h4>
-    <div class="row"><label class="check"><input type="checkbox" id="rememberVolume">Remember volume per game</label></div>
-
-    <details class="fold">
-    <summary id="libSummary">Game library</summary>
-    <p class="muted">Found through Steam, Epic, Xbox and Lunar Client. Changes show on every dial and key of the game.</p>
-    <div class="row"><label>Game</label><select id="editId"></select></div>
-    <div class="row"><label>Name</label><input type="text" id="customName"></div>
-    <div class="row"><span class="lbl">Logo</span><div class="file">
-      <span id="imageName">Automatic</span>
-      <button id="imageLib">Library</button><label class="btn" for="imageFile">File</label><button id="imageClear">Clear</button>
-      <input type="file" id="imageFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
-    <div id="libPanel" class="hide"></div>
-    <div class="row"><label class="check"><input type="checkbox" id="hidden">Not a game<span class="hint">no longer detected</span></label>
-      <button id="remove" class="side hide">Remove</button></div>
-
-    <h5>Add a game</h5>
-    <div class="row"><span class="lbl">Program</span><div class="file">
-      <span id="exeName">Choose its .exe</span><label class="btn" for="exeFile">Choose</label>
-      <input type="file" id="exeFile" accept=".exe"></div></div>
-    <div class="row hide" id="addRow"><label>Name</label><input type="text" id="addName" placeholder="e.g. Overwatch"><button id="add" class="side">Add</button></div>
-    </details>
-  </div>
-
-  <!-- Apps: online pictures and the Chrome extension, at the bottom -->
   <div class="appOnly">
-    <h4>Streaming</h4>
-    <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label></div>
-    <p class="muted">Episode pictures (TVmaze) and race flags (flagcdn.com). Only the series name or country is sent.</p>
+  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
+  </div>
+  </details>
 
-    <details class="fold" id="extensionFold">
-    <summary>Chrome extension</summary>
-    <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
+  <details class="section gameOnly" id="secLibrary"><summary><span class="sumTitle" id="libSummary">Game library<span class="info" tabindex="0">i<span class="tip"><div><span>Found</span><span>Through Steam, Epic, Xbox and Lunar Client</span></div><div><span>Changes</span><span>Show on every dial and key of the game</span></div><div><span>Not a game</span><span>No longer detected as a game</span></div></span></span></span><span class="sumState" id="libCount">· all dials</span></summary>
+  <div class="row"><label for="editId">Game</label><select id="editId"></select></div>
+  <div class="row"><label for="customName">Name</label><input type="text" id="customName"></div>
+  <div class="row"><span class="lbl">Logo</span><div class="file">
+    <span id="imageName">Automatic</span>
+    <button id="imageLib">Library</button><label class="btn" for="imageFile">File</label><button id="imageClear">Clear</button>
+    <input type="file" id="imageFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  <div id="libPanel" class="hide"></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="hidden">Not a game</label><button id="remove" class="hide">Remove</button></div>
+  <div class="grp">Add a game</div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Program</span><div class="file">
+    <span id="exeName">Choose its .exe</span><label class="btn" for="exeFile">Choose</label>
+    <input type="file" id="exeFile" accept=".exe"></div></div>
+  <div class="row hide" id="addRow"><label for="addName">Name</label><input type="text" id="addName" placeholder="e.g. Overwatch"><button id="add">Add</button></div>
+  </div>
+  </details>
+
+  <details class="section appOnly" id="secStreaming"><summary><span class="sumTitle">Streaming</span><span class="sumState">· all dials</span></summary>
+  <div class="grp">General</div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges and colours (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
+  </div>
+  <div class="grp">Football</div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="showScore">Score</label><span class="info left" tabindex="0">i<span class="tip">A small scoreboard with both clubs and their goals (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
+  <div class="row" id="scoreColorRow"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
+  <div class="row" id="teamColorsRow"><label class="check"><input type="checkbox" id="teamColors">Team colours</label><span class="info left" tabindex="0">i<span class="tip">Each club's name in its own colour (its official club colour, made lighter when it is too dark to read on black).</span></span></div>
+  </div>
+  <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
+  <details class="sub" id="extensionFold"><summary>Chrome extension</summary>
     <p class="muted">Shows the episode and picture of Netflix and other services in Chrome.</p>
     <ol class="steps">
       <li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li>
       <li>Click <b>Load unpacked</b> and choose the folder below.</li>
       <li>After a plugin update, click <b>Reload</b> on the extension.</li>
     </ol>
-    <div class="row"><button id="openExtension">Open folder</button><button id="copyExtension" class="side">Copy path</button></div>
+    <div class="row"><button id="openExtension">Open folder</button><button id="copyExtension">Copy path</button></div>
     <p class="muted path" id="extensionFolder"></p>
-    </details>
+  </details>
+  </details>
+
+  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing and touch of this dial</span></div><div><span>Look</span><span>Title, styles and app indicator of this dial</span></div><div><span>All</span><span>Both; the game or app, favorites and the shared settings stay</span></div></span></span></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
+  </details>
 
 <script src="iconlib.js"></script>
 <script>
-let ws, uuid, actionId = '', lib = [], selected = null, addExe = '', lastCurrent = null;
+let ws, uuid, actionId = '', lib = [], selected = null, addExe = '', lastCurrent = null, extensionToggled = false;
+const STORE = 'vlDial-';
 const $ = id => document.getElementById(id);
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
@@ -162,6 +214,12 @@ const filePath = v => {
   return decoded.replace(/\//g, '\\');
 };
 const baseName = p => p.split('\\').pop();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const RESET_QUESTIONS = {
+  controls: "Reset this dial's turning, pressing and touch to the suggested settings?",
+  look: "Reset this dial's title, styles and app indicator to the suggested settings?",
+  all: 'Reset all settings of this dial to the suggested defaults? The game or app, favorites and the settings for all dials stay.',
+};
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -185,18 +243,20 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
 function apply(p) {
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt']) $(k).checked = !!p[k];
+  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors']) $(k).checked = !!p[k];
+  scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
   $('extensionNeeded').classList.toggle('hide', !p.extensionNeeded);
-  if (p.extensionNeeded) $('extensionFold').open = true;
-  // Logo and slider color only apply to the Classic look.
+  if (p.extensionNeeded && !extensionToggled) { $('secStreaming').open = true; $('extensionFold').open = true; }
+  // Logo and bar color only apply to the Classic look.
   if (window.isAppDial) for (const r of ['displayRow', 'themeRow']) $(r).classList.toggle('hide', p.idleStyle !== 'classic');
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
   for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';
   $('startFavorite').checked = !!p.startFavorite;
-  $('favoriteFor').textContent = p.favoriteFor || 'No game open';
+  $('favoriteFor').textContent = p.favoriteFor || (window.isAppDial ? 'No app chosen' : 'No game open');
+  $('favoriteFor').title = $('favoriteFor').textContent;
   $('favorite').disabled = $('favoriteCurrent').disabled = !p.favoriteFor;
   if (document.activeElement !== $('favorite')) $('favorite').value = p.favorite == null ? '' : p.favorite;
   $('step').value = p.step;
@@ -215,7 +275,7 @@ function apply(p) {
   $('gameId').value = p.gameId || '';
 
   lib = p.library || [];
-  $('libSummary').textContent = `Game library (${lib.length})`;
+  $('libCount').textContent = `· ${lib.length} games · all dials`;
   // The game that is running now comes first and is selected whenever a new game starts.
   if (p.currentId && p.currentId !== lastCurrent) selected = p.currentId;
   lastCurrent = p.currentId || null;
@@ -241,14 +301,13 @@ function showGame() {
   $('remove').classList.toggle('hide', !g.exe);  // only games you added yourself
 }
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
 document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send({ [s.dataset.group]: b.value });
 })));
-for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
-  $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
+for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors'])
+  $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
+function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
 const GESTURES = [['mute', 'Mute'], ['micmute', 'Mute microphone'], ['window', 'Minimize / open'], ['close', 'Close'], ['favorite', 'Favorite volume'], ['none', 'Nothing']];
@@ -270,6 +329,7 @@ $('copyExtension').addEventListener('click', () => {
   const fallback = () => { const t = document.createElement('textarea'); t.value = path; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
   if (navigator.clipboard) navigator.clipboard.writeText(path).then(done, fallback); else fallback();
 });
+$('extensionFold').querySelector('summary').addEventListener('click', () => { extensionToggled = true; });
 $('startFavorite').addEventListener('change', () => send({ startFavorite: $('startFavorite').checked }));
 $('step').addEventListener('change', () => send({ step: $('step').value }));
 $('seekStep').addEventListener('change', () => send({ seekStep: $('seekStep').value }));
@@ -309,7 +369,6 @@ $('appItems').addEventListener('click', e => {
 
 $('gameId').addEventListener('change', () => send({ gameId: $('gameId').value }));
 
-
 $('editId').addEventListener('change', () => { selected = $('editId').value; showGame(); });
 $('customName').addEventListener('change', () => edit({ customName: $('customName').value.trim() }));
 $('hidden').addEventListener('change', () => edit({ hidden: $('hidden').checked }));
@@ -332,6 +391,33 @@ $('add').addEventListener('click', () => {
   addExe = ''; $('addName').value = ''; $('exeName').textContent = 'Choose its .exe';
   $('addRow').classList.add('hide');
 });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+let resetWhat = null;
+function askReset(what) {
+  resetWhat = what;
+  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
+  $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
+  $('resetConfirm').classList.toggle('hide', !what);
+}
+for (const b of document.querySelectorAll('button.reset'))
+  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
+$('resetNo').addEventListener('click', () => askReset(null));
+$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
+
+// Open and closed sections are remembered on this computer.
+for (const d of document.querySelectorAll('details.section[id]')) {
+  const saved = localStorage.getItem(STORE + d.id);
+  if (saved !== null) d.open = saved === '1';
+  d.addEventListener('toggle', () => { try { localStorage.setItem(STORE + d.id, d.open ? '1' : '0'); } catch { } });
+}
 </script>
 </body>
 </html>

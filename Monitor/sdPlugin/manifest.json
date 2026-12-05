@@ -3,7 +3,7 @@
   "Name": "Monitor",
   "Author": "Stan",
   "Description": "Switch between the inputs of a monitor with one key.",
-  "Version": "1.1.0.0",
+  "Version": "1.2.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Monitor",

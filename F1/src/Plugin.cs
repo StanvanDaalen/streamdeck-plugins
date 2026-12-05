@@ -1360,6 +1360,25 @@ internal sealed class Plugin
                 ? Math.Clamp(v, min, max) : fallback;
         static string? Id(JsonNode n) => n.ToString() is { Length: > 0 } s ? s : null;
 
+        // Reset to defaults: the panel names the settings of that part; each goes back to its value in a fresh
+        // F1Settings and then through the switch below, so changing it has the same effect as choosing it.
+        if (p["reset"] is JsonArray resetKeys)
+        {
+            var fresh = JsonSerializer.SerializeToNode(new F1Settings())!.AsObject();
+            p.Remove("reset");
+            foreach (var name in resetKeys.Select(k => k?.ToString()).OfType<string>())
+            {
+                if (name is "Group" or "AppKey" or "BridgeIp" or "SavePlaces") continue; // pairing and positions never reset
+                p[name] = fresh[name] switch
+                {
+                    null => "",
+                    JsonArray list => string.Join(", ", list.Select(x => x?.ToString())),
+                    var value => value.DeepClone(),
+                };
+            }
+            Store.Log("reset: " + string.Join(", ", resetKeys));
+        }
+
         foreach (var (key, v) in p.ToList())
         {
             if (v == null) continue;

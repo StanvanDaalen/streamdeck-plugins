@@ -35,9 +35,36 @@ public static class StreamingServices
         new("disney", "Disney+", "#1F80E0", new[] { "Disney+", "Disney Plus" }, new[] { "disneyplus", "disney" }),
         new("appletv", "Apple TV", null, new[] { "Apple TV+", "Apple TV" }, new[] { "appletv" }),
         new("prime", "Prime Video", "#1A98FF", new[] { "Prime Video", "Amazon Prime Video" }, new[] { "primevideo", "amazonprimevideo" }),
+        // Dutch TV and sport: football matches get both clubs' badges (Matches).
+        new("ziggo", "Ziggo GO", "#FF5F00", new[] { "Ziggo GO", "Ziggo Sport", "Ziggo" }, new[] { "ziggogo" }),
+        new("espn", "ESPN", "#EC1C24", new[] { "ESPN Watch", "ESPN" }, new[] { "espn" }),
+        new("kpn", "KPN TV", "#00C300", new[] { "KPN TV", "KPN iTV", "KPN" }, new[] { "kpntv" }),
+        new("odido", "Odido TV", null, new[] { "Odido TV", "Odido" }, new[] { "odidotv" }),
     };
 
     public static readonly StreamingService YouTube = All[0];
+
+    // The services' web addresses, for tabs whose title does not name the service (Prime Video: "Chelsea v Liverpool kijken").
+    private static readonly (Regex Host, string Id)[] Hosts =
+    {
+        (new(@"(^|\.)youtube\.com|(^|\.)youtu\.be"), "youtube"), (new(@"(^|\.)netflix\.com"), "netflix"),
+        (new(@"(^|\.)(hbomax|max)\.com"), "hbomax"), (new(@"(^|\.)paramountplus\.com"), "paramount"),
+        (new(@"(^|\.)viaplay\.\w+"), "viaplay"), (new(@"(^|\.)videoland\.com"), "videoland"),
+        (new(@"(^|\.)skyshowtime\.com"), "skyshowtime"), (new(@"(^|\.)disneyplus\.com"), "disney"),
+        (new(@"^tv\.apple\.com"), "appletv"), (new(@"(^|\.)primevideo\.com|(^|\.)amazon\.(com|nl|de|co\.uk)"), "prime"),
+        (new(@"(^|\.)ziggogo\.tv"), "ziggo"), (new(@"(^|\.)espn\.(nl|com)"), "espn"),
+        (new(@"(^|\.)kpn\.com"), "kpn"), (new(@"(^|\.)odido\.nl"), "odido"),
+        (new(@"^f1tv\.formula1\.com"), "f1tv"), (new(@"(^|\.)motogp\.com"), "motogp"), (new(@"(^|\.)fiawec\.(tv|com)"), "wec"),
+    };
+
+    /// <summary>The service of a web address (the browser's address bar), or null.</summary>
+    public static StreamingService? ForUrl(string url)
+    {
+        var host = Regex.Match(url, @"^(?:\w+://)?(?<h>[^/:?#\s]+)").Groups["h"].Value.ToLowerInvariant();
+        if (host.Length == 0) return null;
+        var id = Hosts.FirstOrDefault(h => h.Host.IsMatch(host)).Id;
+        return id == null ? null : All.FirstOrDefault(s => s.Id == id);
+    }
 
     private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi" };
 
@@ -68,10 +95,18 @@ public static class StreamingServices
         // (so F1 TV in front does not make a paused Paramount+ episode look like F1). 3. A title that signs with the
         // service ("… - Paramount+", "Netflix: …"). 4. Any window's tab. 5. The service named anywhere in the text,
         // last so an episode called "Max" is not HBO Max.
+        // Tabs that do not name their service (Prime Video) are known by their address: the page that shows what
+        // plays, else any page in front on a known service other than YouTube.
+        var pages = BrowserTabs.ActivePages(app);
+        StreamingService? byUrl = null;
+        if (playing != null && pages.FirstOrDefault(p => p.Title == playing) is { } shown) byUrl = ForUrl(shown.Url);
+        var anyUrl = pages.Select(p => ForUrl(p.Url)).FirstOrDefault(s => s != null && s != YouTube);
         return (playing != null ? InText(playing) : null)
             ?? (playingTab != null ? InText(playingTab) : null)
+            ?? byUrl
             ?? Signed(m.Title) ?? Signed(m.Artist)
             ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
+            ?? anyUrl
             ?? InText(m.Artist) ?? InText(m.Title)
             ?? YouTube;
     }
@@ -144,22 +179,30 @@ public static class StreamingServices
         return m with { Title = title, Artist = artist, Season = season, Episode = number };
     }
 
-    /// <summary>F1 TV also streams Formula 2 and 3: those get their own colour (F2 blue, F3 orange, from their logos).</summary>
-    public static string? SeriesColor(StreamingService s, MediaInfo m)
+    /// <summary>F1 TV also streams Formula 2 and 3: "f2" or "f3" for those (own colour and logo), otherwise null.</summary>
+    public static string? Series(StreamingService s, MediaInfo m)
     {
         if (s.Id != "f1tv") return null;
         var text = $"{m.RawTitle} {m.Title} {m.Artist}";
-        if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "#0098D8";
-        if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "#E05000";
+        if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "f2";
+        if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "f3";
         return null;
     }
+
+    /// <summary>F2 blue and F3 orange, from their logos; null for anything else.</summary>
+    public static string? SeriesColor(StreamingService s, MediaInfo m) => Series(s, m) switch
+    {
+        "f2" => "#0098D8",
+        "f3" => "#E05000",
+        _ => null,
+    };
 
     // Sessions, most specific first: "Sprint Qualifying" before "Sprint" and "Qualifying", "Race" last.
     // Also the Dutch names F1 TV uses in Dutch ("Vrije training 3", "Kwalificatie", "Sprintkwalificatie").
     private static readonly (Regex Pattern, string Name)[] Sessions =
     {
         (new(@"sprint\s*(qualifying|shootout|kwalificatie)|\bSQ\b", RegexOptions.IgnoreCase), "Sprint Qualifying"),
-        (new(@"\bsprint\b", RegexOptions.IgnoreCase), "Sprint"),
+        (new(@"\bsprint(?:race)?\b", RegexOptions.IgnoreCase), "Sprint"), // Dutch F1 TV: "F2 Sprintrace"
         (new(@"\bhyperpole\b", RegexOptions.IgnoreCase), "Hyperpole"),
         (new(@"\b(pre[\s-]?(race|qualifying|sprint)(\s*show)?|grid\s*walk|build[\s-]?up)\b", RegexOptions.IgnoreCase), "Pre-race"),
         (new(@"\b(post[\s-]?race(\s*show)?|press\s*conference)\b", RegexOptions.IgnoreCase), "Post-race"),
@@ -167,7 +210,7 @@ public static class StreamingServices
         (new(@"\bwarm[\s-]?up\b", RegexOptions.IgnoreCase), "Warm Up"),
         (new(@"\b(qualifying|quali|kwalificatie|Q[12])\b", RegexOptions.IgnoreCase), "Qualifying"),
         (new(@"\b(?:free\s*)?practice\s*(?<n>\d)|\bvrije\s*training\s*(?<n>\d)|\bFP\s*(?<n>\d)\b|\b(?:practice|vrije\s*training)\b", RegexOptions.IgnoreCase), "Practice"),
-        (new(@"\b(race|feature\s*race)\b", RegexOptions.IgnoreCase), "Race"),
+        (new(@"\b(race|feature\s*race|hoofdrace|featurerace)\b", RegexOptions.IgnoreCase), "Race"),
     };
 
     // "Spanish Grand Prix", "6 Hours of Spa-Francorchamps", "24 Hours of Le Mans", "Qatar 1812 km", "Lone Star Le Mans".
@@ -233,9 +276,10 @@ public static class StreamingServices
                 break;
             }
 
-        // Support series on the same service keep their name with the session: "F2 Sprint", "Moto3 Race".
-        if (session.Length > 0 && Regex.Match(text, @"\b(?:(?<c>Moto[23])|(?:Formula|Formule|FIA)\s*(?<n>[23])|F(?<n>[23]))\b", RegexOptions.IgnoreCase) is { Success: true } cls)
-            session = (cls.Groups["c"].Success ? cls.Groups["c"].Value.Replace("moto", "Moto") : $"F{cls.Groups["n"].Value}") + " " + session;
+        // Moto2 and Moto3 keep their class with the session ("Moto3 Race"). F2 and F3 do not: their own logo and
+        // colour already say it, so the session is just "Sprint", like F1.
+        if (session.Length > 0 && Regex.Match(text, @"\bMoto[23]\b", RegexOptions.IgnoreCase) is { Success: true } cls)
+            session = cls.Value.Replace("moto", "Moto").Replace("MOTO", "Moto") + " " + session;
 
         string evt = "";
         if (Event.Match(text) is { Success: true } em)

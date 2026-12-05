@@ -73,14 +73,25 @@
     ['[data-testid*="title" i]:not([data-testid*="subtitle" i])', '[data-testid*="subtitle" i]'],
   ];
 
+  // Player menus and badges whose names contain "title" but name no video: the captions menu ("Subtitles CC"),
+  // audio tracks, Prime Video's "Entitled" badge.
+  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|untertitel|sous-titres|entitled)\b/i;
+  const titleText = el => { const t = usable(el?.textContent); return t && !NOT_A_TITLE.test(t) ? t : ''; };
+
+  // Prime Video empties or removes its overlay while the controls are hidden, which happens when the window loses
+  // focus (clicking on another monitor). The title read from it stays right for the rest of this page.
+  let overlaySeen = null; // { page, info }
+
   function fromOverlay() {
     for (const [t, s] of OVERLAYS) {
-      const title = usable(document.querySelector(t)?.textContent);
+      const title = titleText(document.querySelector(t));
       if (!title) continue;
-      const sub = usable(document.querySelector(s)?.textContent);
-      return sub ? { title: sub, artist: title } : { title, artist: '' };
+      const sub = titleText(document.querySelector(s));
+      const info = sub && sub !== title ? { title: sub, artist: title } : { title, artist: '' };
+      overlaySeen = { page: location.href, info };
+      return info;
     }
-    return null;
+    return overlaySeen && overlaySeen.page === location.href ? overlaySeen.info : null;
   }
 
   // Elements named like a title near the playing video (works for players not listed above).
@@ -88,11 +99,14 @@
     let root = video;
     for (let i = 0; i < 8 && root.parentElement && root.parentElement !== document.body; i++) root = root.parentElement;
     const names = el => `${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('data-testid') || ''} ${el.getAttribute('data-uia') || ''}`;
-    const all = [...root.querySelectorAll('*')].filter(el => el.children.length <= 3 && !el.closest('button') && usable(el.textContent));
-    const sub = all.find(el => /sub-?title|episode|secondary/i.test(names(el)));
-    const title = all.find(el => /title/i.test(names(el)) && !/sub-?title/i.test(names(el)));
+    // "title" as a word in the name ("player-title", not "entitled"); menus for captions and audio do not count.
+    const menu = /subtitles|captions?|timedtext|(^|[^a-z])(cc|menu|audio)([^a-z]|$)/i;
+    const all = [...root.querySelectorAll('*')].filter(el => el.children.length <= 3 && !el.closest('button, [role="menu"], [role="dialog"]')
+      && titleText(el) && !menu.test(names(el)));
+    const sub = all.find(el => /(^|[^a-z])(sub-?title|episode|secondary)/i.test(names(el)));
+    const title = all.find(el => /(^|[^a-z])title/i.test(names(el)) && !/sub-?title/i.test(names(el)));
     if (!title) return null;
-    const t = usable(title.textContent), s = sub && sub !== title ? usable(sub.textContent) : '';
+    const t = titleText(title), s = sub && sub !== title ? titleText(sub) : '';
     return s && s !== t ? { title: s, artist: t } : { title: t, artist: '' };
   }
 
@@ -141,6 +155,8 @@
     const m = navigator.mediaSession?.metadata;
     if (!m || m === ours) return false;
     const title = clean(m.title);
+    // Not a title at all (left behind by an older version of this script: "Subtitles Cc" / "Entitled").
+    if (NOT_A_TITLE.test(title) || NOT_A_TITLE.test(clean(m.artist))) return false;
     const siteName = clean(meta('og:site_name')) || host.replace(/^www\./, '').split('.')[0];
     return title.length > 1 && !new RegExp(`^${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(title)
       && title.toLowerCase() !== host && (clean(m.artist).length > 0 || m.artwork.length > 0);
@@ -383,5 +399,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.4.1'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.4.3'; // to check which version runs in a tab
 })();

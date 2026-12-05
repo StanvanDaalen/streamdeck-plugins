@@ -27,6 +27,12 @@ public sealed class GlobalSettings
     public bool Balance { get; set; } = true;
     /// <summary>Look up episode pictures on TVmaze for series whose service shows none.</summary>
     public bool EpisodeArt { get; set; } = true;
+    /// <summary>Football matches: the score below the clubs (from ESPN, a minute late).</summary>
+    public bool ShowScore { get; set; } = true;
+    /// <summary>Football: the goals in the service's colour (Prime blue, …) instead of white.</summary>
+    public bool ScoreColor { get; set; } = true;
+    /// <summary>Football: each club's name in its own colour (taken from its badge) instead of white.</summary>
+    public bool TeamColors { get; set; } = true;
     public Dictionary<string, float> GameVolumes { get; set; } = new();
     /// <summary>Highest volume (0-1) per output device id, for System Volume dials and keys with the limit on.</summary>
     public Dictionary<string, float> DeviceLimits { get; set; } = new();

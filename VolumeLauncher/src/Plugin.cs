@@ -258,22 +258,53 @@ internal sealed partial class Plugin
 
     /// <summary>
     /// Settings version 2 changed defaults: volume step 5% (was 2%) and all three app identifiers on (was only the play
-    /// button). A dial or key set up before keeps how it worked: its missing values get the old defaults, written once.
+    /// button). Version 3 made the user's own setup the default: App Volume gestures (click play/pause, double-click next,
+    /// hold mute, tap fullscreen, long touch minimize/open), the System extras off except the microphone, and the System
+    /// key showing only its icon. A dial or key set up before keeps how it worked: its missing values get the old
+    /// defaults, written once. Keep the defaults in step with GestureDefault, Feature and KeyStyle (PluginSystem.cs);
+    /// the settings pages show what SendPi reports, so they hold no copy.
     /// </summary>
-    private const int SettingsVersion = 2;
+    private const int SettingsVersion = 3;
 
     private static bool UpgradeSettings(Ctx c)
     {
-        if (c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= SettingsVersion) return false;
+        int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+        if (version >= SettingsVersion) return false;
         if (c.Settings.Count > 0)
         {
-            if (c.Settings["step"] == null) c.Settings["step"] = "2";
-            var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
-            foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
-                if (c.Settings[key] == null) c.Settings[key] = old == choice;
+            if (version < 2)
+            {
+                if (c.Settings["step"] == null) c.Settings["step"] = "2";
+                var old = c.Settings["accent"] is JsonValue a && a.TryGetValue<string>(out var s) ? s : "play";
+                foreach (var (key, choice) in new[] { ("accentPlay", "play"), ("accentTimeline", "timeline"), ("accentLogo", "logo") })
+                    if (c.Settings[key] == null) c.Settings[key] = old == choice;
+            }
+            if (c.Action == AppAction)
+                foreach (var (key, value) in new[] { ("singleAction", "mute"), ("doubleAction", "window"), ("tripleAction", "previous"),
+                                                      ("holdAction", "close"), ("tapAction", "dial"), ("touchHoldAction", "dial") })
+                    c.Settings[key] ??= value;
+            if (c.Action is SystemAction or SystemKeyAction)
+                foreach (var key in new[] { "featureMedia", "featureSwitch", "featureLimit", "featurePreset" })
+                    c.Settings[key] ??= true;
+            if (c.Action == SystemKeyAction) c.Settings["keyStyle"] ??= "full";
         }
         c.Settings["v"] = SettingsVersion;
         return true;
+    }
+
+    // Reset to defaults: the keys of each part of the settings pages. Clearing them brings back the defaults; "v" stays,
+    // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
+    private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
+        "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
+        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName" };
+
+    private static bool ResetPart(JsonObject settings, string part)
+    {
+        bool changed = false;
+        foreach (var key in part == "controls" ? ResetControls : part == "look" ? ResetLook : part == "all" ? ResetControls.Concat(ResetLook) : [])
+            changed |= settings.Remove(key);
+        return changed;
     }
 
     /// <summary>
@@ -281,7 +312,10 @@ internal sealed partial class Plugin
     /// or Spotify. Apple TV has a logo but no colour, so its play button and timeline stay white.
     /// </summary>
     private static (string? Color, string? Badge) AppIdentity(string app, MediaInfo m) =>
-        m.Service is { } s ? (StreamingServices.SeriesColor(s, m) ?? s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
+        // F2 and F3 on F1 TV show their own colour and logo instead of F1 TV's.
+        m.Service is { } s ? StreamingServices.Series(s, m) is { } series
+            ? (StreamingServices.SeriesColor(s, m), ServiceLogos.TryGet(series, G.EpisodeArt) ?? $"images/media/badge-{series}.svg")
+            : (s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
         : app.Equals("spotify", StringComparison.OrdinalIgnoreCase) ? ("#1ED760", ServiceLogos.TryGet("spotify", G.EpisodeArt) ?? "images/media/badge-spotify.svg")
         : (null, null);
 
@@ -450,11 +484,12 @@ internal sealed partial class Plugin
         var items = new Dictionary<string, JsonObject>
         {
             ["playIcon"] = new() { ["value"] = Icons.Get(m.Playing ? "pause" : "play", show.Play ? appColor : null) },
-            // Live: a red "LIVE" while it plays (nothing while paused: the play icon already says so), and how far
-            // behind live you watch once you rewound.
+            // Live: "LIVE" while it plays (nothing while paused: the play icon already says so), and how far
+            // behind live you watch once you rewound. It takes the timeline's colour (F2 blue, F3 orange, WEC
+            // blue, …) when the timeline is coloured, and red otherwise.
             // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
             ["time"] = m.Live
-                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
+                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = show.Timeline && appColor != null ? appColor : LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["duration"] = m.Live
                 ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
@@ -470,12 +505,31 @@ internal sealed partial class Plugin
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
         if (style is "player" or "background")
-            items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null ? 1 : 0 };
+            items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null && !(style == "player" && m.MatchArt) ? 1 : 0 };
         if (style is "player" or "background")
         {
             // A live stream has nothing before or after it: no previous and next there.
             items["prevIcon"] = new() { ["value"] = Icons.Get("previous"), ["opacity"] = m.Live ? 0 : m.CanPrevious ? 1 : 0.35 };
             items["nextIcon"] = new() { ["value"] = Icons.Get("next"), ["opacity"] = m.Live ? 0 : m.CanNext ? 1 : 0.35 };
+        }
+        // Football with a score: a small scoreboard, goals in a bold column and both clubs in white, instead of title
+        // and grey subtitle. A short message (Paused, Next, …) still takes the top line.
+        if (style is "player" or "background")
+        {
+            var board = c.Overlay == null ? m.Scoreboard : null;
+            // The goals in the service's colour (Prime blue, …), so they stand apart from the names.
+            var goalColor = G.ScoreColor && appColor != null ? appColor : "#FFFFFF";
+            items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
+            // Optionally each club's name in its own colour (from its badge).
+            string NameColor(string? club) => G.TeamColors && club != null && Matches.TeamColor(club) is { } tc ? tc : "#FFFFFF";
+            items["homeName"] = new() { ["value"] = board?.Home ?? "", ["color"] = NameColor(board?.Home), ["opacity"] = board != null ? 1 : 0 };
+            items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
+            items["awayName"] = new() { ["value"] = board?.Away ?? "", ["color"] = NameColor(board?.Away), ["opacity"] = board != null ? 1 : 0 };
+            if (board != null)
+            {
+                lineText = new JsonObject { ["value"] = "" };
+                m = m with { Artist = "" };
+            }
         }
         switch (style)
         {
@@ -841,8 +895,24 @@ internal sealed partial class Plugin
         if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
             ChromeExtension.NeedsLoading = info.Artist.Length == 0 && service.TitleNames.Any(n => n.Equals(info.Title.Trim(), StringComparison.OrdinalIgnoreCase));
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
+        // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
+        // the score below the clubs ("1-0", or the kick-off time before it starts).
+        bool sport = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null;
+        var match = sport ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
+        // The site may report no match name at all (Prime Video's player menus), while its tab does: "Chelsea v Liverpool kijken".
+        bool fromTab = false;
+        if (sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido")
+            fromTab = (match = Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray())) != null;
+        if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
+            // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").
+            info = System.Text.RegularExpressions.Regex.Match(score ?? "", @"^(\d+)-(\d+)$") is { Success: true } goals
+                ? info with { Title = $"{goals.Groups[1].Value} {teams.Home}", Artist = $"{goals.Groups[2].Value} {teams.Away}",
+                              Scoreboard = (goals.Groups[1].Value, teams.Home, goals.Groups[2].Value, teams.Away) }
+                : info with { Title = $"{teams.Home} v {teams.Away}", Artist = score ?? "" };
+        if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
+            info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim, MatchArt = true };
         // Motorsport: the flag of the race weekend's country.
-        if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
+        else if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
         // No picture from the service (Paramount+, …): the episode's still from TVmaze.
         else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && service != StreamingServices.YouTube
@@ -1015,6 +1085,8 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (UpgradeSettings(ctx))
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctx.Id, ["payload"] = ctx.Settings.DeepClone() });
                 await RenderAsync(ctx);
                 break;
             case "dialRotate":
@@ -1310,13 +1382,14 @@ internal sealed partial class Plugin
             });
             return;
         }
-        bool perAction = false, library = false, artChanged = false;
+        bool perAction = p["reset"]?.GetValue<string>() is { } part && ResetPart(c.Settings, part), library = false, artChanged = false;
         var editId = p["editId"]?.GetValue<string>() ?? _game?.Entry.Id;
         foreach (var (key, node) in p.ToList())
         {
             if (node is not JsonValue v) continue;
             switch (key)
             {
+                case "reset": break;
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
@@ -1343,6 +1416,9 @@ internal sealed partial class Plugin
                 case "rememberVolume": G.RememberVolume = v.GetValue<bool>(); break;
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
+                case "showScore": G.ShowScore = v.GetValue<bool>(); break;
+                case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
+                case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1440,6 +1516,9 @@ internal sealed partial class Plugin
                 ["rememberVolume"] = G.RememberVolume,
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
+                ["showScore"] = G.ShowScore,
+                ["scoreColor"] = G.ScoreColor,
+                ["teamColors"] = G.TeamColors,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,

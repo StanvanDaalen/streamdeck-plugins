@@ -17,6 +17,49 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.77 (2026-12-05)
+
+### New
+
+- **Volume & Launcher**: football matches show both clubs' badges on App Volume (only the two badges as the picture, home top left and away bottom right, large on either side with the Picture style, and on the App Key), looked up on TheSportsDB. Works on Prime Video, Viaplay, Videoland, Ziggo GO, ESPN, KPN TV and Odido TV.
+- **Volume & Launcher**: football matches show a small scoreboard on App Volume (Player and Picture styles): the clubs one above the other, each behind its goals in a bold column ("1 Chelsea" / "0 Liverpool"), in the service's colour or white (**Score in app colour**), and each club's name in its own colour (**Team colours**, the club's official colour from TheSportsDB, made lighter when too dark for a black dial), from ESPN's public scoreboard; before kick-off the match and its start time. The score is shown a minute late, so it does not give a goal away before you see it; **Score** under Streaming → Football turns it off.
+- **Volume & Launcher**: App Volume recognises Ziggo GO, ESPN, KPN TV and Odido TV, with their colour and logo; the Chrome extension also reads what plays on these sites.
+
+### Improved
+
+- **Volume & Launcher**: the **Streaming** settings are split into **General** (pictures) and **Football** (Score, Score in app colour, Team colours), with the Chrome extension below.
+- **Volume & Launcher**: the **● LIVE** on an App Volume dial takes the colour of the timeline, so F2 is blue, F3 orange and WEC blue; without a coloured timeline it stays red.
+- **Volume & Launcher**: F2 and F3 on F1 TV show their own logo instead of F1 TV's, on the App Volume dial and the App Key, and the App Key also takes their colour.
+
+### Fixed
+
+- **Volume & Launcher**: Prime Video in a browser is recognised by its web address (its tab title does not name it), so it gets Prime's blue instead of YouTube red; the same for the other services.
+- **Volume & Launcher**: a Prime Video stream no longer turns into "Subtitles CC / Entitled" on App Volume when you click on another monitor: the Chrome extension keeps the title it read from the player and no longer takes caption menus or badges for a title.
+- **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race. F2 and F3 show just the session (*Sprint*), like F1: their logo and colour already say which series it is.
+
+## 1.1.76 (2026-12-05)
+
+### New
+
+- **PlayStation 5 for OBS**: **Reset to defaults** section to reset Controls, Look or All of a dial, with a Reset / Cancel question first; the OBS sources stay.
+- **Scarlett Switch**: **Reset to defaults** section to reset Controls, Look or All, with a Reset / Cancel question first; the Focusrite settings stay.
+- **Monitor**: **Reset to defaults** section to reset Controls, Look or All of a key, with a Reset / Cancel question first; the monitor and its inputs stay.
+- **Volume & Launcher**: **Reset to defaults** section on every dial and key (Controls, Look, All), with a Reset / Cancel question first; the game or app, favorites, device names and other shared settings stay.
+- **F1 Race Control**: **Reset to defaults** section on the keys and dials with several settings, for General and/or Controls, with a Reset / Cancel question first; the settings are shared by all F1 keys, and the Hue pairing and window positions stay.
+
+### Improved
+
+- **PlayStation 5 for OBS**: settings in the same style as Better Spotify Dial and Discord Control: foldable **Controls** (Turning, Pressing the dial, Touch screen), **Look**, **Reset to defaults** and **OBS** (with its status in the title; it only opens by itself when OBS runs but is not connected). **Turn** and **Press and turn** show their step right behind them, **Default volume** only shows when a gesture uses it, and the explanations sit in (i) tips.
+- **Scarlett Switch**: settings in the same style as Better Spotify Dial and Discord Control: foldable **Controls** (Turning with the volume step behind **Turn**, Pressing the dial, Touch screen), **Look** (style, title, and name and icon per device), **Reset to defaults** and **Focusrite** at the bottom (status, mixes, start mode and MIDI; it opens by itself only when the Scarlett is not connected). The Speakers and Headphones keys show only the Focusrite part.
+- **Monitor**: settings in the same style as Better Spotify Dial and Discord Control: foldable **General** (monitor and its name), **Controls** (Pressing, Second device and Windows groups), **Look** (Basic | Tile | Icon only), **Inputs** (which inputs to switch between, and Edit input) and **Reset to defaults**; the explanations sit in (i) tips.
+- **Monitor**: new keys start with the **Tile** style. Keys you already set up keep their own style.
+- **Volume & Launcher**: all three settings pages (Game and App Volume, the System dial and keys, Game and App Key) in the same style as Better Spotify Dial and Discord Control: foldable **General**, **Controls** (Turning, Pressing the dial, Touch screen, plus Favorite volume or Volume), **Look**, the shared lists (**Game library**, **Streaming**, **Device names**) and **Reset to defaults**. **Turn** shows the volume step right behind it, **Pressed turn** is now **Press and turn** (with the seek step behind it), and the explanations sit in (i) tips.
+- **Volume & Launcher**: new suggested settings for new dials and keys: App Volume click = play/pause, double-click = next, hold = mute, tap = fullscreen, long touch = minimize/open; System Volume with only the microphone extra on; System Key showing only its icon. Dials and keys you already set up keep working exactly as before.
+- **F1 Race Control**: settings in the same style as the other plugins: foldable **General**, **Controls**, **Window positions**, **Reset to defaults**, **Philips Hue** (paired or not in the title; it opens by itself while the bridge still needs pairing) and **Apps** (MultiViewer and Ultimate F1 Viewer status, on F1 Mode) at the bottom. Keys with only a few settings show them as plain headings without folding or group lines, and keys without settings simply say what they do. What each key does and the explanations of the settings sit in (i) tips instead of text under every setting, and the Live delay dial reads **Turn**, **Click** and **Tap** like the other dials.
+- **F1 Race Control**: new suggested values for a new install: volume step 2% and a start delay of 40 seconds. Your own settings stay as they are.
+- **Better Spotify Dial**: **Gaming** (lowering Spotify while you game) is its own section after **Playlists** instead of part of Controls, with its own **Gaming** button under Reset to defaults.
+- **All plugins**: the (i) in a section title shows a lowercase i instead of an I. Volume & Launcher: the **Favorite volume** field is shorter, with **Use current** on the right.
+
 ## 1.1.75 (2026-12-05)
 
 ### New

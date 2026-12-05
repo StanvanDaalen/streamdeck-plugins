@@ -3,156 +3,177 @@
 <head>
 <meta charset="utf-8">
 <style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
   .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  .opts { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
-  .opts label, .check { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-  .opts input, .check input { margin: 0; flex: none; }
-  .check { flex: 1; min-width: 0; }
-  details.fold { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  details.fold > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; list-style: none; }
-  details.fold > summary::before { content: '▸ '; }
-  details.fold[open] > summary::before { content: '▾ '; }
-  h5 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; }
-  .opts.three { grid-template-columns: 1fr 1fr 1fr; }
-  .side { margin-left: 6px; flex: none; }
-  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
-  .path { word-break: break-all; }
-  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
-  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; cursor: pointer; flex: none; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
-  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
-  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
-  .seg button + button { border-left: 1px solid #4a4a4a; }
-  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
-  .hide { display: none !important; }
-
-  /* On/off switches for the extras, with their options indented below them. */
-  .tog { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; min-height: 20px; cursor: pointer; color: #d8d8d8; }
-  .tog span { flex: 1; min-width: 0; }
-  .tog small { display: block; color: #8a8a8a; font-size: 11px; }
-  .sw { appearance: none; -webkit-appearance: none; flex: none; width: 30px; height: 16px; margin: 0; border-radius: 8px; background: #4a4a4a; position: relative; cursor: pointer; transition: background .15s; }
-  .sw::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #9a9a9a; transition: left .15s, background .15s; }
-  .sw:checked { background: #e6e6e6; }
-  .sw:checked::before { left: 16px; background: #1e1e1e; }
-  .sub { margin: 0 0 6px 2px; padding: 1px 0 1px 10px; border-left: 2px solid #3f3f3f; }
-  .sub .row > label:not(.check):first-child, .sub .lbl { flex-basis: 84px; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
   .devs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .devs label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .devs input { margin: 0; flex: none; }
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
-  .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
-  .row input[type=number] { flex: 0 0 64px; }
+  .row.top { align-items: flex-start; }
+  .row input.num { flex: 0 0 64px; }
 </style>
 </head>
 <body>
-  <!-- ===== System Volume dial and System Key ===== -->
+  <details class="section only vol out" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
+  <div class="row only vol"><label for="device">Device</label><select id="device"></select></div>
+  <div class="row only out"><label for="target">Switches to<span class="info" tabindex="0">i<span class="tip"><div><span>Next device</span><span>Each press: the next device; the key shows the one in use</span></div><div><span>A device</span><span>Bright while it is in use; pressed again: back to the one before</span></div></span></span></label><select id="target"></select></div>
+  <div class="row top only out" id="cycleRow"><span class="lbl">Between<span class="info" tabindex="0">i<span class="tip">None ticked: all devices.</span></span></span><div class="devs" id="cycleOut"></div></div>
+  </details>
+
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="only dial">
+  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Microphone</span><span>Press and turn sets the microphone level</span></div><div><span>Seek</span><span>Press and turn seeks in what plays (with Show what's playing under Look)</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
+    <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row"><span class="lbl">Press and turn</span><div class="seg" id="pressTurn"><button value="mic">Microphone</button><button value="other" id="pressOther">Seek</button></div>
+    <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
+  </div>
+  </div>
+
+  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info only mic" tabindex="0">i<span class="tip">Mute microphone mutes the default microphone, and the one for calls when that is another one.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
+  <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
+  <div class="row"><label for="tripleAction">Triple-click</label><select id="tripleAction" class="gesture"></select></div>
+  <div class="row"><label for="holdAction">Hold</label><select id="holdAction" class="gesture"></select></div>
+  </div>
+
+  <div class="only dial">
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
+  <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+  </div>
+  </div>
+
   <div class="only vol">
-    <h4 class="first">Device</h4>
-    <div class="row"><label>Controls</label><select id="device"></select></div>
-    <div class="only dial">
-      <label class="tog"><span>Device name<small>Below Speakers or Headphones</small></span><input type="checkbox" class="sw" id="showAdapter"></label>
-    </div>
-
-    <h4>Extras</h4>
-    <label class="tog"><span>Show what's playing</span><input type="checkbox" class="sw" id="featureMedia"></label>
-    <div class="sub" id="mediaOpts">
-      <div class="row only dial"><span class="lbl">Style</span><div class="seg" data-group="mediaStyle">
-        <button value="player">Player</button><button value="background">Picture</button><button value="compact">Compact</button></div></div>
-      <div class="row"><span class="lbl" title="Shows which app or service plays">Identify app</span><div class="opts three">
-        <label><input type="checkbox" id="accentPlay">Play button</label>
-        <label><input type="checkbox" id="accentTimeline">Timeline</label>
-        <label><input type="checkbox" id="accentLogo">Logo</label></div></div>
-      <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label></div>
-    </div>
-
-    <label class="tog"><span>Switch output device</span><input type="checkbox" class="sw" id="featureSwitch"></label>
-    <div class="sub" id="switchOpts">
-      <div class="row"><span class="lbl">Between</span><div class="devs" id="cycleVol"></div></div>
-      <p class="muted">None ticked: all devices.</p>
-    </div>
-
-    <label class="tog"><span>Volume limit</span><input type="checkbox" class="sw" id="featureLimit"></label>
-    <div class="sub" id="limitOpts">
-      <div class="row"><label>Highest</label><input type="number" id="limit" min="1" max="99" placeholder="—"><span class="unit">%</span></div>
-      <p class="muted" id="limitFor"></p>
-    </div>
-
-    <label class="tog"><span>Fixed level</span><input type="checkbox" class="sw" id="featurePreset"></label>
-    <div class="sub" id="presetOpts">
-      <div class="row"><label>Level</label><input type="number" id="presetLevel" min="0" max="100"><span class="unit">%</span></div>
-    </div>
-
-    <div class="only dial">
-      <label class="tog"><span>Microphone<small>Pressed turn: microphone level</small></span><input type="checkbox" class="sw" id="featureMic"></label>
-    </div>
+  <div class="grp">Volume<span class="info" tabindex="0">i<span class="tip"><div><span>Switch device</span><span>Adds Switch output device to the gestures</span></div><div><span>Volume limit</span><span>The highest volume for this device, also when it is raised elsewhere</span></div><div><span>Fixed level</span><span>Adds Fixed level to the gestures: one press sets this volume</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="featureSwitch">Switch output device</label></div>
+  <div class="row top sub" id="switchOpts"><span class="lbl">Between<span class="info" tabindex="0">i<span class="tip">None ticked: all devices.</span></span></span><div class="devs" id="cycleVol"></div></div>
+  <div class="row"><label class="check"><input type="checkbox" id="featureLimit">Volume limit</label></div>
+  <div class="row sub" id="limitOpts"><label for="limit" id="limitFor">Highest</label><input type="number" class="num" id="limit" min="1" max="99" placeholder="—"><span class="unit">%</span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="featurePreset">Fixed level</label></div>
+  <div class="row sub" id="presetOpts"><label for="presetLevel">Level</label><input type="number" class="num" id="presetLevel" min="0" max="100"><span class="unit">%</span></div>
   </div>
-
-  <!-- ===== Output Device key ===== -->
-  <div class="only out">
-    <h4 class="first">Device</h4>
-    <div class="row"><label>Switches to</label><select id="target"></select></div>
-    <p class="muted" id="targetHint"></p>
-    <div class="row" id="cycleRow"><span class="lbl">Between</span><div class="devs" id="cycleOut"></div></div>
   </div>
+  </details>
 
-  <!-- ===== Microphone key ===== -->
-  <div class="only mic">
-    <h4 class="first">Microphone</h4>
-    <p class="muted">Mutes the default microphone, and the one for calls when that is another one.</p>
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row only dial"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
+  <div class="only vol">
+  <div class="row"><span class="lbl">Playing</span><label class="check"><input type="checkbox" id="featureMedia">Show what's playing</label></div>
+  <div id="mediaOpts">
+    <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div><div><span>Compact</span><span>A small picture next to the title</span></div></span></span></span><div class="seg" data-group="mediaStyle">
+      <button value="player">Player</button><button value="background">Picture</button><button value="compact">Compact</button></div></div>
+    <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
+    <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
+    <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
+    <div class="row"><span class="lbl">Pictures<span class="info" tabindex="0">i<span class="tip">Episode pictures (TVmaze) and race flags (flagcdn.com). Only the series name or country is sent. Applies to all dials.</span></span></span><label class="check"><input type="checkbox" id="episodeArt">Look up online</label></div>
   </div>
-
-  <!-- ===== How a key looks ===== -->
+  </div>
   <div class="only syskey out mic">
-    <h4>Display</h4>
-    <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
-      <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
-    <div class="row only syskey out"><span class="lbl">Name</span><div class="seg" data-group="keyName">
-      <button value="device">Device</button><button value="type">Type</button></div></div>
-    <p class="muted" id="keyHint"></p>
+  <div class="row"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Icon</span><span>Only the icon: bright when on, dim with a stroke when off</span></div><div><span>Icon + name</span><span>The name on top, with a large icon</span></div><div><span>Full</span><span id="fullHint">Name, icon and the volume</span></div></span></span></span><div class="seg" data-group="keyStyle">
+    <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+  <div class="row only syskey out"><span class="lbl">Name<span class="info" tabindex="0">i<span class="tip"><div><span>Device</span><span>Its own name, such as AirPods</span></div><div><span>Type</span><span>Speakers or Headphones</span></div></span></span></span><div class="seg" data-group="keyName">
+    <button value="device">Device</button><button value="type">Type</button></div></div>
   </div>
+  </details>
 
-  <!-- ===== Gestures ===== -->
-  <h4>Controls</h4>
-  <div class="row only dial"><label>Volume step</label>
-    <select id="step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <div class="row only dial" id="seekRow"><label>Seek step</label>
-    <select id="seekStep"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
-  <div class="row"><label>Click</label><select id="singleAction" class="gesture"></select></div>
-  <div class="row"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
-  <div class="row"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
-  <div class="row"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
-  <div class="row only dial"><label>Tap screen</label><select id="tapAction" class="gesture touch"></select></div>
-  <div class="row only dial"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+  <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Device names<span class="info" tabindex="0">i<span class="tip">Your own name for a device, such as AirPods instead of Realtek USB Audio. Shown on every System dial and key; empty: the name Windows uses.</span></span></span><span class="sumState">· all dials</span></summary>
+  <div class="row"><label for="renameId">Device</label><select id="renameId"></select></div>
+  <div class="row"><label for="deviceLabel">Name</label><input type="text" id="deviceLabel"></div>
+  </details>
 
-  <!-- ===== Your own device names: shared by every System dial and key ===== -->
-  <div class="only vol out">
-    <details class="fold" id="namesFold">
-    <summary>Device names</summary>
-    <p class="muted">Your own name for a device, such as AirPods instead of Realtek USB Audio. Shown on every System dial and key; empty: the name Windows uses.</p>
-    <div class="row"><label>Device</label><select id="renameId"></select></div>
-    <div class="row"><label>Name</label><input type="text" id="deviceLabel"></div>
-    </details>
+  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the Volume extras of this dial or key</span></div><div><span>Look</span><span>What this dial or key shows</span></div><div><span>All</span><span>Both; the device, device names and volume limits stay</span></div></span></span></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
+  </details>
 
 <script>
-let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null;
+let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null, last = {};
+const STORE = 'vlSystem-';
 const $ = id => document.getElementById(id);
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const label = d => d.name + (d.adapter ? ' \u2013 ' + d.adapter : '');
 const options = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`).join('');
+const RESET_QUESTIONS = {
+  controls: 'Reset turning, pressing, touch and the Volume extras to the suggested settings?',
+  look: 'Reset what this dial or key shows to the suggested settings?',
+  all: 'Reset all settings to the suggested defaults? The device, device names and volume limits stay.',
+};
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -160,42 +181,45 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   kind = actionId.endsWith('.system') ? 'dial' : actionId.endsWith('.systemkey') ? 'syskey' : actionId.endsWith('.outputkey') ? 'out' : 'mic';
   const show = { vol: kind === 'dial' || kind === 'syskey', dial: kind === 'dial', syskey: kind === 'syskey', out: kind === 'out', mic: kind === 'mic' };
   document.querySelectorAll('.only').forEach(el => el.classList.toggle('hide', ![...el.classList].some(c => show[c])));
+  $('pressTitle').textContent = kind === 'dial' ? 'Pressing the dial' : 'Pressing';
+  // The first section that shows has no line above it.
+  const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
+  if (first) first.classList.add('first');
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
 }
 
 function apply(p) {
+  last = p;
   outs = p.outputs || [];
-  document.querySelectorAll('.seg').forEach(s =>
+  document.querySelectorAll('.seg[data-group]').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
+  for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
     $(k).checked = !!p[k];
-  const other = kind === 'syskey' ? 'the volume with a bar' : kind === 'out' ? (p.keyName === 'type' ? 'the device name' : 'Speakers or Headphones') : 'the microphone level';
-  $('keyHint').textContent = { icon: 'Only the icon: bright when on, dim with a stroke when off.', name: 'The name on top, with a large icon.', full: 'Name, icon and ' + other + '.' }[p.keyStyle] || '';
+  $('fullHint').textContent = 'Name, icon and ' + (kind === 'syskey' ? 'the volume with a bar' : kind === 'out' ? (p.keyName === 'type' ? 'the device name' : 'Speakers or Headphones') : 'the microphone level');
 
   $('device').innerHTML = options(outs, 'Device in use');
   $('device').value = p.device || '';
   $('target').innerHTML = options(outs, 'Next device');
   $('target').value = p.target || '';
-  $('targetHint').textContent = p.target
-    ? 'Bright while this device is in use. Pressed again: back to the one before.'
-    : 'Each press: the next device. The key shows the one in use.';
-  $('cycleRow').classList.toggle('hide', !!p.target);
+  $('cycleRow').classList.toggle('hide', kind !== 'out' || !!p.target);
   const ticked = new Set((p.switchDevices || '').split(',').filter(Boolean));
   for (const box of ['cycleOut', 'cycleVol'])
     $(box).innerHTML = outs.map(d => `<label title="${esc(label(d))}"><input type="checkbox" value="${esc(d.id)}"${ticked.has(d.id) ? ' checked' : ''}>${esc(d.name)}${d.adapter ? `<span class="dim">${esc(d.adapter)}</span>` : ''}</label>`).join('')
       || '<span class="muted">No devices</span>';
 
-  $('limitFor').textContent = 'For ' + (p.limitFor || 'this device') + ', also when the volume is raised elsewhere.';
+  $('limitFor').title = 'For ' + (p.limitFor || 'this device');
   if (document.activeElement !== $('limit')) $('limit').value = p.limit == null ? '' : p.limit;
   if (document.activeElement !== $('presetLevel')) $('presetLevel').value = p.presetLevel;
   $('step').value = p.step;
   $('seekStep').value = p.seekStep || '5';
   for (const [sw, box] of [['featureMedia', 'mediaOpts'], ['featureSwitch', 'switchOpts'], ['featureLimit', 'limitOpts'], ['featurePreset', 'presetOpts']])
     $(box).classList.toggle('hide', !p[sw]);
-  // Seeking only exists while something plays, and a pressed turn is the microphone when that extra is on.
-  if (kind === 'dial') $('seekRow').classList.toggle('hide', !p.featureMedia || p.featureMic);
+  // Press and turn: the microphone, or else seeking while something plays (only with Show what's playing).
+  $('pressOther').textContent = p.featureMedia ? 'Seek' : 'Nothing';
+  $('pressTurn').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'mic') === !!p.featureMic));
+  $('seekStep').classList.toggle('hide', !!p.featureMic || !p.featureMedia);
   fillGestures(p);
 
   // Device names: the device in use is selected first; the choice stays while you type.
@@ -233,11 +257,12 @@ function fillGestures(p) {
   });
 }
 
-document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send({ [s.dataset.group]: b.value });
 })));
-for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'featureMic', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
+$('pressTurn').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ featureMic: b.value === 'mic' })));
+for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
 for (const k of ['device', 'target', 'step', 'seekStep'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value }));
@@ -248,6 +273,33 @@ $('presetLevel').addEventListener('change', () => send({ presetLevel: $('presetL
 document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', () => send({ [s.id]: s.value })));
 $('renameId').addEventListener('change', () => { renameSel = $('renameId').value; showRename(); });
 $('deviceLabel').addEventListener('change', () => send({ renameId: renameSel, deviceLabel: $('deviceLabel').value }));
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+let resetWhat = null;
+function askReset(what) {
+  resetWhat = what;
+  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
+  $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
+  $('resetConfirm').classList.toggle('hide', !what);
+}
+for (const b of document.querySelectorAll('button.reset'))
+  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
+$('resetNo').addEventListener('click', () => askReset(null));
+$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
+
+// Open and closed sections are remembered on this computer.
+for (const d of document.querySelectorAll('details.section[id]')) {
+  const saved = localStorage.getItem(STORE + d.id);
+  if (saved !== null) d.open = saved === '1';
+  d.addEventListener('toggle', () => { try { localStorage.setItem(STORE + d.id, d.open ? '1' : '0'); } catch { } });
+}
 </script>
 </body>
 </html>

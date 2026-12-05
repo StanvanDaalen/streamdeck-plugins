@@ -4,346 +4,238 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+  :root { --accent: #21c55d; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
-  .row { display: flex; align-items: center; margin: 6px 0 0; min-height: 22px; gap: 6px; }
-  .lbl { flex: 0 0 112px; color: #9a9a9a; }
-  select, input[type=text], input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  .check { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; flex: 1; }
-  .check input { order: 2; flex: none; margin: 0; appearance: none; -webkit-appearance: none; width: 30px; height: 16px;
-    border-radius: 8px; background: #555; position: relative; cursor: pointer; transition: background .15s; }
-  .check input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
-    background: #d8d8d8; transition: transform .15s; }
-  .check input:checked { background: #e10600; }
-  .check input:checked::after { transform: translateX(14px); background: #fff; }
-  .check input:focus-visible { outline: 2px solid #ff6b63; outline-offset: 2px; }
-  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #5a5a5a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  button:hover { background: #4a4a4a; }
-  /* the short explanation right under a setting */
-  .note { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 2px 40px 4px 0; }
-  button.small { padding: 2px 8px; font-size: 11px; }
-  .row + .note.lblnote, .note.lblnote { margin-left: 118px; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
-  .sub { margin-left: 14px; }
-  /* what the key does: one line per action */
-  .help { font-size: 11.5px; line-height: 1.45; margin: 2px 0 4px; }
-  .ctl { display: grid; grid-template-columns: 84px 1fr; gap: 6px; margin: 4px 0; color: #c8c8c8; }
-  .ctl b { color: #fff; font-weight: 600; }
-  .shows { color: #9a9a9a; margin: 2px 0 6px; }
-  .tip { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; color: #c8c8c8; line-height: 1.45; }
-  .tip img { width: 48px; height: 48px; flex: none; border-radius: 8px; }
-  .tip code { font-size: 11px; word-break: break-all; color: #9a9a9a; }
-  .help ul { margin: 2px 0 0; padding-left: 16px; }
-  .warn { color: #ffb800; font-size: 11px; line-height: 1.45; margin: 4px 0; }
-  .status { margin: 8px 0 2px; }
-  .st { display: flex; align-items: baseline; gap: 7px; margin: 3px 0; font-size: 11.5px; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
+  .file input { display: none; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
+  /* A key with few settings: its sections are plain headings, nothing to fold. */
+  details.section.flat > summary { cursor: default; }
+  details.section.flat > summary::before { display: none; }
+  /* A key without settings: what it does, as plain lines. */
+  .plainHelp div { display: flex; gap: 10px; padding: 5px 0; line-height: 1.4; }
+  .plainHelp div + div { border-top: 1px solid #3a3a3a; }
+  .plainHelp div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .plainHelp div span:last-child { flex: 1; color: #b8b8b8; }
+  /* ...and its groups need no lines: no line after the group name, no bar on the left. */
+  details.section.flat .grp::after { display: none; }
+  details.section.flat .grpbody { border-left: 0; padding-left: 0; margin-left: 0; }
+  .info .tip { width: 270px; }
+  .st { display: flex; align-items: baseline; gap: 7px; margin: 6px 0; }
   .st .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(1px); }
   .st .name { flex: 0 0 120px; color: #d8d8d8; }
   .st .what { color: #8a8a8a; }
   .dot.ok { background: #21c55d; } .dot.mid { background: #ffb800; } .dot.bad { background: #e10600; }
-  .hide { display: none !important; }
+  .pagetip { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; color: #c8c8c8; line-height: 1.45; font-size: 11px; }
+  .pagetip img { width: 48px; height: 48px; flex: none; border-radius: 8px; }
+  .pagetip code { font-size: 11px; word-break: break-all; color: #9a9a9a; }
+  .row input.num { flex: 0 0 64px; }
+  .grpbody .row.sub > label.check { padding-left: 12px; }
 </style>
 </head>
 <body>
-  <h4 class="first">What this key does</h4>
-  <div class="help" id="help"></div>
-  <div class="status" id="status"></div>
-
-  <!-- F1 Mode -->
+  <!-- What the key or dial is for: only on the keys that have such a choice. -->
+  <details class="section box" data-for="mode latency flags race quali" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
   <div class="box" data-for="mode">
-    <h4>When F1 starts</h4>
-    <div class="row"><span class="lbl">Desktop</span>
-      <select data-key="ModeDesktop">
-        <option value="f1">Desktop "F1" (created if missing)</option>
-        <option value="current">Stay on the current desktop</option>
-      </select></div>
-    <div class="row"><span class="lbl">Layout</span>
-      <select data-key="ModeLayout">
-        <option value="auto">Automatic</option>
-        <option value="race">Always Race</option>
-        <option value="quali">Always Quali</option>
-        <option value="none">None</option>
-      </select></div>
-    <p class="note lblnote">Automatic: the session on track opens with its own layout (practice, qualifying or race); without a live session, no layout.</p>
-    <div class="row"><label class="check"><input type="checkbox" data-key="ModeFlagsOn">Turn on the flags on your lights</label></div>
-    <div class="row"><span class="lbl">Taskbar</span>
-      <select data-key="TaskbarMode">
-        <option value="main">Main screen only</option>
-        <option value="autohide">Hide automatically</option>
-        <option value="none">Leave as it is</option>
-      </select></div>
-    <p class="note lblnote">While F1 runs (also from Race and Quali). Put back as it was when F1 closes.</p>
+    <div class="grp">When F1 starts</div>
+    <div class="grpbody">
+    <div class="row"><label>Desktop</label>
+      <select data-key="ModeDesktop"><option value="f1">Desktop "F1" (created if missing)</option><option value="current">Stay on the current desktop</option></select></div>
+    <div class="row"><label>Layout<span class="info" tabindex="0">i<span class="tip"><div><span>Automatic</span><span>The session on track opens with its own layout (practice, qualifying or race); without a live session, no layout</span></div></span></span></label>
+      <select data-key="ModeLayout"><option value="auto">Automatic</option><option value="race">Always Race</option><option value="quali">Always Quali</option><option value="none">None</option></select></div>
+    <div class="row"><label>Taskbar<span class="info" tabindex="0">i<span class="tip">While F1 runs (also from Race and Quali). Put back as it was when F1 closes.</span></span></label>
+      <select data-key="TaskbarMode"><option value="main">Main screen only</option><option value="autohide">Hide automatically</option><option value="none">Leave as it is</option></select></div>
+    <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" data-key="ModeFlagsOn">Turn on the flags on your lights</label></div>
+    </div>
+  </div>
+  <div class="box" data-for="latency">
+    <div class="row"><label>Start delay<span class="info" tabindex="0">i<span class="tip">The delay you set in MultiViewer for live streams (such as 40). MultiViewer doesn't report it, so enter it here.</span></span></label><input type="number" class="num" data-key="BaseLatency" min="0" max="300" step="1"><span class="unit">sec</span></div>
+  </div>
+  <div class="box" data-for="flags">
+    <div class="row"><label class="check"><input type="checkbox" data-key="FlagsEnabled">Show flags on the lights</label><span class="info left" tabindex="0">i<span class="tip">The main switch; the key and a push on the dial turn it on and off too.</span></span></div>
+    <div class="grp">Flags</div>
+    <div class="grpbody">
+    <div class="row"><label class="check"><input type="checkbox" data-key="ShowYellow">Yellow flag</label></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="ShowSafetyCar">Safety Car and VSC (orange)</label></div>
+    <div class="row sub"><label class="check"><input type="checkbox" data-key="VscPulse">Pulse during VSC</label></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="ShowRed">Red flag</label></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="ShowChequered">Chequered flag (white, pulsing)</label></div>
+    <div class="row"><label>Green after<span class="info" tabindex="0">i<span class="tip">How long the lights show green when a flag ends, before your own lighting returns.</span></span></label><input type="number" class="num" data-key="GreenSeconds" min="0" max="30" step="1"><span class="unit">sec</span></div>
+    </div>
+    <div class="row"><button id="test">Test the flags now</button></div>
+  </div>
+  <div class="box" data-for="race quali">
+    <div class="grp">What opens</div>
+    <div class="grpbody">
+    <div class="row"><label>MultiViewer</label><select id="mvSetup"></select></div>
+    <div class="row"><label>F1 Viewer</label><select id="layout"></select></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="OpenLatestReplay">Latest replay when not live</label><span class="info left" tabindex="0">i<span class="tip">No live session of this type? Open the latest replay.</span></span></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="LayoutCloseCurrent">Close open viewer windows first</label><span class="info left" tabindex="0">i<span class="tip">Closes the open Ultimate F1 Viewer windows before the layout opens.</span></span></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="StartFromBeginning">Start where I left off</label><span class="info left" tabindex="0">i<span class="tip"><div><span>On</span><span>Where you left off, else 1 minute before the start; also when the session is already running, so you watch it from the start</span></div><div><span>Off</span><span>Where MultiViewer starts (live: the live edge)</span></div></span></span></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="FitLiveTiming">Fit Live Timing to its window</label><span class="info left" tabindex="0">i<span class="tip"><div><span>On</span><span>Zooms the rows until they reach the bottom (at most 40% larger) and hides the replay bar</span></div><div><span>Off</span><span>MultiViewer's own size</span></div></span></span></div>
+    <div class="row"><button id="saveLayout">Save current windows</button><span class="info" tabindex="0">i<span class="tip">Saves the windows open in Ultimate F1 Viewer as this layout. Save your MultiViewer setup in MultiViewer itself.</span></span></div>
+    <p class="muted hide" id="saveStatus"></p>
+    </div>
+    <div class="race-only">
+      <div class="grp">Battle mode <small>Ultimate F1 Viewer</small><span class="info" tabindex="0">i<span class="tip"><div><span>Left</span><span>The race top 4</span></div><div><span>Right</span><span>Chosen below</span></div><div><span>Keep up</span><span>Checks every 30 seconds</span></div></span></span></div>
+      <div class="grpbody">
+      <div class="row"><label class="check"><input type="checkbox" data-key="BattleEnabled">Pick the drivers automatically</label></div>
+      <div class="row"><label>Right side</label><select data-key="BattleRight"><option value="champ3">Championship top 3</option><option value="p5to8">Positions 5 to 8</option></select></div>
+      <div class="row"><label class="check"><input type="checkbox" data-key="BattleLive">Keep up during the race</label></div>
+      </div>
+    </div>
+    <div class="grp">Best of the rest<span class="info" tabindex="0">i<span class="tip"><div><span>Fill</span><span>Every onboard in your setup of a driver outside the top teams shows one of the best of the rest; the highest placed goes top left</span></div><div><span>Keep up</span><span>Checks every 30 seconds</span></div></span></span></div>
+    <div class="grpbody">
+    <div class="row"><label class="check"><input type="checkbox" data-key="RestEnabled">Fill the other onboards</label></div>
+    <div class="row"><label class="check"><input type="checkbox" data-key="RestLive">Keep up during the session</label></div>
+    <div class="row"><label>Top teams</label><input type="text" data-key="TopTeams" placeholder="McLaren, Ferrari, Mercedes, Red Bull Racing"></div>
+    </div>
+  </div>
+  </details>
 
-    <h4>Window positions</h4>
-    <div class="row"><span class="lbl">MultiViewer</span><span class="muted" id="placeMv">–</span></div>
-    <div class="row"><span class="lbl">Ultimate F1 Viewer</span><span class="muted" id="placeUf1">–</span></div>
-    <div class="row"><span class="lbl"></span><button id="savePlaces">Save current positions</button></div>
-    <p class="note lblnote">Put both main windows where you want them, then click. Apps F1 Mode starts open there; apps already open stay where they are.</p>
-
-    <h4>When you hold to close</h4>
+  <details class="section box" data-for="mode volume latency live pause" id="secControls" open><summary><span class="sumTitle" id="controlsTitle">Controls<span class="info" tabindex="0" id="helpInfo">i<span class="tip" id="help"></span></span></span></summary>
+  <div class="box" data-for="mode">
+    <div class="grp">Hold to close</div>
+    <div class="grpbody">
     <div class="row"><label class="check"><input type="checkbox" data-key="CloseMultiViewer">Close MultiViewer</label></div>
     <div class="row"><label class="check"><input type="checkbox" data-key="CloseUf1">Close Ultimate F1 Viewer</label></div>
-    <div class="row"><label class="check"><input type="checkbox" data-key="CloseDesktop">Remove the F1 desktop when it's empty</label></div>
-    <p class="note">Off: the desktop stays for next time.</p>
-  </div>
-
-  <!-- Flags (key and dial) -->
-  <div class="box" data-for="flags">
-    <h4>Flags</h4>
-    <div class="row"><label class="check"><input type="checkbox" data-key="FlagsEnabled">Show flags on the lights</label></div>
-    <p class="note">The main switch; the key and the dial push turn it on and off too.</p>
-    <div class="row sub"><label class="check"><input type="checkbox" data-key="ShowYellow">Yellow flag</label></div>
-    <div class="row sub"><label class="check"><input type="checkbox" data-key="ShowSafetyCar">Safety Car and VSC (orange)</label></div>
-    <div class="row sub"><label class="check"><input type="checkbox" data-key="VscPulse">Pulse during VSC</label></div>
-    <div class="row sub"><label class="check"><input type="checkbox" data-key="ShowRed">Red flag</label></div>
-    <div class="row sub"><label class="check"><input type="checkbox" data-key="ShowChequered">Chequered flag (white, pulsing)</label></div>
-    <div class="row"><span class="lbl">Green afterwards</span><input type="number" data-key="GreenSeconds" min="0" max="30" step="1"><span class="muted">sec</span></div>
-    <p class="note lblnote">How long the lights show green when a flag ends, before your own lighting returns.</p>
-    <div class="row"><span class="lbl"></span><button id="test">Test the flags now</button></div>
-  </div>
-
-  <!-- Hue (flags, zone) -->
-  <div class="box" data-for="flags zone">
-    <h4>Philips Hue</h4>
-    <div class="row"><span class="lbl">Bridge</span><span id="bridge">–</span></div>
-    <div class="row"><span class="lbl"></span><button id="pair">Pair bridge</button></div>
-    <p class="note lblnote" id="pairStatus"></p>
-    <div class="row"><span class="lbl">Lights</span><select data-key="Group" id="zone"></select></div>
-    <p class="note lblnote">Rooms and zones of your bridge. Only color lights take part; plugs and white lights never do.</p>
-  </div>
-
-  <!-- Volume -->
-  <div class="box" data-for="volume">
-    <h4>Volume</h4>
-    <div class="row"><span class="lbl">Volume step</span>
-      <select data-key="VolumeStep"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  </div>
-
-  <!-- Latency -->
-  <div class="box" data-for="latency">
-    <h4>Live delay</h4>
-    <div class="row"><span class="lbl">Start delay</span><input type="number" data-key="BaseLatency" min="0" max="300" step="1"><span class="muted">sec</span></div>
-    <p class="note lblnote">The delay you set in MultiViewer for live streams (e.g. 40). MultiViewer doesn't report it, so enter it here.</p>
-    <div class="row"><span class="lbl">Delay step</span>
-      <select data-key="LatencyStep"><option value="1">1 second</option><option value="2">2 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
-    <div class="row"><span class="lbl">Push does</span>
-      <select data-key="LatencyPush"><option value="live">Go live</option><option value="pause">Pause / play</option></select></div>
-    <p class="note lblnote">Touch does the other one.</p>
-  </div>
-
-  <!-- Go live -->
-  <div class="box" data-for="live">
-    <h4>Go live</h4>
-    <div class="row"><label class="check"><input type="checkbox" data-key="LiveSyncAll">Bring all other players along</label></div>
-    <p class="note">The onboards and extra feeds jump with the main screen.</p>
-  </div>
-
-  <!-- Sync -->
-  <div class="box" data-for="sync">
-    <h4>F1 Party</h4>
-    <p class="muted">Works with the F1 Party app (it opens by itself). For Discord invites, set them up in F1 Party once. Without F1 Party, a press syncs your streams to the main screen.</p>
-  </div>
-
-  <!-- Pause -->
-  <div class="box" data-for="pause">
-    <h4>Pause</h4>
-    <div class="row"><label class="check"><input type="checkbox" data-key="PauseAll">Pause all players</label></div>
-    <p class="note">Off: only the main screen pauses.</p>
-    <h4>F1 Party</h4>
-    <div class="row"><label class="check"><input type="checkbox" data-key="PauseParty">Pause everyone</label></div>
-    <p class="note">On: the whole party pauses and plays with you.<br>Off: only you pause; the party plays on and you catch up when you play again.</p>
-  </div>
-
-  <!-- Race / Quali -->
-  <div class="box" data-for="race quali">
-    <h4>What opens</h4>
-    <div class="row"><span class="lbl">MultiViewer setup</span><select id="mvSetup"></select></div>
-    <div class="row"><span class="lbl">Ultimate F1 Viewer</span><select id="layout"></select></div>
-    <div class="row"><label class="check"><input type="checkbox" data-key="OpenLatestReplay">No live session of this type? Open the latest replay</label></div>
-    <div class="row"><label class="check"><input type="checkbox" data-key="LayoutCloseCurrent">Close the open Ultimate F1 Viewer windows first</label></div>
-    <div class="row"><label class="check"><input type="checkbox" data-key="StartFromBeginning">Start where I left off, else 1 minute before the start</label></div>
-    <p class="note">Also when the session is already running: you watch it from the start instead of halfway. Off: where MultiViewer starts (live: the live edge).</p>
-    <div class="row"><label class="check"><input type="checkbox" data-key="FitLiveTiming">Fit Live Timing to its window</label></div>
-    <p class="note">Zooms the rows until they reach the bottom (at most 40% larger) and hides the replay bar. Off: MultiViewer's own size.</p>
-    <div class="row"><span class="lbl"></span><button id="saveLayout">Save current windows</button></div>
-    <p class="note lblnote" id="saveStatus">Saves the windows open in Ultimate F1 Viewer as this layout. Save your MultiViewer setup in MultiViewer itself.</p>
-
-    <div class="race-only">
-      <h4>Battle mode (Ultimate F1 Viewer)</h4>
-      <div class="row"><label class="check"><input type="checkbox" data-key="BattleEnabled">Pick the drivers automatically</label></div>
-      <p class="note">Left: the race top 4. Right: chosen below.</p>
-      <div class="row"><span class="lbl">Right side</span>
-        <select data-key="BattleRight"><option value="champ3">Championship top 3</option><option value="p5to8">Positions 5 to 8</option></select></div>
-      <div class="row"><label class="check"><input type="checkbox" data-key="BattleLive">Keep up during the race</label></div>
-      <p class="note">Checks every 30 seconds.</p>
+    <div class="row"><label class="check"><input type="checkbox" data-key="CloseDesktop">Remove the F1 desktop when empty</label><span class="info left" tabindex="0">i<span class="tip">Off: the desktop stays for next time.</span></span></div>
     </div>
-
-    <h4>Best of the rest</h4>
-    <div class="row"><label class="check"><input type="checkbox" data-key="RestEnabled">Fill the onboards outside the top teams</label></div>
-    <p class="note">Every onboard in your setup of a driver outside the top teams shows one of the best of the rest; the highest placed goes top left.</p>
-    <div class="row"><label class="check"><input type="checkbox" data-key="RestLive">Keep up during the session</label></div>
-    <p class="note">Checks every 30 seconds.</p>
-    <div class="row"><span class="lbl">Top teams</span><input type="text" data-key="TopTeams" placeholder="McLaren, Ferrari, Mercedes, Red Bull Racing"></div>
-
   </div>
+  <div class="box" data-for="volume latency">
+    <div class="grp">Turning</div>
+    <div class="grpbody">
+    <div class="row box" data-for="volume"><span class="lbl">Turn</span><span class="fixed">Volume</span>
+      <select data-key="VolumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+    <div class="row box" data-for="latency"><span class="lbl">Turn</span><span class="fixed">Delay</span>
+      <select data-key="LatencyStep" class="step" title="Delay per step"><option value="1">1 sec</option><option value="2">2 sec</option><option value="5">5 sec</option><option value="10">10 sec</option></select></div>
+    </div>
+  </div>
+  <div class="box" data-for="latency">
+    <div class="grp">Pressing the dial</div>
+    <div class="grpbody">
+    <div class="row"><span class="lbl">Click</span><div class="seg" id="latencyPush"><button value="live">Go live</button><button value="pause">Pause / play</button></div></div>
+    </div>
+    <div class="grp">Touch screen</div>
+    <div class="grpbody">
+    <div class="row"><span class="lbl">Tap</span><span class="fixed" id="latencyTouch">Pause / play</span></div>
+    </div>
+  </div>
+  <div class="box" data-for="live">
+    <div class="grp">Pressing</div>
+    <div class="grpbody">
+    <div class="row"><label class="check"><input type="checkbox" data-key="LiveSyncAll">Bring all other players along</label><span class="info left" tabindex="0">i<span class="tip">The onboards and extra feeds jump with the main screen.</span></span></div>
+    </div>
+  </div>
+  <div class="box" data-for="pause">
+    <div class="grp">Pressing</div>
+    <div class="grpbody">
+    <div class="row"><label class="check"><input type="checkbox" data-key="PauseAll">Pause all players</label><span class="info left" tabindex="0">i<span class="tip">Off: only the main screen pauses.</span></span></div>
+    </div>
+    <div class="grp">F1 Party</div>
+    <div class="grpbody">
+    <div class="row"><label class="check"><input type="checkbox" data-key="PauseParty">Pause everyone</label><span class="info left" tabindex="0">i<span class="tip"><div><span>On</span><span>The whole party pauses and plays with you</span></div><div><span>Off</span><span>Only you pause; the party plays on and you catch up when you play again</span></div></span></span></div>
+    </div>
+  </div>
+  </details>
 
-<script>
-let ws, uuid, actionId = '', kind = '';
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const send = payload => ws && ws.readyState === 1 &&
-  ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
-
-// What each key does: one line per action ("Press", "Hold"…), and what the key shows. Settings and what they
-// change are explained next to the settings below, not here.
-const ctl = (what, text) => `<div class="ctl"><b>${what}</b><span>${text}</span></div>`;
-const shows = text => `<div class="shows">${text}</div>`;
-const HELP = {
-  close:
-    ctl('Press, no session open', 'F1 Party opens on its calendar, to pick a race or another session.') +
-    ctl('Press, a session open', 'Ends the session. With F1 Party: the streams, MultiViewer and Ultimate F1 Viewer close, the desktop, lights and taskbar go back (as set in F1 Party under Settings → Close); the party stays, and as the host you end it for everyone. Without F1 Party: the plugin closes F1, the same as holding Race or Quali.') +
-    shows('Shows <b>…</b> while closing.'),
-  replay:
-    ctl('Press', 'The main stream 10 seconds back, to see something again. Your onboards follow, and as the F1 Party host the whole party does.') +
-    shows('Grey while there is no stream.'),
-  hide:
-    ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimizes the F1 windows and mutes everything; press again to bring it all back.') +
-    ctl('Hold 1 s', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop, nothing new is started (it would open in the wrong place).') +
-    shows('<b>…</b> while refreshing. <b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
-  invite:
-    ctl('Press', 'Sends the F1 Party invite to Discord. Not in a party yet: it starts one first.') +
-    shows('A tick when the invite went out.'),
-  back:
-    ctl('Press', 'Back to the profile you came from.') +
-    shows('Part of the F1 Race Control profile; take it off if you don’t need it.') +
-    `<div class="tip"><img src="images/key-page.svg" alt=""><span><b>Pages in one profile instead?</b> Stream Deck lets only its own
+  <details class="section box" data-for="back" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="pagetip"><img src="images/key-page.svg" alt=""><span><b>Pages in one profile instead?</b> Stream Deck lets only its own
     <b>Navigation → Go to Page</b> key open a page of your profile; a plugin can’t. Give that key this image:
-    <b>Set from file</b>, then <code>%APPDATA%\\Elgato\\StreamDeck\\Plugins\\com.stan.f1.sdPlugin\\images\\key-page.svg</code>.
-    Its title (such as PAGE 1) you show or hide with Stream Deck’s own T button.</span></div>`,
-  profile:
-    ctl('Press', 'Opens the F1 Race Control profile on this Stream Deck. The first time, Stream Deck asks to install it.') +
-    shows('Put this key on your own main page.'),
-  start:
-    ctl('Press', 'Start together in F1 Party: the five start lights for the whole party, then everyone plays at the same moment. Not in a party yet: it starts one first. Only the host can start.') +
-    shows('The five lights come on one by one during the countdown.'),
-  mode:
-    ctl('Press', 'Starts F1: its own desktop, MultiViewer and Ultimate F1 Viewer in place, the flags and the layout. Already running? Nothing happens.') +
-    ctl('Double-press', 'Hides F1 (windows minimized, streams muted). Again to bring it back.') +
-    ctl('Hold 1 s', 'Closes F1: lights back to normal, apps closed, back to desktop 1.') +
-    shows('Shows <b>…</b> while busy and <b>HID</b> while hidden.'),
-  session:
-    ctl('Press', 'A session on track? Opens it with its own layout (practice, qualifying or race). Otherwise the next page: weather, wind, chance of rain (live only), leader, fastest lap (race) and safety cars or red flags (when there were any). Back to the first page after 30 seconds.') +
-    shows('Shows the time remaining (qualifying, practice) or laps (race). With nothing on track, the next session with a countdown. Follows replays too.'),
-  flags:
-    ctl('Press', 'Flags on the lights on or off.') +
-    ctl('Turn', 'Flag brightness.') +
-    ctl('Push', 'Flags on or off.') +
-    ctl('Touch', 'Tests all colors.') +
-    shows('Your Hue lights show the track status: yellow, Safety Car/VSC (orange), red and the chequered flag; then green briefly and back to your own lighting.'),
-  zone:
-    ctl('Turn', 'Chooses which lights show the flags: the rooms and zones of your Hue bridge.') +
-    shows('The bar shows where you are in that list. Without Hue: "Not set up".'),
-  volume:
-    ctl('Turn', 'Louder or quieter.') +
-    ctl('Push / Touch', 'Mute on or off.') +
-    shows('The volume of the main screen in MultiViewer.'),
-  latency:
-    ctl('Turn', 'Shifts the stream by one step.') +
-    ctl('Push', 'Go live (in a replay: back to 0s), or pause; see below.') +
-    ctl('Touch', 'The other one of those two.') +
-    shows('How far behind live you are, or how far a replay is shifted: <b>0s</b>, <b>-40s</b> (behind), <b>+3s</b> (ahead). A new live stream starts at your start delay.'),
-  live:
-    ctl('Press', 'Drops the delay and goes live. In a replay: back to before you shifted.') +
-    shows('Shows <b>YOU\'RE LIVE</b>, how far behind you are (e.g. <b>-40s</b>) or <b>REPLAY</b>.'),
-  sync:
-    ctl('Press', 'Not in a party: starts an F1 Party. In one: sync. As a guest you jump to the host; as the host your streams and those of everyone else sync to your main screen.') +
-    ctl('Double-press', 'Copies the party code.') +
-    ctl('Triple-press', 'Sends the invite to Discord.') +
-    ctl('Hold 1 s', 'Leaves the party (as the host: ends it).') +
-    shows('In an F1 Party: how many watch (green: all in sync, amber: someone is not yet, red: no connection) and the party code.'),
-  pause:
-    ctl('Press', 'Pause or play. In an F1 Party: see "Pause everyone" below.') +
-    shows('Time spent paused counts as delay behind live.'),
-  race:
-    ctl('Press', 'Opens your race setup: the MultiViewer setup (onboards, F1 LIVE, timing), then the Ultimate F1 Viewer layout on top (flag bars, battle mode).') +
-    ctl('Hold 1 s', 'Closes F1.') +
-    shows('With F1 Party installed, F1 Party opens it the way its <b>Open with</b> says (a party you host switches along). For the live race, or the replay open in MultiViewer. It starts where you left off, else 1 minute before the start (setting below). Starts F1 Mode first when it isn\'t running.'),
-  quali:
-    ctl('Press', 'Opens your qualifying setup: the MultiViewer setup (onboards, F1 LIVE, timing), then the Ultimate F1 Viewer layout on top (flag bars).') +
-    ctl('Hold 1 s', 'Closes F1.') +
-    shows('With F1 Party installed, F1 Party opens it the way its <b>Open with</b> says (a party you host switches along). For the live qualifying, or the replay open in MultiViewer. It starts where you left off, else 1 minute before the start (setting below). Starts F1 Mode first when it isn\'t running.'),
-  fullscreen:
-    ctl('Press', 'The main MultiViewer screen fullscreen, or back.') +
-    shows('Shows <b>ON</b> while it is fullscreen.'),
-};
+    <b>Set from file</b>, then <code>%APPDATA%\Elgato\StreamDeck\Plugins\com.stan.f1.sdPlugin\images\key-page.svg</code>.
+    Its title (such as PAGE 1) you show or hide with Stream Deck’s own T button.</span></div>
+  </details>
 
-function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
-  uuid = inUuid;
-  try { actionId = JSON.parse(actionInfo).action; } catch {}
-  kind = actionId.split('.').pop();
-  $('help').innerHTML = HELP[kind] || '';
-  document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
-  document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
-  ws = new WebSocket('ws://127.0.0.1:' + port);
-  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
-  ws.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.event === 'sendToPropertyInspector') apply(m.payload);
-  };
-}
+  <details class="section box" data-for="mode" id="secPlaces"><summary><span class="sumTitle">Window positions<span class="info" tabindex="0">i<span class="tip">Put both main windows where you want them, then click Save. Apps F1 Mode starts open there; apps already open stay where they are.</span></span></span></summary>
+  <div class="row"><span class="lbl">MultiViewer</span><span class="muted" id="placeMv">–</span></div>
+  <div class="row"><span class="lbl">F1 Viewer</span><span class="muted" id="placeUf1">–</span></div>
+  <div class="row"><span class="lbl"></span><button id="savePlaces">Save current positions</button></div>
+  <p class="muted hide" id="placesStatus"></p>
+  </details>
 
-function nameOf(p, id) { const l = (p.layouts || []).find(x => x.id === id); return l ? l.name : id; }
+  <details class="section box" data-for="mode latency flags race quali" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span><span class="sumState">· all F1 keys</span></summary>
+  <div class="resetRow" id="resetRow"></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
+  </div>
+  </details>
 
-function apply(p) {
-  const s = p.settings || {};
-  const row = (cls, name, what) => `<div class="st"><span class="dot ${cls}"></span><span class="name">${name}</span><span class="what">${what}</span></div>`;
-  $('status').innerHTML =
-    row(p.mvReady ? 'ok' : p.mvOnline ? 'mid' : 'bad', 'MultiViewer',
-        p.mvReady ? 'connected' : p.mvOnline ? 'open, but not started by F1 Mode: setups cannot be opened' : 'not open') +
-    row(p.uf1Ready ? 'ok' : p.uf1Running ? 'mid' : 'bad', 'Ultimate F1 Viewer',
-        p.uf1Ready ? 'connected' : p.uf1Running ? 'running without connection, restarted by F1 Mode, Race or Quali' : 'not open') +
-    row(p.paired ? 'ok' : 'bad', 'Philips Hue', p.paired ? 'paired' : 'not paired');
+  <details class="section box" data-for="flags zone" id="secHue"><summary><span class="sumTitle">Philips Hue</span><span class="sumState" id="hueSummary">· …</span></summary>
+  <div class="row"><span class="lbl">Bridge</span><span id="bridge" class="status">–</span></div>
+  <div class="row"><span class="lbl"></span><button id="pair">Pair bridge</button></div>
+  <p class="muted hide" id="pairStatus"></p>
+  <div class="row"><label for="zone">Lights<span class="info up" tabindex="0">i<span class="tip">Rooms and zones of your bridge. Only color lights take part; plugs and white lights never do.</span></span></label><select data-key="Group" id="zone"></select></div>
+  </details>
 
-  $('zone').innerHTML = (p.zones || []).map(z => `<option>${esc(z)}</option>`).join('');
-  $('bridge').textContent = p.paired ? 'Paired (' + (s.BridgeIp || '') + ')' : 'Not paired';
-  $('pair').textContent = p.paired ? 'Pair again' : 'Pair bridge';
-  $('pairStatus').textContent = p.status || '';
-  if ((kind === 'race' || kind === 'quali') && /saved|Saving failed/.test(p.status || '')) $('saveStatus').textContent = p.status;
-  $('placeMv').textContent = p.placeMv || '–';
-  $('placeUf1').textContent = p.placeUf1 || '–';
+  <details class="section box" data-for="mode" id="secApps"><summary><span class="sumTitle">Apps</span><span class="sumState" id="appsSummary">· …</span></summary>
+  <div id="status"></div>
+  </details>
 
-  // Race/Quali: any of the viewer's layouts can be chosen.
-  if (kind === 'race' || kind === 'quali') {
-    const key = kind === 'race' ? 'RaceLayout' : 'QualiLayout';
-    const found = kind === 'race' ? p.raceFound : p.qualiFound;
-    $('layout').dataset.key = key;
-    $('layout').innerHTML = `<option value="">Automatic (by name${found ? ': ' + esc(nameOf(p, found)) : ''})</option>` +
-      (p.layouts || []).map(l => `<option value="${esc(l.id)}">${esc(l.name)} – ${l.windows} windows</option>`).join('');
-    const mvKey = kind === 'race' ? 'RaceMvSetup' : 'QualiMvSetup';
-    const mvFound = kind === 'race' ? p.raceSetupFound : p.qualiSetupFound;
-    $('mvSetup').dataset.key = mvKey;
-    $('mvSetup').innerHTML = `<option value="">Automatic (by name${mvFound ? ': ' + esc(mvFound) : ''})</option>` +
-      (p.mvSetups || []).map(m => `<option value="${esc(m.name)}">${esc(m.name)} – ${m.players} players, ${m.windows - m.players} timing windows</option>`).join('');
-  }
-
-  document.querySelectorAll('[data-key]').forEach(el => {
-    const k = el.dataset.key;
-    if (!(k in s) || document.activeElement === el) return;
-    if (el.type === 'checkbox') el.checked = !!s[k];
-    else el.value = s[k] == null ? '' : String(s[k]);
-  });
-}
-
-document.addEventListener('change', e => {
-  const el = e.target, k = el.dataset && el.dataset.key;
-  if (!k) return;
-  send({ [k]: el.type === 'checkbox' ? el.checked : el.value });
-});
-$('pair').addEventListener('click', () => send({ pair: true }));
-$('savePlaces').addEventListener('click', () => send({ SavePlaces: true }));
-$('saveLayout').addEventListener('click', () => send({ saveLayout: true }));
-$('test').addEventListener('click', () => send({ test: true }));
-</script>
+<div class="plainHelp hide" id="plainHelp"></div>
+<script src="pi.js"></script>
 </body>
 </html>

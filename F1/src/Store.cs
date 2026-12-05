@@ -15,7 +15,7 @@ public sealed class F1Settings
     /// <remarks>Empty (the default for a new install) = every room and zone on the user's own bridge.</remarks>
     public List<ZoneDef> ZoneList { get; set; } = new();
     /// <summary>Delay MultiViewer starts live streams with (its own setting); the dial starts there.</summary>
-    public double BaseLatency { get; set; } = 0;
+    public double BaseLatency { get; set; } = 40; // default: the user's own setup (settings.json keeps every value, so existing installs keep theirs)
     public int Brightness { get; set; } = 254;
     public double GreenSeconds { get; set; } = 3;
     public bool FlagsEnabled { get; set; } = true;
@@ -64,7 +64,7 @@ public sealed class F1Settings
     public bool VscPulse { get; set; } = true;
 
     // ---- Volume, latency, pause, live
-    public int VolumeStep { get; set; } = 5;
+    public int VolumeStep { get; set; } = 2; // default: the user's own setup
     public int LatencyStep { get; set; } = 1;
     /// <summary>What pushing the latency dial does: "live" (back to live / 0s) or "pause".</summary>
     public string LatencyPush { get; set; } = "live";
