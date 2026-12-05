@@ -81,7 +81,10 @@
     <div class="help hide" id="helpDial"></div>
     <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="show">
       <button value="call">Everyone in call</button><button value="person">One person</button></div></div>
-    <div id="everyoneSub"></div>
+    <div id="everyoneSub" class="sub">
+      <div class="row"><span class="lbl">Join</span><div class="seg" data-group="join">
+        <button value="any">Any server</button><button value="server">One server</button><button value="call">One call</button></div></div>
+    </div>
     <div class="sub" id="oneSub">
       <div class="row"><label>Person</label><select id="dialPerson"></select></div>
     </div>
@@ -120,8 +123,8 @@
 
   <!-- Moved under the first gesture that uses them. -->
   <div id="voiceBox" class="sub hide">
-    <div class="row"><label>Server</label><select id="guildId"></select></div>
-    <div class="row"><label>Call</label><select id="voiceChannelId"></select></div>
+    <div class="row" id="guildRow"><label>Server</label><select id="guildId"></select></div>
+    <div class="row" id="callRow"><label>Call</label><select id="voiceChannelId"></select></div>
   </div>
   <div id="textBox" class="sub hide">
     <div class="row"><label>Server</label><select id="textGuildId"></select></div>
@@ -261,7 +264,8 @@ function apply(p) {
   $('step').value = p.step;
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
   $('helpDial').innerHTML = everyone
-    ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Tap a picture', 'Select that person'], ['Tap again', 'Mute them for you (you: mute)'], ['Ring', 'Who is talking'], ['Red mark', 'Muted or deafened']])
+    ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Tap a picture', 'Select that person'], ['Tap again', 'Mute them for you (you: mute)'], ['Ring', 'Who is talking'], ['Red mark', 'Muted or deafened'],
+        ['In no call', 'Turn to browse, click or tap to open or join, hold to go back']])
     : rows([['Turn', 'How loud you hear this person'], ['Name', 'Lights up while they talk']]);
   $('logoRow').classList.toggle('hide', !everyone);
 
@@ -275,8 +279,15 @@ function apply(p) {
   options($('keyPerson'), people, p.turn === 'person' ? p.personId : '', 'First person in your call');
 
   // The call to join: linked to the dial with everyone in the call, otherwise under the gesture that joins.
-  if (window.isDial && everyone) { $('everyoneSub').appendChild($('voiceBox')); $('voiceBox').classList.remove('hide'); }
-  else placeUnder($('voiceBox'), 'join', p);
+  // With everyone in the call the dial helps you into a call: from any server, one server, or one linked call.
+  const join = p.join || 'any';
+  if (window.isDial && everyone) {
+    $('everyoneSub').appendChild($('voiceBox'));
+    $('voiceBox').classList.toggle('hide', join === 'any');
+    $('voiceBox').classList.remove('sub');
+  } else { $('voiceBox').classList.add('sub'); placeUnder($('voiceBox'), 'join', p); }
+  $('guildRow').classList.remove('hide');
+  $('callRow').classList.toggle('hide', window.isDial && everyone && join === 'server');
   placeUnder($('textBox'), 'text', p);
   const guilds = d.guilds || [];
   for (const [g, c, list, nameKey] of [['guildId', 'voiceChannelId', d.voiceChannels, 'voiceChannelName'], ['textGuildId', 'textChannelId', d.textChannels, 'textChannelName']]) {

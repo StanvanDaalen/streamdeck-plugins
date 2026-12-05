@@ -25,10 +25,10 @@ internal static partial class Program
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
         bool focus = c.Focus != null && DateTime.UtcNow < c.FocusUntil && connected && !keys;
         if (!focus) c.Focus = null;
-        if (focus || CallView(c) && DateTime.UtcNow >= c.MicUntil)
+        if (focus || (CallView(c) || Lobby(c)) && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
-            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : CallCanvas(c, overlay) };
+            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : Lobby(c) ? LobbyCanvas(c, overlay) : CallCanvas(c, overlay) };
             var json = canvas.ToJsonString();
             if (c.Sent.GetValueOrDefault("canvas") == json) return;
             c.Sent["canvas"] = json;

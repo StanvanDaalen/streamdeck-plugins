@@ -12,6 +12,9 @@ internal sealed class Ctx
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
     public string? Focus;
+    /// <summary>In no call: the server opened in the list (null: the server list) and the chosen row.</summary>
+    public string? BrowseGuild;
+    public int BrowseAt, BrowseServerAt;
     public DateTime OverlayUntil, MicUntil, FocusUntil;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public int Clicks;
@@ -37,6 +40,7 @@ internal static partial class Program
         DiscordRpc.Changed += () => _ = Locked(RenderAll);
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         _ = Task.Run(ConnectLoop);
+        _ = Task.Run(LobbyLoop);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -126,10 +130,11 @@ internal static partial class Program
             case "touchTap":
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
-                    await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                    await Perform(ctx, Act(ctx, "touchHoldAction") is var th && th != "dial" ? th : Act(ctx, "holdAction"));
                 else if (payload?["tapPos"] is JsonArray pos && pos.Count == 2
-                    && await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())) { }
-                else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
+                    && (await LobbyTap(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())
+                        || await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>()))) { }
+                else if (Act(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
                 break;
             case "propertyInspectorDidAppear":
@@ -158,7 +163,7 @@ internal static partial class Program
         c.RotatedWhilePressed = false;
         c.HoldFired = false;
         c.HoldTimer?.Cancel();
-        var hold = Gesture(c, "holdAction");
+        var hold = Act(c, "holdAction");
         if (hold == "none") return;
         var cts = c.HoldTimer = new CancellationTokenSource();
         Schedule(c, cts, 1000, () =>
@@ -178,7 +183,7 @@ internal static partial class Program
 
     private static async Task OnClick(Ctx c)
     {
-        var actions = new[] { Gesture(c, "singleAction"), Gesture(c, "doubleAction"), c.Encoder ? Gesture(c, "tripleAction") : "none" };
+        var actions = new[] { Act(c, "singleAction"), Act(c, "doubleAction"), c.Encoder ? Act(c, "tripleAction") : "none" };
         int most = actions[2] != "none" ? 3 : actions[1] != "none" ? 2 : 1;
         c.ClickTimer?.Cancel();
         c.ClickTimer = null;

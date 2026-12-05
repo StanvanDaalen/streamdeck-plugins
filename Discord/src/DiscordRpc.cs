@@ -556,6 +556,45 @@ public static class DiscordRpc
         return list;
     }
 
+    /// <summary>Your servers with their logos, for choosing a call on the dial while you are in none.</summary>
+    public static async Task<List<(string Id, string Name, string? Icon)>?> ServerList()
+    {
+        var list = new List<(string, string, string?)>();
+        bool ok = await Run(async () =>
+        {
+            var reply = await Request("GET_GUILDS");
+            foreach (var g in reply["data"]?["guilds"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+                list.Add((g["id"]!.GetValue<string>(), g["name"]?.GetValue<string>() ?? "Server", g["icon_url"]?.GetValue<string>()));
+        });
+        return ok ? list : null;
+    }
+
+    /// <summary>A server's voice channels, each with who is in it now; null when Discord could not say.</summary>
+    public static async Task<List<(string Id, string Name, List<DiscordMember> People)>?> VoiceCalls(string guildId)
+    {
+        var list = new List<(string, string, List<DiscordMember>)>();
+        bool ok = await Run(async () =>
+        {
+            var reply = await Request("GET_CHANNELS", new JsonObject { ["guild_id"] = guildId });
+            var voice = (reply["data"]?["channels"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+                .Where(c => c["type"]?.GetValue<int>() is 2 or 13)
+                .Select(c => (c["id"]!.GetValue<string>(), c["name"]?.GetValue<string>() ?? "")).ToList();
+            foreach (var (id, name) in voice)
+            {
+                var people = new List<DiscordMember>();
+                try
+                {
+                    var channel = (await Request("GET_CHANNEL", new JsonObject { ["channel_id"] = id }))["data"];
+                    foreach (var s in channel?["voice_states"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+                        if (ToMember(s) is { } m) people.Add(m);
+                }
+                catch (DiscordException) { } // a channel you cannot see into
+                list.Add((id, name, people));
+            }
+        });
+        return ok ? list : null;
+    }
+
     /// <summary>A server's channels: voice (type 2 and 13) and text (type 0 and 5).</summary>
     public static async Task<List<(string Id, string Name, bool Voice)>> Channels(string guildId)
     {

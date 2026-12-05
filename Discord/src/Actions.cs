@@ -183,6 +183,7 @@ internal static partial class Program
             else if (press == "input") await TurnVolume(c, "input", ticks);
             return;
         }
+        if (Lobby(c)) { await LobbyTurn(c, ticks); return; }
         if (turn is "call" or "person" && CallView(c))
         {
             // The selected person's volume, or your microphone when you are selected.
@@ -234,6 +235,8 @@ internal static partial class Program
         if (action is "none" or "dial") return;
         if (action == "window") { ToggleWindow(); return; }
         if (action == "nextperson") { await NextPerson(c, 1); return; }
+        if (action == "open") { await LobbyOpen(c); return; }
+        if (action == "back") { await LobbyBack(c); return; }
         if (UsesKeybinds)
         {
             if (action is not ("mute" or "deafen")) { await Say(c, "Log in to use this"); return; }
@@ -338,7 +341,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -375,6 +378,7 @@ internal static partial class Program
             ["show"] = Everyone(c) ? "call" : "person",
             ["talkColor"] = TalkColor(c),
             ["serverLogo"] = ServerLogo(c),
+            ["join"] = JoinMode(c),
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");
@@ -430,6 +434,7 @@ internal static partial class Program
         if (!changed) { await SendPi(c); return; }
         await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
         if (p["turn"] != null) ChosenPerson.Remove(c.Id);
+        if (p["join"] != null || p["guildId"] != null) { c.BrowseGuild = null; c.BrowseAt = 0; }
         c.KeyHash = null;
         await Render(c);
         await SendPi(c, refreshLists: p["guildId"] != null || p["textGuildId"] != null);

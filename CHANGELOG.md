@@ -8,6 +8,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Discord Control**: while you are in no call, the dial with everyone in the call helps you into one. **Join** chooses from **Any server** (turn through your servers, click to see their calls, hold to go back), **One server** (its calls) or **One call** (the call you link). Every call shows who is in it, kept up to date; click or tap to join. In **One call** the screen shows the call, who is in it and an empty seat for you over a grey blur of the server's logo, following the **Server logo** setting.
+
 ### Improved
 
 - **Discord Control**: choose how the server logo shows (both, only the small logo, only the backdrop, or off), and tidier settings grouped as Dial, Look, Turn and Controls, with the explanations behind a small (i).
