@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.74 (2026-12-05)
+
+### New
+
 - **Discord Control**: while you are in no call, the dial with everyone in the call helps you into one. **Join** chooses from **Any server** (turn through your servers, click to see their calls, hold to go back), **One server** (its calls) or **One call** (the call you link). Every call shows who is in it, kept up to date; click or tap to join. In **One call** the screen shows the call, who is in it and an empty seat for you over a grey blur of the server's logo, following the **Server logo** setting.
 
 ### Improved
@@ -23,8 +31,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**: the dial's screen and the keys no longer have a fixed black background, so your own Stream Deck background shows through.
 
 - **Discord Control**: the dial controls **Everyone in call** (the default) or **One person**. With everyone in the call it does everything at once: turn for the volume of who is selected (your microphone when that is you), hold and turn for the volume of all of Discord, click to mute yourself, double-click to deafen, hold to mute who is selected; on the screen tap a picture to select someone (tap again to mute them), tap beside the pictures for the next person, and long touch to join or leave the call you link to the dial.
-
-### Fixed
 
 ## 1.1.73 (2026-12-05)
 
