@@ -79,6 +79,9 @@
   .plainHelp div + div { border-top: 1px solid #3a3a3a; }
   .plainHelp div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
   .plainHelp div span:last-child { flex: 1; color: #b8b8b8; }
+  /* ...and its groups need no lines: no line after the group name, no bar on the left. */
+  details.section.flat .grp::after { display: none; }
+  details.section.flat .grpbody { border-left: 0; padding-left: 0; margin-left: 0; }
   .info .tip { width: 270px; }
   .st { display: flex; align-items: baseline; gap: 7px; margin: 6px 0; }
   .st .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(1px); }
