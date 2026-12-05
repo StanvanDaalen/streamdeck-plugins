@@ -98,18 +98,28 @@ public static class Matches
     /// The score with the clubs in the title's order ("1-0"), or the kick-off time before the match starts ("20:00").
     /// Null while unknown (not found, or not fetched yet). Refreshed every 15 seconds while asked.
     /// </summary>
+    // A stream runs behind the pitch: the score is shown as it was this long ago, so a goal is not on the dial before
+    // it is on your screen.
+    private static readonly TimeSpan ScoreDelay = TimeSpan.FromSeconds(60);
+
+    // Per game: its score as seen over the last few minutes (each change, with when it was seen).
+    private static readonly Dictionary<string, List<(DateTime At, string State, string Home, string Away)>> History = new();
+
     public static string? Score(string home, string away)
     {
         lock (BoardLock)
         {
             if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && _boardLoading is not { IsCompleted: false })
                 _boardLoading = Task.Run(LoadBoard);
-            foreach (var g in _board.Games.Values)
+            foreach (var (id, g) in _board.Games)
             {
                 bool straight = IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away);
                 if (!straight && !(IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home))) continue;
                 if (g.State == "pre") return g.Kickoff == default ? null : g.Kickoff.ToLocalTime().ToString("HH:mm");
-                return straight ? $"{g.Home}-{g.Away}" : $"{g.Away}-{g.Home}";
+                // Nothing shown until the score of a minute ago is known (just after the plugin started).
+                if (History.GetValueOrDefault(id)?.LastOrDefault(h => h.At <= DateTime.UtcNow - ScoreDelay) is not { At.Ticks: > 0 } then) return null;
+                if (then.State == "pre") return null;
+                return straight ? $"{then.Home}-{then.Away}" : $"{then.Away}-{then.Home}";
             }
             return null;
         }
@@ -150,7 +160,20 @@ public static class Matches
                     }
                     catch { }
                 }
-            lock (BoardLock) _board = (DateTime.UtcNow, games);
+            lock (BoardLock)
+            {
+                var now = DateTime.UtcNow;
+                _board = (now, games);
+                foreach (var (id, g) in games)
+                {
+                    if (g.Item3 == "pre" && !History.ContainsKey(id)) continue;
+                    if (!History.TryGetValue(id, out var list)) History[id] = list = new();
+                    if (list.Count == 0 || list[^1].State != g.Item3 || list[^1].Home != g.Item4 || list[^1].Away != g.Item5)
+                        list.Add((now, g.Item3, g.Item4, g.Item5));
+                    // Keep what is needed to look one delay back: the last change before it, and everything after.
+                    while (list.Count > 1 && list[1].At <= now - ScoreDelay - TimeSpan.FromMinutes(1)) list.RemoveAt(0);
+                }
+            }
         }
         catch (Exception e)
         {
