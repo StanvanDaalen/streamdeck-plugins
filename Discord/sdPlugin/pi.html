@@ -90,13 +90,6 @@
   #names .row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #names .row.away label { opacity: .55; }
   /* Selected calls: one line each, with the server dim in front; move up and remove on the right. */
-  .callrow { gap: 4px; }
-  .callrow .cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .callrow .cname small { color: #8a8a8a; font-size: 11px; }
-  .callrow .cnum { flex: 0 0 14px; color: #7a7a7a; font-size: 11px; }
-  .callrow button { flex: none; width: 22px; padding: 2px 0; text-align: center; }
-  .callrow button:disabled { opacity: .3; cursor: default; }
-  #callList:empty::before { content: 'No calls yet: choose them from any of your servers.'; display: block; color: #8a8a8a; font-size: 11px; margin: 4px 0; }
 </style>
 </head>
 <body>
@@ -154,8 +147,7 @@
     </div>
     <!-- Selected calls, from any server: under Join on the dial, or under the gesture that switches. -->
     <div id="callsBox" class="sub hide">
-      <div id="callList"></div>
-      <div class="row"><button id="chooseCalls">Choose calls…</button></div>
+      <div class="row"><label>Calls</label><button id="chooseCalls">Choose calls…</button></div>
     </div>
     <div id="textBox" class="sub hide">
       <div class="row"><label>Server</label><select id="textGuildId"></select></div>
@@ -316,7 +308,7 @@ function apply(p) {
   $('helpDial').innerHTML = everyone
     ? rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose'],
         ['Join', 'How the dial gets you into a call while you are in none'], ['Any server', 'Turn through your servers, click to see their calls'],
-        ['One server', 'The calls of the server you choose'], ['Selected calls', 'Only the calls you choose, from any server; Switch call goes between them']])
+        ['One server', 'The calls of the server you choose'], ['Selected calls', 'Only the calls you choose, from any server: click it to choose them in a window; Switch call goes between them']])
     : rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose; kept when they leave']]);
   $('helpControls').innerHTML = !window.isDial
     ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
@@ -350,11 +342,11 @@ function apply(p) {
   } else { $('voiceBox').classList.add('sub'); placeUnder($('voiceBox'), 'join', p); }
   $('guildRow').classList.remove('hide');
   $('callRow').classList.toggle('hide', window.isDial && everyone && join === 'server');
-  if (window.isDial && everyone && join === 'selected') {
-    $('voiceBox').classList.add('hide');
-    $('everyoneSub').appendChild($('callsBox'));
-    $('callsBox').classList.remove('hide', 'sub');
-  } else { $('callsBox').classList.add('sub'); placeUnder($('callsBox'), 'switch', p); }
+  // On the dial the Selected calls button itself opens the window; elsewhere a button sits under the gesture that switches.
+  if (window.isDial && everyone) {
+    if (join === 'selected') $('voiceBox').classList.add('hide');
+    $('callsBox').classList.add('hide');
+  } else placeUnder($('callsBox'), 'switch', p);
   calls(p, d);
   placeUnder($('textBox'), 'text', p);
   const guilds = d.guilds || [];
@@ -392,15 +384,7 @@ function apply(p) {
 
 // Selected calls: the list here, and a window to choose them in (calls.html), which works through callsApi.
 function calls(p, d) {
-  const list = p.calls || [];
-  $('callList').innerHTML = list.map((x, i) =>
-    `<div class="row callrow"><span class="cnum">${i + 1}</span><span class="cname" title="${esc(x.guildName)} · ${esc(x.name)}">${esc(x.name)}` +
-    (x.guildName ? ` <small>· ${esc(x.guildName)}</small>` : '') + `</span>` +
-    `<button data-del="${i}" title="Remove">✕</button></div>`).join('');
-  $('callList').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
-    const l = list.slice(); l.splice(+b.dataset.del, 1); setCalls(l);
-  }));
-  $('chooseCalls').textContent = list.length ? 'Change calls…' : 'Choose calls…';
+  $('chooseCalls').textContent = (p.calls || []).length ? `${p.calls.length} calls…` : 'Choose calls…';
   if (window.callsWindow && !window.callsWindow.closed && window.callsWindow.refresh) window.callsWindow.refresh();
 }
 window.callsApi = {
@@ -445,10 +429,13 @@ $('keyPerson').addEventListener('change', () => {
   send(v ? { turn: 'person', personId: v, personName: $('keyPerson').selectedOptions[0].textContent } : { turn: 'call' });
 });
 $('login').addEventListener('click', () => { $('status').textContent = 'Connecting… click Authorize in Discord when it asks.'; send({ discordLogin: true }); });
-$('chooseCalls').addEventListener('click', () => {
+function openCalls() {
   if (window.callsWindow && !window.callsWindow.closed) { window.callsWindow.focus(); return; }
   window.callsWindow = window.open('calls.html', 'selectedCalls', 'width=700,height=520');
-});
+}
+$('chooseCalls').addEventListener('click', openCalls);
+// Clicking Selected calls (also when it is already on) opens the window to choose them in.
+document.querySelector('.seg[data-group="join"] button[value="selected"]').addEventListener('click', openCalls);
 $('logout').addEventListener('click', () => send({ discordLogout: true }));
 $('refresh').addEventListener('click', () => send({ discordRefresh: true }));
 $('saveApp').addEventListener('click', () => {

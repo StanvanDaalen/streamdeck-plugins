@@ -493,10 +493,11 @@ internal static partial class Program
             return;
         }
         if (p["discordRefresh"] != null) { await SendPi(c, refreshLists: true); return; }
-        // The Selected calls window opened a server: its calls.
-        if (p["loadCalls"]?.GetValue<string>() is { Length: > 0 } loadGuild)
+        // The Selected calls window opened (your servers) or opened a server (its calls).
+        if (p["loadCalls"]?.GetValue<string>() is { } loadGuild)
         {
-            if (DiscordRpc.Connected) ChannelsByGuild[loadGuild] = await DiscordRpc.Channels(loadGuild);
+            if (DiscordRpc.Connected && _guilds.Count == 0) _guilds = await DiscordRpc.Guilds();
+            if (DiscordRpc.Connected && loadGuild.Length > 0) ChannelsByGuild[loadGuild] = await DiscordRpc.Channels(loadGuild);
             await SendPi(c);
             return;
         }

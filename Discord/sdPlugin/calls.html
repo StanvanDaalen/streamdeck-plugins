@@ -28,7 +28,7 @@
   .calls .dim { color: #8a8a8a; font-size: 11px; padding: 3px 0; }
   .pick { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border-bottom: 1px solid #333; }
   .pick .num { flex: 0 0 14px; color: #7a7a7a; font-size: 11px; }
-  .pick .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
   .pick .name small { color: #8a8a8a; font-size: 11px; }
   button.icon { flex: none; width: 22px; padding: 2px 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; font: inherit; }
   button.icon:hover { background: #474747; }
@@ -69,6 +69,7 @@ function render() {
   const q = $('find').value.trim().toLowerCase();
   // Servers: open one to see its calls (they load the first time).
   $('servers').innerHTML = !s.connected ? '<div class="empty">Log in to Discord first (Discord login in the settings).</div>'
+    : !(s.guilds || []).length ? '<div class="empty">Loading your servers…</div>'
     : (s.guilds || []).filter(g => !q || g.name.toLowerCase().includes(q)).map(g => {
       const n = calls.filter(c => c.guild === g.id).length;
       const ch = s.channels[g.id];
@@ -108,6 +109,7 @@ window.refresh = () => { const f = document.activeElement; render(); if (f && f.
 $('find').addEventListener('input', render);
 $('done').addEventListener('click', () => window.close());
 // Start with the servers you already picked calls from opened.
+if (api) api.load('');
 if (api) for (const c of api.state().calls || []) if (c.guild) { open.add(c.guild); api.load(c.guild); }
 render();
 </script>
