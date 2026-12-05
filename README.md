@@ -123,7 +123,7 @@ Switches a Focusrite Scarlett between speakers and headphones, from a key or a S
 
 Options:
 
-- **Status**: whether the Scarlett, Focusrite Control 2 and the MIDI port were found. Red means something is missing, with the reason.
+- **Focusrite** (at the bottom of the settings, the only part on the Speakers and Headphones keys): whether the Scarlett, Focusrite Control 2 and the MIDI port were found, with the reason when something is missing, plus the mixes, the start mode and MIDI below.
 - **Style** (dial): **Player**, in the style of the media and Spotify dials with the device name as title, or **Classic** with icon, title and volume bar. With Classic you choose the device or your own text as title.
 - **Speakers** / **Headphones** (dial): your own names, such as "Yamaha HS5" or "DT 1990 Pro".
 - **Custom icons** (Scarlett Switch): your own icon for speakers and for headphones, from a file or from the icons installed in Stream Deck (**Library**).
