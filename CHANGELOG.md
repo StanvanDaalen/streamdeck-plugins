@@ -8,9 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Volume & Launcher**: football matches show both clubs' badges on App Volume (side by side as the picture, large on either side with the Picture style, and on the App Key), looked up on TheSportsDB. Works on Prime Video, Viaplay, Videoland, Ziggo GO, ESPN, KPN TV and Odido TV.
+- **Volume & Launcher**: App Volume recognises Ziggo GO, ESPN, KPN TV and Odido TV, with their colour and logo; the Chrome extension also reads what plays on these sites.
+
 ### Improved
 
 ### Fixed
+
+- **Volume & Launcher**: a Prime Video stream no longer turns into "Subtitles CC / Entitled" on App Volume when you click on another monitor: the Chrome extension keeps the title it read from the player and no longer takes caption menus or badges for a title.
 
 ## 1.1.76 (2026-12-05)
 

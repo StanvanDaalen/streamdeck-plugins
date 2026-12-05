@@ -872,8 +872,16 @@ internal sealed partial class Plugin
         if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
             ChromeExtension.NeedsLoading = info.Artist.Length == 0 && service.TitleNames.Any(n => n.Equals(info.Title.Trim(), StringComparison.OrdinalIgnoreCase));
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
+        // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
+        // the match clock below the clubs ("38'", "45'+2'", "HT", "FT", or the kick-off time).
+        var match = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null
+            ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
+        if (match is { } teams && Matches.Clock(teams.Home, teams.Away) is { } clock)
+            info = info with { Title = $"{teams.Home} v {teams.Away}", Artist = clock };
+        if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
+            info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim };
         // Motorsport: the flag of the race weekend's country.
-        if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
+        else if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
         // No picture from the service (Paramount+, …): the episode's still from TVmaze.
         else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && service != StreamingServices.YouTube

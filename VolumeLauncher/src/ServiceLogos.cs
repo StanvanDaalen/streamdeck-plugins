@@ -37,6 +37,10 @@ public static class ServiceLogos
         ["appletv"] = new(Favicon("tv.apple.com"), Pick.Light),
         ["prime"] = new(Favicon("primevideo.com"), Pick.Light),
         ["spotify"] = new(Favicon("open.spotify.com", 256), Pick.Green),
+        ["ziggo"] = new(Favicon("www.ziggogo.tv"), Pick.Light),
+        ["espn"] = new(Favicon("www.espn.nl"), Pick.Light),
+        ["kpn"] = new(Favicon("www.kpn.com"), Pick.Light),
+        ["odido"] = new(Favicon("www.odido.nl"), Pick.Light),
     };
 
     private static readonly string Dir = Path.Combine(SettingsStore.Dir, "logos", "services");

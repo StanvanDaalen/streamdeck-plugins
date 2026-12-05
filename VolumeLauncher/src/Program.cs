@@ -48,6 +48,28 @@ internal static class Program
             }));
             return 0;
         }
+        if (Arg("--match-test") is { } matchDir)
+        {
+            // Diagnostic: which clubs titles name, and their match picture (cover, key, backdrop) as PNGs in a folder.
+            Directory.CreateDirectory(matchDir);
+            var report = new List<string>();
+            int n = 0;
+            foreach (var t in (Arg("--titles") ?? "").Split('|').Select(t => t.Replace("~", " | ")))
+            {
+                var match = Matches.Parse(t);
+                EpisodeArt.Art? art = null;
+                for (int i = 0; i < 40 && match is { } m && (art = Matches.TryGet(m.Home, m.Away)) == null; i++) await Task.Delay(500);
+                string? clock = null;
+                for (int i = 0; i < 10 && match is { } m2 && (clock = Matches.Clock(m2.Home, m2.Away)) == null; i++) await Task.Delay(500);
+                report.Add($"{t}  =>  {match?.Home} | {match?.Away}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
+                if (art == null) continue;
+                n++;
+                void Save(string? url, string name) { if (url != null) File.WriteAllBytes(Path.Combine(matchDir, $"{n}-{name}.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); }
+                Save(art.Cover, "cover"); Save(art.Backdrop, "backdrop"); Save(MediaControl.KeyArtFor(art.Cover), "key");
+            }
+            File.WriteAllLines(Path.Combine(matchDir, "report.txt"), report);
+            return 0;
+        }
         ServiceLogos.Prepare(SettingsStore.Current.EpisodeArt);
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
         if (Arg("--media-list") is { } mediaOut)

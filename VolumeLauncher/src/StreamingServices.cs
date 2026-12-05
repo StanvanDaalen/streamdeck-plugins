@@ -35,6 +35,11 @@ public static class StreamingServices
         new("disney", "Disney+", "#1F80E0", new[] { "Disney+", "Disney Plus" }, new[] { "disneyplus", "disney" }),
         new("appletv", "Apple TV", null, new[] { "Apple TV+", "Apple TV" }, new[] { "appletv" }),
         new("prime", "Prime Video", "#1A98FF", new[] { "Prime Video", "Amazon Prime Video" }, new[] { "primevideo", "amazonprimevideo" }),
+        // Dutch TV and sport: football matches get both clubs' badges (Matches).
+        new("ziggo", "Ziggo GO", "#FF5F00", new[] { "Ziggo GO", "Ziggo Sport", "Ziggo" }, new[] { "ziggogo" }),
+        new("espn", "ESPN", "#EC1C24", new[] { "ESPN Watch", "ESPN" }, new[] { "espn" }),
+        new("kpn", "KPN TV", "#00C300", new[] { "KPN TV", "KPN iTV", "KPN" }, new[] { "kpntv" }),
+        new("odido", "Odido TV", null, new[] { "Odido TV", "Odido" }, new[] { "odidotv" }),
     };
 
     public static readonly StreamingService YouTube = All[0];

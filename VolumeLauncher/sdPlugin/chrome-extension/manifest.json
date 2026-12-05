@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stream Deck Now Playing",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Tells Windows (and the Stream Deck App Volume dial) what a streaming site plays: episode and series, or race and session.",
   "content_scripts": [
     {
@@ -17,7 +17,10 @@
         "https://*.fiawec.tv/*", "https://fiawec.tv/*", "https://*.fiawec.com/*",
         "https://www.disneyplus.com/*", "https://*.disneyplus.com/*",
         "https://tv.apple.com/*",
-        "https://www.primevideo.com/*", "https://*.primevideo.com/*", "https://www.amazon.com/*", "https://www.amazon.nl/*", "https://www.amazon.de/*", "https://www.amazon.co.uk/*"
+        "https://www.primevideo.com/*", "https://*.primevideo.com/*", "https://www.amazon.com/*", "https://www.amazon.nl/*", "https://www.amazon.de/*", "https://www.amazon.co.uk/*",
+        "https://www.ziggogo.tv/*", "https://*.ziggogo.tv/*",
+        "https://www.espn.nl/*", "https://*.espn.nl/*", "https://www.espn.com/*",
+        "https://*.kpn.com/*", "https://*.odido.nl/*"
       ],
       "js": ["nowplaying.js"],
       "world": "MAIN",

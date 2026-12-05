@@ -279,6 +279,54 @@ public static class MediaControl
         catch (Exception e) { SettingsStore.Log("flag: " + e.Message); return (null, null, null); }
     }
 
+    /// <summary>
+    /// A football match: both clubs' badges side by side, home left. As the cover on a dark tile, on a key across its
+    /// top part (where a flag goes), and as the backdrop large on either side of the screen.
+    /// </summary>
+    public static (string?, string?, string?) RenderMatch(Bitmap home, Bitmap away)
+    {
+        try
+        {
+            using var cover = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
+            using (var g = ArtworkService.HighQuality(cover))
+            {
+                using var tile = Rounded(new Rectangle(0, 0, 80, 80), 8);
+                using var dark = new SolidBrush(Color.FromArgb(26, 26, 26));
+                g.FillPath(dark, tile);
+                Fit(g, home, new Rectangle(4, 20, 35, 40));
+                Fit(g, away, new Rectangle(41, 20, 35, 40));
+            }
+            var coverUrl = ArtworkService.DataUrl(cover);
+            using (var key = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            {
+                using (var g = ArtworkService.HighQuality(key))
+                {
+                    g.Clear(Color.Black);
+                    Fit(g, home, new Rectangle(6, 10, 62, 76));
+                    Fit(g, away, new Rectangle(76, 10, 62, 76));
+                }
+                RememberKeyArt(coverUrl, ArtworkService.DataUrl(key));
+            }
+            using var wide = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+            using (var g = ArtworkService.HighQuality(wide))
+            {
+                g.Clear(Color.FromArgb(20, 20, 20));
+                Fit(g, home, new Rectangle(30, 20, 140, 160));
+                Fit(g, away, new Rectangle(230, 20, 140, 160));
+            }
+            return (coverUrl, Backdrop(wide, 150), Backdrop(wide, 215));
+        }
+        catch (Exception e) { SettingsStore.Log("match art: " + e.Message); return (null, null, null); }
+    }
+
+    // The whole picture, as large as fits in the box, centred.
+    private static void Fit(Graphics g, Bitmap src, Rectangle box)
+    {
+        double scale = Math.Min((double)box.Width / src.Width, (double)box.Height / src.Height);
+        int w = (int)Math.Round(src.Width * scale), h = (int)Math.Round(src.Height * scale);
+        g.DrawImage(src, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
+    }
+
     // The same picture at key size (144 x 144), found by its dial cover, for the App Key.
     private static readonly Dictionary<string, string> KeyArt = new();
 
