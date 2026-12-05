@@ -10,6 +10,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+### Fixed
+
+## 1.1.81 (2026-12-05)
+
+### Improved
+
 - Volume & Launcher: live football shows the service it is on ("Odido TV", "Prime Video", "Ziggo GO") at the right of the dial, with LIVE at the left (or how far behind live you watch, once you rewound).
 
 ### Fixed
