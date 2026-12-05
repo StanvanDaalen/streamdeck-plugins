@@ -61,6 +61,20 @@ public static class DiscordRpc
     public static string? GuildIcon { get; private set; }
     private static readonly ConcurrentDictionary<string, DiscordMember> MembersById = new();
     private static readonly ConcurrentDictionary<string, bool> SpeakingIds = new();
+    /// <summary>Everyone's name in Discord (their server nickname, display name or username), also when you renamed them.</summary>
+    private static readonly ConcurrentDictionary<string, string> DiscordNames = new();
+    public static string? DiscordName(string id) => DiscordNames.GetValueOrDefault(id);
+
+    /// <summary>Your own name for someone; empty goes back to their Discord name.</summary>
+    public static void Rename(string id, string nick)
+    {
+        var discord = DiscordName(id) ?? Nicknames.List().FirstOrDefault(x => x.Id == id).Entry?.Discord ?? nick;
+        Nicknames.Set(id, nick, discord);
+        var shown = Nicknames.Get(id) ?? discord;
+        if (MembersById.TryGetValue(id, out var m)) MembersById[id] = m with { Name = shown };
+        if (id == UserId) UserName = shown;
+        Changed?.Invoke();
+    }
 
     /// <summary>The people in your call (you not included), in the order they joined.</summary>
     public static List<DiscordMember> Members => MembersById.Values.Where(m => m.Id != UserId).ToList();
@@ -179,13 +193,15 @@ public static class DiscordRpc
             }
             var user = auth["data"]?["user"];
             UserId = user?["id"]?.GetValue<string>();
-            UserName = user?["global_name"]?.GetValue<string>() ?? user?["username"]?.GetValue<string>();
+            var discordName = user?["global_name"]?.GetValue<string>() ?? user?["username"]?.GetValue<string>();
+            if (UserId != null && discordName != null) DiscordNames[UserId] = discordName;
+            UserName = (UserId != null ? Nicknames.Get(UserId) : null) ?? discordName;
             UserAvatar = user?["avatar"]?.GetValue<string>();
             login = Load();
-            login.User = UserName ?? "";
+            login.User = discordName ?? "";
             Save(login);
             _ready = true;
-            Status = "Logged in as " + (UserName ?? "you");
+            Status = "Logged in as " + (discordName ?? "you");
             Store.Log("discord: " + Status);
 
             step = "voice settings";
@@ -470,8 +486,10 @@ public static class DiscordRpc
         var user = s["user"];
         var id = user?["id"]?.GetValue<string>();
         if (id == null) return null;
-        var name = s["nick"]?.GetValue<string>() is { Length: > 0 } nick ? nick
+        var discordName = s["nick"]?.GetValue<string>() is { Length: > 0 } nick ? nick
             : user?["global_name"]?.GetValue<string>() ?? user?["username"]?.GetValue<string>() ?? "Someone";
+        DiscordNames[id] = discordName;
+        var name = Nicknames.Get(id) ?? discordName;
         var state = s["voice_state"];
         return new DiscordMember(id, name, user?["avatar"]?.GetValue<string>(),
             (int)Math.Round(s["volume"]?.GetValue<double>() ?? 100), s["mute"]?.GetValue<bool>() ?? false,

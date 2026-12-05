@@ -8,6 +8,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Discord Control**: give people your own short name ("Jeremy Claude" → "Jer") under **Names** in the settings; it shows on the dial and the keys, is shared by all of them, and stays when the person leaves. Leave it empty for their Discord name.
+
 ### Improved
 
 - **Discord Control**: the header of the call screen and of choosing a call sits 12 pixels in from the edges with a larger title, like the title on the other plugins' dials, instead of high in the corner.

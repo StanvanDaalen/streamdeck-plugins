@@ -369,6 +369,7 @@ internal static partial class Program
                 ["voiceChannels"] = Channels(Str(c, "guildId", ""), true),
                 ["textChannels"] = Channels(Str(c, "textGuildId", ""), false),
                 ["people"] = new JsonArray(DiscordRpc.Members.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name }).ToArray()),
+                ["names"] = NameList(),
             },
             ["encoder"] = c.Encoder,
             ["turn"] = Turn(c),
@@ -387,8 +388,33 @@ internal static partial class Program
         await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = payload });
     }
 
+    /// <summary>For the Names list: you and everyone in your call, then everyone you renamed before.</summary>
+    private static JsonArray NameList()
+    {
+        var list = new JsonArray();
+        var seen = new HashSet<string>();
+        void Add(string id, string discord)
+        {
+            if (!seen.Add(id)) return;
+            list.Add(new JsonObject { ["id"] = id, ["discord"] = discord, ["nick"] = Nicknames.Get(id) ?? "", ["here"] = DiscordRpc.Member(id) != null || IsMe(id) });
+        }
+        if (DiscordRpc.UserId is { } me) Add(me, DiscordRpc.DiscordName(me) ?? DiscordRpc.UserName ?? "You");
+        foreach (var m in DiscordRpc.Members) Add(m.Id, DiscordRpc.DiscordName(m.Id) ?? m.Name);
+        foreach (var (id, entry) in Nicknames.List()) Add(id, entry.Discord);
+        return list;
+    }
+
     private static async Task OnPi(Ctx c, JsonObject p)
     {
+        // Your own names for people are shared by every Discord dial and key.
+        if (p["rename"] is JsonObject rename && rename["id"]?.GetValue<string>() is { Length: > 0 } renameId)
+        {
+            DiscordRpc.Rename(renameId, rename["name"]?.GetValue<string>() ?? "");
+            foreach (var x in Contexts.Values) x.KeyHash = null;
+            await RenderAll();
+            await SendPi(c);
+            return;
+        }
         // The login is shared by every Discord dial and key.
         if (p["discordMode"] is JsonValue mode)
         {

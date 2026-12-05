@@ -73,6 +73,8 @@
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
   .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
   .row input[type=number] { flex: 0 0 64px; }
+  #names .row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #names .row.away label { opacity: .55; }
 </style>
 </head>
 <body>
@@ -136,6 +138,12 @@
     <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
       <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </div>
+
+  <details class="fold" id="namesFold">
+    <summary>Names <span id="sumNames" class="sumst"></span></summary>
+    <p class="muted">Your own short name for someone, shown on the dial and the keys. Leave it empty for their Discord name.</p>
+    <div id="names"></div>
+  </details>
 
   <details class="fold" id="loginFold">
     <summary>Discord login <span id="sumStatus" class="sumst"></span></summary>
@@ -295,6 +303,21 @@ function apply(p) {
     options($(g), guilds, p[g], d.connected ? 'Choose a server' : 'Log in first');
     $(c).dataset.name = p[nameKey] || 'Saved channel';
     options($(c), list || [], p[c], p[g] ? 'Choose a channel' : '—');
+  }
+  // Names: you and everyone in your call, then whoever you renamed before.
+  const list = d.names || [];
+  const renamed = list.filter(x => x.nick).length;
+  $('sumNames').textContent = renamed ? `· ${renamed} renamed` : '';
+  const box = $('names');
+  if (!box.contains(document.activeElement)) {
+    box.innerHTML = list.length ? list.map(x =>
+      `<div class="row${x.here ? '' : ' away'}"><label title="${esc(x.discord)}">${esc(x.discord)}</label>` +
+      `<input type="text" data-id="${esc(x.id)}" value="${esc(x.nick)}" placeholder="${esc(x.discord)}" maxlength="24" autocomplete="off"></div>`).join('')
+      : '<p class="muted">Join a call to see the people in it here.</p>';
+    box.querySelectorAll('input').forEach(i => {
+      i.addEventListener('change', () => send({ rename: { id: i.dataset.id, name: i.value.trim() } }));
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); });
+    });
   }
   // Display: one person or everyone, and the color around who talks.
   const presets = ['#23A55A', '#5865F2', '#FFFFFF'];
