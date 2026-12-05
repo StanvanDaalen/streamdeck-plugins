@@ -34,7 +34,10 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  h4.first, details.fold.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.fold > summary .info { vertical-align: 0; }
+  details.fold > summary + .help, details.fold > summary + .row, details.fold > summary + div { margin-top: 8px; }
+  h5.firsth { margin-top: 8px; }
   .hide { display: none !important; }
   /* Help hides behind a small (i); click it to show or hide. */
   .info { margin-left: 5px; width: 15px; height: 15px; padding: 0; border-radius: 50%; border: 1px solid #6a6a6a; background: none; color: #9a9a9a;
@@ -78,8 +81,9 @@
 </style>
 </head>
 <body>
-  <div class="only dial">
-    <h4>Dial <button class="info" data-help="helpDial" title="How it works">i</button></h4>
+  <!-- Every section folds; which ones are open is remembered. -->
+  <details class="fold only dial" id="secGeneral" data-open="1">
+    <summary>General <button class="info" data-help="helpDial" title="How it works">i</button></summary>
     <div class="help hide" id="helpDial"></div>
     <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="show">
       <button value="call">Everyone in call</button><button value="person">One person</button></div></div>
@@ -90,54 +94,60 @@
     <div class="sub" id="oneSub">
       <div class="row"><label>Person</label><select id="dialPerson"></select></div>
     </div>
+  </details>
 
-    <h4>Look</h4>
+  <details class="fold only key" id="personBox" data-open="1">
+    <summary>Person <button class="info" data-help="helpPerson" title="About this">i</button></summary>
+    <div class="help hide" id="helpPerson">Pick from the people in your call right now; the choice is kept after they leave.</div>
+    <div class="row"><label>Person</label><select id="keyPerson"></select></div>
+  </details>
+
+  <details class="fold" id="secControls" data-open="1">
+    <summary>Controls <button class="info" data-help="helpControls" title="About the gestures">i</button></summary>
+    <div class="help hide" id="helpControls"><span class="only dial">Tap and long touch also work in a dial stack, where pressing the dial switches dials.</span><span class="only key">The key shows what its click does: bright while on, dim while off.</span></div>
+    <div class="only dial">
+      <h5 class="firsth">Turn</h5>
+      <div class="row"><label>Pressed turn</label><select id="pressTurn">
+        <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
+      <div class="row"><label>Volume step</label><select id="step">
+        <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+      <h5>Press</h5>
+    </div>
+    <div class="row" id="row-singleAction"><label>Click</label><select id="singleAction" class="gesture"></select></div>
+    <div class="row" id="row-doubleAction"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
+    <div class="row only dial" id="row-tripleAction"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
+    <div class="row" id="row-holdAction"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
+    <div class="only dial">
+      <h5>Screen</h5>
+      <div class="row" id="row-tapAction"><label>Tap</label><select id="tapAction" class="gesture touch"></select></div>
+      <div class="row" id="row-touchHoldAction"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+    </div>
+
+    <!-- Moved under the first gesture that uses them. -->
+    <div id="voiceBox" class="sub hide">
+      <div class="row" id="guildRow"><label>Server</label><select id="guildId"></select></div>
+      <div class="row" id="callRow"><label>Call</label><select id="voiceChannelId"></select></div>
+    </div>
+    <div id="textBox" class="sub hide">
+      <div class="row"><label>Server</label><select id="textGuildId"></select></div>
+      <div class="row"><label>Channel</label><select id="textChannelId"></select></div>
+    </div>
+  </details>
+
+  <details class="fold only dial" id="secLook">
+    <summary>Look</summary>
     <div class="row" id="logoRow"><span class="lbl">Server logo</span><div class="seg" data-group="serverLogo">
       <button value="both">Both</button><button value="logo">Logo</button><button value="backdrop">Backdrop</button><button value="off">Off</button></div></div>
     <div class="row"><span class="lbl">Speaking color</span><div class="seg" id="talkSeg">
       <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button></div>
       <label class="wheel" id="wheel" title="Pick your own color"><span></span><input type="color" id="talkColor"></label></div>
+  </details>
 
-    <h4>Turn</h4>
-    <div class="row"><label>Pressed turn</label><select id="pressTurn">
-      <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
-    <div class="row"><label>Volume step</label><select id="step">
-      <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  </div>
-
-  <div id="personBox" class="only key">
-    <h4>Person <button class="info" data-help="helpPerson" title="About this">i</button></h4>
-    <div class="help hide" id="helpPerson">Pick from the people in your call right now; the choice is kept after they leave.</div>
-    <div class="row"><label>Person</label><select id="keyPerson"></select></div>
-  </div>
-
-  <h4>Controls <button class="info" data-help="helpControls" title="About the gestures">i</button></h4>
-  <div class="help hide" id="helpControls"><span class="only dial">Tap and long touch also work in a dial stack, where pressing the dial switches dials.</span><span class="only key">The key shows what its click does: bright while on, dim while off.</span></div>
-  <div class="row" id="row-singleAction"><label>Click</label><select id="singleAction" class="gesture"></select></div>
-  <div class="row" id="row-doubleAction"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
-  <div class="row only dial" id="row-tripleAction"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
-  <div class="row" id="row-holdAction"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
-  <div class="only dial">
-    <h5>Screen</h5>
-    <div class="row" id="row-tapAction"><label>Tap</label><select id="tapAction" class="gesture touch"></select></div>
-    <div class="row" id="row-touchHoldAction"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
-  </div>
-
-  <!-- Moved under the first gesture that uses them. -->
-  <div id="voiceBox" class="sub hide">
-    <div class="row" id="guildRow"><label>Server</label><select id="guildId"></select></div>
-    <div class="row" id="callRow"><label>Call</label><select id="voiceChannelId"></select></div>
-  </div>
-  <div id="textBox" class="sub hide">
-    <div class="row"><label>Server</label><select id="textGuildId"></select></div>
-    <div class="row"><label>Channel</label><select id="textChannelId"></select></div>
-  </div>
-
-  <div class="only key">
-    <h4>Display</h4>
+  <details class="fold only key" id="secKeyLook">
+    <summary>Look</summary>
     <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
       <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
-  </div>
+  </details>
 
   <details class="fold" id="namesFold">
     <summary>Names <span id="sumNames" class="sumst"></span></summary>
@@ -218,7 +228,7 @@ function layout(dial) {
 
 // The first heading you see has no line above it.
 function topLine() {
-  const all = [...document.querySelectorAll('h4')];
+  const all = [...document.querySelectorAll('h4, details.fold')];
   all.forEach(h => h.classList.remove('first'));
   const top = all.find(h => h.offsetParent !== null);
   if (top) top.classList.add('first');
@@ -330,7 +340,16 @@ function apply(p) {
   topLine();
 }
 
-document.querySelectorAll('.info').forEach(b => b.addEventListener('click', () => {
+// Which sections are open is remembered; General, Person and Controls start open.
+document.querySelectorAll('details.fold[id]').forEach(d => {
+  const saved = localStorage.getItem('fold-' + d.id);
+  if (saved !== null) d.open = saved === '1';
+  else if (d.dataset.open) d.open = true;
+  d.addEventListener('toggle', () => { if (!d.dataset.auto) localStorage.setItem('fold-' + d.id, d.open ? '1' : '0'); });
+});
+document.querySelectorAll('.info').forEach(b => b.addEventListener('click', e => {
+  e.preventDefault(); e.stopPropagation();
+  const det = b.closest('details'); if (det) det.open = true;
   const help = $(b.dataset.help);
   help.classList.toggle('hide');
   b.classList.toggle('on', !help.classList.contains('hide'));
