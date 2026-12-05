@@ -333,10 +333,10 @@ public static class Matches
         return color;
     }
 
-    // At least this light (HSL lightness), so a dark club colour still reads on black.
+    // Just light enough (HSL lightness) to read on black, so a dark club colour stays itself (Chelsea blue).
     private static string Readable(Color c)
     {
-        double h = c.GetHue(), s = c.GetSaturation(), l = Math.Max(c.GetBrightness(), 0.58);
+        double h = c.GetHue(), s = c.GetSaturation(), l = Math.Max(c.GetBrightness(), 0.40);
         double q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
         double Channel(double t)
         {

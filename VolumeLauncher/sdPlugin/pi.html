@@ -167,10 +167,16 @@
   </details>
 
   <details class="section appOnly" id="secStreaming"><summary><span class="sumTitle">Streaming</span><span class="sumState">· all dials</span></summary>
-  <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
-  <div class="row"><label class="check"><input type="checkbox" id="showScore">Football score</label><span class="info left" tabindex="0">i<span class="tip">Football matches show the score below the clubs (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
-  <div class="row"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
-  <div class="row"><label class="check"><input type="checkbox" id="teamColors">Team colours</label><span class="info left" tabindex="0">i<span class="tip">Each club's name in its own colour, taken from its badge (made lighter when it is too dark to read).</span></span></div>
+  <div class="grp">General</div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges and colours (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
+  </div>
+  <div class="grp">Football</div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="showScore">Score</label><span class="info left" tabindex="0">i<span class="tip">A small scoreboard with both clubs and their goals (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
+  <div class="row" id="scoreColorRow"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
+  <div class="row" id="teamColorsRow"><label class="check"><input type="checkbox" id="teamColors">Team colours</label><span class="info left" tabindex="0">i<span class="tip">Each club's name in its own colour (its official club colour, made lighter when it is too dark to read on black).</span></span></div>
+  </div>
   <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
   <details class="sub" id="extensionFold"><summary>Chrome extension</summary>
     <p class="muted">Shows the episode and picture of Netflix and other services in Chrome.</p>
@@ -238,6 +244,7 @@ function apply(p) {
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors']) $(k).checked = !!p[k];
+  scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
   $('extensionNeeded').classList.toggle('hide', !p.extensionNeeded);
@@ -299,7 +306,8 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   send({ [s.dataset.group]: b.value });
 })));
 for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors'])
-  $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
+  $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
+function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
 const GESTURES = [['mute', 'Mute'], ['micmute', 'Mute microphone'], ['window', 'Minimize / open'], ['close', 'Close'], ['favorite', 'Favorite volume'], ['none', 'Nothing']];
