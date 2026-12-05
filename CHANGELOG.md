@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.76 (2026-12-05)
+
+### New
+
 - **PlayStation 5 for OBS**: **Reset to defaults** section to reset Controls, Look or All of a dial, with a Reset / Cancel question first; the OBS sources stay.
 - **Scarlett Switch**: **Reset to defaults** section to reset Controls, Look or All, with a Reset / Cancel question first; the Focusrite settings stay.
 - **Monitor**: **Reset to defaults** section to reset Controls, Look or All of a key, with a Reset / Cancel question first; the monitor and its inputs stay.
@@ -26,8 +34,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **F1 Race Control**: new suggested values for a new install: volume step 2% and a start delay of 40 seconds. Your own settings stay as they are.
 - **Better Spotify Dial**: **Gaming** (lowering Spotify while you game) is its own section after **Playlists** instead of part of Controls, with its own **Gaming** button under Reset to defaults.
 - **All plugins**: the (i) in a section title shows a lowercase i instead of an I. Volume & Launcher: the **Favorite volume** field is shorter, with **Use current** on the right.
-
-### Fixed
 
 ## 1.1.75 (2026-12-05)
 
