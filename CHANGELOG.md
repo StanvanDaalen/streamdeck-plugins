@@ -8,7 +8,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Discord Control**: **Selected calls** (instead of One call) under Join: pick your own calls, from any of your servers, in their own window (click **Selected calls** to open it: tick calls per server, put them in order). In no call the dial lists them with who is in each; a new **Switch call** gesture (long touch by default with Selected calls, or any gesture you choose, also on the Call key) goes to the other call, or with three or more opens a list on the screen to turn through, with **Leave call** at the bottom. A dial set to One call keeps its call.
+- **Discord Control**: **Volume via** under Turning: press and turn sets Discord's volume in the Windows volume mixer (the default, 0-100%), or Discord's own output volume (0-200%).
+
 ### Improved
+
+- **Discord Control**: the volume ring has a small gap at the bottom where 0% and the maximum meet, and its rounded end no longer runs past it; no more mark at 100%.
+- **Discord Control**: mute and deafen marks drawn like Discord's own (a filled microphone and headphones, slashed in red); someone you muted for yourself gets a grey microphone with a small blocked sign and a darker picture, and that mark goes before their own mute or deafen. The microphone on the keys has the same Discord-style shape.
 
 ### Fixed
 

@@ -55,7 +55,7 @@
   .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
   .grp small { color: #7a7a7a; font-weight: 400; }
   .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
-  .grpbody .row > label:first-child { flex-basis: 90px; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   /* Own color: a small color wheel that opens the color picker. */
   .wheel { position: relative; flex: none; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; cursor: pointer;
            background: conic-gradient(#ff4d4d, #ffd24d, #5dff4d, #4dfff0, #4d6bff, #e04dff, #ff4d4d); box-shadow: 0 0 0 1px #4a4a4a; }
@@ -83,12 +83,13 @@
   .devs input { margin: 0; flex: none; }
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
   /* A turn that always does one thing, with its step right behind it (as in Better Spotify Dial). */
-  .fixed { flex: 1; min-width: 0; padding: 3px 6px; color: #b8b8b8; border: 1px solid #3a3a3a; border-radius: 3px; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }  /* a fixed choice is plain text, like in the other plugins */
   .row select.step { flex: 0 0 74px; margin-left: 6px; }
   .unit { flex: none; margin-left: 6px; color: #8a8a8a; }
   .row input[type=number] { flex: 0 0 64px; }
   #names .row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #names .row.away label { opacity: .55; }
+  /* Selected calls: one line each, with the server dim in front; move up and remove on the right. */
 </style>
 </head>
 <body>
@@ -99,7 +100,7 @@
       <button value="call">Everyone in call</button><button value="person">One person</button></div></div>
     <div id="everyoneSub" class="sub">
       <div class="row"><span class="lbl">Join</span><div class="seg" data-group="join">
-        <button value="any">Any server</button><button value="server">One server</button><button value="call">One call</button></div></div>
+        <button value="any">Any server</button><button value="server">One server</button><button value="selected">Selected calls</button></div></div>
     </div>
     <div class="sub" id="oneSub">
       <div class="row"><label>Person</label><select id="dialPerson"></select></div>
@@ -120,6 +121,8 @@
         <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
       <div class="row"><label>Press and turn</label><select id="pressTurn">
         <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
+      <div class="row" id="viaRow"><span class="lbl">Volume via<span class="info" tabindex="0">i<span class="tip"><div><span>Windows mixer</span><span>Discord's volume in the Windows volume mixer, 0-100%</span></div><div><span>Discord</span><span>Discord's own output volume, 0-200%</span></div></span></span></span><div class="seg" data-group="volumeVia">
+        <button value="mixer">Windows mixer</button><button value="discord">Discord</button></div></div>
       </div>
       <div class="grp">Pressing the dial</div>
     </div>
@@ -141,6 +144,10 @@
     <div id="voiceBox" class="sub hide">
       <div class="row" id="guildRow"><label>Server</label><select id="guildId"></select></div>
       <div class="row" id="callRow"><label>Call</label><select id="voiceChannelId"></select></div>
+    </div>
+    <!-- Selected calls, from any server: under Join on the dial, or under the gesture that switches. -->
+    <div id="callsBox" class="sub hide">
+      <div class="row"><label>Calls</label><button id="chooseCalls">Choose calls…</button></div>
     </div>
     <div id="textBox" class="sub hide">
       <div class="row"><label>Server</label><select id="textGuildId"></select></div>
@@ -210,7 +217,7 @@ const send = payload => ws && ws.readyState === 1 &&
 // What a gesture can do, grouped.
 const ACTIONS = [
   ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['ptt', 'Push to talk / voice activity']]],
-  ['Call', [['join', 'Join / leave a call'], ['leave', 'Leave the call']]],
+  ['Call', [['join', 'Join / leave a call'], ['switch', 'Switch call'], ['leave', 'Leave the call']]],
   ['People', [['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
   ['Other', [['text', 'Open a text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']]]];
@@ -295,18 +302,20 @@ function apply(p) {
   $('pressTurn').querySelector('[value=choose]').hidden = !everyone;
   $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
+  $('viaRow').classList.toggle('hide', $('pressTurn').value !== 'output');
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
   // Each (i) explains its own section: General what the dial is for, Controls what the gestures do, Look what you see.
   $('helpDial').innerHTML = everyone
     ? rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose'],
         ['Join', 'How the dial gets you into a call while you are in none'], ['Any server', 'Turn through your servers, click to see their calls'],
-        ['One server', 'The calls of the server you choose'], ['One call', 'Only the call you choose']])
+        ['One server', 'The calls of the server you choose'], ['Selected calls', 'Only the calls you choose, from any server: click it to choose them in a window; Switch call goes between them']])
     : rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose; kept when they leave']]);
   $('helpControls').innerHTML = !window.isDial
     ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
     : everyone
     ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Tap a picture', 'Select that person'], ['Tap again', 'Mute them for you (you: mute yourself)'],
-        ['In no call', 'Turn to browse, click or tap to open or join, hold to go back'], ['Dial stack', 'Tap and long touch still work when pressing switches dials']])
+        ['In no call', 'Turn to browse, click or tap to open or join, hold to go back'],
+        ['Switch call', 'Two selected calls: go to the other one. More: a list on the screen, turn and click to choose (or Leave call), hold to close'], ['Dial stack', 'Tap and long touch still work when pressing switches dials']])
     : rows([['Turn', 'How loud you hear this person'], ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);
   $('helpLook').innerHTML = everyone
     ? rows([['Ring', 'Glows around who is talking, in the speaking color'], ['Red mark', 'Muted or deafened (speaker: muted by you)'],
@@ -333,6 +342,12 @@ function apply(p) {
   } else { $('voiceBox').classList.add('sub'); placeUnder($('voiceBox'), 'join', p); }
   $('guildRow').classList.remove('hide');
   $('callRow').classList.toggle('hide', window.isDial && everyone && join === 'server');
+  // On the dial the Selected calls button itself opens the window; elsewhere a button sits under the gesture that switches.
+  if (window.isDial && everyone) {
+    if (join === 'selected') $('voiceBox').classList.add('hide');
+    $('callsBox').classList.add('hide');
+  } else placeUnder($('callsBox'), 'switch', p);
+  calls(p, d);
   placeUnder($('textBox'), 'text', p);
   const guilds = d.guilds || [];
   for (const [g, c, list, nameKey] of [['guildId', 'voiceChannelId', d.voiceChannels, 'voiceChannelName'], ['textGuildId', 'textChannelId', d.textChannels, 'textChannelName']]) {
@@ -366,6 +381,18 @@ function apply(p) {
   if (document.activeElement !== $('talkColor')) $('talkColor').value = color.toLowerCase();
   topLine();
 }
+
+// Selected calls: the list here, and a window to choose them in (calls.html), which works through callsApi.
+function calls(p, d) {
+  $('chooseCalls').textContent = (p.calls || []).length ? `${p.calls.length} calls…` : 'Choose calls…';
+  if (window.callsWindow && !window.callsWindow.closed && window.callsWindow.refresh) window.callsWindow.refresh();
+}
+window.callsApi = {
+  state: () => ({ calls: last.calls || [], guilds: (last.discord || {}).guilds || [], channels: (last.discord || {}).callChannels || {}, connected: !!(last.discord || {}).connected }),
+  set: l => setCalls(l),
+  load: id => send({ loadCalls: id }),
+};
+function setCalls(l) { send({ calls: l }); last.calls = l; apply(last); }
 
 // Which sections are open is remembered; General, Person and Controls start open.
 document.querySelectorAll('details.fold[id]').forEach(d => {
@@ -402,6 +429,13 @@ $('keyPerson').addEventListener('change', () => {
   send(v ? { turn: 'person', personId: v, personName: $('keyPerson').selectedOptions[0].textContent } : { turn: 'call' });
 });
 $('login').addEventListener('click', () => { $('status').textContent = 'Connecting… click Authorize in Discord when it asks.'; send({ discordLogin: true }); });
+function openCalls() {
+  if (window.callsWindow && !window.callsWindow.closed) { window.callsWindow.focus(); return; }
+  window.callsWindow = window.open('calls.html', 'selectedCalls', 'width=700,height=520');
+}
+$('chooseCalls').addEventListener('click', openCalls);
+// Clicking Selected calls (also when it is already on) opens the window to choose them in.
+document.querySelector('.seg[data-group="join"] button[value="selected"]').addEventListener('click', openCalls);
 $('logout').addEventListener('click', () => send({ discordLogout: true }));
 $('refresh').addEventListener('click', () => send({ discordRefresh: true }));
 $('saveApp').addEventListener('click', () => {

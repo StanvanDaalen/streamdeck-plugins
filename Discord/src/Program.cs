@@ -15,6 +15,10 @@ internal sealed class Ctx
     /// <summary>In no call: the server opened in the list (null: the server list) and the chosen row.</summary>
     public string? BrowseGuild;
     public int BrowseAt, BrowseServerAt;
+    /// <summary>In a call: the switch list is open, on this row (the last row is "Leave call").</summary>
+    public bool Picking;
+    public int PickAt;
+    public DateTime PickUntil;
     public DateTime OverlayUntil, MicUntil, FocusUntil;
     public CancellationTokenSource? HoldTimer, ClickTimer;
     public int Clicks;
@@ -136,7 +140,8 @@ internal static partial class Program
                 if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Act(ctx, "touchHoldAction") is var th && th != "dial" ? th : Act(ctx, "holdAction"));
                 else if (payload?["tapPos"] is JsonArray pos && pos.Count == 2
-                    && (await LobbyTap(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())
+                    && (await PickTap(ctx, pos[1]!.GetValue<int>())
+                        || await LobbyTap(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())
                         || await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>()))) { }
                 else if (Act(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);

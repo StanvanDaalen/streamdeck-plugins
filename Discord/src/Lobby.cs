@@ -8,7 +8,7 @@ namespace DiscordControl;
 
 /// <summary>
 /// While you are in no call, the dial with everyone in the call helps you into one: all your servers and then their calls
-/// ("any"), the calls of one server ("server"), or one linked call ("call"). Turn to browse, click or tap to open or join,
+/// ("any"), the calls of one server ("server"), or the calls you selected ("selected", see Switch.cs). Turn to browse, click or tap to open or join,
 /// hold or long touch to go back; every call shows who is in it.
 /// </summary>
 internal static partial class Program
@@ -20,35 +20,53 @@ internal static partial class Program
     private static DateTime _serversAt;
     private static readonly ConcurrentDictionary<string, (List<LobbyCall> Calls, DateTime At)> CallsByGuild = new();
 
-    /// <summary>"any" (all your servers), "server" (one server's calls) or "call" (one linked call).</summary>
+    /// <summary>"any" (all your servers), "server" (one server's calls) or "selected" (the calls you chose; one linked call before).</summary>
     private static string JoinMode(Ctx c)
     {
-        var fallback = Str(c, "voiceChannelId", "").Length > 0 ? "call" : "any";
-        return Str(c, "join", fallback) is "any" or "server" or "call" ? Str(c, "join", fallback) : fallback;
+        var fallback = Str(c, "voiceChannelId", "").Length > 0 ? "selected" : "any";
+        return Str(c, "join", fallback) switch { "any" => "any", "server" => "server", "selected" or "call" => "selected", _ => fallback };
     }
 
     /// <summary>In no call, with the dial on everyone in the call: the screen helps you into one.</summary>
     private static bool Lobby(Ctx c) => Everyone(c) && !UsesKeybinds && DiscordRpc.Connected && DiscordRpc.ChannelId == null;
 
-    /// <summary>"servers", "calls" or "call": what the screen shows now.</summary>
+    /// <summary>"servers", "calls", "selected" (your calls) or "call" (just one selected call): what the screen shows now.</summary>
     private static string Level(Ctx c) => JoinMode(c) switch
     {
         "any" => c.BrowseGuild == null ? "servers" : "calls",
         "server" => "calls",
-        _ => "call",
+        _ => SelectedCalls(c).Count > 1 ? "selected" : "call",
     };
 
-    private static string? LobbyGuild(Ctx c) => JoinMode(c) == "any" ? c.BrowseGuild : Str(c, "guildId", "") is { Length: > 0 } g ? g : null;
+    private static string? LobbyGuild(Ctx c) => JoinMode(c) switch
+    {
+        "any" => c.BrowseGuild,
+        "selected" => SelectedCalls(c) is { Count: > 0 } sel ? sel[Math.Clamp(c.BrowseAt, 0, sel.Count - 1)].Guild is { Length: > 0 } g ? g : null : null,
+        _ => Str(c, "guildId", "") is { Length: > 0 } g ? g : null,
+    };
 
     private static List<LobbyCall>? CallsOf(string? guild) => guild != null && CallsByGuild.TryGetValue(guild, out var x) ? x.Calls : null;
 
     private static LobbyServer? ServerOf(string? guild) => guild == null ? null : _servers?.FirstOrDefault(s => s.Id == guild);
 
-    private static int ListCount(Ctx c) => Level(c) == "servers" ? _servers?.Count ?? 0 : CallsOf(LobbyGuild(c))?.Count ?? 0;
+    private static int ListCount(Ctx c) => Level(c) switch
+    {
+        "servers" => _servers?.Count ?? 0,
+        "selected" => SelectedCalls(c).Count,
+        _ => CallsOf(LobbyGuild(c))?.Count ?? 0,
+    };
 
     /// <summary>In the lobby the dial and the screen open, join and go back; outside it the gestures do what is set.</summary>
     private static string Act(Ctx c, string gesture)
     {
+        // The switch list is open: click or tap chooses, hold or long touch closes it.
+        if (Picking(c))
+            return gesture switch
+            {
+                "singleAction" or "tapAction" => "pick",
+                "holdAction" or "touchHoldAction" => "pickclose",
+                _ => "none",
+            };
         if (!Lobby(c)) return Gesture(c, gesture);
         bool list = Level(c) != "call", canGoBack = Level(c) == "calls" && JoinMode(c) == "any";
         return gesture switch
@@ -81,9 +99,9 @@ internal static partial class Program
                 if (!await DiscordRpc.SelectVoiceChannel(list[Math.Clamp(c.BrowseAt, 0, list.Count - 1)].Id)) await Failed(c);
                 return;
             default:
-                var linked = Str(c, "voiceChannelId", "");
-                if (linked.Length == 0) { await ShowOverlay(c, "Choose a call in the settings"); return; }
-                if (!await DiscordRpc.SelectVoiceChannel(linked)) await Failed(c);
+                var sel = SelectedCalls(c);
+                if (sel.Count == 0) { await ShowOverlay(c, "Choose calls in the settings"); return; }
+                if (!await DiscordRpc.SelectVoiceChannel(sel[Math.Clamp(c.BrowseAt, 0, sel.Count - 1)].Id)) await Failed(c);
                 return;
         }
     }
@@ -144,7 +162,14 @@ internal static partial class Program
             var wanted = new List<(string Level, string? Guild)>();
             await Locked(() =>
             {
-                foreach (var c in Contexts.Values.Where(Lobby)) wanted.Add((Level(c), LobbyGuild(c)));
+                foreach (var c in Contexts.Values)
+                {
+                    bool lobby = Lobby(c), picking = Picking(c);
+                    if (lobby) wanted.Add((Level(c), LobbyGuild(c)));
+                    // Your selected calls, each with who is in it.
+                    if (picking || lobby && JoinMode(c) == "selected")
+                        foreach (var s in SelectedCalls(c).Where(s => s.Guild.Length > 0)) wanted.Add(("selected", s.Guild));
+                }
                 return Task.CompletedTask;
             });
             if (wanted.Count == 0) continue;
@@ -186,6 +211,9 @@ internal static partial class Program
             {
                 case "servers":
                     DrawServers(g, c, overlay);
+                    break;
+                case "selected":
+                    DrawSelected(g, c, overlay);
                     break;
                 case "calls":
                     if (backdrop) GreyBackdrop(g, logo!);
@@ -315,34 +343,7 @@ internal static partial class Program
             using var b = new SolidBrush(big ? Color.White : Faint);
             float sp = big ? 13 : 10;
             Speaker(g, r.X + 1, r.Y + (r.Height - sp) / 2, sp, b);
-            // Who is in it: small overlapping pictures on the right, or "empty".
-            float s = big ? 20 : 12, x = r.Right - 2;
-            int shown = Math.Min(call.People.Count, 3);
-            using var sf = new Font("Segoe UI", big ? 11 : 10, FontStyle.Regular, GraphicsUnit.Pixel);
-            if (call.People.Count > shown)
-            {
-                var more = $"+{call.People.Count - shown}";
-                var w = g.MeasureString(more, sf).Width;
-                using var mb = new SolidBrush(big ? Dim : Color.FromArgb(0x60, 0x60, 0x60));
-                g.DrawString(more, sf, mb, x - w, r.Y + (r.Height - 14) / 2);
-                x -= w + 2;
-            }
-            for (int k = shown - 1; k >= 0; k--)
-            {
-                x -= s * 0.72f;
-                var m = call.People[k];
-                float ax = x - s * 0.28f, ay = r.Y + (r.Height - s) / 2;
-                using (var edge = new SolidBrush(Color.FromArgb(0x2A, 0x2A, 0x2A))) g.FillEllipse(edge, ax - 1.5f, ay - 1.5f, s + 3, s + 3);
-                DrawAvatar(g, m.Id, m.Avatar, m.Name, Rectangle.Round(new RectangleF(ax, ay, s, s)));
-            }
-            float right = r.Right - x + (shown > 0 ? s * 0.28f + 4 : 0);
-            if (call.People.Count == 0)
-            {
-                using var eb = new SolidBrush(Color.FromArgb(0x60, 0x60, 0x60));
-                var t = "empty";
-                right = g.MeasureString(t, sf).Width + 4;
-                g.DrawString(t, sf, eb, r.Right - right, r.Y + (r.Height - 14) / 2);
-            }
+            float right = PeopleRight(g, r, big, call.People);
             using var f = new Font("Segoe UI Semibold", big ? 15 : 11, FontStyle.Regular, GraphicsUnit.Pixel);
             using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
             float nx = r.X + (big ? 19 : 15);
@@ -350,23 +351,24 @@ internal static partial class Program
         }, "No calls in this server");
     }
 
-    /// <summary>One linked call you are not in yet: the server, the call's name, who is in it and an empty dashed seat for you.</summary>
+    /// <summary>The one selected call, which you are not in yet: the server, the call's name, who is in it and an empty dashed seat for you.</summary>
     private static void DrawOneCall(Graphics g, Ctx c, LobbyServer? server, Image? logo, string? overlay)
     {
         using var dim = new SolidBrush(Dim);
         using var white = new SolidBrush(Light);
-        var linked = Str(c, "voiceChannelId", "");
-        LobbyHeader(g, logo, null, overlay ?? (server != null ? CleanName(server.Name) : "Discord"), logo != null, null);
+        var one = SelectedCalls(c).FirstOrDefault();
+        var linked = one?.Id ?? "";
+        LobbyHeader(g, logo, null, overlay ?? (server != null ? CleanName(server.Name) : one?.GuildName is { Length: > 0 } gn ? CleanName(gn) : "Discord"), logo != null, null);
         if (linked.Length == 0)
         {
             using var f0 = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
             using var fmt0 = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("Choose a call in the settings", f0, dim, new RectangleF(0, HeaderBottom, 200, 96 - HeaderBottom), fmt0);
+            g.DrawString("Choose calls in the settings", f0, dim, new RectangleF(0, HeaderBottom, 200, 96 - HeaderBottom), fmt0);
             return;
         }
         var call = CallsOf(LobbyGuild(c))?.FirstOrDefault(x => x.Id == linked);
         var people = call?.People ?? new List<DiscordMember>();
-        var name = CleanName(call?.Name ?? Str(c, "voiceChannelName", "Call"));
+        var name = CleanName(call?.Name ?? one!.Name);
 
         Speaker(g, 13, 40, 12, dim);
         using (var f = new Font("Segoe UI Semibold", 16, FontStyle.Regular, GraphicsUnit.Pixel))

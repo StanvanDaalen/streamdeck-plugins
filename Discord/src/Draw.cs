@@ -28,7 +28,7 @@ internal static partial class Program
         if (focus || (CallView(c) || Lobby(c)) && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
-            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : Lobby(c) ? LobbyCanvas(c, overlay) : CallCanvas(c, overlay) };
+            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : Lobby(c) ? LobbyCanvas(c, overlay) : Picking(c) ? PickerCanvas(c, overlay) : CallCanvas(c, overlay) };
             var json = canvas.ToJsonString();
             if (c.Sent.GetValueOrDefault("canvas") == json) return;
             c.Sent["canvas"] = json;
@@ -78,7 +78,7 @@ internal static partial class Program
             case "output":
                 icon = Icon(DiscordRpc.SelfDeaf ? "headphonesOff" : "headphones");
                 name = "Discord volume";
-                if (connected) { value = DiscordRpc.OutputVolume; bar = DiscordRpc.OutputVolume / 2; off = DiscordRpc.SelfDeaf; }
+                if (connected && DiscordLevel(c) is { } level) { value = level.Value; bar = level.Value * 100 / level.Max; off = level.Off; }
                 break;
             case "input":
                 icon = Icon(DiscordRpc.SelfMute || DiscordRpc.SelfDeaf ? "micOff" : "mic");
@@ -263,7 +263,8 @@ internal static partial class Program
                     g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
                 }
                 // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
-                var mark = deaf ? "deaf" : muted ? "mute" : mutedByMe ? "speaker" : null;
+                // Like Discord: muted by you (a grey microphone with a small "blocked" sign) comes first, then deafened, then muted, in red.
+                var mark = mutedByMe ? "local" : deaf ? "deaf" : muted ? "mute" : null;
                 if (mark != null) DrawMark(g, mark, box);
 
                 bool isSelected = id == selected && order.Count > 1;
@@ -358,7 +359,8 @@ internal static partial class Program
         string? avatar = null;
         if (id == AllOfDiscord)
         {
-            (name, caption, value, max, off) = ("Discord", "All of Discord", DiscordRpc.OutputVolume, 200, DiscordRpc.SelfDeaf);
+            var level = DiscordLevel(c) ?? (0, 100, true);
+            (name, caption, value, max, off) = ("Discord", "All of Discord", level.Value, level.Max, level.Off);
         }
         else if (IsMe(id))
         {
@@ -397,23 +399,20 @@ internal static partial class Program
                 g.FillEllipse(shade, inner);
             }
 
-            // The ring: a faint track, the level from the bottom clockwise in your speaking color, and a notch at 100% when it goes up to 200%.
+            // The ring: a faint track and the level from the bottom clockwise in your speaking color.
             var accent = off ? Color.FromArgb(0xF2, 0x3F, 0x43) : ColorTranslator.FromHtml(TalkColor(c));
+            // A small gap at the bottom where 0% and the maximum meet; the level starts flat at the gap and its round end
+            // never reaches past the other side of it.
+            const float gap = 6f, start = 90 + gap / 2, room = 360 - gap;
+            float cap = (float)(w / 2 / r * 180 / Math.PI);
             using (var track = new Pen(Color.FromArgb(46, 255, 255, 255), w))
-                g.DrawEllipse(track, cx - r, cy - r, 2 * r, 2 * r);
-            float sweep = 360f * Math.Clamp(value, 0, max) / max;
+                g.DrawArc(track, cx - r, cy - r, 2 * r, 2 * r, start, room);
+            float sweep = room * Math.Clamp(value, 0, max) / max;
             if (sweep > 0.5f)
             {
-                using var arc = new Pen(accent, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                if (sweep >= 359.5f) g.DrawEllipse(arc, cx - r, cy - r, 2 * r, 2 * r);
-                else g.DrawArc(arc, cx - r, cy - r, 2 * r, 2 * r, 90, sweep);
-            }
-            if (max == 200)
-            {
-                var mode = g.CompositingMode;
-                g.CompositingMode = CompositingMode.SourceCopy;
-                using (var notch = new Pen(Color.Transparent, 2.2f)) g.DrawLine(notch, cx, cy - r - w, cx, cy - r + w);
-                g.CompositingMode = mode;
+                bool full = value >= max;
+                using var arc = new Pen(accent, w) { StartCap = LineCap.Flat, EndCap = full ? LineCap.Flat : LineCap.Round };
+                g.DrawArc(arc, cx - r, cy - r, 2 * r, 2 * r, start, full ? room : Math.Min(sweep, room - cap));
             }
 
             // Right: name, a large percentage (or Muted), and what it is.
@@ -489,50 +488,73 @@ internal static partial class Program
         return path;
     }
 
-    /// <summary>A red slashed microphone, headphones or speaker on a black disc, like Discord shows next to someone muted or deafened.</summary>
+    /// <summary>Discord's marks at the bottom right of a picture: muted (red slashed microphone), deafened (red slashed headphones)
+    /// or muted by you (grey microphone with a small "blocked" sign), on a dark disc. The shapes are the plugin's own Discord-style
+    /// icons (mic.svg, headphones.svg) on a 24-unit grid, drawn four times larger and scaled down so they stay clean.</summary>
     private static void DrawMark(Graphics g, string mark, Rectangle box)
     {
-        float d = Math.Max(17, box.Width * 0.5f);
-        float x = box.Right - d + 4, y = box.Bottom - d + 4;
-        using (var bg = new SolidBrush(Color.Black)) g.FillEllipse(bg, x - 1, y - 1, d + 2, d + 2);
-        var red = Color.FromArgb(0xF2, 0x3F, 0x43);
-        float w = Math.Max(1.5f, d * 0.085f);
-        using var pen = new Pen(red, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var brush = new SolidBrush(red);
-        float P(float f) => f * d;
-        switch (mark)
+        float d = Math.Max(16, box.Width * 0.46f);
+        float x = box.Right - d + 3, y = box.Bottom - d + 3;
+        const int k = 4;
+        int n = (int)Math.Ceiling((d + 2) * k);
+        using var big = new Bitmap(n, n, PixelFormat.Format32bppArgb);
+        using (var b = Graphics.FromImage(big))
         {
-            case "mute":
-                using (var capsule = new GraphicsPath())
-                {
-                    float cw = P(0.24f), ch = P(0.36f), cx = x + P(0.5f) - cw / 2, cy = y + P(0.16f);
-                    capsule.AddArc(cx, cy, cw, cw, 180, 180);
-                    capsule.AddArc(cx, cy + ch - cw, cw, cw, 0, 180);
-                    capsule.CloseFigure();
-                    g.FillPath(brush, capsule);
-                }
-                g.DrawArc(pen, x + P(0.30f), y + P(0.26f), P(0.40f), P(0.38f), 0, 180);
-                g.DrawLine(pen, x + P(0.5f), y + P(0.64f), x + P(0.5f), y + P(0.80f));
-                break;
-            case "deaf":
-                g.DrawArc(pen, x + P(0.22f), y + P(0.22f), P(0.56f), P(0.56f), 180, 180);
-                g.FillRectangle(brush, x + P(0.20f), y + P(0.48f), P(0.15f), P(0.26f));
-                g.FillRectangle(brush, x + P(0.65f), y + P(0.48f), P(0.15f), P(0.26f));
-                g.DrawLine(pen, x + P(0.22f), y + P(0.50f), x + P(0.22f), y + P(0.62f));
-                g.DrawLine(pen, x + P(0.78f), y + P(0.50f), x + P(0.78f), y + P(0.62f));
-                break;
-            default: // speaker
-                g.FillPolygon(brush, new[]
-                {
-                    new PointF(x + P(0.20f), y + P(0.40f)), new PointF(x + P(0.36f), y + P(0.40f)), new PointF(x + P(0.56f), y + P(0.22f)),
-                    new PointF(x + P(0.56f), y + P(0.78f)), new PointF(x + P(0.36f), y + P(0.60f)), new PointF(x + P(0.20f), y + P(0.60f)),
-                });
-                break;
+            b.SmoothingMode = SmoothingMode.AntiAlias;
+            b.Clear(Color.Transparent);
+            float D = d * k, o = k;
+            var disc = Color.FromArgb(0x1E, 0x1F, 0x22);
+            using (var bg = new SolidBrush(disc)) b.FillEllipse(bg, 0, 0, D + 2 * o, D + 2 * o);
+            var color = mark == "local" ? Color.FromArgb(0xB5, 0xBA, 0xC1) : Color.FromArgb(0xF2, 0x3F, 0x43);
+            // The icon fills 62% of the disc, centered; u is one unit of the 24-unit icon grid.
+            float u = D * 0.62f / 24, ox = o + D * 0.19f, oy = o + D * 0.19f;
+            DiscordGlyph(b, mark == "deaf" ? "headphones" : "mic", ox, oy, u, color);
+            if (mark == "local")
+            {
+                // The "blocked" sign at the top right, cut free from the microphone.
+                float bx = ox + 13 * u, by = oy - 1 * u, bd = 11 * u, line = 1.8f * u;
+                using (var cut = new SolidBrush(disc)) b.FillEllipse(cut, bx - 2 * u, by - 2 * u, bd + 4 * u, bd + 4 * u);
+                using var thin = new Pen(color, line) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                b.DrawEllipse(thin, bx + line / 2, by + line / 2, bd - line, bd - line);
+                float m = bd * 0.3f;
+                b.DrawLine(thin, bx + m, by + m, bx + bd - m, by + bd - m);
+            }
+            else
+            {
+                // The slash, with a gap in the disc's color on each side, like Discord.
+                float x1 = ox + 2 * u, y1 = oy + 2 * u, x2 = ox + 22 * u, y2 = oy + 22 * u;
+                using (var gap = new Pen(disc, 6 * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) b.DrawLine(gap, x1, y1, x2, y2);
+                using (var pen = new Pen(color, 2.2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) b.DrawLine(pen, x1, y1, x2, y2);
+            }
         }
-        // The slash, with a black edge so it stands out from the icon.
-        using (var edge = new Pen(Color.Black, w * 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            g.DrawLine(edge, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
-        g.DrawLine(pen, x + P(0.20f), y + P(0.18f), x + P(0.82f), y + P(0.84f));
+        var mode = g.InterpolationMode;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.DrawImage(big, x - 1, y - 1, d + 2, d + 2);
+        g.InterpolationMode = mode;
+    }
+
+    /// <summary>The same microphone and headphones as mic.svg and headphones.svg, on a 24-unit grid starting at (ox, oy).</summary>
+    private static void DiscordGlyph(Graphics b, string kind, float ox, float oy, float u, Color color)
+    {
+        float X(float v) => ox + v * u;
+        float Y(float v) => oy + v * u;
+        using var brush = new SolidBrush(color);
+        using var pen = new Pen(color, 2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        if (kind == "headphones")
+        {
+            // A band over the top and two ear cups.
+            b.DrawArc(pen, X(4), Y(4), 16 * u, 16 * u, 180, 180);
+            b.DrawLine(pen, X(4), Y(12), X(4), Y(14));
+            b.DrawLine(pen, X(20), Y(12), X(20), Y(14));
+            using (var l = RoundRect(X(3), Y(12), 5.5f * u, 9 * u, 2 * u)) b.FillPath(brush, l);
+            using (var r = RoundRect(X(15.5f), Y(12), 5.5f * u, 9 * u, 2 * u)) b.FillPath(brush, r);
+            return;
+        }
+        // A capsule, the curved holder below it, a stem and a foot.
+        using (var capsule = RoundRect(X(8), Y(2), 8 * u, 13 * u, 4 * u)) b.FillPath(brush, capsule);
+        b.DrawArc(pen, X(5), Y(3.5f), 14 * u, 14 * u, 0, 180);
+        b.DrawLine(pen, X(12), Y(17.5f), X(12), Y(21));
+        b.DrawLine(pen, X(8), Y(21), X(16), Y(21));
     }
 
     /// <summary>"Double-click to join", after the gesture that joins the linked call.</summary>
