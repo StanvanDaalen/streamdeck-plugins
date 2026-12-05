@@ -88,89 +88,37 @@ public static class Matches
         return name.Length > 40 || name.Split(' ').Length > 5 ? "" : name;
     }
 
-    // ---------- Score and match clock, from ESPN's public scoreboard (no account; nothing about you is sent) ----------
-    // A stream runs well behind the pitch, so everything is shown as it was "behind" ago: the clock you see on screen,
-    // and the score only once the goal is on your screen too. ESPN gives whole minutes ("38'", "45'+2'"); the moment
-    // a minute changes is remembered, and the seconds are counted on from there.
+    // ---------- The score, from ESPN's public scoreboard (no account; nothing about you is sent) ----------
 
-    private sealed record Sample(DateTime At, string Status, string State, string Detail, int Period, int? Floor, string Home, string Away);
-    private sealed class Game
-    {
-        public readonly List<Sample> Samples = new();
-        public readonly List<(DateTime At, int Period, int Floor)> Anchors = new();
-        public DateTime Kickoff, PolledAt;
-        public string HomeName = "", AwayName = "";
-    }
-
-    private static readonly Dictionary<string, Game> Games = new();
-    private static DateTime _boardAt, _askedAt;
+    private static (DateTime At, Dictionary<string, (string HomeNames, string AwayNames, string State, string Home, string Away, DateTime Kickoff)> Games) _board = (DateTime.MinValue, new());
     private static Task? _boardLoading;
     private static readonly object BoardLock = new();
 
-    // "38'" -> 38:00, "45'+2'" -> 46:00 (ESPN's "45'+1'" is the 46th minute's start at 45:00).
-    private static int? Floor(string clock) =>
-        Regex.Match(clock, @"^(\d+)'(?:\+(\d+)')?") is { Success: true } m
-            ? (int.Parse(m.Groups[1].Value) + (m.Groups[2].Success ? Math.Max(int.Parse(m.Groups[2].Value) - 1, 0) : 0)) * 60
-            : null;
-
     /// <summary>
-    /// "1-0 | 43:12" (home first, as the title names them), "1-1 | HT", "2-1 | FT", or the kick-off time before it
-    /// starts; as it was <paramref name="behind"/> ago. Null while unknown (not found, or not fetched yet).
+    /// The score with the clubs in the title's order ("1-0"), or the kick-off time before the match starts ("20:00").
+    /// Null while unknown (not found, or not fetched yet). Refreshed every 15 seconds while asked.
     /// </summary>
-    public static string? Clock(string home, string away, TimeSpan behind)
+    public static string? Score(string home, string away)
     {
-        Game? game;
-        bool swapped;
         lock (BoardLock)
         {
-            _askedAt = DateTime.UtcNow;
-            // Every 5 seconds while a match is shown, so a new minute is caught within a few seconds.
-            if (DateTime.UtcNow - _boardAt > TimeSpan.FromSeconds(5) && _boardLoading is not { IsCompleted: false })
+            if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && _boardLoading is not { IsCompleted: false })
                 _boardLoading = Task.Run(LoadBoard);
-            (game, swapped) = FindGame(home, away);
-            if (game == null || game.Samples.Count == 0) return null;
-            var t = DateTime.UtcNow - behind;
-            var s = game.Samples.LastOrDefault(x => x.At <= t) ?? game.Samples[0];
-            if (s.State == "pre") return game.Kickoff.ToLocalTime().ToString("HH:mm");
-            var score = swapped ? $"{s.Away}-{s.Home}" : $"{s.Home}-{s.Away}";
-            string time;
-            if (s.Status == "STATUS_HALFTIME") time = "HT";
-            else if (s.State == "post") time = s.Detail.Length > 0 ? s.Detail : "FT";
-            else if (s.Floor is { } floor)
+            foreach (var g in _board.Games.Values)
             {
-                // From the last minute change of this half at or before t (else the first one after it, counted back;
-                // else the middle of the first minute seen).
-                var anchor = game.Anchors.LastOrDefault(a => a.Period == s.Period && a.At <= t);
-                if (anchor == default) anchor = game.Anchors.FirstOrDefault(a => a.Period == s.Period);
-                if (anchor == default)
-                {
-                    var first = game.Samples.First(x => x.Period == s.Period && x.Floor != null);
-                    anchor = (first.At, s.Period, first.Floor!.Value + 30);
-                }
-                var seconds = anchor.Floor + (t - anchor.At).TotalSeconds;
-                // Within the minute ESPN gave then; before the first look (just started), counted back from it.
-                seconds = s.At <= t ? Math.Clamp(seconds, floor, floor + 89) : Math.Clamp(seconds, 0, floor + 89);
-                time = $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+                bool straight = IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away);
+                if (!straight && !(IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home))) continue;
+                if (g.State == "pre") return g.Kickoff == default ? null : g.Kickoff.ToLocalTime().ToString("HH:mm");
+                return straight ? $"{g.Home}-{g.Away}" : $"{g.Away}-{g.Home}";
             }
-            else time = s.Detail;
-            return $"{score} | {time}";
+            return null;
         }
     }
 
-    // The game whose two clubs are these (in either order); swapped when the title names the away club first.
-    private static (Game?, bool) FindGame(string home, string away)
+    private static bool IsTeam(string espnNames, string name)
     {
-        bool IsTeam(string espn, string name)
-        {
-            var asked = Norm(Aliases.GetValueOrDefault(name, name));
-            return espn.Split('\u0001').Select(Norm).Any(x => x.Length > 1 && (x == asked || x.Length >= 4 && asked.Length >= 4 && (x.Contains(asked) || asked.Contains(x))));
-        }
-        foreach (var g in Games.Values)
-        {
-            if (IsTeam(g.HomeName, home) && IsTeam(g.AwayName, away)) return (g, false);
-            if (IsTeam(g.HomeName, away) && IsTeam(g.AwayName, home)) return (g, true);
-        }
-        return (null, false);
+        var asked = Norm(Aliases.GetValueOrDefault(name, name));
+        return espnNames.Split('\u0001').Select(Norm).Any(x => x.Length > 1 && (x == asked || x.Length >= 4 && asked.Length >= 4 && (x.Contains(asked) || asked.Contains(x))));
     }
 
     private static async Task LoadBoard()
@@ -180,55 +128,34 @@ public static class Matches
             using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
             if (!response.IsSuccessStatusCode) { SettingsStore.Log($"scoreboard: {(int)response.StatusCode}"); return; }
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            var now = DateTime.UtcNow;
-            if (!doc.RootElement.TryGetProperty("events", out var events)) return;
-            lock (BoardLock)
-            {
+            var games = new Dictionary<string, (string, string, string, string, string, DateTime)>();
+            if (doc.RootElement.TryGetProperty("events", out var events))
                 foreach (var e in events.EnumerateArray())
                 {
                     try
                     {
-                        var id = Text(e, "id");
                         var competitors = e.GetProperty("competitions")[0].GetProperty("competitors").EnumerateArray().ToList();
-                        if (id.Length == 0 || competitors.Count != 2) continue;
+                        if (competitors.Count != 2) continue;
                         var homeC = competitors.FirstOrDefault(c => Text(c, "homeAway") == "home");
                         if (homeC.ValueKind != JsonValueKind.Object) homeC = competitors[0];
-                        var awayC = competitors.First(c => !c.Equals(homeC) && Text(c, "homeAway") != "home");
+                        var awayC = competitors[competitors[0].Equals(homeC) ? 1 : 0];
                         string Names(JsonElement c)
                         {
                             var t = c.GetProperty("team");
                             return string.Join('\u0001', Text(t, "displayName"), Text(t, "shortDisplayName"), Text(t, "name"), Text(t, "abbreviation"));
                         }
-                        var status = e.GetProperty("status");
-                        var type = status.GetProperty("type");
-                        var sample = new Sample(now, Text(type, "name"), Text(type, "state"), Text(type, "shortDetail"),
-                            status.TryGetProperty("period", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : 0,
-                            Floor(Text(status, "displayClock")), Text(homeC, "score"), Text(awayC, "score"));
-                        if (!Games.TryGetValue(id, out var game))
-                        {
-                            game = Games[id] = new Game { HomeName = Names(homeC), AwayName = Names(awayC) };
-                            DateTime.TryParse(Text(e, "date"), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out game.Kickoff);
-                        }
-                        var last = game.Samples.Count > 0 ? game.Samples[^1] : null;
-                        // A new minute started between the last look and this one (the clock of a stream runs on from here).
-                        if (last != null && sample.State == "in" && last.State == "in" && sample.Period == last.Period
-                            && sample.Floor is { } f && last.Floor is { } lf && f == lf + 60 && now - game.PolledAt < TimeSpan.FromSeconds(20))
-                            game.Anchors.Add((now - (now - game.PolledAt) / 2, sample.Period, f));
-                        game.PolledAt = now;
-                        // Only changes are kept; twenty minutes of them is more than any stream is behind.
-                        if (last == null || last with { At = sample.At } != sample) game.Samples.Add(sample);
-                        while (game.Samples.Count > 1 && now - game.Samples[1].At > TimeSpan.FromMinutes(20)) game.Samples.RemoveAt(0);
-                        game.Anchors.RemoveAll(a => now - a.At > TimeSpan.FromMinutes(20));
+                        DateTime.TryParse(Text(e, "date"), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var kickoff);
+                        var state = Text(e.GetProperty("status").GetProperty("type"), "state");
+                        games[Text(e, "id")] = (Names(homeC), Names(awayC), state, Text(homeC, "score"), Text(awayC, "score"), kickoff);
                     }
                     catch { }
                 }
-                _boardAt = now;
-            }
+            lock (BoardLock) _board = (DateTime.UtcNow, games);
         }
         catch (Exception e)
         {
             SettingsStore.Log("scoreboard: " + e.Message);
-            lock (BoardLock) _boardAt = DateTime.UtcNow; // try again in a few seconds
+            lock (BoardLock) _board = (DateTime.UtcNow, _board.Games); // try again in 15 seconds
         }
     }
 

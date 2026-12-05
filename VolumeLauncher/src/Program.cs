@@ -59,8 +59,8 @@ internal static class Program
                 var svc = m == null ? null : StreamingServices.Detect(app, m);
                 var tidy = m != null && svc != null ? StreamingServices.Tidy(StreamingServices.FromTab(app, m, svc), svc) : m;
                 var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray());
-                var clock = match is { } mm ? Matches.Clock(mm.Home, mm.Away, TimeSpan.FromSeconds(SettingsStore.Current.MatchDelay)) : null;
-                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
+                var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
+                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
                 await Task.Delay(1000);
             }
             File.WriteAllLines(nowOut, lines);
@@ -78,7 +78,7 @@ internal static class Program
                 EpisodeArt.Art? art = null;
                 for (int i = 0; i < 40 && match is { } m && (art = Matches.TryGet(m.Home, m.Away)) == null; i++) await Task.Delay(500);
                 string? clock = null;
-                for (int i = 0; i < 10 && match is { } m2 && (clock = Matches.Clock(m2.Home, m2.Away, TimeSpan.Zero)) == null; i++) await Task.Delay(500);
+                for (int i = 0; i < 10 && match is { } m2 && (clock = Matches.Score(m2.Home, m2.Away)) == null; i++) await Task.Delay(500);
                 report.Add($"{t}  =>  {match?.Home} | {match?.Away}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
                 if (art == null) continue;
                 n++;
