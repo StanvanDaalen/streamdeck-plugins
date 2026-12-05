@@ -13,7 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 - **Discord Control**: the volume ring has a small gap at the bottom where 0% and the maximum meet, and its rounded end no longer runs past it; no more mark at 100%.
-- **Discord Control**: cleaner mute and deafen marks on the pictures, and someone you muted for yourself gets a grey microphone with a small blocked sign, like in Discord (with a darker picture), instead of a speaker.
+- **Discord Control**: mute and deafen marks drawn like Discord's own (a filled microphone and headphones, slashed in red); someone you muted for yourself gets a grey microphone with a small blocked sign and a darker picture, and that mark goes before their own mute or deafen. The microphone on the keys has the same Discord-style shape.
 
 ### Fixed
 

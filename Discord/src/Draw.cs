@@ -263,8 +263,8 @@ internal static partial class Program
                     g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
                 }
                 // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
-                // Like Discord: deafened and muted in red, muted by you a grey microphone with a small "blocked" sign.
-                var mark = deaf ? "deaf" : muted ? "mute" : mutedByMe ? "local" : null;
+                // Like Discord: muted by you (a grey microphone with a small "blocked" sign) comes first, then deafened, then muted, in red.
+                var mark = mutedByMe ? "local" : deaf ? "deaf" : muted ? "mute" : null;
                 if (mark != null) DrawMark(g, mark, box);
 
                 bool isSelected = id == selected && order.Count > 1;
@@ -488,8 +488,9 @@ internal static partial class Program
         return path;
     }
 
-    /// <summary>A red slashed microphone or headphones on a dark disc at the bottom right of a picture, like Discord shows next to
-    /// someone muted or deafened. Drawn four times larger and scaled down, so the small shapes stay clean.</summary>
+    /// <summary>Discord's marks at the bottom right of a picture: muted (red slashed microphone), deafened (red slashed headphones)
+    /// or muted by you (grey microphone with a small "blocked" sign), on a dark disc. The shapes are the plugin's own Discord-style
+    /// icons (mic.svg, headphones.svg) on a 24-unit grid, drawn four times larger and scaled down so they stay clean.</summary>
     private static void DrawMark(Graphics g, string mark, Rectangle box)
     {
         float d = Math.Max(16, box.Width * 0.46f);
@@ -501,54 +502,59 @@ internal static partial class Program
         {
             b.SmoothingMode = SmoothingMode.AntiAlias;
             b.Clear(Color.Transparent);
-            float D = d * k, o = k; // the disc, with a 1px edge around it
-            float P(float f) => o + f * D;
+            float D = d * k, o = k;
             var disc = Color.FromArgb(0x1E, 0x1F, 0x22);
             using (var bg = new SolidBrush(disc)) b.FillEllipse(bg, 0, 0, D + 2 * o, D + 2 * o);
-            // Red for muted or deafened by themselves, grey for muted by you.
-            var red = mark == "local" ? Color.FromArgb(0xB5, 0xBA, 0xC1) : Color.FromArgb(0xF2, 0x3F, 0x43);
-            float stroke = D * 0.085f;
-            using var pen = new Pen(red, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            using var brush = new SolidBrush(red);
-            if (mark == "deaf")
-            {
-                // Headphones: a band and two ear cups.
-                b.DrawArc(pen, P(0.24f), P(0.22f), D * 0.52f, D * 0.52f, 180, 180);
-                b.DrawLine(pen, P(0.24f), P(0.48f), P(0.24f), P(0.58f));
-                b.DrawLine(pen, P(0.76f), P(0.48f), P(0.76f), P(0.58f));
-                using (var l = RoundRect(P(0.19f), P(0.48f), D * 0.15f, D * 0.26f, D * 0.05f)) b.FillPath(brush, l);
-                using (var r = RoundRect(P(0.66f), P(0.48f), D * 0.15f, D * 0.26f, D * 0.05f)) b.FillPath(brush, r);
-            }
-            else
-            {
-                // Microphone: a capsule in a U-shaped holder on a short stand.
-                using (var capsule = RoundRect(P(0.39f), P(0.18f), D * 0.22f, D * 0.38f, D * 0.11f)) b.FillPath(brush, capsule);
-                b.DrawArc(pen, P(0.28f), P(0.30f), D * 0.44f, D * 0.36f, 0, 180);
-                b.DrawLine(pen, P(0.5f), P(0.66f), P(0.5f), P(0.78f));
-                b.DrawLine(pen, P(0.38f), P(0.80f), P(0.62f), P(0.80f));
-            }
+            var color = mark == "local" ? Color.FromArgb(0xB5, 0xBA, 0xC1) : Color.FromArgb(0xF2, 0x3F, 0x43);
+            // The icon fills 62% of the disc, centered; u is one unit of the 24-unit icon grid.
+            float u = D * 0.62f / 24, ox = o + D * 0.19f, oy = o + D * 0.19f;
+            DiscordGlyph(b, mark == "deaf" ? "headphones" : "mic", ox, oy, u, color);
             if (mark == "local")
             {
-                // A small "blocked" sign at the top right: a ring with a slash, cut free from the microphone.
-                float bx = P(0.50f), by = P(0.06f), bd = D * 0.40f;
-                using (var cut = new SolidBrush(disc)) b.FillEllipse(cut, bx - stroke, by - stroke, bd + 2 * stroke, bd + 2 * stroke);
-                using var thin = new Pen(red, stroke * 0.85f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                b.DrawEllipse(thin, bx + stroke * 0.5f, by + stroke * 0.5f, bd - stroke, bd - stroke);
-                float m = bd * 0.27f;
-                b.DrawLine(thin, bx + m, by + bd - m, bx + bd - m, by + m);
+                // The "blocked" sign at the top right, cut free from the microphone.
+                float bx = ox + 13 * u, by = oy - 1 * u, bd = 11 * u, line = 1.8f * u;
+                using (var cut = new SolidBrush(disc)) b.FillEllipse(cut, bx - 2 * u, by - 2 * u, bd + 4 * u, bd + 4 * u);
+                using var thin = new Pen(color, line) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                b.DrawEllipse(thin, bx + line / 2, by + line / 2, bd - line, bd - line);
+                float m = bd * 0.3f;
+                b.DrawLine(thin, bx + m, by + m, bx + bd - m, by + bd - m);
             }
             else
             {
-                // The slash, with a gap in the disc's color on each side so it reads as crossed out.
-                using (var gap = new Pen(disc, stroke * 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    b.DrawLine(gap, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
-                b.DrawLine(pen, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
+                // The slash, with a gap in the disc's color on each side, like Discord.
+                float x1 = ox + 2 * u, y1 = oy + 2 * u, x2 = ox + 22 * u, y2 = oy + 22 * u;
+                using (var gap = new Pen(disc, 6 * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) b.DrawLine(gap, x1, y1, x2, y2);
+                using (var pen = new Pen(color, 2.2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) b.DrawLine(pen, x1, y1, x2, y2);
             }
         }
         var mode = g.InterpolationMode;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.DrawImage(big, x - 1, y - 1, d + 2, d + 2);
         g.InterpolationMode = mode;
+    }
+
+    /// <summary>The same microphone and headphones as mic.svg and headphones.svg, on a 24-unit grid starting at (ox, oy).</summary>
+    private static void DiscordGlyph(Graphics b, string kind, float ox, float oy, float u, Color color)
+    {
+        float X(float v) => ox + v * u;
+        float Y(float v) => oy + v * u;
+        using var brush = new SolidBrush(color);
+        using var pen = new Pen(color, 2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        if (kind == "headphones")
+        {
+            // A band over the top and two ear cups.
+            b.DrawArc(pen, X(4), Y(4), 16 * u, 16 * u, 180, 180);
+            b.DrawLine(pen, X(4), Y(12), X(4), Y(14));
+            b.DrawLine(pen, X(20), Y(12), X(20), Y(14));
+            using (var l = RoundRect(X(3), Y(12), 5.5f * u, 9 * u, 2 * u)) b.FillPath(brush, l);
+            using (var r = RoundRect(X(15.5f), Y(12), 5.5f * u, 9 * u, 2 * u)) b.FillPath(brush, r);
+            return;
+        }
+        // A capsule, the curved holder below it, a stem and a foot.
+        using (var capsule = RoundRect(X(8), Y(2), 8 * u, 13 * u, 4 * u)) b.FillPath(brush, capsule);
+        b.DrawArc(pen, X(5), Y(3.5f), 14 * u, 14 * u, 0, 180);
+        b.DrawLine(pen, X(12), Y(17.5f), X(12), Y(21));
+        b.DrawLine(pen, X(8), Y(21), X(16), Y(21));
     }
 
     /// <summary>"Double-click to join", after the gesture that joins the linked call.</summary>
