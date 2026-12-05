@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Playlists</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 12px 16px 8px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; line-height: 1.45; }
+  main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 4px 16px 12px; }
+  section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .box { flex: 1; min-height: 0; overflow-y: auto; background: #262626; border: 1px solid #3f3f3f; border-radius: 4px; }
+  input[type=search], input[type=text] { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 6px; font: inherit; min-width: 0; }
+  input[type=search] { margin-bottom: 6px; }
+  .linkRow { display: flex; gap: 6px; margin-top: 6px; }
+  .linkRow input { flex: 1; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  button:disabled { opacity: .3; cursor: default; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; border-bottom: 1px solid #333; }
+  .item img, .item .cover { flex: none; width: 28px; height: 28px; border-radius: 3px; object-fit: cover; background: #3a3a3a; }
+  .item .cover.liked { background: linear-gradient(135deg, #450af5, #8e8ee5); }
+  .item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+  .item .num { flex: 0 0 14px; color: #7a7a7a; font-size: 11px; }
+  .item.added .name { color: #8a8a8a; }
+  .item .tag { flex: none; color: #1ED760; font-size: 11px; }
+  button.icon { flex: none; width: 22px; padding: 2px 0; text-align: center; }
+  .empty { padding: 10px; color: #8a8a8a; font-size: 11px; line-height: 1.45; }
+  .msg { color: #ffb020; font-size: 11px; margin: 4px 0 0; }
+  .hide { display: none !important; }
+  footer { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
+  footer button { background: #e6e6e6; color: #1e1e1e; border: 0; padding: 5px 16px; font-weight: 600; }
+  footer button:hover { background: #ffffff; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Playlists</h1>
+    <p>The list that Show playlists puts on the dial, and that Play playlist chooses from. It is the same for all Spotify dials.</p>
+  </header>
+  <main>
+    <section>
+      <h2>Add</h2>
+      <input type="search" id="find" placeholder="Find one of your playlists" autocomplete="off">
+      <div class="box" id="mine"></div>
+      <div class="linkRow"><input type="text" id="link" placeholder="Or paste a playlist, album or artist link" spellcheck="false"><button id="linkAdd">Add</button></div>
+      <p class="msg hide" id="msg"></p>
+    </section>
+    <section>
+      <h2>On the dial <span id="count"></span></h2>
+      <div class="box" id="list"></div>
+    </section>
+  </main>
+  <footer><button id="done">Done</button></footer>
+<script>
+// The settings panel that opened this window talks with the plugin and saves (see playlistsApi in pi.html).
+const api = window.opener && window.opener.playlistsApi;
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+const cover = p => p.image ? `<img src="${esc(p.image)}" alt="">` : '<span class="cover"></span>';
+
+function render() {
+  if (!api) { $('list').innerHTML = '<div class="empty">Open this from the Better Spotify Dial settings.</div>'; return; }
+  const s = api.state(), list = s.list || [];
+  const q = $('find').value.trim().toLowerCase();
+
+  // Your own playlists (with a Spotify login); a click adds one, once.
+  $('find').classList.toggle('hide', !s.loggedIn);
+  $('mine').innerHTML = !s.loggedIn
+    ? '<div class="empty">Log in under Spotify login in the settings to pick from your own playlists. Without it, paste a link below (in Spotify: Share → Copy link); Spotify then opens the playlist and you press play.</div>'
+    : (s.mine || []).filter(p => !q || p.name.toLowerCase().includes(q)).map(p => {
+      const added = list.some(x => x.uri === p.uri);
+      return `<div class="item${added ? ' added' : ''}">${cover(p)}<span class="name">${esc(p.name)}</span>` +
+        (added ? '<span class="tag">added</span>' : `<button class="icon" data-add="${esc(p.uri)}" title="Add">+</button>`) + '</div>';
+    }).join('') || `<div class="empty">${(s.mine || []).length ? 'No playlist with that name.' : 'Loading your playlists…'}</div>`;
+  $('mine').querySelectorAll('button[data-add]').forEach(b => b.addEventListener('click', () => {
+    const p = (api.state().mine || []).find(x => x.uri === b.dataset.add);
+    if (p) api.add(p.uri, p.name, p.image);
+  }));
+
+  $('msg').textContent = s.message || '';
+  $('msg').classList.toggle('hide', !s.message);
+  if (s.resolvedLink && $('link').value.trim() === s.resolvedLink) $('link').value = '';
+
+  // On the dial: Liked Songs first (always there), then the list in its order.
+  $('count').textContent = `· ${list.length + 1}`;
+  $('list').innerHTML = '<div class="item"><span class="num"></span><span class="cover liked"></span><span class="name">Liked Songs</span></div>' +
+    list.map((p, i) => `<div class="item"><span class="num">${i + 1}</span>${cover(p)}<span class="name" title="${esc(p.uri)}">${esc(p.name)}</span>` +
+      `<button class="icon" data-move="${i}" data-by="-1" title="Move up"${i ? '' : ' disabled'}>↑</button>` +
+      `<button class="icon" data-move="${i}" data-by="1" title="Move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button>` +
+      `<button class="icon" data-del="${i}" title="Remove">✕</button></div>`).join('');
+  $('list').querySelectorAll('button[data-move]').forEach(b => b.addEventListener('click', () => {
+    const l = [...list], i = +b.dataset.move, j = i + +b.dataset.by;
+    [l[i], l[j]] = [l[j], l[i]];
+    api.set(l);
+  }));
+  $('list').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
+    const l = [...list]; l.splice(+b.dataset.del, 1); api.set(l);
+  }));
+}
+
+// The panel calls this whenever something changes.
+window.refresh = render;
+$('find').addEventListener('input', render);
+$('linkAdd').addEventListener('click', () => { const l = $('link').value.trim(); if (l && api) api.resolve(l); });
+$('link').addEventListener('keydown', e => { if (e.key === 'Enter') $('linkAdd').click(); });
+$('done').addEventListener('click', () => window.close());
+if (api) api.load();
+render();
+</script>
+</body>
+</html>

@@ -69,6 +69,8 @@
   .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
+  /* Playlists…: behind a gesture that shows or plays playlists, opens the window to choose them in. */
+  .row button.plBtn { flex: none; margin-left: 6px; padding: 3px 8px; }
   a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
 </style>
 </head>
@@ -112,14 +114,6 @@
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small Spotify logo</label></div>
   <div class="row" id="likedMarkRow"><label for="likedMark">Liked mark</label>
     <select id="likedMark"><option value="ring">Green ring around the cover</option><option value="badge">Badge on the cover</option><option value="dot">Small dot on the cover</option><option value="check">Check before the artist</option><option value="artist">Artist in green</option><option value="off">None</option></select></div>
-
-  </details>
-
-  <details class="section" id="secPlaylists" open><summary><span class="sumTitle">Playlists<span class="info" tabindex="0">i<span class="tip"><div><span>Play playlist</span><span>Plays the one you pick under that gesture</span></div><div><span>Show playlists</span><span>Puts this list on the dial: turn to choose, click or tap to play</span></div><div><span>Close</span><span>The gesture that opened it, or hold or long touch</span></div><div id="plNoAccount"><span>No login</span><span>Spotify opens the playlist and you press play</span></div></span></span></span><span class="sumState">· all dials</span></summary>
-  <div id="plList"></div>
-  <div class="row hide" id="plMineRow"><select id="plMine"></select><button id="plMineAdd">Add</button></div>
-  <div class="row"><input type="text" id="plLink" placeholder="Paste a playlist, album or artist link" spellcheck="false"><button id="plLinkAdd">Add</button></div>
-  <p class="muted hide" id="plMsg"></p>
 
   </details>
 
@@ -202,6 +196,28 @@ for (const sel of document.querySelectorAll('select.action')) {
   row.innerHTML = `<label for="${sel.id}Playlist">Playlist</label><select id="${sel.id}Playlist"></select>`;
   sel.parentElement.after(row);
   row.querySelector('select').addEventListener('change', e => { settings[sel.id + 'Playlist'] = e.target.value; save(); });
+  // Behind the gesture itself: Playlists… opens the window with the list of playlists.
+  const btn = document.createElement('button');
+  btn.className = 'plBtn hide';
+  btn.id = sel.id + 'PlBtn';
+  btn.textContent = 'Playlists…';
+  btn.title = 'Choose the playlists (all Spotify dials)';
+  btn.addEventListener('click', openPlaylists);
+  sel.after(btn);
+}
+
+// The playlist window (playlists.html) works through this; it is the same list for all Spotify dials.
+let resolveMsg = '', resolvedLink = '';
+window.playlistsApi = {
+  state: () => ({ list: playlists(), mine: myPlaylists, loggedIn: apiOn(), message: resolveMsg, resolvedLink }),
+  set: list => { globalSettings.playlists = list; saveGlobal(); },
+  add: (uri, name, image) => addPlaylist(uri, name, image),
+  resolve: link => { resolveMsg = ''; toPlugin({ cmd: 'resolve', link }); },
+  load: () => { if (accountOn()) toPlugin({ cmd: 'status', playlists: true }); },
+};
+function openPlaylists() {
+  if (window.plWindow && !window.plWindow.closed) { window.plWindow.focus(); return; }
+  window.plWindow = window.open('playlists.html', 'spotifyPlaylists', 'width=700,height=520');
 }
 
 function value(key) { return settings[key] ?? DEFAULTS[key]; }
@@ -216,6 +232,7 @@ function render() {
     $(k).value = value(k);
     const uses = value(k) === 'playlist';
     $(k + 'PlRow').classList.toggle('hide', !uses);
+    $(k + 'PlBtn').classList.toggle('hide', !uses && value(k) !== 'showPlaylists');
     if (uses) {
       const sel = $(k + 'Playlist'), cur = settings[k + 'Playlist'] || 'liked';
       sel.innerHTML = '';
@@ -263,25 +280,8 @@ function render() {
   $('guide').open = $('guide').open || (accountOn() && !account.loggedIn && !(globalSettings.clientId));
   if (account.redirectUri) $('redirect').textContent = account.redirectUri;
   $('likeNote').classList.toggle('hide', apiOn());
-  $('plNoAccount').classList.toggle('hide', apiOn());
-
-  // Playlist list
-  $('plList').innerHTML = '<div class="pl"><span>Liked Songs</span></div>' +
-    playlists().map((p, i) => `<div class="pl"><span title="${esc(p.uri)}">${esc(p.name)}</span>` +
-      `<button data-up="${i}" title="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button data-del="${i}" title="Remove">✕</button></div>`).join('');
-  const mine = myPlaylists.filter(p => !playlists().some(q => q.uri === p.uri));
-  $('plMineRow').classList.toggle('hide', !apiOn() || mine.length === 0);
-  $('plMine').innerHTML = '';
-  for (const p of mine) $('plMine').add(new Option(p.name, p.uri));
+  if (window.plWindow && !window.plWindow.closed && window.plWindow.refresh) window.plWindow.refresh();
 }
-
-$('plList').addEventListener('click', e => {
-  const list = [...playlists()], up = e.target.dataset.up, del = e.target.dataset.del;
-  if (del !== undefined) list.splice(Number(del), 1);
-  else if (up !== undefined && Number(up) > 0) { const i = Number(up); [list[i - 1], list[i]] = [list[i], list[i - 1]]; }
-  else return;
-  globalSettings.playlists = list; saveGlobal();
-});
 
 function addPlaylist(uri, name, image) {
   if (!uri || playlists().some(p => p.uri === uri)) return;
@@ -378,7 +378,7 @@ $('login').addEventListener('click', () => {
   toPlugin({ cmd: 'login', clientId: globalSettings.clientId });
 });
 // Open and closed sections are remembered on this computer.
-const SECTIONS = ['secControls', 'secPlaylists', 'secLook', 'secDefaults'];
+const SECTIONS = ['secControls', 'secLook', 'secDefaults'];
 try {
   const open = JSON.parse(localStorage.getItem('spotifySections') || '{}');
   for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
@@ -391,14 +391,6 @@ $('logout').addEventListener('click', () => { myPlaylists = []; toPlugin({ cmd: 
 $('dashLink').addEventListener('click', e => {
   e.preventDefault();
   ws?.send(JSON.stringify({ event: 'openUrl', payload: { url: 'https://developer.spotify.com/dashboard' } }));
-});
-$('plMineAdd').addEventListener('click', () => {
-  const o = $('plMine').selectedOptions[0];
-  if (o) addPlaylist(o.value, o.text, myPlaylists.find(p => p.uri === o.value)?.image);
-});
-$('plLinkAdd').addEventListener('click', () => {
-  const link = $('plLink').value.trim();
-  if (link) toPlugin({ cmd: 'resolve', link });
 });
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
@@ -427,11 +419,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
       if (Array.isArray(p.playlists)) myPlaylists = p.playlists;
       if (p.resolved) {
         const r = p.resolved;
-        $('plMsg').classList.toggle('hide', !!r.uri);
-        if (!r.uri) $('plMsg').textContent = 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';
-        else {
+        resolveMsg = r.uri ? '' : 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';
+        if (r.uri) {
+          resolvedLink = r.link;
           addPlaylist(r.uri, r.name, r.image);
-          if ($('plLink').value.trim() === r.link) $('plLink').value = '';
           let changed = false;
           for (const k of GESTURES) if (settings[k + 'Playlist'] === 'pending:' + r.link) { settings[k + 'Playlist'] = r.uri; changed = true; }
           if (changed) save();
