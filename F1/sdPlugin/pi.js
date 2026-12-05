@@ -21,6 +21,9 @@ const HELP = {
     ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimizes the F1 windows and mutes everything; press again to bring it all back.') +
     ctl('Hold 1 s', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop, nothing new is started.') +
     shows('<b>…</b> while refreshing. <b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
+  refresh:
+    ctl('Press', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. The same as holding Hide.') +
+    shows('<b>…</b> while refreshing.'),
   invite:
     ctl('Press', 'Sends the F1 Party invite to Discord. Not in a party yet: it starts one first.') +
     shows('A tick when the invite went out.'),
@@ -124,12 +127,19 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   buildReset();
   // The first section that shows has no line above it. A key without Controls settings has no Controls section:
-  // what the key does then sits in the (i) of the first section that shows.
-  const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
-  if (first) {
-    first.classList.add('first');
-    if ($('secControls').classList.contains('hide')) first.querySelector('.sumTitle').append($('helpInfo'));
+  // what the key does then sits in the (i) of the first section that shows, or as plain lines without any section.
+  const visible = [...document.querySelectorAll('details.section')].filter(d => !d.classList.contains('hide'));
+  if (visible.length) {
+    visible[0].classList.add('first');
+    if ($('secControls').classList.contains('hide')) visible[0].querySelector('.sumTitle').append($('helpInfo'));
+  } else if (HELP[kind]) {
+    $('plainHelp').innerHTML = HELP[kind];
+    $('plainHelp').classList.remove('hide');
   }
+  // Few settings on this key: nothing to fold, every section stays open as a plain heading.
+  const settings = visible.filter(d => d.id !== 'secDefaults')
+    .flatMap(d => [...d.querySelectorAll('input, select, button')]).filter(el => !el.closest('.hide'));
+  if (settings.length <= 6) visible.forEach(d => { d.classList.add('flat'); d.open = true; });
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => {
@@ -158,7 +168,7 @@ function apply(p) {
   $('hueSummary').textContent = '· ' + (p.paired ? 'paired' : 'not paired');
   $('hueSummary').classList.toggle('ok', !!p.paired);
   // Opens by itself while the bridge still needs pairing, and on the Flag lights dial (its only setting).
-  if (!hueToggled) $('secHue').open = !p.paired || kind === 'zone';
+  if (!hueToggled && !$('secHue').classList.contains('flat')) $('secHue').open = !p.paired || kind === 'zone';
   $('pair').textContent = p.paired ? 'Pair again' : 'Pair bridge';
   const msg = p.status || '';
   const isSave = /saved as layout|Saving failed/.test(msg), isPlaces = /Positions saved|No F1 windows/.test(msg);
@@ -225,8 +235,9 @@ $('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(nu
 
 // Open and closed sections are remembered on this computer (Philips Hue opens by itself when it needs pairing).
 for (const d of document.querySelectorAll('details.section[id]')) {
+  d.querySelector('summary').addEventListener('click', e => { if (d.classList.contains('flat')) e.preventDefault(); });
   if (d.id === 'secHue') continue;
   const saved = localStorage.getItem(STORE + d.id);
   if (saved !== null) d.open = saved === '1';
-  d.addEventListener('toggle', () => { try { localStorage.setItem(STORE + d.id, d.open ? '1' : '0'); } catch { } });
+  d.addEventListener('toggle', () => { if (d.classList.contains('flat')) return; try { localStorage.setItem(STORE + d.id, d.open ? '1' : '0'); } catch { } });
 }

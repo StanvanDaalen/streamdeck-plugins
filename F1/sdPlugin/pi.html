@@ -71,6 +71,14 @@
   .confirmBox button { margin: 0; }
   #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   #resetYes:hover { background: #a3372f; }
+  /* A key with few settings: its sections are plain headings, nothing to fold. */
+  details.section.flat > summary { cursor: default; }
+  details.section.flat > summary::before { display: none; }
+  /* A key without settings: what it does, as plain lines. */
+  .plainHelp div { display: flex; gap: 10px; padding: 5px 0; line-height: 1.4; }
+  .plainHelp div + div { border-top: 1px solid #3a3a3a; }
+  .plainHelp div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .plainHelp div span:last-child { flex: 1; color: #b8b8b8; }
   .info .tip { width: 270px; }
   .st { display: flex; align-items: baseline; gap: 7px; margin: 6px 0; }
   .st .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(1px); }
@@ -204,7 +212,7 @@
   <p class="muted hide" id="placesStatus"></p>
   </details>
 
-  <details class="section box" data-for="mode latency flags volume live pause race quali" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span><span class="sumState">· all F1 keys</span></summary>
+  <details class="section box" data-for="mode latency flags race quali" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span><span class="sumState">· all F1 keys</span></summary>
   <div class="resetRow" id="resetRow"></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
@@ -219,10 +227,11 @@
   <div class="row"><label for="zone">Lights<span class="info up" tabindex="0">i<span class="tip">Rooms and zones of your bridge. Only color lights take part; plugs and white lights never do.</span></span></label><select data-key="Group" id="zone"></select></div>
   </details>
 
-  <details class="section" id="secApps"><summary><span class="sumTitle">Apps</span><span class="sumState" id="appsSummary">· …</span></summary>
+  <details class="section box" data-for="mode" id="secApps"><summary><span class="sumTitle">Apps</span><span class="sumState" id="appsSummary">· …</span></summary>
   <div id="status"></div>
   </details>
 
+<div class="plainHelp hide" id="plainHelp"></div>
 <script src="pi.js"></script>
 </body>
 </html>
