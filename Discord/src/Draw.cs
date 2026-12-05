@@ -28,7 +28,7 @@ internal static partial class Program
         if (focus || (CallView(c) || Lobby(c)) && DateTime.UtcNow >= c.MicUntil)
         {
             await SetLayout(c, "layouts/discord-call.json");
-            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : Lobby(c) ? LobbyCanvas(c, overlay) : CallCanvas(c, overlay) };
+            var canvas = new JsonObject { ["value"] = focus ? FocusCanvas(c, c.Focus!) : Lobby(c) ? LobbyCanvas(c, overlay) : Picking(c) ? PickerCanvas(c, overlay) : CallCanvas(c, overlay) };
             var json = canvas.ToJsonString();
             if (c.Sent.GetValueOrDefault("canvas") == json) return;
             c.Sent["canvas"] = json;

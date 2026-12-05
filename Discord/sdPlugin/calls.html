@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Selected calls</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 12px 16px 8px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; }
+  main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 4px 16px 12px; }
+  section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .box { flex: 1; min-height: 0; overflow-y: auto; background: #262626; border: 1px solid #3f3f3f; border-radius: 4px; }
+  input[type=search] { margin-bottom: 6px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 6px; font: inherit; }
+  .server { border-bottom: 1px solid #333; }
+  .server > button { width: 100%; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: none; border: 0; color: #e6e6e6; font: 600 12px "Segoe UI", sans-serif; text-align: left; cursor: pointer; }
+  .server > button:hover { background: #303030; }
+  .server > button::before { content: '▸'; color: #8a8a8a; width: 10px; }
+  .server.open > button::before { content: '▾'; }
+  .server > button .n { margin-left: auto; color: #23A55A; font-weight: 400; font-size: 11px; }
+  .calls { display: none; padding: 0 0 6px 24px; }
+  .server.open .calls { display: block; }
+  .calls label { display: flex; align-items: center; gap: 7px; padding: 3px 8px 3px 0; cursor: pointer; }
+  .calls label:hover { color: #fff; }
+  .calls input { margin: 0; }
+  .calls .dim { color: #8a8a8a; font-size: 11px; padding: 3px 0; }
+  .pick { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border-bottom: 1px solid #333; }
+  .pick .num { flex: 0 0 14px; color: #7a7a7a; font-size: 11px; }
+  .pick .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick .name small { color: #8a8a8a; font-size: 11px; }
+  button.icon { flex: none; width: 22px; padding: 2px 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; font: inherit; }
+  button.icon:hover { background: #474747; }
+  button.icon:disabled { opacity: .3; cursor: default; }
+  .empty { padding: 10px; color: #8a8a8a; font-size: 11px; line-height: 1.45; }
+  footer { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
+  footer button { background: #e6e6e6; color: #1e1e1e; border: 0; border-radius: 3px; padding: 5px 16px; font: 600 12px "Segoe UI", sans-serif; cursor: pointer; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Selected calls</h1>
+    <p>Tick the calls to switch between, from any server. Their order is the order on the dial and for Switch call.</p>
+  </header>
+  <main>
+    <section>
+      <h2>Your servers</h2>
+      <input type="search" id="find" placeholder="Find a server" autocomplete="off">
+      <div class="box" id="servers"></div>
+    </section>
+    <section>
+      <h2>Selected <span id="count"></span></h2>
+      <div class="box" id="picked"></div>
+    </section>
+  </main>
+  <footer><button id="done">Done</button></footer>
+<script>
+// The settings panel that opened this window does the talking with the plugin (see callsApi in pi.html).
+const api = window.opener && window.opener.callsApi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const open = new Set();
+
+function render() {
+  if (!api) { $('servers').innerHTML = '<div class="empty">Open this from the Discord dial\'s settings.</div>'; return; }
+  const s = api.state();
+  const calls = s.calls || [];
+  const q = $('find').value.trim().toLowerCase();
+  // Servers: open one to see its calls (they load the first time).
+  $('servers').innerHTML = !s.connected ? '<div class="empty">Log in to Discord first (Discord login in the settings).</div>'
+    : (s.guilds || []).filter(g => !q || g.name.toLowerCase().includes(q)).map(g => {
+      const n = calls.filter(c => c.guild === g.id).length;
+      const ch = s.channels[g.id];
+      const list = ch === undefined ? '<div class="dim">Loading…</div>' : !ch.length ? '<div class="dim">No calls</div>'
+        : ch.map(c => `<label><input type="checkbox" data-g="${esc(g.id)}" data-gn="${esc(g.name)}" data-id="${esc(c.id)}" data-name="${esc(c.name)}"${calls.some(x => x.id === c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('');
+      return `<div class="server${open.has(g.id) ? ' open' : ''}"><button data-open="${esc(g.id)}">${esc(g.name)}${n ? `<span class="n">${n} selected</span>` : ''}</button><div class="calls">${list}</div></div>`;
+    }).join('') || '<div class="empty">No servers found.</div>';
+  $('servers').querySelectorAll('button[data-open]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.open;
+    if (open.has(id)) open.delete(id); else { open.add(id); api.load(id); }
+    render();
+  }));
+  $('servers').querySelectorAll('input[type=checkbox]').forEach(i => i.addEventListener('change', () => {
+    const now = api.state().calls || [];
+    api.set(i.checked ? now.concat([{ guild: i.dataset.g, guildName: i.dataset.gn, id: i.dataset.id, name: i.dataset.name }]) : now.filter(x => x.id !== i.dataset.id));
+  }));
+
+  $('count').textContent = calls.length ? `· ${calls.length}` : '';
+  $('picked').innerHTML = calls.length ? calls.map((c, i) =>
+    `<div class="pick"><span class="num">${i + 1}</span><span class="name" title="${esc(c.name)} · ${esc(c.guildName)}">${esc(c.name)}${c.guildName ? ` <small>· ${esc(c.guildName)}</small>` : ''}</span>` +
+    `<button class="icon" data-move="${i}" data-by="-1" title="Move up"${i ? '' : ' disabled'}>↑</button>` +
+    `<button class="icon" data-move="${i}" data-by="1" title="Move down"${i < calls.length - 1 ? '' : ' disabled'}>↓</button>` +
+    `<button class="icon" data-del="${i}" title="Remove">✕</button></div>`).join('')
+    : '<div class="empty">Nothing selected yet. Open a server on the left and tick its calls.</div>';
+  $('picked').querySelectorAll('button[data-move]').forEach(b => b.addEventListener('click', () => {
+    const l = calls.slice(), i = +b.dataset.move, j = i + +b.dataset.by;
+    [l[i], l[j]] = [l[j], l[i]];
+    api.set(l);
+  }));
+  $('picked').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
+    const l = calls.slice(); l.splice(+b.dataset.del, 1); api.set(l);
+  }));
+}
+
+// The panel calls this whenever the plugin sends something new.
+window.refresh = () => { const f = document.activeElement; render(); if (f && f.id === 'find') $('find').focus(); };
+$('find').addEventListener('input', render);
+$('done').addEventListener('click', () => window.close());
+// Start with the servers you already picked calls from opened.
+if (api) for (const c of api.state().calls || []) if (c.guild) { open.add(c.guild); api.load(c.guild); }
+render();
+</script>
+</body>
+</html>

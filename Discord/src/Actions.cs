@@ -39,7 +39,7 @@ internal static partial class Program
                 "doubleAction" => "deafen",
                 "holdAction" => "personmute",
                 "tapAction" => "nextperson",
-                "touchHoldAction" => "join",
+                "touchHoldAction" => JoinMode(c) == "selected" ? "switch" : "join",
                 _ => "none",
             };
         return gesture switch
@@ -203,6 +203,7 @@ internal static partial class Program
             else if (press == "input") await TurnVolume(c, "input", ticks);
             return;
         }
+        if (Picking(c)) { await PickTurn(c, ticks); return; }
         if (Lobby(c)) { await LobbyTurn(c, ticks); return; }
         if (turn is "call" or "person" && CallView(c))
         {
@@ -258,6 +259,9 @@ internal static partial class Program
         if (action == "nextperson") { await NextPerson(c, 1); return; }
         if (action == "open") { await LobbyOpen(c); return; }
         if (action == "back") { await LobbyBack(c); return; }
+        if (action == "pick") { await PickChoose(c); return; }
+        if (action == "pickclose") { await PickClose(c); return; }
+        if (action == "switch" && !UsesKeybinds) { await SwitchCall(c); return; }
         if (UsesKeybinds)
         {
             if (action is not ("mute" or "deafen")) { await Say(c, "Log in to use this"); return; }
@@ -280,7 +284,14 @@ internal static partial class Program
         var voiceChannel = Str(c, "voiceChannelId", "");
         var textChannel = Str(c, "textChannelId", "");
         if (action is "personmute" or "personreset" && person == null) { await Say(c, Turn(c) == "call" ? "Nobody in your call" : "Choose a person"); return; }
-        if (action == "join" && voiceChannel.Length == 0) { await Say(c, "Choose a channel"); return; }
+        if (action == "join" && voiceChannel.Length == 0)
+        {
+            // A dial with your servers or selected calls: leave the call you are in, or join the call on the screen.
+            if (!Everyone(c)) { await Say(c, "Choose a channel"); return; }
+            if (DiscordRpc.ChannelId == null) await LobbyOpen(c);
+            else if (!await DiscordRpc.SelectVoiceChannel(null)) await Failed(c);
+            return;
+        }
         if (action == "text" && textChannel.Length == 0) { await Say(c, "Choose a channel"); return; }
         bool ok = action switch
         {
@@ -362,7 +373,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join", "volumeVia",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join", "volumeVia", "calls",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -389,6 +400,8 @@ internal static partial class Program
                 ["guilds"] = new JsonArray(_guilds.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray()),
                 ["voiceChannels"] = Channels(Str(c, "guildId", ""), true),
                 ["textChannels"] = Channels(Str(c, "textGuildId", ""), false),
+                // For the Selected calls window: the calls of every server opened there.
+                ["callChannels"] = new JsonObject(ChannelsByGuild.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)Channels(x.Key, true)))),
                 ["people"] = new JsonArray(DiscordRpc.Members.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["name"] = m.Name }).ToArray()),
                 ["names"] = NameList(),
             },
@@ -402,6 +415,11 @@ internal static partial class Program
             ["serverLogo"] = ServerLogo(c),
             ["join"] = JoinMode(c),
             ["volumeVia"] = ViaMixer(c) ? "mixer" : "discord",
+            ["calls"] = new JsonArray(SelectedCalls(c).Select(x => (JsonNode)new JsonObject
+            {
+                ["guild"] = x.Guild, ["guildName"] = x.GuildName.Length > 0 ? x.GuildName : _guilds.FirstOrDefault(g => g.Id == x.Guild).Name ?? "",
+                ["id"] = x.Id, ["name"] = x.Name,
+            }).ToArray()),
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");
@@ -475,14 +493,21 @@ internal static partial class Program
             return;
         }
         if (p["discordRefresh"] != null) { await SendPi(c, refreshLists: true); return; }
+        // The Selected calls window opened a server: its calls.
+        if (p["loadCalls"]?.GetValue<string>() is { Length: > 0 } loadGuild)
+        {
+            if (DiscordRpc.Connected) ChannelsByGuild[loadGuild] = await DiscordRpc.Channels(loadGuild);
+            await SendPi(c);
+            return;
+        }
 
         bool changed = false;
         foreach (var (key, node) in p.ToList())
-            if (Fields.Contains(key) && node is JsonValue) { c.Settings[key] = node.DeepClone(); changed = true; }
+            if (Fields.Contains(key) && (node is JsonValue || key == "calls" && node is JsonArray)) { c.Settings[key] = node.DeepClone(); changed = true; }
         if (!changed) { await SendPi(c); return; }
         await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
         if (p["turn"] != null) ChosenPerson.Remove(c.Id);
-        if (p["join"] != null || p["guildId"] != null) { c.BrowseGuild = null; c.BrowseAt = 0; }
+        if (p["join"] != null || p["guildId"] != null || p["calls"] != null) { c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; }
         c.KeyHash = null;
         await Render(c);
         await SendPi(c, refreshLists: p["guildId"] != null || p["textGuildId"] != null);
