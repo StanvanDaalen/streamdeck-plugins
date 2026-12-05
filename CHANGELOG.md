@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Discord Control**: while you turn, the volume ring has your speaking color, and turning your own microphone shows a small microphone and **Mic** instead of a cut-off "Your microphone".
+
 ### Fixed
 
 ## 1.1.74 (2026-12-05)

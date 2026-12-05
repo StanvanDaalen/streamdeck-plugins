@@ -359,7 +359,7 @@ internal static partial class Program
         }
         else if (IsMe(id))
         {
-            (name, caption, value, max, off) = (DiscordRpc.UserName ?? "You", "Your microphone", DiscordRpc.InputVolume, 100, DiscordRpc.SelfMute || DiscordRpc.SelfDeaf);
+            (name, caption, value, max, off) = (DiscordRpc.UserName ?? "You", "Mic", DiscordRpc.InputVolume, 100, DiscordRpc.SelfMute || DiscordRpc.SelfDeaf);
             avatar = DiscordRpc.UserAvatar;
         }
         else
@@ -394,8 +394,8 @@ internal static partial class Program
                 g.FillEllipse(shade, inner);
             }
 
-            // The ring: a faint track, the level from the bottom clockwise, and a notch at 100% when it goes up to 200%.
-            var accent = off ? Color.FromArgb(0xF2, 0x3F, 0x43) : Color.White;
+            // The ring: a faint track, the level from the bottom clockwise in your speaking color, and a notch at 100% when it goes up to 200%.
+            var accent = off ? Color.FromArgb(0xF2, 0x3F, 0x43) : ColorTranslator.FromHtml(TalkColor(c));
             using (var track = new Pen(Color.FromArgb(46, 255, 255, 255), w))
                 g.DrawEllipse(track, cx - r, cy - r, 2 * r, 2 * r);
             float sweep = 360f * Math.Clamp(value, 0, max) / max;
@@ -438,11 +438,26 @@ internal static partial class Program
             }
             using (var font = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var brush = new SolidBrush(Color.FromArgb(0x9A, 0x9A, 0x9A)))
-                g.DrawString(caption, font, brush, new RectangleF(left, 70, 200 - left - 4, 18), fmt);
+            {
+                // Your own microphone: a small microphone before "Mic".
+                float textLeft = left;
+                if (IsMe(id)) { MicGlyph(g, left, 72, 13, brush); textLeft += 13; }
+                g.DrawString(caption, font, brush, new RectangleF(textLeft, 70, 200 - textLeft - 4, 18), fmt);
+            }
         }
         using var output = new MemoryStream();
         bmp.Save(output, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    /// <summary>A small microphone: a capsule, the stand around it and its foot.</summary>
+    private static void MicGlyph(Graphics g, float x, float y, float d, Brush b)
+    {
+        float P(float f) => f * d;
+        using (var capsule = RoundRect(x + P(0.36f), y + P(0.04f), P(0.28f), P(0.52f), P(0.14f))) g.FillPath(b, capsule);
+        using var pen = new Pen(b, Math.Max(1.3f, d * 0.1f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(pen, x + P(0.22f), y + P(0.20f), P(0.56f), P(0.52f), 0, 180);
+        g.DrawLine(pen, x + P(0.5f), y + P(0.72f), x + P(0.5f), y + P(0.92f));
     }
 
     /// <summary>Headphones, for all of Discord.</summary>
