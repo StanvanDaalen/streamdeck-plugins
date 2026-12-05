@@ -234,6 +234,119 @@ public static class Matches
         }
     }
 
+    private static readonly ConcurrentDictionary<string, string?> Colors = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The club's colour, taken from its badge (the most common strong colour in it), made light enough to read on a
+    /// black dial (Chelsea's dark blue becomes a clear blue). Null when the badge is not there yet or has no colour.
+    /// </summary>
+    public static string? TeamColor(string name)
+    {
+        // The club's official colour (TheSportsDB) when known; clubs looked up before this was kept are asked once.
+        lock (IndexLock)
+        {
+            if (LoadColors().TryGetValue(name, out var official))
+                return official.Length > 0 && TryColor(official) is { } oc ? Readable(oc) : FromBadge(name);
+        }
+        if (Known(name) && ColorAsked.TryAdd(name, true)) _ = Task.Run(() => AskColor(name));
+        return FromBadge(name);
+    }
+
+    private static readonly ConcurrentDictionary<string, bool> ColorAsked = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string ColorFile = Path.Combine(Dir, "colors.json");
+    private static Dictionary<string, string>? _colors; // club name as written -> "#rrggbb", or "" when it has none
+
+    private static Dictionary<string, string> LoadColors()
+    {
+        if (_colors != null) return _colors;
+        try { _colors = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ColorFile)); } catch { }
+        return _colors = new Dictionary<string, string>(_colors ?? new(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void RememberColor(string name, string color)
+    {
+        lock (IndexLock)
+        {
+            LoadColors()[name] = color;
+            try { Directory.CreateDirectory(Dir); File.WriteAllText(ColorFile, JsonSerializer.Serialize(_colors)); }
+            catch (Exception e) { SettingsStore.Log("team colours: " + e.Message); }
+        }
+    }
+
+    // The first of the club's colours that is a colour at all (not white, black or grey).
+    private static string Official(JsonElement team) =>
+        new[] { "strColour1", "strColour2", "strColour3" }.Select(k => Text(team, k))
+            .FirstOrDefault(c => TryColor(c) is { } col && col.GetSaturation() > 0.25 && col.GetBrightness() is > 0.08f and < 0.95f) ?? "";
+
+    private static Color? TryColor(string hex)
+    {
+        try { return hex.Length is 7 && hex[0] == '#' ? ColorTranslator.FromHtml(hex) : null; } catch { return null; }
+    }
+
+    private static async Task AskColor(string name)
+    {
+        await OneAtATime.WaitAsync();
+        try
+        {
+            var query = Aliases.GetValueOrDefault(name, name);
+            using var response = await Http.GetAsync("https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t=" + Uri.EscapeDataString(query));
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode || !body.TrimStart().StartsWith('{')) { ColorAsked.TryRemove(name, out _); return; }
+            using var doc = JsonDocument.Parse(body);
+            RememberColor(name, Pick(doc.RootElement, query, name) is { } team ? Official(team) : "");
+        }
+        catch (Exception e) { SettingsStore.Log("team colours: " + e.Message); ColorAsked.TryRemove(name, out _); }
+        finally { _ = Task.Delay(TimeSpan.FromSeconds(2.5)).ContinueWith(_ => OneAtATime.Release()); }
+    }
+
+    // Fallback: the most common strong colour in the badge.
+    private static string? FromBadge(string name)
+    {
+        if (Colors.TryGetValue(name, out var known)) return known;
+        string? file;
+        lock (IndexLock) file = LoadIndex().GetValueOrDefault(name);
+        if (string.IsNullOrEmpty(file) || !File.Exists(Path.Combine(Dir, file))) return null; // asked again later
+        string? color = null;
+        try
+        {
+            using var bitmap = new Bitmap(new MemoryStream(File.ReadAllBytes(Path.Combine(Dir, file))));
+            var buckets = new Dictionary<int, (int Count, double R, double G, double B)>();
+            int step = Math.Max(1, Math.Min(bitmap.Width, bitmap.Height) / 48);
+            for (int y = 0; y < bitmap.Height; y += step)
+                for (int x = 0; x < bitmap.Width; x += step)
+                {
+                    var c = bitmap.GetPixel(x, y);
+                    if (c.A < 200 || c.GetSaturation() < 0.35 || c.GetBrightness() < 0.12 || c.GetBrightness() > 0.92) continue;
+                    int hue = (int)(c.GetHue() / 20); // eighteen hue groups
+                    var b = buckets.GetValueOrDefault(hue);
+                    buckets[hue] = (b.Count + 1, b.R + c.R, b.G + c.G, b.B + c.B);
+                }
+            if (buckets.Count > 0)
+            {
+                var (count, r, g, bl) = buckets.Values.MaxBy(b => b.Count);
+                var avg = Color.FromArgb((int)(r / count), (int)(g / count), (int)(bl / count));
+                color = Readable(avg);
+            }
+        }
+        catch (Exception e) { SettingsStore.Log("team colour: " + e.Message); }
+        Colors[name] = color;
+        return color;
+    }
+
+    // At least this light (HSL lightness), so a dark club colour still reads on black.
+    private static string Readable(Color c)
+    {
+        double h = c.GetHue(), s = c.GetSaturation(), l = Math.Max(c.GetBrightness(), 0.58);
+        double q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+        double Channel(double t)
+        {
+            t = (t % 1 + 1) % 1;
+            return t < 1 / 6.0 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3.0 ? p + (q - p) * (2 / 3.0 - t) * 6 : p;
+        }
+        int R = (int)Math.Round(Channel(h / 360 + 1 / 3.0) * 255), G = (int)Math.Round(Channel(h / 360) * 255), B = (int)Math.Round(Channel(h / 360 - 1 / 3.0) * 255);
+        return $"#{R:X2}{G:X2}{B:X2}";
+    }
+
     /// <summary>The club's badge file on disk, or null when the name is no football club (or it cannot be asked now).</summary>
     private static Task<string?> Badge(string name) => Teams.GetOrAdd(name, n => Task.Run(async () =>
     {
@@ -280,6 +393,7 @@ public static class Matches
                 await File.WriteAllBytesAsync(path, bytes);
             }
             Remember(name, file);
+            RememberColor(name, Official(team.Value));
             SettingsStore.Log($"teams: {name} -> {Text(team.Value, "strTeam")}");
             return file;
         }

@@ -520,9 +520,11 @@ internal sealed partial class Plugin
             // The goals in the service's colour (Prime blue, …), so they stand apart from the names.
             var goalColor = G.ScoreColor && appColor != null ? appColor : "#FFFFFF";
             items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
-            items["homeName"] = new() { ["value"] = board?.Home ?? "", ["opacity"] = board != null ? 1 : 0 };
+            // Optionally each club's name in its own colour (from its badge).
+            string NameColor(string? club) => G.TeamColors && club != null && Matches.TeamColor(club) is { } tc ? tc : "#FFFFFF";
+            items["homeName"] = new() { ["value"] = board?.Home ?? "", ["color"] = NameColor(board?.Home), ["opacity"] = board != null ? 1 : 0 };
             items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
-            items["awayName"] = new() { ["value"] = board?.Away ?? "", ["opacity"] = board != null ? 1 : 0 };
+            items["awayName"] = new() { ["value"] = board?.Away ?? "", ["color"] = NameColor(board?.Away), ["opacity"] = board != null ? 1 : 0 };
             if (board != null)
             {
                 lineText = new JsonObject { ["value"] = "" };
@@ -1416,6 +1418,7 @@ internal sealed partial class Plugin
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
                 case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
+                case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1515,6 +1518,7 @@ internal sealed partial class Plugin
                 ["episodeArt"] = G.EpisodeArt,
                 ["showScore"] = G.ShowScore,
                 ["scoreColor"] = G.ScoreColor,
+                ["teamColors"] = G.TeamColors,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,
