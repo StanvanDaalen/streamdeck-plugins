@@ -294,7 +294,9 @@ internal static class Program
         await Flash(c, "Discord");
     }
 
-    /// <summary>What a gesture does: mute (or start OBS), discord (mute Discord), default (default volume) or none.</summary>
+    /// <summary>What a gesture does: mute (or start OBS), discord (mute Discord), default (default volume) or none.
+    /// These fallbacks are the defaults (also step 5, pressedTurn discord, discordStep 5, defaultVolume 70, accents on);
+    /// pi.html shows what SendPi reports, so they live only here. They match the user's own dial, so no settings version is needed.</summary>
     private static string Gesture(Ctx c, string key) => Str(c, key, key switch
     {
         "press1" or "tap" => "mute",
@@ -418,6 +420,16 @@ internal static class Program
             return;
         }
         bool changed = false;
+        // Reset to defaults: clear the keys of that part, so the fallbacks below (the defaults) apply again.
+        // The OBS sources are shared by all dials and never reset.
+        if (p["reset"]?.GetValue<string>() is { } part)
+        {
+            string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
+            string[] look = { "title", "icon", "accentBar", "accentLogo" };
+            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
+                changed |= c.Settings.Remove(key);
+            Log.Write($"reset {part}");
+        }
         foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
@@ -466,7 +478,7 @@ internal static class Program
                 ["videoSource"] = Str(c, "videoSource", "PS5 beeld"),
                 ["audioSource"] = Str(c, "audioSource", "PS5 geluid"),
                 ["sources"] = sources,
-                ["obsStatus"] = obs, ["obsOk"] = Obs.Connected,
+                ["obsStatus"] = obs, ["obsOk"] = Obs.Connected, ["obsRunning"] = Obs.Running,
                 ["ps5Status"] = ps5, ["ps5On"] = Ps5.State == Ps5State.On,
             },
         });
