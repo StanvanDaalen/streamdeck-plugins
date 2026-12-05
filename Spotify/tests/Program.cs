@@ -1,0 +1,23 @@
+using System.Net.Http.Headers;
+using StanSpotify;
+var now = DateTimeOffset.UtcNow;
+void Check(bool ok, string name) { if (!ok) throw new Exception(name); Console.WriteLine("PASS " + name); }
+var c = new ApiCooldown();
+c.Observe(null, true, now);
+Check(c.Until == now.AddHours(1), "quota without Retry-After pauses for one hour");
+Check(c.Active(now.AddMinutes(59)) && !c.Active(now.AddHours(1)), "requests resume only at deadline");
+c.Observe(null, true, c.Until);
+Check(c.Delay == TimeSpan.FromHours(2), "repeated quota errors back off");
+c.Observe(new RetryConditionHeaderValue(TimeSpan.FromSeconds(123)), true, now);
+Check(c.Until == now.AddSeconds(123), "Retry-After seconds honored");
+c.Observe(new RetryConditionHeaderValue(now.AddHours(30)), true, now);
+Check(c.Until == now.AddHours(30), "Retry-After date honored beyond fallback cap");
+c.Reset();
+c.Observe(null, false, now);
+Check(c.Until == now.AddMinutes(1), "ordinary rate limit fallback");
+c.Observe(new RetryConditionHeaderValue(now.AddMinutes(-1)), true, now);
+Check(c.Until == now.AddHours(1), "expired header does not cause immediate retry");
+for (int i=0;i<10;i++) c.Observe(null,true,c.Until);
+Check(c.Delay == TimeSpan.FromHours(24), "fallback capped at 24 hours");
+c.Reset();
+Check(!c.Active(now) && c.Delay == TimeSpan.Zero, "successful request resets backoff");

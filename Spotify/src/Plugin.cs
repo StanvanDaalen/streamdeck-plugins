@@ -112,7 +112,7 @@ internal sealed class Plugin
     private bool? _liked;
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
-    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -184,7 +184,7 @@ internal sealed class Plugin
     private bool AccountOn => _global?["account"] is JsonValue v && v.TryGetValue(out bool b) && b;
     private bool ApiOn => AccountOn && _api.LoggedIn;
 
-    /// <summary>Looks up whether the current song is in Liked Songs: on a new song, and every 20 s for changes made in Spotify.</summary>
+    /// <summary>Looks up Liked Songs once per song; failed checks retry after a minute. Dial actions update the state directly.</summary>
     private void CheckLiked(bool force = false)
     {
         var s = _media.State;
@@ -198,7 +198,8 @@ internal sealed class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
-        if (_likedBusy || (!force && DateTime.UtcNow - _likedAt < LikedRecheck)) return;
+        if (_api.RateLimited || _likedBusy || (!force && (_liked != null || DateTime.UtcNow - _likedAt < LikedRetry))) return;
+        var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
         _ = Task.Run(async () =>
@@ -209,8 +210,9 @@ internal sealed class Plugin
                 // The same song exists several times (single, album, remaster, a "linked" release in your country);
                 // it counts as liked when any of them is in Liked Songs, like Spotify shows it in a playlist.
                 // The one that plays comes first: liking saves that one.
-                var uris = new List<string>();
-                for (int attempt = 0; attempt < 6; attempt++)
+                var uris = knownUris;
+                bool resolve = uris.Count == 0;
+                for (int attempt = 0; resolve && attempt < 2; attempt++)
                 {
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
                     var (u, linked, name) = await _api.CurrentTrackFull();
@@ -221,9 +223,10 @@ internal sealed class Plugin
                         if (linked != null && linked != u) uris.Add(linked);
                         break;
                     }
-                    if (_api.LastStatus is 204 or 401 or 403) break; // nothing on the servers (paused a while, private session)
+                    if (_api.LastStatus is 0 or 204 or 401 or 403 or 429 || _api.LastStatus >= 500) break; // nothing on the servers (paused a while, private session)
                 }
-                if (artist.Length > 0)
+                if (_api.RateLimited) return;
+                if (resolve && artist.Length > 0)
                 {
                     foreach (var u in await _api.FindTracks(title, artist))
                         if (!uris.Contains(u)) uris.Add(u);
@@ -239,7 +242,11 @@ internal sealed class Plugin
                     foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 });
             }
-            finally { _likedBusy = false; }
+            finally
+            {
+                _likedBusy = false;
+                if (_api.RateLimited && _piContext is { } context) await SendAccountAsync(context);
+            }
         });
     }
 
@@ -264,7 +271,14 @@ internal sealed class Plugin
             ok = await _api.SetSaved(_likedUris[0], true);
             if (ok) { _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true; }
         }
-        if (!ok) return false;
+        if (!ok)
+        {
+            // Some versions may already have been removed before a request failed.
+            _liked = null;
+            _likedAt = DateTime.UtcNow;
+            if (_piContext is { } context) await SendAccountAsync(context);
+            return false;
+        }
         _liked = !_liked; _likedAt = DateTime.UtcNow;
         Log.Write(_liked == true ? "added to Liked Songs" : "removed from Liked Songs");
         return true;
@@ -305,7 +319,7 @@ internal sealed class Plugin
                 ["loggingIn"] = _api.LoggingIn,
                 ["name"] = _api.Name,
                 ["clientId"] = _api.ClientId,
-                ["message"] = message,
+                ["message"] = message ?? _api.StatusMessage,
                 ["redirectUri"] = SpotifyApi.RedirectUri,
             },
         };
