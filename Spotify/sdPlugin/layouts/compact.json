@@ -18,7 +18,7 @@
       "rect": [
         60,
         12,
-        80,
+        104,
         20
       ],
       "font": {
@@ -72,7 +72,7 @@
       },
       "alignment": "right",
       "opacity": 0.7,
-      "zOrder": 26
+      "zOrder": 27
     },
     {
       "key": "progress",
@@ -183,14 +183,72 @@
       "key": "liked",
       "type": "pixmap",
       "rect": [
-        146,
-        15,
+        38,
+        8,
         18,
         18
       ],
-      "value": "imgs/liked-off.svg",
+      "value": "imgs/liked-badge.svg",
       "opacity": 0,
       "zOrder": 16
+    },
+    {
+      "key": "trackLiked",
+      "type": "text",
+      "rect": [
+        76,
+        32,
+        118,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0,
+      "zOrder": 13,
+      "value": ""
+    },
+    {
+      "key": "likedCheck",
+      "type": "pixmap",
+      "rect": [
+        60,
+        36,
+        12,
+        12
+      ],
+      "value": "imgs/liked-check.svg",
+      "opacity": 0,
+      "zOrder": 17
+    },
+    {
+      "key": "likedRing",
+      "type": "pixmap",
+      "rect": [
+        9,
+        9,
+        46,
+        46
+      ],
+      "value": "imgs/liked-ring.svg",
+      "opacity": 0,
+      "zOrder": 9
+    },
+    {
+      "key": "likedDot",
+      "type": "pixmap",
+      "rect": [
+        42,
+        14,
+        10,
+        10
+      ],
+      "value": "imgs/liked-dot.svg",
+      "opacity": 0,
+      "zOrder": 18
     }
   ]
 }

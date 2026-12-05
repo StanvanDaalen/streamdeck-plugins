@@ -12,6 +12,25 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.73 (2026-12-05)
+
+### New
+
+- **Better Spotify Dial**: **Volume of: Spotify app** (under Turning, with the Spotify account): the dial moves Spotify's own volume slider instead of the Windows mixer, so the mixer can stay at 100%.
+
+### Improved
+
+- **Better Spotify Dial**: **Liked mark** under Look: a green ring around the cover with a thin black edge so it also shows on white covers (default), a badge or small dot on the cover, a check before the artist, the artist in green, or none. It only shows for liked songs, so the title keeps its full width.
+- **Better Spotify Dial**: settings in the order you use them: Dial, Screen, Turning, Playlists, Gaming, then Look, with the Spotify account at the bottom.
+- **Better Spotify Dial**: explanations of Click + hold and of faster clicks moved into small info icons next to the setting (hover or click).
+- **Better Spotify Dial**: Turning in three lines: each turn with its step next to it, and **Volume via** Windows mixer or Spotify app as a switch.
+
+### Fixed
+
+- **Better Spotify Dial**: Show playlists closes again with the gesture that opened it (for example a double tap), without playing; before, the first tap of it started the chosen playlist.
+
+- **Better Spotify Dial**: a liked song could show as not liked when Spotify plays another release of it than the one you liked (another cover), for example from a playlist. The dial now also checks the release it was linked from and the other releases of the same song.
+
 ## 1.1.72 (2026-12-04)
 
 ### Fixed

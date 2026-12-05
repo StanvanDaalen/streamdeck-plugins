@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -19,6 +19,11 @@
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
   .hide { display: none !important; }
+  select.step { flex: 0 0 74px; margin-left: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 210px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
   .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
   .row button + button, .row select + button, .row input + button { margin-left: 6px; }
   .all { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
@@ -41,34 +46,12 @@
 </style>
 </head>
 <body>
-  <h4 class="first">Display</h4>
-  <div class="row"><span class="lbl">Style</span><div class="seg" id="look">
-    <button value="player">Player</button><button value="picture">Picture</button><button value="compact">Compact</button></div></div>
-  <p class="muted">Player looks like the official Spotify dial. Picture shows the cover across the whole screen. Compact shows the Spotify logo with the title.</p>
-
-  <h4>App indicator</h4>
-  <div class="row"><label class="check"><input type="checkbox" id="accentPlay">Play button in Spotify green</label></div>
-  <div class="row"><label class="check"><input type="checkbox" id="accentTimeline">Timeline in Spotify green</label></div>
-  <div class="row"><label class="check"><input type="checkbox" id="accentLogo">Small black-and-white logo</label></div>
-  <p class="muted">So you can tell this dial apart from your other media dials: the play button or the timeline in Spotify green, or a small black-and-white logo (Player and Picture).</p>
-
-  <h4>Turning</h4>
-  <div class="row"><label for="preferVolume">Turn</label>
-    <select id="preferVolume"><option value="1">Volume</option><option value="0">Previous / next</option></select></div>
-  <div class="row"><label for="pressRotate">Hold and turn</label>
-    <select id="pressRotate"><option value="seek">Seek</option><option value="other">The other one (skip or volume)</option></select></div>
-  <div class="row" id="seekRow"><label for="seekStep">Seek step</label>
-    <select id="seekStep"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
-  <div class="row"><label for="volumeStep">Volume step</label>
-    <select id="volumeStep"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-
-  <h4>Dial</h4>
+  <h4 class="first">Dial</h4>
   <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
-  <div class="row"><label for="press2">Double-click</label><select id="press2" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double- and triple-click to Nothing and a single click reacts a little faster: the dial no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
   <div class="row"><label for="press3">Triple-click</label><select id="press3" class="action"></select></div>
   <div class="row"><label for="pressHold">Hold</label><select id="pressHold" class="action hold"></select></div>
-  <div class="row"><label for="pressClickHold">Click + hold</label><select id="pressClickHold" class="action"></select></div>
-  <p class="muted">Click + hold: click once, then press again and keep it down. Gestures you set to Nothing make the dial react faster.</p>
+  <div class="row"><label for="pressClickHold">Click + hold<span class="info" tabindex="0">i<span class="tip">Click once, then press again and keep it down.</span></span></label><select id="pressClickHold" class="action"></select></div>
 
   <h4>Screen</h4>
   <div class="row"><label for="touch">Tap</label><select id="touch" class="action"></select></div>
@@ -76,12 +59,23 @@
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action sides"></select></div>
   <p class="muted" id="likeNote">Add to Liked Songs without a Spotify account uses Spotify's own shortcut: Spotify comes to the front for a moment, and doing it again removes the song. If Spotify is closed, any action starts it.</p>
 
+  <h4>Turning</h4>
+  <div class="row" id="turnRow"><label for="preferVolume">Turn</label>
+    <select id="preferVolume"><option value="1">Volume</option><option value="0">Previous / next</option></select></div>
+  <div class="row" id="holdRow"><label for="pressRotate">Hold and turn</label>
+    <select id="pressRotate"><option value="seek">Seek</option><option value="other" id="pressOther">Previous / next</option></select>
+    <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
+  <div class="row" id="volumeOfRow"><span class="lbl">Volume via</span><div class="seg" id="volumeOf">
+    <button value="windows">Windows mixer</button><button value="spotify">Spotify app</button></div></div>
+  <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select>
+  <p class="muted hide" id="volumeOfNote">Spotify app moves the volume slider in Spotify itself and needs the Spotify account (at the bottom); until then the Windows mixer is used. Tip: put Spotify at 100% in the Windows mixer.</p>
+
   <h4>Playlists <span class="all">all dials</span></h4>
   <div id="plList"></div>
   <div class="row hide" id="plMineRow"><select id="plMine"></select><button id="plMineAdd">Add</button></div>
   <div class="row"><input type="text" id="plLink" placeholder="Paste a playlist, album or artist link" spellcheck="false"><button id="plLinkAdd">Add</button></div>
   <p class="muted hide" id="plMsg"></p>
-  <p class="muted">These are the choices for <b>Play playlist</b> (pick one per gesture) and the list that <b>Show playlists</b> puts on the dial: turn to choose, click or tap to play, hold or long touch to go back.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
+  <p class="muted">These are the choices for <b>Play playlist</b> (pick one per gesture) and the list that <b>Show playlists</b> puts on the dial: turn to choose, click or tap to play. The gesture that opened the list closes it again, as do hold and long touch.<span id="plNoAccount"> Without an account, Spotify opens the playlist and you press play.</span></p>
 
   <h4>Gaming</h4>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
@@ -89,10 +83,20 @@
     <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
   <p class="muted">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at this share of its normal volume, and goes back when the game closes. Applies to all Spotify dials.</p>
 
+  <h4>Look</h4>
+  <div class="row"><span class="lbl">Style</span><div class="seg" id="look">
+    <button value="player">Player</button><button value="picture">Picture</button><button value="compact">Compact</button></div></div>
+  <div class="row"><span class="lbl">App indicator</span><label class="check"><input type="checkbox" id="accentPlay">Play button in Spotify green</label></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in Spotify green</label></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small Spotify logo</label></div>
+  <div class="row" id="likedMarkRow"><label for="likedMark">Liked mark</label>
+    <select id="likedMark"><option value="ring">Green ring around the cover</option><option value="badge">Badge on the cover</option><option value="dot">Small dot on the cover</option><option value="check">Check before the artist</option><option value="artist">Artist in green</option><option value="off">None</option></select></div>
+  <p class="muted">Player looks like the official Spotify dial, Picture puts the cover across the whole screen, Compact shows the Spotify logo. The app indicator tells this dial apart from your other media dials; the liked mark shows songs in your Liked Songs.</p>
+
   <details id="accountBox" class="section"><summary><span class="sumTitle">Spotify account</span><span class="sumState" id="accountSummary">Off</span></summary>
   <div class="row"><span class="lbl">Account</span><div class="seg" id="account">
     <button value="0">Off</button><button value="1">On</button></div></div>
-  <p class="muted" id="accountOff">Off: everything works through Windows' media controls, no login. On: log in with your own Spotify app for a liked mark on the dial, liking without Spotify coming to the front, your playlists in the Playlists list, and playlists that start playing right away. Needs Spotify Premium.</p>
+  <p class="muted" id="accountOff">Off: everything works through Windows' media controls, no login. On: log in with your own Spotify app for a liked mark on the dial, Spotify's own volume slider, liking without Spotify coming to the front, your playlists in the Playlists list, and playlists that start playing right away. Needs Spotify Premium.</p>
   <div id="accountOn" class="hide">
     <div class="row"><span class="lbl">Status</span><span id="accountStatus" class="status">Not logged in</span></div>
     <div class="row" id="clientRow"><label for="clientId">Client ID</label><input type="text" id="clientId" placeholder="From your app at developer.spotify.com" spellcheck="false"></div>
@@ -130,7 +134,7 @@ const ACTIONS = [
 const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', 'touch', 'touch2', 'touchHold'];
 const DEFAULTS = { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window', pressClickHold: 'none',
                    touch: 'repeat', touch2: 'none', touchHold: 'like',
-                   preferVolume: true, volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'player' };
+                   preferVolume: true, volumeOf: 'windows', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'player', likedMark: 'ring' };
 // Older versions stored one choice in "accent"; it is the starting point until a box is ticked.
 function indicator(key) {
   if (typeof settings[key] === 'boolean') return settings[key];
@@ -176,8 +180,16 @@ function render() {
   $('preferVolume').value = value('preferVolume') ? '1' : '0';
   $('pressRotate').value = value('pressRotate');
   $('volumeStep').value = String(value('volumeStep'));
+  $('likedMark').value = value('likedMark');
+  $('likedMarkRow').classList.toggle('hide', !accountOn());
+  $('volumeOfNote').classList.toggle('hide', value('volumeOf') !== 'spotify' || apiOn());
   $('seekStep').value = String(value('seekStep'));
-  $('seekRow').classList.toggle('hide', value('pressRotate') !== 'seek');
+  // One line per turn, with its step next to it; the volume step goes to the turn that changes the volume.
+  const turnVol = !!value('preferVolume'), holdVol = !turnVol && value('pressRotate') === 'other';
+  $('pressOther').text = turnVol ? 'Previous / next' : 'Volume';
+  $('seekStep').classList.toggle('hide', value('pressRotate') !== 'seek');
+  (turnVol ? $('turnRow') : holdVol ? $('holdRow') : $('volumeOfRow')).append($('volumeStep'));
+  $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('volumeOf')));
   $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('look')));
   for (const k of ['accentPlay', 'accentTimeline', 'accentLogo']) $(k).checked = indicator(k);
   $('duck').checked = !!globalSettings.duck;
@@ -231,6 +243,13 @@ function addPlaylist(uri, name, image) {
   saveGlobal();
 }
 
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
 function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
 
 function saveGlobal() {
@@ -257,6 +276,8 @@ for (const k of GESTURES)
   $(k).addEventListener('change', e => { settings[k] = e.target.value; save(); });
 $('preferVolume').addEventListener('change', e => { settings.preferVolume = e.target.value === '1'; save(); });
 $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.target.value; save(); });
+$('likedMark').addEventListener('change', e => { settings.likedMark = e.target.value; save(); });
+$('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.volumeOf = b.value; save(); }));
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
 $('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.look = b.value; save(); }));
