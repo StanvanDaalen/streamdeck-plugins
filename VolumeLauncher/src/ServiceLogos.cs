@@ -13,7 +13,7 @@ namespace GameVolume;
 /// </summary>
 public static class ServiceLogos
 {
-    private enum Pick { Alpha, Light, Red, Pink, Blue, Green }
+    private enum Pick { Alpha, Light, Red, Pink, Blue, Green, Orange }
 
     private sealed record Source(string Url, Pick Pick, RectangleF? Crop = null);
 
@@ -31,6 +31,9 @@ public static class ServiceLogos
         ["videoland"] = new("https://v2.videoland.com/assets/images/icons/touch/apple-touch-icon-ipad-retina.png", Pick.Light),
         ["skyshowtime"] = new(Favicon("www.skyshowtime.com", 256), Pick.Light),
         ["f1tv"] = new(Favicon("f1tv.formula1.com"), Pick.Light),
+        // F2 and F3 (on F1 TV): the big "F2"/"F3", without the FIA badge and "Championship" below.
+        ["f2"] = new(Favicon("fiaformula2.com"), Pick.Blue, new(0f, 0f, 1f, 0.58f)),
+        ["f3"] = new(Favicon("fiaformula3.com"), Pick.Orange, new(0f, 0f, 1f, 0.58f)),
         ["motogp"] = new("https://static.dorna.com/assets/logos/mgp/brand/mgp-favicon-on-dark-180x180.png", Pick.Light),
         ["wec"] = new(Favicon("fiawec.com"), Pick.Blue, new(0f, 0.25f, 1f, 0.22f)), // the letters, not "World Endurance Championship"
         ["disney"] = new("https://www.disneyplus.com/apple-touch-icon.png", Pick.Blue),
@@ -174,6 +177,7 @@ public static class ServiceLogos
                         Pick.Pink => r > 0.6f && g < 0.45f ? a : 0,
                         Pick.Blue => b > 0.45f && r < 0.5f && b - r > 0.2f ? a : 0,
                         Pick.Green => g > 0.5f && r < 0.5f && g - b > 0.2f ? a : 0,
+                        Pick.Orange => r > 0.6f && b < 0.35f && r - g > 0.25f ? a : 0,
                         _ => 0,
                     };
                     int o = y * dd.Stride + x * 4;

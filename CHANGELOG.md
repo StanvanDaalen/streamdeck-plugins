@@ -13,9 +13,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: the **● LIVE** on an App Volume dial takes the colour of the timeline, so F2 is blue, F3 orange and WEC blue; without a coloured timeline it stays red.
+- **Volume & Launcher**: F2 and F3 on F1 TV show their own logo instead of F1 TV's, on the App Volume dial and the App Key, and the App Key also takes their colour.
+
 ### Fixed
 
 - **Volume & Launcher**: a Prime Video stream no longer turns into "Subtitles CC / Entitled" on App Volume when you click on another monitor: the Chrome extension keeps the title it read from the player and no longer takes caption menus or badges for a title.
+- **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race. F2 and F3 show just the session (*Sprint*), like F1: their logo and colour already say which series it is.
 
 ## 1.1.76 (2026-12-05)
 

@@ -412,7 +412,13 @@ internal sealed class LauncherKeys
         var exe = AppExe(k, null);
         var art = (exe != null ? _art.ForExe("app:" + app.ToLowerInvariant(), exe) : null) ?? _art.NoGame;
         string? color = null, badge = null;
-        if (m.Service is { } s) { color = s.Color; badge = s.Badge; }
+        if (m.Service is { } s)
+        {
+            // F2 and F3 on F1 TV: their own colour and logo.
+            var series = StreamingServices.Series(s, m);
+            color = StreamingServices.SeriesColor(s, m) ?? s.Color;
+            badge = series != null ? $"images/media/badge-{series}.svg" : s.Badge;
+        }
         else if (app.Equals("spotify", StringComparison.OrdinalIgnoreCase)) { color = "#1ED760"; badge = "images/media/badge-spotify.svg"; }
         if (!Bool(k, "accentTimeline", true)) color = null;
         if (!Bool(k, "accentLogo", true)) badge = null;
