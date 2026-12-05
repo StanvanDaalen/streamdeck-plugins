@@ -263,8 +263,8 @@ internal static partial class Program
                     g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
                 }
                 // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
-                // Muted by you shows the same microphone mark as a muted person (the picture is also darker).
-                var mark = deaf ? "deaf" : muted || mutedByMe ? "mute" : null;
+                // Like Discord: deafened and muted in red, muted by you a grey microphone with a small "blocked" sign.
+                var mark = deaf ? "deaf" : muted ? "mute" : mutedByMe ? "local" : null;
                 if (mark != null) DrawMark(g, mark, box);
 
                 bool isSelected = id == selected && order.Count > 1;
@@ -505,7 +505,8 @@ internal static partial class Program
             float P(float f) => o + f * D;
             var disc = Color.FromArgb(0x1E, 0x1F, 0x22);
             using (var bg = new SolidBrush(disc)) b.FillEllipse(bg, 0, 0, D + 2 * o, D + 2 * o);
-            var red = Color.FromArgb(0xF2, 0x3F, 0x43);
+            // Red for muted or deafened by themselves, grey for muted by you.
+            var red = mark == "local" ? Color.FromArgb(0xB5, 0xBA, 0xC1) : Color.FromArgb(0xF2, 0x3F, 0x43);
             float stroke = D * 0.085f;
             using var pen = new Pen(red, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             using var brush = new SolidBrush(red);
@@ -526,10 +527,23 @@ internal static partial class Program
                 b.DrawLine(pen, P(0.5f), P(0.66f), P(0.5f), P(0.78f));
                 b.DrawLine(pen, P(0.38f), P(0.80f), P(0.62f), P(0.80f));
             }
-            // The slash, with a gap in the disc's color on each side so it reads as crossed out.
-            using (var gap = new Pen(disc, stroke * 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                b.DrawLine(gap, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
-            b.DrawLine(pen, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
+            if (mark == "local")
+            {
+                // A small "blocked" sign at the top right: a ring with a slash, cut free from the microphone.
+                float bx = P(0.50f), by = P(0.06f), bd = D * 0.40f;
+                using (var cut = new SolidBrush(disc)) b.FillEllipse(cut, bx - stroke, by - stroke, bd + 2 * stroke, bd + 2 * stroke);
+                using var thin = new Pen(red, stroke * 0.85f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                b.DrawEllipse(thin, bx + stroke * 0.5f, by + stroke * 0.5f, bd - stroke, bd - stroke);
+                float m = bd * 0.27f;
+                b.DrawLine(thin, bx + m, by + bd - m, bx + bd - m, by + m);
+            }
+            else
+            {
+                // The slash, with a gap in the disc's color on each side so it reads as crossed out.
+                using (var gap = new Pen(disc, stroke * 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    b.DrawLine(gap, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
+                b.DrawLine(pen, P(0.22f), P(0.20f), P(0.80f), P(0.82f));
+            }
         }
         var mode = g.InterpolationMode;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
