@@ -85,7 +85,7 @@ internal sealed partial class Plugin
         if (WindowControl.FindApp(app) is { } window) { WindowControl.ToggleApp(window); return; }
         var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app) ?? Str(c, "appExe", "");
         if (exe.Length == 0 || !File.Exists(exe)) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true }); }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" }); }
         catch (Exception e) { SettingsStore.Log("start app: " + e.Message); }
     }
 
@@ -989,7 +989,7 @@ internal sealed partial class Plugin
 
     private static void Launch(string target)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = File.Exists(target) ? Path.GetDirectoryName(target) ?? "" : "" }); }
         catch (Exception e) { SettingsStore.Log("launch: " + e.Message); }
     }
 

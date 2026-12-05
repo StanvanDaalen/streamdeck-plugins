@@ -26,6 +26,12 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 .NET does not need to be installed. The plugins are not signed, so Windows or Stream Deck may show a warning.
 
+**Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
+
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). PlayStation 5 for OBS keeps everything in its own plugin folder.
+
+If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
+
 **Coming from an older version?** Audio and Launcher are now one plugin, **Volume & Launcher**, and the Scarlett keys are in the separate **Scarlett Switch** plugin. Install Volume & Launcher over Audio: your Game Volume and App Volume dials keep working. Then remove the old Launcher plugin in Stream Deck and place your Game and App keys again from the Volume & Launcher category. If you use the Scarlett keys, also install Scarlett Switch and place those keys again.
 
 ## Volume & Launcher

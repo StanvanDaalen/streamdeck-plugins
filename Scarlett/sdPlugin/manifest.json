@@ -3,7 +3,7 @@
   "Name": "Scarlett Switch",
   "Author": "Stan",
   "Description": "Switch a Focusrite Scarlett between speakers and headphones from a key or a dial, and turn the Windows volume on the dial. Needs a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port.",
-  "Version": "1.2.0.0",
+  "Version": "1.2.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Scarlett Switch",

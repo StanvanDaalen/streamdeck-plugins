@@ -175,7 +175,7 @@ internal sealed class LauncherKeys
 
     private static void Start(string target)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = File.Exists(target) ? Path.GetDirectoryName(target) ?? "" : "" }); }
         catch (Exception e) { SettingsStore.Log("start: " + e.Message); }
     }
 

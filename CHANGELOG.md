@@ -12,6 +12,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **All plugins**: removing or updating a plugin in Stream Deck works again while apps you started from it are still running. Before, an app opened from a key or dial (such as Steam, a game, Spotify or Chrome) kept the plugin's folder in use, so Stream Deck could not delete or replace it until that app was closed or the PC restarted. Games and apps started from **Volume & Launcher** now also start from their own folder.
+
 ## 1.1.81 (2026-12-05)
 
 ### Improved

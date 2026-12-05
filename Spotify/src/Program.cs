@@ -4,6 +4,10 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        // Stream Deck starts us inside the plugin folder. Anything we launch (Steam, a game, Spotify, Chrome)
+        // inherits that working folder and keeps it locked for as long as it runs, so Stream Deck can then
+        // neither remove nor update the plugin. Work from the user folder instead (all our files use full paths).
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string name)
         {
             int i = Array.IndexOf(args, name);
