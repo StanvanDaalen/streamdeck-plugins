@@ -281,7 +281,10 @@ internal sealed partial class Plugin
     /// or Spotify. Apple TV has a logo but no colour, so its play button and timeline stay white.
     /// </summary>
     private static (string? Color, string? Badge) AppIdentity(string app, MediaInfo m) =>
-        m.Service is { } s ? (StreamingServices.SeriesColor(s, m) ?? s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
+        // F2 and F3 on F1 TV show their own colour and logo instead of F1 TV's.
+        m.Service is { } s ? StreamingServices.Series(s, m) is { } series
+            ? (StreamingServices.SeriesColor(s, m), ServiceLogos.TryGet(series, G.EpisodeArt) ?? $"images/media/badge-{series}.svg")
+            : (s.Color, ServiceLogos.TryGet(s.Id, G.EpisodeArt) ?? s.Badge)
         : app.Equals("spotify", StringComparison.OrdinalIgnoreCase) ? ("#1ED760", ServiceLogos.TryGet("spotify", G.EpisodeArt) ?? "images/media/badge-spotify.svg")
         : (null, null);
 

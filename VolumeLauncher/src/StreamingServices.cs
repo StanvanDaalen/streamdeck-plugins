@@ -144,22 +144,30 @@ public static class StreamingServices
         return m with { Title = title, Artist = artist, Season = season, Episode = number };
     }
 
-    /// <summary>F1 TV also streams Formula 2 and 3: those get their own colour (F2 blue, F3 orange, from their logos).</summary>
-    public static string? SeriesColor(StreamingService s, MediaInfo m)
+    /// <summary>F1 TV also streams Formula 2 and 3: "f2" or "f3" for those (own colour and logo), otherwise null.</summary>
+    public static string? Series(StreamingService s, MediaInfo m)
     {
         if (s.Id != "f1tv") return null;
         var text = $"{m.RawTitle} {m.Title} {m.Artist}";
-        if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "#0098D8";
-        if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "#E05000";
+        if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "f2";
+        if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "f3";
         return null;
     }
+
+    /// <summary>F2 blue and F3 orange, from their logos; null for anything else.</summary>
+    public static string? SeriesColor(StreamingService s, MediaInfo m) => Series(s, m) switch
+    {
+        "f2" => "#0098D8",
+        "f3" => "#E05000",
+        _ => null,
+    };
 
     // Sessions, most specific first: "Sprint Qualifying" before "Sprint" and "Qualifying", "Race" last.
     // Also the Dutch names F1 TV uses in Dutch ("Vrije training 3", "Kwalificatie", "Sprintkwalificatie").
     private static readonly (Regex Pattern, string Name)[] Sessions =
     {
         (new(@"sprint\s*(qualifying|shootout|kwalificatie)|\bSQ\b", RegexOptions.IgnoreCase), "Sprint Qualifying"),
-        (new(@"\bsprint\b", RegexOptions.IgnoreCase), "Sprint"),
+        (new(@"\bsprint(?:race)?\b", RegexOptions.IgnoreCase), "Sprint"), // Dutch F1 TV: "F2 Sprintrace"
         (new(@"\bhyperpole\b", RegexOptions.IgnoreCase), "Hyperpole"),
         (new(@"\b(pre[\s-]?(race|qualifying|sprint)(\s*show)?|grid\s*walk|build[\s-]?up)\b", RegexOptions.IgnoreCase), "Pre-race"),
         (new(@"\b(post[\s-]?race(\s*show)?|press\s*conference)\b", RegexOptions.IgnoreCase), "Post-race"),
@@ -167,7 +175,7 @@ public static class StreamingServices
         (new(@"\bwarm[\s-]?up\b", RegexOptions.IgnoreCase), "Warm Up"),
         (new(@"\b(qualifying|quali|kwalificatie|Q[12])\b", RegexOptions.IgnoreCase), "Qualifying"),
         (new(@"\b(?:free\s*)?practice\s*(?<n>\d)|\bvrije\s*training\s*(?<n>\d)|\bFP\s*(?<n>\d)\b|\b(?:practice|vrije\s*training)\b", RegexOptions.IgnoreCase), "Practice"),
-        (new(@"\b(race|feature\s*race)\b", RegexOptions.IgnoreCase), "Race"),
+        (new(@"\b(race|feature\s*race|hoofdrace|featurerace)\b", RegexOptions.IgnoreCase), "Race"),
     };
 
     // "Spanish Grand Prix", "6 Hours of Spa-Francorchamps", "24 Hours of Le Mans", "Qatar 1812 km", "Lone Star Le Mans".

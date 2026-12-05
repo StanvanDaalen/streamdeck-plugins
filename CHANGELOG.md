@@ -11,8 +11,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 - **Volume & Launcher**: the **● LIVE** on an App Volume dial takes the colour of the timeline, so F2 is blue, F3 orange and WEC blue; without a coloured timeline it stays red.
+- **Volume & Launcher**: F2 and F3 on F1 TV show their own logo instead of F1 TV's, on the App Volume dial and the App Key, and the App Key also takes their colour.
 
 ### Fixed
+
+- **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race, so the dial shows *F2 Sprint* below the race.
 
 ## 1.1.75 (2026-12-05)
 
