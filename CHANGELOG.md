@@ -8,6 +8,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Better Spotify Dial**: playlists are chosen in their own window: a **Playlists…** button sits right behind every gesture set to Show playlists or Play playlist. The window has your own Spotify playlists to search and add, a link to paste, and the list on the dial in order (up, down, remove). The Playlists section is gone from the settings.
+
 ### Improved
 
 ### Fixed
