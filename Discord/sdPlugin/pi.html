@@ -37,17 +37,25 @@
   h4.first, details.fold.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   details.fold > summary .info { vertical-align: 0; }
   details.fold > summary + .help, details.fold > summary + .row, details.fold > summary + div { margin-top: 8px; }
-  h5.firsth { margin-top: 8px; }
   .hide { display: none !important; }
-  /* Help hides behind a small (i); click it to show or hide. */
-  .info { margin-left: 5px; width: 15px; height: 15px; padding: 0; border-radius: 50%; border: 1px solid #6a6a6a; background: none; color: #9a9a9a;
-          font: 600 10px "Segoe UI", sans-serif; line-height: 13px; text-transform: none; letter-spacing: 0; vertical-align: 1px; cursor: pointer; }
-  .info:hover { border-color: #b0b0b0; color: #d8d8d8; background: none; }
-  .info.on { background: #e6e6e6; color: #1e1e1e; border-color: #e6e6e6; }
-  .help { margin: 2px 0 8px; padding: 6px 8px; border: 1px solid #3f3f3f; border-radius: 4px; background: #262626; color: #b0b0b0; font-size: 11px; line-height: 1.55; }
-  .help b { color: #d8d8d8; font-weight: 600; }
-  .help div { display: flex; gap: 8px; }
-  .help div span:first-child { flex: 0 0 92px; color: #d8d8d8; }
+  /* Help sits behind a small (i): hover shows it, moving away hides it. */
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 6px; border: 1px solid #7a7a7a; border-radius: 50%;
+          color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: 1px; }
+  .info:hover, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 230px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px;
+               color: #d8d8d8; font: 400 11px/1.45 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+  .info:hover .tip, .info:focus .tip { display: block; }
+  /* One line per item, with a thin line between them so each explanation clearly belongs to its own item. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 78px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  /* Groups inside Controls: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:first-child { flex-basis: 84px; }
   /* Own color: a small color wheel that opens the color picker. */
   .wheel { position: relative; flex: none; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; cursor: pointer;
            background: conic-gradient(#ff4d4d, #ffd24d, #5dff4d, #4dfff0, #4d6bff, #e04dff, #ff4d4d); box-shadow: 0 0 0 1px #4a4a4a; }
@@ -83,8 +91,7 @@
 <body>
   <!-- Every section folds; which ones are open is remembered. -->
   <details class="fold only dial" id="secGeneral" data-open="1">
-    <summary>General <button class="info" data-help="helpDial" title="How it works">i</button></summary>
-    <div class="help hide" id="helpDial"></div>
+    <summary>General <span class="info" tabindex="0">i<span class="tip" id="helpDial"></span></span></summary>
     <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="show">
       <button value="call">Everyone in call</button><button value="person">One person</button></div></div>
     <div id="everyoneSub" class="sub">
@@ -97,30 +104,34 @@
   </details>
 
   <details class="fold only key" id="personBox" data-open="1">
-    <summary>Person <button class="info" data-help="helpPerson" title="About this">i</button></summary>
-    <div class="help hide" id="helpPerson">Pick from the people in your call right now; the choice is kept after they leave.</div>
+    <summary>Person <span class="info" tabindex="0">i<span class="tip" id="helpPerson">Pick from the people in your call right now; the choice is kept after they leave.</span></span></summary>
     <div class="row"><label>Person</label><select id="keyPerson"></select></div>
   </details>
 
   <details class="fold" id="secControls" data-open="1">
-    <summary>Controls <button class="info" data-help="helpControls" title="About the gestures">i</button></summary>
-    <div class="help hide" id="helpControls"><span class="only dial">Tap and long touch also work in a dial stack, where pressing the dial switches dials.</span><span class="only key">The key shows what its click does: bright while on, dim while off.</span></div>
+    <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"><span class="only dial">Tap and long touch also work in a dial stack, where pressing the dial switches dials.</span><span class="only key">The key shows what its click does: bright while on, dim while off.</span></span></span></summary>
     <div class="only dial">
-      <h5 class="firsth">Turn</h5>
+      <div class="grp">Turning</div>
+      <div class="grpbody">
       <div class="row"><label>Pressed turn</label><select id="pressTurn">
         <option value="output">Discord volume</option><option value="choose">Next person</option><option value="input">My mic</option><option value="none">Nothing</option></select></div>
       <div class="row"><label>Volume step</label><select id="step">
         <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-      <h5>Press</h5>
+      </div>
+      <div class="grp">Pressing the dial</div>
     </div>
+    <div id="pressBody">
     <div class="row" id="row-singleAction"><label>Click</label><select id="singleAction" class="gesture"></select></div>
     <div class="row" id="row-doubleAction"><label>Double-click</label><select id="doubleAction" class="gesture"></select></div>
     <div class="row only dial" id="row-tripleAction"><label>Triple-click</label><select id="tripleAction" class="gesture"></select></div>
     <div class="row" id="row-holdAction"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
+    </div>
     <div class="only dial">
-      <h5>Screen</h5>
+      <div class="grp">Touch screen</div>
+      <div class="grpbody">
       <div class="row" id="row-tapAction"><label>Tap</label><select id="tapAction" class="gesture touch"></select></div>
       <div class="row" id="row-touchHoldAction"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
+      </div>
     </div>
 
     <!-- Moved under the first gesture that uses them. -->
@@ -222,6 +233,7 @@ function layout(dial) {
       return g ? `<optgroup label="${g}">${opts}</optgroup>` : opts;
     }).join('');
   });
+  $('pressBody').classList.toggle('grpbody', dial);
   window.isDial = dial;
   topLine();
 }
@@ -347,13 +359,9 @@ document.querySelectorAll('details.fold[id]').forEach(d => {
   else if (d.dataset.open) d.open = true;
   d.addEventListener('toggle', () => { if (!d.dataset.auto) localStorage.setItem('fold-' + d.id, d.open ? '1' : '0'); });
 });
-document.querySelectorAll('.info').forEach(b => b.addEventListener('click', e => {
-  e.preventDefault(); e.stopPropagation();
-  const det = b.closest('details'); if (det) det.open = true;
-  const help = $(b.dataset.help);
-  help.classList.toggle('hide');
-  b.classList.toggle('on', !help.classList.contains('hide'));
-}));
+// A click on an (i) inside a section's title does not fold the section.
+document.querySelectorAll('.info').forEach(b => b.addEventListener('click', e => e.preventDefault()));
+
 $('talkSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   send({ talkColor: b.value });
   last.talkColor = b.value;
