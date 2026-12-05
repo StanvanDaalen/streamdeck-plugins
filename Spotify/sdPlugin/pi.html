@@ -102,13 +102,6 @@
   <div class="row"><label for="touch2">Double tap</label><select id="touch2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action sides"></select></div>
   </div>
-
-  <div class="grp">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span> <small>all dials</small></div>
-  <div class="grpbody">
-  <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
-  <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
-    <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
-  </div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
@@ -130,8 +123,14 @@
 
   </details>
 
+  <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
+  <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
+  <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
+    <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
+  </details>
+
   <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="playlists">Playlists</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing and touch of this dial, plus Gaming (all dials)</span></div><div><span>Look</span><span>This dial's look</span></div><div><span>Playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>All</span><span>All of the above; the login stays</span></div></span></span></div>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="playlists">Playlists</button><button class="reset" data-what="gaming">Gaming</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing and touch of this dial</span></div><div><span>Look</span><span>This dial's look</span></div><div><span>Playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Gaming</span><span>Turns off lowering Spotify while gaming (all dials)</span></div><div><span>All</span><span>All of the above; the login stays</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
@@ -337,12 +336,13 @@ function resetPart(what) {
     save();
   }
   const global = {};
-  if (what === 'controls' || what === 'all') { global.duck = false; global.duckPercent = 40; }
+  if (what === 'gaming' || what === 'all') { global.duck = false; global.duckPercent = 40; }
   if (what === 'playlists' || what === 'all') global.playlists = [];
   if (Object.keys(global).length) { Object.assign(globalSettings, global); saveGlobal(); }
 }
 const RESET_QUESTIONS = {
-  controls: 'Reset turning, pressing the dial, the touch screen and Gaming to the suggested settings? Gaming applies to all Spotify dials.',
+  controls: 'Reset turning, pressing the dial and the touch screen to the suggested settings?',
+  gaming: 'Turn off lowering Spotify while gaming? This applies to all Spotify dials.',
   playlists: 'Remove all playlists from the list? This applies to all Spotify dials; Liked Songs stays.',
   look: "Reset this dial's look to the suggested settings?",
   all: 'Reset all settings to the suggested defaults? This also empties the playlist list and resets Gaming for all Spotify dials. Your Spotify login stays.',

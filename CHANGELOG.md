@@ -12,7 +12,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Scarlett Switch**: **Reset to defaults** section to reset Controls, Look or All, with a Reset / Cancel question first; the Focusrite settings stay.
 - **Monitor**: **Reset to defaults** section to reset Controls, Look or All of a key, with a Reset / Cancel question first; the monitor and its inputs stay.
 - **Volume & Launcher**: **Reset to defaults** section on every dial and key (Controls, Look, All), with a Reset / Cancel question first; the game or app, favorites, device names and other shared settings stay.
-- **F1 Race Control**: **Reset to defaults** section on every key and dial that has settings, for General and/or Controls, with a Reset / Cancel question first; the settings are shared by all F1 keys, and the Hue pairing and window positions stay.
+- **F1 Race Control**: **Reset to defaults** section on the keys and dials with several settings, for General and/or Controls, with a Reset / Cancel question first; the settings are shared by all F1 keys, and the Hue pairing and window positions stay.
 
 ### Improved
 
@@ -22,8 +22,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Monitor**: new keys start with the **Tile** style. Keys you already set up keep their own style.
 - **Volume & Launcher**: all three settings pages (Game and App Volume, the System dial and keys, Game and App Key) in the same style as Better Spotify Dial and Discord Control: foldable **General**, **Controls** (Turning, Pressing the dial, Touch screen, plus Favorite volume or Volume), **Look**, the shared lists (**Game library**, **Streaming**, **Device names**) and **Reset to defaults**. **Turn** shows the volume step right behind it, **Pressed turn** is now **Press and turn** (with the seek step behind it), and the explanations sit in (i) tips.
 - **Volume & Launcher**: new suggested settings for new dials and keys: App Volume click = play/pause, double-click = next, hold = mute, tap = fullscreen, long touch = minimize/open; System Volume with only the microphone extra on; System Key showing only its icon. Dials and keys you already set up keep working exactly as before.
-- **F1 Race Control**: settings in the same style as the other plugins: foldable **General**, **Controls**, **Window positions**, **Reset to defaults**, **Philips Hue** (paired or not in the title; it opens by itself while the bridge still needs pairing) and **Apps** (MultiViewer and Ultimate F1 Viewer status) at the bottom. What each key does and the explanations of the settings sit in (i) tips instead of text under every setting, and the Live delay dial reads **Turn**, **Click** and **Tap** like the other dials.
+- **F1 Race Control**: settings in the same style as the other plugins: foldable **General**, **Controls**, **Window positions**, **Reset to defaults**, **Philips Hue** (paired or not in the title; it opens by itself while the bridge still needs pairing) and **Apps** (MultiViewer and Ultimate F1 Viewer status, on F1 Mode) at the bottom. Keys with only a few settings show them as plain headings without folding or group lines, and keys without settings simply say what they do. What each key does and the explanations of the settings sit in (i) tips instead of text under every setting, and the Live delay dial reads **Turn**, **Click** and **Tap** like the other dials.
 - **F1 Race Control**: new suggested values for a new install: volume step 2% and a start delay of 40 seconds. Your own settings stay as they are.
+- **Better Spotify Dial**: **Gaming** (lowering Spotify while you game) is its own section after **Playlists** instead of part of Controls, with its own **Gaming** button under Reset to defaults.
+- **All plugins**: the (i) in a section title shows a lowercase i instead of an I. Volume & Launcher: the **Favorite volume** field is shorter, with **Use current** on the right.
 
 ### Fixed
 
