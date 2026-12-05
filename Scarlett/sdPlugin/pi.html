@@ -3,105 +3,168 @@
 <head>
 <meta charset="utf-8">
 <style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
   .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
-  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; cursor: pointer; flex: none; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
   .file input { display: none; }
-  .status { padding: 6px 8px; border-radius: 4px; background: #3a2626; color: #ff9a9a; margin: 2px 0 8px; }
-  details.adv { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  details.adv > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; list-style: none; }
-  details.adv > summary::before { content: '▸ '; }
-  details.adv[open] > summary::before { content: '▾ '; }
-  .status.ok { background: #333; color: #fff; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
-  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
-  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
-  .seg button + button { border-left: 1px solid #4a4a4a; }
-  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
-  .hide { display: none !important; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .resetRow button { margin: 0; }
+  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
+  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
+  .confirmBox div { display: flex; gap: 6px; }
+  .confirmBox button { margin: 0; }
+  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
+  #resetYes:hover { background: #a3372f; }
 </style>
 </head>
 <body>
-  <h4 class="first">Status</h4>
-  <div id="status" class="status">Connecting…</div>
-  <div id="statusDetails">
+  <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="encOnly">
+  <div class="grp">Turning <small>step: all dials</small></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Windows volume</span>
+    <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  </div>
+  </div>
+
+  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info" tabindex="0">i<span class="tip"><div><span>Switch</span><span>Speakers ↔ headphones</span></div><div><span>Mute</span><span>The Windows volume</span></div><div><span>Double-click</span><span>Set to Nothing and a click switches at once</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"></select></div>
+  <div class="row"><label for="press2">Double-click</label><select id="press2" class="gesture"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
+  </div>
+
+  <div class="encOnly">
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
+  </div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="encOnly">
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
+    <button value="player">Player</button><button value="classic">Classic</button></div></div>
+  <div id="classicTitle" class="hide">
+    <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
+      <button value="app">Device</button><button value="custom">Custom text</button></div></div>
+    <div class="row sub hide" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Audio"></div>
+  </div>
+  <div class="grp">Speakers</div>
+  <div class="grpbody">
+  <div class="row"><label for="speakersName">Name</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
+  <div class="row iconRow"><span class="lbl">Icon</span><div class="file">
+    <span id="iconSpeakersName">Default</span>
+    <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button>
+    <input type="file" id="iconSpeakersFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  </div>
+  <div class="grp">Headphones</div>
+  <div class="grpbody">
+  <div class="row"><label for="headphonesName">Name</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
+  <div class="row iconRow"><span class="lbl">Icon</span><div class="file">
+    <span id="iconHeadphonesName">Default</span>
+    <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button>
+    <input type="file" id="iconHeadphonesFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  </div>
+  </div>
+  <div class="keyOnly">
+  <div class="row"><span class="lbl">Speakers icon</span><div class="file">
+    <span id="iconSpeakersName2">Default</span>
+    <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button></div></div>
+  <div class="row"><span class="lbl">Headphones icon</span><div class="file">
+    <span id="iconHeadphonesName2">Default</span>
+    <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button></div></div>
+  </div>
+  <div id="libPanel" class="hide"></div>
+  </details>
+
+  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, title, names and icons of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
+  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
+    <p id="resetQuestion"></p>
+    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
+  </div>
+  </details>
+
+  <details class="section" id="secFocusrite"><summary><span class="sumTitle">Focusrite<span class="info up" tabindex="0">i<span class="tip"><div><span>Mixes</span><span>The Focusrite Control 2 mix routed to the speaker output and to the headphone output</span></div><div><span>Focusrite</span><span>What happens when Focusrite Control 2 is closed and you switch</span></div><div><span>All</span><span>These settings apply to every Scarlett dial and key</span></div></span></span></span><span class="sumState" id="focusriteSummary">· …</span></summary>
+  <div class="row"><span class="lbl">Status</span><span id="status" class="status">Connecting…</span></div>
   <div class="row"><span class="lbl">Device</span><span id="device">—</span></div>
-  <div class="row"><span class="lbl">MIDI port</span><span id="port">—</span></div>
-  </div>
-
-  <div id="controlSection" class="hide">
-    <h4>Controls</h4>
-    <div class="row"><label>Click</label><select id="press1" class="gesture"></select></div>
-    <div class="row"><label>Double-click</label><select id="press2" class="gesture"></select></div>
-    <div class="row"><label>Hold</label><select id="hold" class="gesture"></select></div>
-    <div class="touchOnly"><div class="row"><label>Tap screen</label><select id="tap" class="gesture"></select></div>
-    <div class="row"><label>Long touch</label><select id="touchHold" class="gesture"></select></div></div>
-    <p class="muted">Set double-click to Nothing and a click switches at once. Mute is the Windows volume.</p>
-  </div>
-
-  <div id="deviceSection" class="hide">
-    <h4>Dial</h4>
-    <div class="row"><span class="lbl">Style</span><div class="seg" data-group="look">
-      <button value="player">Player</button><button value="classic">Classic</button></div></div>
-    <p class="muted">Player matches the media and Spotify dials, with the device name as title. Classic shows an icon, a title and a volume bar.</p>
-    <div class="row"><label>Speakers</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
-    <div class="row"><label>Headphones</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
-    <div id="classicTitle" class="hide">
-      <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
-        <button value="app">Device</button><button value="custom">Custom text</button></div></div>
-      <div class="row hide" id="customTitleRow"><label>Custom title</label><input type="text" id="customTitle" placeholder="e.g. Audio"></div>
-    </div>
-  </div>
-
-  <div id="iconSection" class="hide">
-    <h4>Custom icons</h4>
-    <div class="row"><span class="lbl">Speakers</span><div class="file">
-      <span id="iconSpeakersName">Default</span>
-      <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button>
-      <input type="file" id="iconSpeakersFile" accept="image/png,image/jpeg"></div></div>
-    <div class="row"><span class="lbl">Headphones</span><div class="file">
-      <span id="iconHeadphonesName">Default</span>
-      <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button>
-      <input type="file" id="iconHeadphonesFile" accept="image/png,image/jpeg"></div></div>
-    <div id="libPanel" class="hide"></div>
-  </div>
-
-  <h4>Switching</h4>
-  <div class="row"><label>Speaker mix</label>
+  <div class="row"><label for="speakerMix">Speaker mix</label>
     <select id="speakerMix"><option value="0">Mix A</option><option value="1">Mix B</option><option value="2">Mix C</option></select></div>
-  <div class="row"><label>Headphone mix</label>
+  <div class="row"><label for="headphoneMix">Headphone mix</label>
     <select id="headphoneMix"><option value="0">Mix A</option><option value="1">Mix B</option><option value="2">Mix C</option></select></div>
-  <div class="row"><label>Focusrite</label>
+  <div class="row"><label for="focusriteMode">Focusrite</label>
     <select id="focusriteMode">
       <option value="0">Start hidden, close afterwards</option>
       <option value="1">Start hidden, keep running</option>
       <option value="2">Never start automatically</option>
     </select></div>
-
-  <div id="volumeSection" class="hide">
-    <h4>Volume</h4>
-    <div class="row"><label>Volume step</label>
-      <select id="volumeStep"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-    <p class="muted">Turning the dial changes the Windows volume.</p>
-  </div>
-
-  <details class="adv">
-  <summary>Advanced: MIDI</summary>
-  <div class="row"><label>Port name</label><input type="text" id="midiPort" list="ports"><datalist id="ports"></datalist></div>
+  <details class="sub" id="midiFold"><summary>Advanced: MIDI</summary>
+  <div class="row"><span class="lbl">MIDI port</span><span id="port">—</span></div>
+  <div class="row"><label for="midiPort">Port name</label><input type="text" id="midiPort" list="ports"><datalist id="ports"></datalist></div>
   <div class="row"><span class="lbl"></span><button id="reapply">Apply again</button></div>
+  </details>
   </details>
 
 <script>
-let ws, uuid, actionId = '';
+let ws, uuid, actionId = '', focusriteToggled = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const send = payload => ws && ws.readyState === 1 &&
@@ -117,8 +180,6 @@ const baseName = p => p.split('\\').pop();
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
   try { actionId = JSON.parse(actionInfo).action; } catch {}
-  // Only the switch has custom icons; the single-device keys show their device.
-  $('iconSection').classList.toggle('hide', !actionId.endsWith('.switch'));
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => {
@@ -129,12 +190,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
 }
 
 let packs = null, libTarget = '', libWindow = null, libSource = null, libTimer = 0;
-
 function deliverLibrary() {
   if (libSource && packs)
     libSource.postMessage({ type: 'packs', packs, label: libTarget === 'iconSpeakers' ? 'Speakers' : 'Headphones' }, '*');
 }
-
 function closeLibrary() {
   clearTimeout(libTimer);
   try { if (libWindow) libWindow.close(); } catch {}
@@ -142,7 +201,6 @@ function closeLibrary() {
   $('libPanel').innerHTML = '';
   $('libPanel').classList.add('hide');
 }
-
 function openLibrary(target) {
   closeLibrary();
   libTarget = target;
@@ -155,7 +213,6 @@ function openLibrary(target) {
     $('libPanel').classList.remove('hide');
   }, 1500);
 }
-
 window.addEventListener('message', e => {
   const d = e.data || {};
   if (d.type === 'ready') { clearTimeout(libTimer); libSource = e.source; deliverLibrary(); }
@@ -170,25 +227,31 @@ document.querySelectorAll('.gesture').forEach(s => {
 });
 
 function apply(p) {
-  // All fine: one line. Something missing: the device and port, to see what.
-  $('status').textContent = p.ready ? 'Ready' + (p.device && p.device !== '—' ? ' · ' + p.device : '') : p.status;
-  $('statusDetails').classList.toggle('hide', !!p.ready);
-  $('controlSection').classList.toggle('hide', !p.switchAction);
-  document.querySelector('.touchOnly').classList.toggle('hide', !p.encoder);
+  // The Speakers and Headphones keys only have the Focusrite part; the switch key has no turning, touch, style or names.
+  const sw = !!p.switchAction;
+  for (const id of ['secControls', 'secLook', 'secDefaults']) $(id).classList.toggle('hide', !sw);
+  document.querySelectorAll('.encOnly').forEach(el => el.classList.toggle('hide', !p.encoder));
+  document.querySelectorAll('.keyOnly').forEach(el => el.classList.toggle('hide', !!p.encoder));
+  $('pressTitle').textContent = p.encoder ? 'Pressing the dial' : 'Pressing';
+  $('secControls').classList.toggle('first', sw);
+  $('secFocusrite').classList.toggle('first', !sw);
   for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) $(k).value = p[k];
-  $('status').className = 'status' + (p.ready ? ' ok' : '');
+  $('status').textContent = p.status;
+  $('status').classList.toggle('ok', !!p.ready);
+  $('focusriteSummary').textContent = '· ' + (p.ready ? 'connected' : 'not connected');
+  $('focusriteSummary').classList.toggle('ok', !!p.ready);
+  // Opens by itself while something needs fixing, and on the keys that only have this part.
+  if (!focusriteToggled) $('secFocusrite').open = !p.ready || !sw;
   $('device').textContent = p.device;
   $('port').textContent = p.port;
-  // Device names, the look and the volume only exist on a dial; keys show icons only.
-  $('deviceSection').classList.toggle('hide', !p.encoder);
-  $('volumeSection').classList.toggle('hide', !p.encoder);
   $('classicTitle').classList.toggle('hide', p.look !== 'classic');
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['speakersName', 'headphonesName', 'customTitle'])
     if (document.activeElement !== $(k)) $(k).value = p[k] || '';
-  for (const k of ['iconSpeakers', 'iconHeadphones']) $(k + 'Name').textContent = p[k] ? baseName(p[k]) : 'Default';
+  for (const k of ['iconSpeakers', 'iconHeadphones'])
+    $(k + 'Name').textContent = $(k + 'Name2').textContent = p[k] ? baseName(p[k]) : 'Default';
   for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
     if (document.activeElement !== $(k)) $(k).value = String(p[k]);
   if (document.activeElement !== $('midiPort')) $('midiPort').value = p.midiPort;
@@ -210,6 +273,42 @@ document.querySelectorAll('[data-lib]').forEach(b => b.addEventListener('click',
 document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => send({ [b.dataset.clear]: '' })));
 for (const k of ['iconSpeakers', 'iconHeadphones'])
   $(k + 'File').addEventListener('change', e => { if (e.target.value) send({ [k]: filePath(e.target.value) }); e.target.value = ''; });
+$('secFocusrite').querySelector('summary').addEventListener('click', () => { focusriteToggled = true; });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+const RESET_QUESTIONS = {
+  controls: 'Reset pressing and touch to the suggested settings? The volume step goes back to 5% for all Scarlett dials.',
+  look: 'Reset the style, title, names and icons to the suggested settings?',
+  all: 'Reset all settings to the suggested defaults? The volume step goes back to 5% for all Scarlett dials. The Focusrite settings stay.',
+};
+let resetWhat = null;
+function askReset(what) {
+  resetWhat = what;
+  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
+  $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  $('resetConfirm').classList.toggle('hide', !what);
+}
+for (const b of document.querySelectorAll('button.reset'))
+  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
+$('resetNo').addEventListener('click', () => askReset(null));
+$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secControls', 'secLook', 'secDefaults'];
+try {
+  const open = JSON.parse(localStorage.getItem('scarlettSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('scarlettSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
 </script>
 </body>
 </html>

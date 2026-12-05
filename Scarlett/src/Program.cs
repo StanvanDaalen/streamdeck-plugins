@@ -211,7 +211,9 @@ internal sealed class Plugin
 
     private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>What a gesture does: switch, speakers, headphones, mute (Windows volume) or none.</summary>
+    /// <summary>What a gesture does: switch, speakers, headphones, mute (Windows volume) or none.
+    /// These fallbacks are the defaults; pi.html shows what SendPi reports, so they live only here.
+    /// They match the user's own dials, so no settings version is needed.</summary>
     private static string Gesture(Ctx c, string key) => Str(c, key, key switch
     {
         "press1" or "tap" => "switch",
@@ -462,6 +464,18 @@ internal sealed class Plugin
         }
 
         bool perAction = false;
+        var s = _scarlett;
+        bool any = p["reapply"] != null;
+        // Reset to defaults: clear the keys of that part, so the fallbacks (the defaults) apply again.
+        // Controls also puts the shared volume step back; the Focusrite settings (mixes, start mode, MIDI) never reset.
+        if (p["reset"]?.GetValue<string>() is { } part)
+        {
+            string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
+            string[] look = { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle" };
+            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
+                perAction |= c.Settings.Remove(key);
+            if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
+        }
         foreach (var key in new[] { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
@@ -470,8 +484,6 @@ internal sealed class Plugin
             c.KeyHash = null; c.LastJson = null; c.ArtId = null; c.Sent.Clear();
         }
 
-        var s = _scarlett;
-        bool any = p["reapply"] != null;
         if (p["speakerMix"] is { } a) { s.SpeakerMix = (int)a; any = true; }
         if (p["headphoneMix"] is { } b) { s.HeadphoneMix = (int)b; any = true; }
         if (p["volumeStep"] is { } v) { s.VolumeStep = Math.Clamp((int)v, 1, 10); any = true; }

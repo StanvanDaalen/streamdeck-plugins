@@ -9,10 +9,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 - **PlayStation 5 for OBS**: **Reset to defaults** section to reset Controls, Look or All of a dial, with a Reset / Cancel question first; the OBS sources stay.
+- **Scarlett Switch**: **Reset to defaults** section to reset Controls, Look or All, with a Reset / Cancel question first; the Focusrite settings stay.
 
 ### Improved
 
 - **PlayStation 5 for OBS**: settings in the same style as Better Spotify Dial and Discord Control: foldable **Controls** (Turning, Pressing the dial, Touch screen), **Look**, **Reset to defaults** and **OBS** (with its status in the title; it only opens by itself when OBS runs but is not connected). **Turn** and **Press and turn** show their step right behind them, **Default volume** only shows when a gesture uses it, and the explanations sit in (i) tips.
+- **Scarlett Switch**: settings in the same style as Better Spotify Dial and Discord Control: foldable **Controls** (Turning with the volume step behind **Turn**, Pressing the dial, Touch screen), **Look** (style, title, and name and icon per device), **Reset to defaults** and **Focusrite** at the bottom (status, mixes, start mode and MIDI; it opens by itself only when the Scarlett is not connected). The Speakers and Headphones keys show only the Focusrite part.
 
 ### Fixed
 
