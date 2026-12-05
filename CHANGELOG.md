@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: the **● LIVE** on an App Volume dial takes the colour of the timeline, so F2 is blue, F3 orange and WEC blue; without a coloured timeline it stays red.
+
 ### Fixed
 
 ## 1.1.75 (2026-12-05)

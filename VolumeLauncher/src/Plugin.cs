@@ -450,11 +450,12 @@ internal sealed partial class Plugin
         var items = new Dictionary<string, JsonObject>
         {
             ["playIcon"] = new() { ["value"] = Icons.Get(m.Playing ? "pause" : "play", show.Play ? appColor : null) },
-            // Live: a red "LIVE" while it plays (nothing while paused: the play icon already says so), and how far
-            // behind live you watch once you rewound.
+            // Live: "LIVE" while it plays (nothing while paused: the play icon already says so), and how far
+            // behind live you watch once you rewound. It takes the timeline's colour (F2 blue, F3 orange, WEC
+            // blue, …) when the timeline is coloured, and red otherwise.
             // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
             ["time"] = m.Live
-                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
+                ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = show.Timeline && appColor != null ? appColor : LiveRed, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
             ["duration"] = m.Live
                 ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
