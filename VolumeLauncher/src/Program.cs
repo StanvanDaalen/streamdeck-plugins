@@ -84,7 +84,11 @@ internal static class Program
                 for (int i = 0; i < 40 && match is { } m && (art = Matches.TryGet(m.Home, m.Away)) == null; i++) await Task.Delay(500);
                 string? clock = null;
                 for (int i = 0; i < 10 && match is { } m2 && (clock = Matches.Score(m2.Home, m2.Away)) == null; i++) await Task.Delay(500);
-                report.Add($"{t}  =>  {match?.Home} {(match is { } c1 ? Matches.TeamColor(c1.Home) : "")} | {match?.Away} {(match is { } c2 ? Matches.TeamColor(c2.Away) : "")}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
+                (string? Home, string? Away) colors = (null, null);
+                for (int i = 0; i < 20 && match is { } m3 && (colors = Matches.MatchColors(m3.Home, m3.Away)).Home == null; i++) await Task.Delay(500);
+                await Task.Delay(1500);
+                if (match is { } m4) colors = Matches.MatchColors(m4.Home, m4.Away);
+                report.Add($"{t}  =>  {match?.Home} {colors.Home} | {match?.Away} {colors.Away}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
                 if (art == null) continue;
                 n++;
                 void Save(string? url, string name) { if (url != null) File.WriteAllBytes(Path.Combine(matchDir, $"{n}-{name}.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); }

@@ -135,7 +135,7 @@ public static class Matches
 
     // ---------- The score, from ESPN's public scoreboard (no account; nothing about you is sent) ----------
 
-    private static (DateTime At, Dictionary<string, (string HomeNames, string AwayNames, string State, string Home, string Away, DateTime Kickoff)> Games) _board = (DateTime.MinValue, new());
+    private static (DateTime At, Dictionary<string, (string HomeNames, string AwayNames, string State, string Home, string Away, DateTime Kickoff, bool Settled)> Games) _board = (DateTime.MinValue, new());
     private static Task? _boardLoading;
     private static readonly object BoardLock = new();
 
@@ -161,9 +161,13 @@ public static class Matches
                 if (!straight && !(IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home))) continue;
                 if (g.State == "pre") return g.Kickoff == default ? null : g.Kickoff.ToLocalTime().ToString("HH:mm");
                 // Nothing shown until the score of a minute ago is known (just after the plugin started).
-                if (History.GetValueOrDefault(id)?.LastOrDefault(h => h.At <= DateTime.UtcNow - ScoreDelay) is not { At.Ticks: > 0 } then) return null;
-                if (then.State == "pre") return null;
-                return straight ? $"{then.Home}-{then.Away}" : $"{then.Away}-{then.Home}";
+                // The score of a minute ago, once that is known; before then (just after the plugin started, or the
+                // match was just found) the score now, when its last goal was long enough ago to have been seen.
+                var (h, a) = History.GetValueOrDefault(id)?.LastOrDefault(x => x.At <= DateTime.UtcNow - ScoreDelay) is { At.Ticks: > 0 } then
+                    ? then.State == "pre" ? (null, null) : (then.Home, then.Away)
+                    : g.Settled ? (g.Home, g.Away) : (null, null);
+                if (h == null || a == null) return null;
+                return straight ? $"{h}-{a}" : $"{a}-{h}";
             }
             return null;
         }
@@ -182,7 +186,7 @@ public static class Matches
             using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
             if (!response.IsSuccessStatusCode) { SettingsStore.Log($"scoreboard: {(int)response.StatusCode}"); return; }
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            var games = new Dictionary<string, (string, string, string, string, string, DateTime)>();
+            var games = new Dictionary<string, (string, string, string, string, string, DateTime, bool)>();
             if (doc.RootElement.TryGetProperty("events", out var events))
                 foreach (var e in events.EnumerateArray())
                 {
@@ -200,7 +204,17 @@ public static class Matches
                         }
                         DateTime.TryParse(Text(e, "date"), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var kickoff);
                         var state = Text(e.GetProperty("status").GetProperty("type"), "state");
-                        games[Text(e, "id")] = (Names(homeC), Names(awayC), state, Text(homeC, "score"), Text(awayC, "score"), kickoff);
+                        // Settled: no goal in the last three minutes of play, so the score now spoils nothing on a stream
+                        // that runs a little behind.
+                        double clock = e.GetProperty("status").TryGetProperty("clock", out var cv) && cv.ValueKind == JsonValueKind.Number ? cv.GetDouble() : 0;
+                        double lastGoal = -1;
+                        if (e.GetProperty("competitions")[0].TryGetProperty("details", out var details))
+                            foreach (var d in details.EnumerateArray())
+                                if (d.TryGetProperty("scoringPlay", out var sp) && sp.ValueKind == JsonValueKind.True
+                                    && d.TryGetProperty("clock", out var dc) && dc.TryGetProperty("value", out var dv) && dv.ValueKind == JsonValueKind.Number)
+                                    lastGoal = Math.Max(lastGoal, dv.GetDouble());
+                        bool settled = state is "in" or "post" && clock > 0 && clock - Math.Max(lastGoal, 0) >= 180;
+                        games[Text(e, "id")] = (Names(homeC), Names(awayC), state, Text(homeC, "score"), Text(awayC, "score"), kickoff, settled);
                     }
                     catch { }
                 }
@@ -294,6 +308,72 @@ public static class Matches
         }
         if (Known(name) && ColorAsked.TryAdd(name, true)) _ = Task.Run(() => AskColor(name));
         return FromBadge(name);
+    }
+
+    /// <summary>
+    /// Both clubs' colours for this match, home first: the main colour of the kit each wears today (ESPN: AZ in its red
+    /// home kit, PSV in its blue away kit), else the club's own colour. Two colours that look alike would read as one
+    /// team, so then the away club is written in white.
+    /// </summary>
+    public static (string? Home, string? Away) MatchColors(string home, string away)
+    {
+        var (kitHome, kitAway) = Kits(home, away);
+        var h = kitHome ?? TeamColor(home);
+        var a = kitAway ?? TeamColor(away);
+        if (h != null && a != null && Alike(h, a)) a = "#FFFFFF";
+        return (h, a);
+    }
+
+    // Per ESPN game: the kits' colours ("#rrggbb", home club first), null while being fetched or when ESPN has none.
+    private static readonly ConcurrentDictionary<string, Task<(string? Home, string? Away)>> KitsByGame = new();
+
+    private static (string? Home, string? Away) Kits(string home, string away)
+    {
+        string? id = null;
+        bool straight = true;
+        lock (BoardLock)
+            foreach (var (gid, g) in _board.Games)
+            {
+                if (IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away)) { id = gid; break; }
+                if (IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home)) { id = gid; straight = false; break; }
+            }
+        if (id == null) return (null, null);
+        var task = KitsByGame.GetOrAdd(id, gid => Task.Run(() => LoadKits(gid)));
+        if (!task.IsCompletedSuccessfully) return (null, null);
+        var (espnHome, espnAway) = task.Result;
+        return straight ? (espnHome, espnAway) : (espnAway, espnHome);
+    }
+
+    private static async Task<(string?, string?)> LoadKits(string id)
+    {
+        try
+        {
+            using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=" + Uri.EscapeDataString(id));
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException(((int)response.StatusCode).ToString());
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            string? home = null, away = null;
+            if (doc.RootElement.TryGetProperty("rosters", out var rosters))
+                foreach (var r in rosters.EnumerateArray())
+                {
+                    if (!r.TryGetProperty("uniform", out var u) || TryColor("#" + Text(u, "color")) is not { } c) continue;
+                    if (Text(r, "homeAway") == "home") home = Readable(c); else away = Readable(c);
+                }
+            return (home, away);
+        }
+        catch (Exception e)
+        {
+            SettingsStore.Log("kits: " + e.Message);
+            _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => KitsByGame.TryRemove(id, out var _));
+            return (null, null);
+        }
+    }
+
+    // Two colours a glance cannot tell apart on the dial (AZ's red and PSV's red).
+    private static bool Alike(string a, string b)
+    {
+        if (TryColor(a) is not { } x || TryColor(b) is not { } y) return false;
+        double rm = (x.R + y.R) / 2.0, dr = x.R - y.R, dg = x.G - y.G, db = x.B - y.B;
+        return Math.Sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db) < 120;
     }
 
     private static readonly ConcurrentDictionary<string, bool> ColorAsked = new(StringComparer.OrdinalIgnoreCase);

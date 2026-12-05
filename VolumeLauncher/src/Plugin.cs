@@ -479,7 +479,7 @@ internal sealed partial class Plugin
         {
             if (DateTime.UtcNow < c.OverlayUntil) line = c.Overlay; else c.Overlay = null;
         }
-        var lineText = new JsonObject { ["value"] = line };
+        var lineText = new JsonObject { ["value"] = line, ["opacity"] = 1 };
         // LIVE in the timeline's colour; a service without a colour of its own (Odido, Apple TV) has a white
         // timeline, so its LIVE is white too. Red is for apps that are no known service.
         var liveColor = show.Timeline && m.Service != null ? appColor ?? TimeWhite : show.Timeline && appColor != null ? appColor : LiveRed;
@@ -532,13 +532,15 @@ internal sealed partial class Plugin
             var goalColor = G.ScoreColor && appColor != null ? appColor : "#FFFFFF";
             items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
             // Optionally each club's name in its own colour (from its badge).
-            string NameColor(string? club) => G.TeamColors && club != null && Matches.TeamColor(club) is { } tc ? tc : "#FFFFFF";
+            // The kit each club wears today (AZ red, PSV blue), else the club's colour.
+            var (homeColor, awayColor) = G.TeamColors && board is { } b ? Matches.MatchColors(b.Home, b.Away) : (null, null);
+            string NameColor(string? club) => (club == board?.Home ? homeColor : awayColor) ?? "#FFFFFF";
             items["homeName"] = new() { ["value"] = board?.Home ?? "", ["color"] = NameColor(board?.Home), ["opacity"] = board != null ? 1 : 0 };
             items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
             items["awayName"] = new() { ["value"] = board?.Away ?? "", ["color"] = NameColor(board?.Away), ["opacity"] = board != null ? 1 : 0 };
             if (board != null)
             {
-                lineText = new JsonObject { ["value"] = "" };
+                lineText = new JsonObject { ["value"] = " ", ["opacity"] = 0 }; // empty would show the action's name ("App Volume")
                 m = m with { Artist = "" };
             }
         }

@@ -12,6 +12,18 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.83 (2026-12-05)
+
+### Improved
+
+- Volume & Launcher: Team colours use the kit each club wears in this match (ESPN: AZ in red at home, PSV in its blue away kit), so two clubs with the same colour no longer look alike. Without kit information the club's colour is used, and an away club whose colour looks like the home club's is written in white.
+- Volume & Launcher: the score shows at once when a match is found (or after the plugin restarts) if its last goal was more than three minutes of play ago; only right after a goal it still waits a minute, so the dial does not give the goal away.
+
+### Fixed
+
+- Volume & Launcher: Ziggo GO works: its live TV no longer shows a nonsense timeline, and the Chrome extension (1.4.6) reads the programme on now ("AZ - PSV", "VriendenLoterij Eredivisie"), so football gets both badges and the score. Ziggo GO paints its text, so the extension switches on its accessibility mode to read it.
+- Volume & Launcher: the football scoreboard no longer has "App Volume" written through the score and the first club (Stream Deck put the action's name in the emptied title line).
+
 ## 1.1.82 (2026-12-05)
 
 ### New

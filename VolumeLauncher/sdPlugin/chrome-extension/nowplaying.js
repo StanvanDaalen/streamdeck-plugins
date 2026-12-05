@@ -125,6 +125,30 @@
     return odidoSeen && odidoSeen.page === location.href ? odidoSeen.info : null;
   }
 
+  // ---------- Ziggo GO: a Flutter app that paints its text, so the page holds none until its accessibility mode is
+  // on. Then the programme bar names "ESPN 2 UHD, VriendenLoterij Eredivisie, AZ - PSV, Beschikbaar voor
+  // Terugkijken, NU, 20:00 - 21:55" (the programme on now has "NU"). ----------
+  let ziggoSeen = null; // { page, info }: the bar is only there while the controls show
+  function ziggo() {
+    const placeholder = document.querySelector('flt-semantics-placeholder');
+    if (placeholder && !document.querySelector('flt-semantics')) placeholder.click();
+    // Newer Flutter puts the label in the node's text, older in aria-label; a parent holds its children's text too,
+    // so the shortest one that names the programme on now is its own.
+    const labels = [...document.querySelectorAll('flt-semantics, [aria-label]')]
+      .map(el => clean(el.getAttribute('aria-label') || el.textContent).replace(/\s*Dubbelklik.*$/i, ''))
+      .filter(l => /,\s*NU\s*,/.test(l)).sort((a, b) => a.length - b.length);
+    const now = labels[0];
+    if (now) {
+      const parts = now.split(/\s*,\s*/);
+      const end = parts.findIndex((p, i) => i >= 2 && /^(beschikbaar|terugkijken|nu$|vandaag|morgen|gisteren|\d{1,2}:\d{2})/i.test(p));
+      const channel = parts[0], programme = parts[1] || '', episode = parts.slice(2, end > 2 ? end : 2).join(', ');
+      // "AZ - PSV" goes on top (the plugin finds the clubs in it), the competition below; else programme over channel.
+      const info = episode ? { title: episode, artist: programme } : { title: programme, artist: channel };
+      if (info.title) ziggoSeen = { page: location.href, info };
+    }
+    return ziggoSeen && ziggoSeen.page === location.href ? ziggoSeen.info : null;
+  }
+
   // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
   const MOTOGP_SESSIONS = {
     SPR: 'Sprint', RAC: 'Race', Q1: 'Qualifying 1', Q2: 'Qualifying 2', Q: 'Qualifying', WUP: 'Warm Up',
@@ -181,6 +205,7 @@
     // Netflix: only while watching (its home page plays trailers too).
     if (host.endsWith('netflix.com')) return location.pathname.startsWith('/watch') ? netflix() : null;
     if (host.endsWith('motogp.com')) { const feed = motogp(); if (feed) return feed; }
+    if (host.endsWith('ziggogo.tv')) { const live = ziggo(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
@@ -204,7 +229,8 @@
     const video = [...document.querySelectorAll('video')].find(v => v.currentTime > 0 || !v.paused);
     if (!video) { shown = ''; return; }
     // Other sites keep their own report when it is good enough; motorsport is always combined (see below).
-    if (!MOTORSPORT && siteReportsEnough()) return;
+    // Ziggo GO reports only its own name ("Ziggo GO"), with its logo: never enough.
+    if (!MOTORSPORT && !host.endsWith('ziggogo.tv') && siteReportsEnough()) return;
     const info = await describe(video);
     if (!info) return;
     if (MOTORSPORT && !info.exact) {
@@ -415,5 +441,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.4.4'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.4.6'; // to check which version runs in a tab
 })();

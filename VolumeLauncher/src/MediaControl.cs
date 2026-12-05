@@ -186,6 +186,9 @@ public static class MediaControl
             var t = session.GetTimelineProperties();
             var duration = t.EndTime - t.StartTime;
             var position = t.Position - t.StartTime;
+            // A live stream with an endless video (Ziggo GO) reports an end of 49710 days and a position counted from
+            // 1970: no timeline at all, so it counts as live (like Prime Video's negative length).
+            if (duration > TimeSpan.FromDays(2)) { duration = TimeSpan.FromTicks(-1); position = TimeSpan.Zero; }
             if (playing && t.LastUpdatedTime.Year > 2000) position += DateTimeOffset.Now - t.LastUpdatedTime;
             if (duration > TimeSpan.Zero) position = TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, duration.Ticks));
             else position = TimeSpan.Zero;
