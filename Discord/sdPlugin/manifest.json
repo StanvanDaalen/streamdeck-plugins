@@ -3,7 +3,7 @@
   "Name": "Discord Control",
   "Author": "Stan",
   "Description": "Control Discord from your Stream Deck: mute, deafen, join and leave calls, the volume of each person, noise suppression and more. Log in once with your own Discord app, or use keybinds for mute and deafen.",
-  "Version": "1.0.4.0",
+  "Version": "1.0.5.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Discord Control",

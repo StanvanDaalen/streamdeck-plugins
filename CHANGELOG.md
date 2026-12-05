@@ -10,6 +10,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Discord Control**: the header of the call screen and of choosing a call sits 12 pixels in from the edges with a larger title, like the title on the other plugins' dials, instead of high in the corner.
 - **Discord Control**: while you turn, the volume ring has your speaking color, and turning your own microphone shows a small microphone and **Mic** instead of a cut-off "Your microphone".
 
 ### Fixed

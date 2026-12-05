@@ -128,6 +128,9 @@ internal static partial class Program
     private static string TalkColor(Ctx c) =>
         Str(c, "talkColor", Green) is var s && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s.ToUpperInvariant() : Green;
 
+    /// <summary>The header sits 12 pixels in from the edges, like the title on the other plugins' dials; content starts below it.</summary>
+    private const int HeaderBottom = 34;
+
     /// <summary>Where each picture sits on the 200x100 screen, below the header: up to 3 people large with their names, 4 or 5 on
     /// one row (the selected one named), 6 to 10 on two rows (the 10th place says "+N" when more are in the call).</summary>
     private static (List<Rectangle> Boxes, int Rows, bool Names) CallLayout(int people)
@@ -136,10 +139,10 @@ internal static partial class Program
         bool names = slots <= 3;
         int rows = slots <= 5 ? 1 : 2, perRow = Math.Max(1, (slots + rows - 1) / rows);
         int gap = names ? 22 : rows == 1 ? 9 : 7;
-        int size = names ? 42 : Math.Min(rows == 1 ? 38 : 29, (190 - (perRow - 1) * gap) / perRow);
+        int size = names ? 38 : Math.Min(rows == 1 ? 38 : 27, (176 - (perRow - 1) * gap) / perRow);
         int nameHeight = rows == 1 ? 14 : 0;
         int block = rows * size + (rows - 1) * 6 + nameHeight;
-        int y0 = 24 + (76 - block) / 2;
+        int y0 = HeaderBottom + (96 - HeaderBottom - block) / 2;
         var boxes = new List<Rectangle>();
         for (int i = 0; i < slots; i++)
         {
@@ -198,25 +201,25 @@ internal static partial class Program
             {
                 if (smallLogo)
                 {
-                    using var clip = RoundRect(4, 3, 15, 15, 5);
+                    using var clip = RoundRect(12, 10, 18, 18, 5);
                     g.SetClip(clip);
-                    g.DrawImage(logo!, 4, 3, 15, 15);
+                    g.DrawImage(logo!, 12, 10, 18, 18);
                     g.ResetClip();
                 }
-                else Speaker(g, 7, 6, 11, grey);
+                else Speaker(g, 13, 12.5f, 13, grey);
 
                 // How many are in the call, in a small chip on the right.
                 var count = order.Count.ToString();
-                using var countFont = new Font("Segoe UI Semibold", 11, FontStyle.Regular, GraphicsUnit.Pixel);
-                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + 19, chipX = 194 - chipWidth;
+                using var countFont = new Font("Segoe UI Semibold", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + 21, chipX = 188 - chipWidth;
                 using (var chip = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
-                using (var path = Pill(chipX, 4, chipWidth, 15)) g.FillPath(chip, path);
-                PersonGlyph(g, chipX + 5, 7.5f, 9, grey);
-                g.DrawString(count, countFont, white, chipX + 14, 4.5f);
+                using (var path = Pill(chipX, 10.5f, chipWidth, 17)) g.FillPath(chip, path);
+                PersonGlyph(g, chipX + 6, 14, 10, grey);
+                g.DrawString(count, countFont, white, chipX + 16, 11);
 
-                using var font = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var font = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
                 using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                g.DrawString(top, font, white, new RectangleF(22, 2, chipX - 26, 18), fmt);
+                g.DrawString(top, font, white, new RectangleF(35, 8.5f, chipX - 39, 22), fmt);
             }
 
             for (int i = 0; i < boxes.Count; i++)

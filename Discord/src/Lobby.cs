@@ -111,7 +111,7 @@ internal static partial class Program
         if (!Lobby(c)) return false;
         if (Level(c) == "call") { await LobbyOpen(c); return true; }
         int count = ListCount(c);
-        int target = y < 40 ? c.BrowseAt - 1 : y > 74 ? c.BrowseAt + 1 : c.BrowseAt;
+        int target = y < 47 ? c.BrowseAt - 1 : y > 77 ? c.BrowseAt + 1 : c.BrowseAt;
         if (target == c.BrowseAt) await LobbyOpen(c);
         else if (target >= 0 && target < count) { c.BrowseAt = target; await Render(c); }
         return true;
@@ -207,28 +207,28 @@ internal static partial class Program
     /// <summary>The header: a logo (or a glyph), a title, and a small grey note on the right.</summary>
     private static void LobbyHeader(Graphics g, Image? logo, Action<float, float>? glyph, string title, bool titleBright, string? right)
     {
-        float x = 6;
+        float x = 12;
         if (logo != null)
         {
-            using var clip = RoundRect(4, 3, 15, 15, 5);
+            using var clip = RoundRect(12, 10, 18, 18, 5);
             g.SetClip(clip);
-            g.DrawImage(logo, 4, 3, 15, 15);
+            g.DrawImage(logo, 12, 10, 18, 18);
             g.ResetClip();
-            x = 22;
+            x = 35;
         }
-        else if (glyph != null) { glyph(6, 5); x = 22; }
+        else if (glyph != null) { glyph(13, 12); x = 35; }
         float rightWidth = 0;
-        using var rf = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var rf = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
         if (right != null)
         {
             rightWidth = g.MeasureString(right, rf).Width;
             using var b = new SolidBrush(Dim);
-            g.DrawString(right, rf, b, 196 - rightWidth, 4);
+            g.DrawString(right, rf, b, 188 - rightWidth, 11);
         }
-        using var f = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var f = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
         using var tb = new SolidBrush(titleBright ? Light : Dim);
         using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-        g.DrawString(title, f, tb, new RectangleF(x, 2, 196 - x - rightWidth - 4, 18), fmt);
+        g.DrawString(title, f, tb, new RectangleF(x, 8.5f, 188 - x - rightWidth - 4, 22), fmt);
     }
 
     /// <summary>A list like a wheel: the row before (small, dim), the chosen row (large, in a soft band) and the row after.</summary>
@@ -239,21 +239,21 @@ internal static partial class Program
             using var b = new SolidBrush(Dim);
             using var f = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
             using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(empty, f, b, new RectangleF(0, 24, 200, 70), fmt);
+            g.DrawString(empty, f, b, new RectangleF(0, HeaderBottom, 200, 96 - HeaderBottom), fmt);
             return;
         }
         at = Math.Clamp(at, 0, count - 1);
         using (var band = new SolidBrush(Color.FromArgb(30, 255, 255, 255)))
-        using (var path = RoundRect(5, 41, 188, 32, 9)) g.FillPath(band, path);
-        if (at > 0) row(new RectangleF(13, 22, 172, 18), at - 1, false);
-        row(new RectangleF(11, 42, 176, 30), at, true);
-        if (at < count - 1) row(new RectangleF(13, 75, 172, 18), at + 1, false);
+        using (var path = RoundRect(6, 48, 182, 29, 9)) g.FillPath(band, path);
+        if (at > 0) row(new RectangleF(14, 33, 168, 15), at - 1, false);
+        row(new RectangleF(12, 48, 172, 29), at, true);
+        if (at < count - 1) row(new RectangleF(14, 78, 168, 15), at + 1, false);
         if (count > 1)
         {
             using var track = new SolidBrush(Color.FromArgb(40, 255, 255, 255));
-            g.FillRectangle(track, 196, 24, 2, 72);
-            float h = Math.Max(6, 72f / count), y = 24 + (72 - h) * at / (count - 1);
-            g.FillRectangle(Brushes.White, 196, y, 2, h);
+            g.FillRectangle(track, 192, 34, 2, 58);
+            float h = Math.Max(6, 58f / count), y = 34 + (58 - h) * at / (count - 1);
+            g.FillRectangle(Brushes.White, 192, y, 2, h);
         }
     }
 
@@ -361,31 +361,31 @@ internal static partial class Program
         {
             using var f0 = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
             using var fmt0 = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("Choose a call in the settings", f0, dim, new RectangleF(0, 24, 200, 70), fmt0);
+            g.DrawString("Choose a call in the settings", f0, dim, new RectangleF(0, HeaderBottom, 200, 96 - HeaderBottom), fmt0);
             return;
         }
         var call = CallsOf(LobbyGuild(c))?.FirstOrDefault(x => x.Id == linked);
         var people = call?.People ?? new List<DiscordMember>();
         var name = CleanName(call?.Name ?? Str(c, "voiceChannelName", "Call"));
 
-        Speaker(g, 8, 30, 12, dim);
+        Speaker(g, 13, 40, 12, dim);
         using (var f = new Font("Segoe UI Semibold", 16, FontStyle.Regular, GraphicsUnit.Pixel))
         using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            g.DrawString(name, f, white, new RectangleF(24, 25, 170, 22), fmt);
+            g.DrawString(name, f, white, new RectangleF(29, 35, 159, 22), fmt);
 
-        float s = people.Count is 1 or 2 ? 30 : 24, x = 10, y = s == 30 ? 54 : 57;
+        float s = people.Count is 1 or 2 ? 28 : 22, x = 12, y = s == 28 ? 62 : 65, gap = s == 28 ? 5 : 4;
         using var sf = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
         var hint = call == null ? "Click to join" : people.Count == 0 ? "Nobody here yet · click to join" : "Click to join";
         float hintWidth = g.MeasureString(hint, sf).Width;
         // Fewer pictures (and a +N) until the hint fits next to your seat.
         int shown = Math.Min(people.Count, 3);
-        float Width(int n) => 10 + n * (s + 5) + (people.Count > n ? 30 : 0) + s + 7 + hintWidth;
-        while (shown > 1 && Width(shown) > 198) shown--;
+        float Width(int n) => 12 + n * (s + gap) + (people.Count > n ? 30 : 0) + s + 7 + hintWidth;
+        while (shown > 1 && Width(shown) > 190) shown--;
         for (int k = 0; k < shown; k++)
         {
             var m = people[k];
             DrawAvatar(g, m.Id, m.Avatar, m.Name, Rectangle.Round(new RectangleF(x, y, s, s)));
-            x += s + 5;
+            x += s + gap;
         }
         if (people.Count > shown)
         {
