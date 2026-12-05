@@ -22,6 +22,8 @@
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .row input.short { flex: 0 0 64px; }
+  .row .unit + button { margin-left: auto; }  /* a value with its unit, the button on the right */
   .hide { display: none !important; }
   select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
@@ -30,6 +32,7 @@
   .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
   .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
   .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
   .info.left .tip { left: auto; right: -6px; }
@@ -120,7 +123,7 @@
 
   <div class="grp">Favorite volume<span class="info" tabindex="0">i<span class="tip">One favorite per game or app, shared by all its dials and keys.</span></span></div>
   <div class="grpbody">
-  <div class="row"><span class="lbl" id="favoriteFor">—</span><input type="number" id="favorite" min="0" max="100" placeholder="Not set"><span class="unit">%</span><button id="favoriteCurrent">Use current</button></div>
+  <div class="row"><span class="lbl" id="favoriteFor">—</span><input type="number" id="favorite" class="short" min="0" max="100" placeholder="Not set"><span class="unit">%</span><button id="favoriteCurrent">Use current</button></div>
   <div class="row gameOnly"><label class="check"><input type="checkbox" id="startFavorite">Start games at favorite volume<span class="hint">all dials</span></label></div>
   <div class="row gameOnly"><label class="check"><input type="checkbox" id="rememberVolume">Remember volume per game<span class="hint">all dials</span></label></div>
   </div>
