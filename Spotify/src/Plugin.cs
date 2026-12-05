@@ -319,7 +319,7 @@ internal sealed class Plugin
                 ["loggingIn"] = _api.LoggingIn,
                 ["name"] = _api.Name,
                 ["clientId"] = _api.ClientId,
-                ["message"] = message ?? _api.StatusMessage,
+                ["message"] = _api.StatusMessage ?? message,
                 ["redirectUri"] = SpotifyApi.RedirectUri,
             },
         };
@@ -350,12 +350,11 @@ internal sealed class Plugin
                 var clientId = (string?)p["clientId"] ?? "";
                 _ = Task.Run(async () =>
                 {
-                    var error = await _api.LoginAsync(clientId);
+                    var error = await _api.LoginAsync(clientId,
+                        () => SendAccountAsync(_piContext ?? context, "Log in in the browser window that opened."));
                     await SendAccountAsync(_piContext ?? context, error, playlists: error == null);
                     if (error == null) await WithGate(() => { CheckLiked(force: true); return Task.CompletedTask; });
                 });
-                await Task.Delay(300);
-                await SendAccountAsync(context, "Log in in the browser window that opened.");
                 break;
             case "logout":
                 _api.Logout();

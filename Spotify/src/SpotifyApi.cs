@@ -107,7 +107,7 @@ internal sealed class SpotifyApi
     // ---------- login ----------
 
     /// <summary>Opens the Spotify login in the browser and waits (up to 3 minutes) for the answer on 127.0.0.1.</summary>
-    public async Task<string?> LoginAsync(string clientId)
+    public async Task<string?> LoginAsync(string clientId, Func<Task>? browserOpened = null)
     {
         if (RateLimited) return StatusMessage;
         clientId = clientId.Trim();
@@ -130,6 +130,7 @@ internal sealed class SpotifyApi
                       "&code_challenge_method=S256&code_challenge=" + challenge +
                       "&state=" + state;
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            if (browserOpened != null) await browserOpened();
 
             while (true)
             {
