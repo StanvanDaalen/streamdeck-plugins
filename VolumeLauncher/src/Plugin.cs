@@ -796,6 +796,8 @@ internal sealed partial class Plugin
     // Per app: the media last seen and its service, so a service stays the same while the same thing plays
     // (also while paused or when another tab is in front).
     private readonly Dictionary<string, (string Key, StreamingService Service, string? Tab)> _services = new(StringComparer.OrdinalIgnoreCase);
+    // Per app: the last match it showed, on which service (a TV guide moves on when the match runs over).
+    private readonly Dictionary<string, (string Service, string Home, string Away)> _lastMatch = new(StringComparer.OrdinalIgnoreCase);
 
     // Per app: the timeline length last seen, to tell a live stream (whose length grows with the clock) from a video.
     // Per app: the timeline last measured, to tell a live stream from a video, and the title known to be live.
@@ -930,6 +932,30 @@ internal sealed partial class Plugin
         {
             match = national;
             fromTab = true;
+        }
+        // Extra time, injury time, penalties: a TV guide (Ziggo GO, Odido) already names the next programme at the match's
+        // planned end ("VriendenLoterij Eretribune", S8 E38). While ESPN still has that match live, it stays on the dial.
+        if (match is { } seen) { lock (_lastMatch) _lastMatch[app] = (service.Id, seen.Home, seen.Away); }
+        else if (!service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt)
+        {
+            (string Service, string Home, string Away) last;
+            bool had;
+            lock (_lastMatch) had = _lastMatch.TryGetValue(app, out last);
+            if (had && last.Service == service.Id && Matches.Overrunning(last.Home, last.Away))
+            {
+                match = (last.Home, last.Away);
+                fromTab = true;
+                info = info with { Season = null, Episode = null };
+            }
+            // Tuned in only after the guide moved on: the match that ran over into this programme.
+            else if (info.Guide is { } guide && Matches.RanOverInto(guide) is { } ranOver)
+            {
+                match = ranOver;
+                fromTab = true;
+                info = info with { Season = null, Episode = null };
+                lock (_lastMatch) _lastMatch[app] = (service.Id, ranOver.Home, ranOver.Away);
+            }
+            else if (had) lock (_lastMatch) _lastMatch.Remove(app);
         }
         if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
             // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").

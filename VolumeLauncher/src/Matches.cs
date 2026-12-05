@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 namespace GameVolume;
 
 /// <summary>
-/// Football matches ("Chelsea v Liverpool", "Ajax - PSV"): the two clubs' badges as the dial's picture. The clubs are
+/// Football matches ("Chelsea v Liverpool", "Ajax - PSV"): the two clubs' badges as the dial's picture. A club of the
+/// big leagues or a national team is found in <see cref="TeamCatalog"/> (ESPN's logos); other clubs are
 /// looked up on TheSportsDB, a free public sports database without an account: only the club's name is sent. Both
 /// names must be known football clubs, so "Series - Episode" titles never turn into a match. Badges and answers
 /// (also "not a club") are kept on disk, so each club is asked once.
@@ -173,10 +174,73 @@ public static class Matches
         }
     }
 
+    /// <summary>
+    /// The match is still being played after its planned slot: live on ESPN (extra time, penalties) and kicked off over
+    /// 90 minutes ago, or just ended (the stream runs a little behind). A channel switched during the match itself
+    /// is never mistaken for it.
+    /// </summary>
+    public static bool Overrunning(string home, string away)
+    {
+        lock (BoardLock)
+        {
+            Refresh();
+            var now = DateTime.UtcNow;
+            foreach (var (id, g) in _board.Games)
+            {
+                if (!(IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away)) && !(IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home))) continue;
+                if (g.Kickoff == default || now - g.Kickoff < TimeSpan.FromMinutes(90)) return false;
+                if (g.State == "in") return true;
+                return g.State == "post" && History.GetValueOrDefault(id)?.LastOrDefault() is { State: "post" } ended
+                    && now - ended.At < ScoreDelay + TimeSpan.FromMinutes(2);
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The match that ran over into the programme a TV guide names now ("ESPN 2|21:55": started at 21:55), when you only
+    /// tuned in after the guide moved on: live on ESPN, kicked off one and a half to two and a half hours before that
+    /// programme began, and that programme began at most 45 minutes ago. On an ESPN channel only a match with a Dutch club
+    /// counts, on another channel only one without; several such matches, none.
+    /// </summary>
+    public static (string Home, string Away)? RanOverInto(string guide)
+    {
+        var parts = guide.Split('|');
+        if (parts.Length < 2 || !TimeSpan.TryParse(parts[1], out var startTime)) return null;
+        var now = DateTime.Now;
+        var start = now.Date + startTime;
+        if (start > now + TimeSpan.FromHours(1)) start -= TimeSpan.FromDays(1);
+        if (now - start > TimeSpan.FromMinutes(45) || start > now + TimeSpan.FromMinutes(5)) return null;
+        var startUtc = start.ToUniversalTime();
+        List<(string Home, string Away)> found = new();
+        lock (BoardLock)
+        {
+            Refresh();
+            foreach (var g in _board.Games.Values)
+            {
+                if (g.State != "in" || g.Kickoff == default) continue;
+                var before = startUtc - g.Kickoff;
+                if (before >= TimeSpan.FromMinutes(90) && before <= TimeSpan.FromMinutes(150))
+                    found.Add((g.HomeNames.Split('\u0001')[0], g.AwayNames.Split('\u0001')[0]));
+            }
+        }
+        // The channel tells which: ESPN shows the Eredivisie in the Netherlands, other channels other leagues.
+        {
+            bool espn = parts[0].Contains("ESPN", StringComparison.OrdinalIgnoreCase);
+            bool Dutch(string n) => TeamCatalog.Find(n)?.League?.StartsWith("ned.") == true;
+            found = found.Where(m => (Dutch(m.Home) || Dutch(m.Away)) == espn).ToList();
+        }
+        return found.Count == 1 ? found[0] : null;
+    }
+
     private static bool IsTeam(string espnNames, string name)
     {
         var asked = Norm(Aliases.GetValueOrDefault(name, name));
-        return espnNames.Split('\u0001').Select(Norm).Any(x => x.Length > 1 && (x == asked || x.Length >= 4 && asked.Length >= 4 && (x.Contains(asked) || asked.Contains(x))));
+        var names = espnNames.Split('\u0001');
+        if (names.Select(Norm).Any(x => x.Length > 1 && (x == asked || x.Length >= 4 && asked.Length >= 4 && (x.Contains(asked) || asked.Contains(x)))))
+            return true;
+        // "Spanje" or "RC Celta" is ESPN's "Spain" or "Celta Vigo": the same team in the catalogue.
+        return TeamCatalog.Find(name) is { } team && names.Any(n => n.Length > 1 && team.Names.Contains(n, StringComparer.OrdinalIgnoreCase));
     }
 
     private static async Task LoadBoard()
@@ -476,24 +540,49 @@ public static class Matches
     {
         string? known;
         lock (IndexLock) known = LoadIndex().GetValueOrDefault(n);
-        if (known != null)
-        {
-            var path = Path.Combine(Dir, known);
-            if (known.Length == 0) return null;
-            if (File.Exists(path)) return path;
-        }
-        var result = await Lookup(n);
+        if (known is { Length: > 0 } && File.Exists(Path.Combine(Dir, known))) return Path.Combine(Dir, known);
+        // The catalogue of the big leagues and all national teams first: it knows "FC Barcelona" and "Celta de Vigo"
+        // even when the name was once taken for no club.
+        await TeamCatalog.WaitReady();
+        string? result;
+        if (TeamCatalog.Find(n) is { } team) result = await FromCatalog(n, team);
+        else if (known == "" && TeamCatalog.Ready) return null; // no club, as found before
+        else result = await Lookup(n);
         if (result == null) Teams.TryRemove(n, out _); // failed: ask again next time
         return result is { Length: > 0 } ? Path.Combine(Dir, result) : null;
     }));
 
+    // A national team gets its federation's badge (TheSportsDB) and else its flag; a club gets its ESPN logo.
+    private static async Task<string?> FromCatalog(string name, TeamCatalog.Team team)
+    {
+        if (team.Country && await Lookup(name, team.Name) is { Length: > 0 } crest) return crest;
+        try
+        {
+            var file = "espn-" + team.Id + ".png";
+            var path = Path.Combine(Dir, file);
+            if (!File.Exists(path))
+            {
+                var bytes = await Http.GetByteArrayAsync(team.Logo);
+                if (bytes.Length < 100) return null;
+                Directory.CreateDirectory(Dir);
+                await File.WriteAllBytesAsync(path, bytes);
+            }
+            Remember(name, file);
+            var color = TryColor("#" + team.Color) is { } c && c.GetSaturation() > 0.25 && c.GetBrightness() is > 0.08f and < 0.95f ? "#" + team.Color : "";
+            if (!team.Country) RememberColor(name, color);
+            SettingsStore.Log($"teams: {name} -> {team.Name} (catalogue)");
+            return file;
+        }
+        catch (Exception e) { SettingsStore.Log($"teams: {name}: {e.Message}"); return null; }
+    }
+
     // Returns the badge's file name, "" when the name is no football club, null when the question failed.
-    private static async Task<string?> Lookup(string name)
+    private static async Task<string?> Lookup(string name, string? query = null)
     {
         await OneAtATime.WaitAsync();
         try
         {
-            var query = Aliases.GetValueOrDefault(name, name);
+            query ??= Aliases.GetValueOrDefault(name, name);
             var url = "https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t=" + Uri.EscapeDataString(query);
             using var response = await Http.GetAsync(url);
             var body = await response.Content.ReadAsStringAsync();

@@ -43,6 +43,12 @@ public sealed record MediaInfo(
     /// <summary>Season and episode number, when the service's title names them (for looking up the episode picture).</summary>
     public int? Season { get; init; }
     public int? Episode { get; init; }
+
+    /// <summary>
+    /// A TV guide's programme on now, from the Chrome extension: "channel|HH:MM" (its channel and start). Lets a match
+    /// that runs over its slot be found after the guide moved on.
+    /// </summary>
+    public string? Guide { get; init; }
 }
 
 /// <summary>
@@ -172,7 +178,9 @@ public static class MediaControl
             var title = props.Title?.Trim() ?? "";
             if (title.Length == 0) return null;
             var artist = props.Artist?.Trim() ?? "";
-            if (artist.Length == 0) artist = props.AlbumTitle?.Trim() ?? "";
+            var album = props.AlbumTitle?.Trim() ?? "";
+            string? guide = album.StartsWith("guide:", StringComparison.Ordinal) ? album[6..] : null;
+            if (artist.Length == 0 && guide == null) artist = album;
 
             var key = title + "\u0001" + artist;
             if (!Art.TryGetValue(process, out var art) || art.Key != key)
@@ -194,7 +202,7 @@ public static class MediaControl
             else position = TimeSpan.Zero;
 
             return new MediaInfo(title, artist, playing, position, duration, art.Cover, art.Backdrop, art.BackdropDim,
-                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled);
+                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled) { Guide = guide };
         }
         catch (Exception e) { SettingsStore.Log("media info: " + e.Message); return null; }
     }

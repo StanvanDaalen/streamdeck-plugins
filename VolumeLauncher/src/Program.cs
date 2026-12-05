@@ -71,6 +71,23 @@ internal static class Program
             File.WriteAllLines(nowOut, lines);
             return 0;
         }
+        if (Arg("--team-test") is { } teamOut)
+        {
+            // Diagnostic: which catalogue team each name (separated by '|') is taken for.
+            await TeamCatalog.WaitReady();
+            File.WriteAllLines(teamOut, (Arg("--names") ?? "").Split('|').Select(n =>
+                $"{n} => {(TeamCatalog.Find(n) is { } t ? $"{t.Name} ({(t.Country ? "country" : "club")}) {t.Logo}" : "NONE")}"));
+            return 0;
+        }
+        if (Arg("--guide-test") is { } guideOut)
+        {
+            // Diagnostic: the match that ran over into a TV guide's programme ("ESPN 2|21:55").
+            await TeamCatalog.WaitReady();
+            (string, string)? ranOver = null;
+            for (int i = 0; i < 20 && (ranOver = Matches.RanOverInto(Arg("--guide") ?? "")) == null; i++) await Task.Delay(500);
+            File.WriteAllText(guideOut, ranOver?.ToString() ?? "none");
+            return 0;
+        }
         if (Arg("--match-test") is { } matchDir)
         {
             // Diagnostic: which clubs titles name, and their match picture (cover, key, backdrop) as PNGs in a folder.

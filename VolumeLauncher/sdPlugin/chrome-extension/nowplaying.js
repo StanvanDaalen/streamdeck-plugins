@@ -144,6 +144,10 @@
       const channel = parts[0], programme = parts[1] || '', episode = parts.slice(2, end > 2 ? end : 2).join(', ');
       // "AZ - PSV" goes on top (the plugin finds the clubs in it), the competition below; else programme over channel.
       const info = episode ? { title: episode, artist: programme } : { title: programme, artist: channel };
+      // The channel and when this programme began ("20:00 - 21:55"): a match that runs over keeps the screen after the
+      // guide already moved on to the next programme, and the plugin finds it from this.
+      const slot = parts.map(p => p.match(/^(\d{1,2}:\d{2})\s*-\s*\d{1,2}:\d{2}$/)).find(Boolean);
+      if (slot) info.album = `guide:${channel}|${slot[1]}`;
       if (info.title) ziggoSeen = { page: location.href, info };
     }
     return ziggoSeen && ziggoSeen.page === location.href ? ziggoSeen.info : null;

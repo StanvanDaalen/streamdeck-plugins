@@ -12,6 +12,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.84 (2026-12-05)
+
+### Improved
+
+- **Volume & Launcher**: football badges for every club of the top European leagues (LaLiga, Premier League, Bundesliga, Serie A, Ligue 1, Eredivisie, Primeira Liga, Belgian Pro League, Süper Lig, Scottish Premiership, the second tiers of the big five, the European cups and more) and all national teams, from ESPN's public team lists. Names match with or without "FC", accents, short or long (*FC Barcelona*, *Celta de Vigo*, *Man Utd*, *Bayern München*) and in Dutch for countries (*Spanje*, *Polen*). A club once taken for "no club" (*FC Barcelona* found a rugby team) now gets its badge.
+
+### Fixed
+
+- **Volume & Launcher**: a football match that runs over its slot (injury time, extra time, penalties) stays on the dial while ESPN still has it live, instead of the next programme in Ziggo GO's or Odido's TV guide ("VriendenLoterij Eretribune" shown as season 8, episode 38). This also works when you only tune in after the guide moved on: the Chrome extension (1.4.7) now passes Ziggo GO's channel and the programme's start, and the dial takes the match still live on ESPN that ran over into it (on an ESPN channel one with a Dutch club). Reload the extension in `chrome://extensions` after the update.
+
 ## 1.1.83 (2026-12-05)
 
 ### Improved
