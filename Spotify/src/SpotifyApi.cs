@@ -255,9 +255,29 @@ internal sealed class SpotifyApi
     /// <summary>URI and name of what Spotify's servers say plays now (they can lag a moment behind the app).</summary>
     public async Task<(string? Uri, string? Name)> CurrentTrack()
     {
-        var n = await Get("/me/player/currently-playing");
-        return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["name"]);
+        var (uri, linked, name) = await CurrentTrackFull();
+        return (uri, name);
     }
+
+    /// <summary>
+    /// Also the track it was linked from: Spotify plays another release of a song than the one in a playlist
+    /// when that one is not available in your country, and Liked Songs holds the one from the playlist.
+    /// </summary>
+    public async Task<(string? Uri, string? LinkedFrom, string? Name)> CurrentTrackFull()
+    {
+        var n = await Get("/me/player/currently-playing?market=from_token");
+        return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
+    }
+
+    /// <summary>Volume of Spotify's own slider on the active device (0-100), or null without an active device.</summary>
+    public async Task<int?> PlayerVolume()
+    {
+        var n = await Get("/me/player");
+        return (int?)n?["device"]?["volume_percent"];
+    }
+
+    public async Task<bool> SetPlayerVolume(int percent) =>
+        await Send(HttpMethod.Put, "/me/player/volume?volume_percent=" + Math.Clamp(percent, 0, 100)) != null;
 
     public async Task<bool?> IsSaved(string uri) => (await AreSaved(new[] { uri }))?[0];
 
@@ -284,7 +304,7 @@ internal sealed class SpotifyApi
         {
             var name = (string?)t?["name"];
             var artists = (t?["artists"] as JsonArray)?.Select(x => (string?)x?["name"] ?? "").ToList() ?? new();
-            if ((string?)t?["uri"] is { } uri && Same(name, title) && artists.Any(x => Same(x, firstArtist)) && list.Count < 5)
+            if ((string?)t?["uri"] is { } uri && Same(name, title) && artists.Any(x => Same(x, firstArtist)) && list.Count < 8)
                 list.Add(uri);
         }
         return list;

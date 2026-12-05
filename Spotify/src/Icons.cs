@@ -26,8 +26,6 @@ internal static class Icons
         ["volume100"] = ("volume/volume100@16.svg", "imgs/volume.svg"),
         ["noArtwork"] = ("playback/noartwork.svg", "imgs/noartwork.svg"),
         ["notRunning"] = ("playback/notrunningdial.svg", "imgs/notrunning.svg"),
-        ["likedOn"] = ("-", "imgs/liked-on.svg"),
-        ["likedOff"] = ("-", "imgs/liked-off.svg"),
     };
 
     private static readonly Dictionary<string, string> Cache = new();
