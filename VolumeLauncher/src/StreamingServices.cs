@@ -241,9 +241,10 @@ public static class StreamingServices
                 break;
             }
 
-        // Support series on the same service keep their name with the session: "F2 Sprint", "Moto3 Race".
-        if (session.Length > 0 && Regex.Match(text, @"\b(?:(?<c>Moto[23])|(?:Formula|Formule|FIA)\s*(?<n>[23])|F(?<n>[23]))\b", RegexOptions.IgnoreCase) is { Success: true } cls)
-            session = (cls.Groups["c"].Success ? cls.Groups["c"].Value.Replace("moto", "Moto") : $"F{cls.Groups["n"].Value}") + " " + session;
+        // Moto2 and Moto3 keep their class with the session ("Moto3 Race"). F2 and F3 do not: their own logo and
+        // colour already say it, so the session is just "Sprint", like F1.
+        if (session.Length > 0 && Regex.Match(text, @"\bMoto[23]\b", RegexOptions.IgnoreCase) is { Success: true } cls)
+            session = cls.Value.Replace("moto", "Moto").Replace("MOTO", "Moto") + " " + session;
 
         string evt = "";
         if (Event.Match(text) is { Success: true } em)

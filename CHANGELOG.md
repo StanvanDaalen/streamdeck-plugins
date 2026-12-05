@@ -15,7 +15,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
-- **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race, so the dial shows *F2 Sprint* below the race.
+- **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race. F2 and F3 show just the session (*Sprint*), like F1: their logo and colour already say which series it is.
 
 ## 1.1.75 (2026-12-05)
 
