@@ -505,7 +505,7 @@ internal sealed partial class Plugin
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
         if (style is "player" or "background")
-            items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null ? 1 : 0 };
+            items["badge"] = new() { ["value"] = appBadge ?? "images/media/panel.svg", ["opacity"] = show.Logo && appBadge != null && !(style == "player" && m.MatchArt) ? 1 : 0 };
         if (style is "player" or "background")
         {
             // A live stream has nothing before or after it: no previous and next there.
@@ -517,9 +517,11 @@ internal sealed partial class Plugin
         if (style is "player" or "background")
         {
             var board = c.Overlay == null ? m.Scoreboard : null;
-            items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["opacity"] = board != null ? 1 : 0 };
+            // The goals in the service's colour (Prime blue, …), so they stand apart from the names.
+            var goalColor = appColor ?? "#FFFFFF";
+            items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
             items["homeName"] = new() { ["value"] = board?.Home ?? "", ["opacity"] = board != null ? 1 : 0 };
-            items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["opacity"] = board != null ? 1 : 0 };
+            items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
             items["awayName"] = new() { ["value"] = board?.Away ?? "", ["opacity"] = board != null ? 1 : 0 };
             if (board != null)
             {
@@ -906,7 +908,7 @@ internal sealed partial class Plugin
                               Scoreboard = (goals.Groups[1].Value, teams.Home, goals.Groups[2].Value, teams.Away) }
                 : info with { Title = $"{teams.Home} v {teams.Away}", Artist = score ?? "" };
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
-            info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim };
+            info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim, MatchArt = true };
         // Motorsport: the flag of the race weekend's country.
         else if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };

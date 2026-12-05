@@ -34,6 +34,9 @@ public sealed record MediaInfo(
     /// <summary>Motorsport: the race weekend's country (ISO code, e.g. "es"), for its flag.</summary>
     public string? Country { get; init; }
 
+    /// <summary>Football: the cover is both clubs' badges (no room for the service's small logo on it).</summary>
+    public bool MatchArt { get; init; }
+
     /// <summary>Football: both clubs with their goals, shown as a small scoreboard (home on top).</summary>
     public (string HomeGoals, string Home, string AwayGoals, string Away)? Scoreboard { get; init; }
 
@@ -296,8 +299,10 @@ public static class MediaControl
                 using var tile = Rounded(new Rectangle(0, 0, 80, 80), 8);
                 using var dark = new SolidBrush(Color.FromArgb(26, 26, 26));
                 g.FillPath(dark, tile);
-                Fit(g, home, new Rectangle(4, 20, 35, 40));
-                Fit(g, away, new Rectangle(41, 20, 35, 40));
+                // Home top left, away bottom right (as in the scoreboard beside it), apart by a thin diagonal line.
+                Fit(g, home, new Rectangle(3, 3, 42, 42));
+                Fit(g, away, new Rectangle(35, 35, 42, 42));
+                Divider(g, new PointF(57, 23), new PointF(23, 57), 2f);
             }
             var coverUrl = ArtworkService.DataUrl(cover);
             using (var key = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
@@ -305,8 +310,9 @@ public static class MediaControl
                 using (var g = ArtworkService.HighQuality(key))
                 {
                     g.Clear(Color.Black);
-                    Fit(g, home, new Rectangle(6, 10, 62, 76));
-                    Fit(g, away, new Rectangle(76, 10, 62, 76));
+                    Fit(g, home, new Rectangle(4, 10, 62, 76));
+                    Fit(g, away, new Rectangle(78, 10, 62, 76));
+                    Divider(g, new PointF(72, 20), new PointF(72, 76), 2f);
                 }
                 RememberKeyArt(coverUrl, ArtworkService.DataUrl(key));
             }
@@ -316,10 +322,18 @@ public static class MediaControl
                 g.Clear(Color.FromArgb(20, 20, 20));
                 Fit(g, home, new Rectangle(30, 20, 140, 160));
                 Fit(g, away, new Rectangle(230, 20, 140, 160));
+                Divider(g, new PointF(200, 40), new PointF(200, 160), 3f);
             }
             return (coverUrl, Backdrop(wide, 150), Backdrop(wide, 215));
         }
         catch (Exception e) { SettingsStore.Log("match art: " + e.Message); return (null, null, null); }
+    }
+
+    // A thin, soft white line between the two clubs.
+    private static void Divider(Graphics g, PointF from, PointF to, float width)
+    {
+        using var pen = new Pen(Color.FromArgb(110, 255, 255, 255), width) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(pen, from, to);
     }
 
     // The whole picture, as large as fits in the box, centred.

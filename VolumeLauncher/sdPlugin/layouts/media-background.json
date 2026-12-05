@@ -207,8 +207,8 @@
         22
       ],
       "font": {
-        "size": 16,
-        "weight": 700
+        "size": 17,
+        "weight": 800
       },
       "text-overflow": "fade",
       "alignment": "center",
@@ -219,9 +219,9 @@
       "key": "homeName",
       "type": "text",
       "rect": [
-        34,
+        40,
         10,
-        154,
+        148,
         22
       ],
       "font": {
@@ -243,8 +243,8 @@
         22
       ],
       "font": {
-        "size": 16,
-        "weight": 700
+        "size": 17,
+        "weight": 800
       },
       "text-overflow": "fade",
       "alignment": "center",
@@ -255,9 +255,9 @@
       "key": "awayName",
       "type": "text",
       "rect": [
-        34,
+        40,
         32,
-        154,
+        148,
         22
       ],
       "font": {
