@@ -483,8 +483,7 @@ internal sealed partial class Plugin
         // LIVE in the timeline's colour; a service without a colour of its own (Odido, Apple TV) has a white
         // timeline, so its LIVE is white too. Red is for apps that are no known service.
         var liveColor = show.Timeline && m.Service != null ? appColor ?? TimeWhite : show.Timeline && appColor != null ? appColor : LiveRed;
-        // Live football: the service it is on at the right instead of "LIVE" at the left (the badges and the score
-        // already say it is live); the left then only says Muted, or how far behind live you watch.
+        // Live football: LIVE at the left and the service it is on at the right (instead of Muted or the time behind).
         bool liveMatch = m.Live && m.Service != null && (m.MatchArt || m.Scoreboard != null) && style is "player" or "background";
 
         var items = new Dictionary<string, JsonObject>
@@ -494,8 +493,9 @@ internal sealed partial class Plugin
             // behind live you watch once you rewound. It takes the timeline's colour (F2 blue, F3 orange, WEC
             // blue, …) when the timeline is coloured, and red otherwise.
             // A time of an hour or more gets a smaller letter, so "1:23:45" fits instead of being cut off.
-            ["time"] = liveMatch
-                ? new() { ["value"] = m.Muted ? "Muted" : behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : "", ["color"] = m.Muted ? "#9A9A9A" : TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
+            // Live football: how far behind live you watch replaces LIVE once you rewound (the right holds the service).
+            ["time"] = liveMatch && behind >= TimeSpan.FromSeconds(30)
+                ? new() { ["value"] = "−" + Clock(behind), ["color"] = TimeWhite, ["font"] = TimeFont(behind), ["opacity"] = timeOpacity }
                 : m.Live
                 ? new() { ["value"] = m.Playing ? "● LIVE" : "", ["color"] = liveColor, ["font"] = new JsonObject { ["size"] = 13, ["weight"] = 600 }, ["opacity"] = timeOpacity }
                 : new() { ["value"] = m.HasTimeline ? Clock(position) : "", ["color"] = TimeWhite, ["font"] = TimeFont(m.Duration), ["opacity"] = timeOpacity },
