@@ -26,6 +26,24 @@ internal sealed class SpotifyApi
     private static readonly string File_ = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify", "account.dat");
 
+    private readonly SemaphoreSlim _requestLock = new(1, 1);
+    private readonly ApiCooldown _cooldown = new();
+    private static readonly string CooldownFile = Path.Combine(Path.GetDirectoryName(File_)!, "api-cooldown.json");
+    public bool RateLimited => _cooldown.Active(DateTimeOffset.UtcNow);
+    public string? StatusMessage => RateLimited
+        ? $"Spotify API quota/rate limit reached. Requests are paused until {_cooldown.Until.LocalDateTime:g}. Signing in again will not reset the limit."
+        : null;
+
+    private void SaveCooldown()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CooldownFile)!);
+            File.WriteAllText(CooldownFile, new JsonObject { ["until"] = _cooldown.Until, ["seconds"] = _cooldown.Delay.TotalSeconds }.ToJsonString());
+        }
+        catch (Exception e) { Log.Write("quota storage: " + e.Message); }
+    }
+
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private string? _clientId, _refresh, _access, _userId;
     private DateTime _expires = DateTime.MinValue;
@@ -36,7 +54,18 @@ internal sealed class SpotifyApi
     public bool LoggedIn => _refresh != null;
     public bool LoggingIn => _login != null;
 
-    public SpotifyApi() => Load();
+    public SpotifyApi()
+    {
+        Load();
+        try
+        {
+            if (!File.Exists(CooldownFile)) return;
+            var o = JsonNode.Parse(File.ReadAllText(CooldownFile));
+            _cooldown.Until = o!["until"]!.GetValue<DateTimeOffset>();
+            _cooldown.Delay = TimeSpan.FromSeconds(o["seconds"]!.GetValue<double>());
+        }
+        catch (Exception e) { Log.Write("quota storage: " + e.Message); }
+    }
 
     // ---------- storage ----------
 
@@ -80,6 +109,7 @@ internal sealed class SpotifyApi
     /// <summary>Opens the Spotify login in the browser and waits (up to 3 minutes) for the answer on 127.0.0.1.</summary>
     public async Task<string?> LoginAsync(string clientId)
     {
+        if (RateLimited) return StatusMessage;
         clientId = clientId.Trim();
         if (clientId.Length < 20) return "Fill in the Client ID of your Spotify app first.";
         _login?.Cancel();
@@ -132,9 +162,17 @@ internal sealed class SpotifyApi
                 Name = (string?)me?["display_name"] ?? _userId;
                 if (me == null)
                 {
-                    await Reply(client, 200, "Logged in, but Spotify refused this account. In your app's dashboard, add this account under User Management.");
-                    Logout();
-                    return "Spotify refused this account: add it under User Management in your app.";
+                    var status = LastStatus;
+                    var message = StatusMessage ?? (status switch
+                    {
+                        403 => "Spotify denied access (403). Check the app owner's Premium subscription and this account's access under User Management.",
+                        401 => "Spotify rejected the login (401). Please sign in again.",
+                        _ => $"Spotify profile could not be loaded (HTTP {status}). Please try again later.",
+                    });
+                    if (status is 401 or 403) Logout();
+                    else Save(); // Keep a valid grant through temporary API/network failures.
+                    await Reply(client, 200, WebUtility.HtmlEncode(message));
+                    return message;
                 }
                 Save();
                 await Reply(client, 200, "Logged in as " + WebUtility.HtmlEncode(Name) + ". You can close this tab and go back to Stream Deck.");
@@ -229,20 +267,30 @@ internal sealed class SpotifyApi
 
     private async Task<JsonNode?> Send(HttpMethod method, string path, JsonObject? body = null)
     {
-        var token = await Token();
-        if (token == null) { LastStatus = 401; return null; }
+        await _requestLock.WaitAsync();
         try
         {
+            if (RateLimited) { LastStatus = 429; return null; }
+            var token = await Token();
+            if (token == null) { LastStatus = 401; return null; }
             using var req = new HttpRequestMessage(method, Api + path);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (body != null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var r = await Http.SendAsync(req);
             LastStatus = (int)r.StatusCode;
             var text = await r.Content.ReadAsStringAsync();
+            if (r.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                _cooldown.Observe(r.Headers.RetryAfter, text.Contains("QUOTA_EXCEEDED", StringComparison.Ordinal), DateTimeOffset.UtcNow);
+                SaveCooldown();
+                Log.Write(StatusMessage!);
+            }
             if (!r.IsSuccessStatusCode) { Log.Write($"api {method} {path}: {LastStatus} {Trim(text)}"); return null; }
+            if (_cooldown.Delay != TimeSpan.Zero) { _cooldown.Reset(); SaveCooldown(); }
             return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
         }
         catch (Exception e) { LastStatus = 0; Log.Write($"api {method} {path}: {e.Message}"); return null; }
+        finally { _requestLock.Release(); }
     }
 
     private static string Trim(string s) => s.Length > 200 ? s[..200] : s;
@@ -324,6 +372,7 @@ internal sealed class SpotifyApi
     {
         var method = saved ? HttpMethod.Put : HttpMethod.Delete;
         if (await Send(method, "/me/library?uris=" + Uri.EscapeDataString(uri)) != null) return true;
+        if (LastStatus is not (400 or 405 or 415)) return false;
         // The guide shows the URIs in the body; the reference in the query. Try the other one too.
         return await Send(method, "/me/library", new JsonObject { ["uris"] = new JsonArray(uri) }) != null;
     }
@@ -357,7 +406,14 @@ internal sealed class SpotifyApi
     {
         if (uri == "liked")
         {
-            if (_userId == null) return false;
+            if (_userId == null)
+            {
+                var me = await Get("/me");
+                _userId = (string?)me?["id"];
+                Name = (string?)me?["display_name"] ?? _userId;
+                if (_userId == null) return false;
+                Save();
+            }
             uri = $"spotify:user:{_userId}:collection";
         }
         return await Send(HttpMethod.Put, "/me/player/play", new JsonObject { ["context_uri"] = uri }) != null;
