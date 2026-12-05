@@ -123,9 +123,13 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   buildReset();
-  // The first section that shows has no line above it.
+  // The first section that shows has no line above it. A key without Controls settings has no Controls section:
+  // what the key does then sits in the (i) of the first section that shows.
   const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
-  if (first) first.classList.add('first');
+  if (first) {
+    first.classList.add('first');
+    if ($('secControls').classList.contains('hide')) first.querySelector('.sumTitle').append($('helpInfo'));
+  }
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
   ws.onmessage = e => {
