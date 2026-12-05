@@ -10,6 +10,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+### Fixed
+
+## 1.1.80 (2026-12-05)
+
+### Improved
+
 - Volume & Launcher: on Odido live TV, a football programme that names no clubs ("NOS WK-kwalificatie Voetbal") shows the Dutch national team's match that is on now, with both badges and the score. Needs Chrome extension 1.4.4.
 
 ### Fixed
