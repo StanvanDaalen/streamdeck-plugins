@@ -125,53 +125,57 @@ internal static partial class Program
     private static string TalkColor(Ctx c) =>
         Str(c, "talkColor", Green) is var s && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s.ToUpperInvariant() : Green;
 
-    /// <summary>Where each picture sits on the 200x100 screen: one row up to 5, two rows up to 10 (the 10th place says "+N" when more are in the call).</summary>
-    private static List<Rectangle> CallBoxes(int people)
+    /// <summary>Where each picture sits on the 200x100 screen, below the header: up to 3 people large with their names, 4 or 5 on
+    /// one row (the selected one named), 6 to 10 on two rows (the 10th place says "+N" when more are in the call).</summary>
+    private static (List<Rectangle> Boxes, int Rows, bool Names) CallLayout(int people)
     {
         int slots = Math.Min(people, 10);
+        bool names = slots <= 3;
         int rows = slots <= 5 ? 1 : 2, perRow = Math.Max(1, (slots + rows - 1) / rows);
-        int gap = rows == 1 ? 8 : 5;
-        int size = rows == 1 ? Math.Min(50, (192 - (perRow - 1) * gap) / perRow) : 30;
-        int areaTop = 22, areaHeight = 78;
-        int blockHeight = rows * size + (rows - 1) * gap;
-        int y0 = areaTop + (areaHeight - blockHeight) / 2;
+        int gap = names ? 22 : rows == 1 ? 9 : 7;
+        int size = names ? 42 : Math.Min(rows == 1 ? 38 : 29, (190 - (perRow - 1) * gap) / perRow);
+        int nameHeight = rows == 1 ? 14 : 0;
+        int block = rows * size + (rows - 1) * 6 + nameHeight;
+        int y0 = 24 + (76 - block) / 2;
         var boxes = new List<Rectangle>();
         for (int i = 0; i < slots; i++)
         {
             int row = i / perRow, inRow = Math.Min(perRow, slots - row * perRow), col = i % perRow;
             int rowWidth = inRow * size + (inRow - 1) * gap;
-            boxes.Add(new Rectangle((200 - rowWidth) / 2 + col * (size + gap), y0 + row * (size + gap), size, size));
+            boxes.Add(new Rectangle((200 - rowWidth) / 2 + col * (size + gap), y0 + row * (size + 6), size, size));
         }
-        return boxes;
+        return (boxes, rows, names);
     }
 
     /// <summary>The person whose picture is at this spot of the screen, if any.</summary>
     private static string? HitPerson(int x, int y)
     {
         var order = CallOrder();
-        var boxes = CallBoxes(order.Count);
+        var boxes = CallLayout(order.Count).Boxes;
         for (int i = 0; i < boxes.Count; i++)
         {
             if (order.Count > 10 && i == 9) return null; // "+N"
             var b = boxes[i];
-            b.Inflate(4, 4);
+            b.Inflate(5, 5);
             if (b.Contains(x, y)) return order[i];
         }
         return null;
     }
 
-    /// <summary>Everyone in the call side by side (you first), up to 10: a ring around who talks, Discord's mute and deafen marks,
-    /// and the selected person underlined, with their name and volume on top.</summary>
+    /// <summary>Everyone in the call: a header with the server's logo, the call's name and how many are in it, over a faint blur of
+    /// that logo; below, everyone side by side (you first) with a glowing ring around who talks, Discord's mute and deafen marks,
+    /// and the selected person named or marked.</summary>
     private static string CallCanvas(Ctx c, string? overlay)
     {
         var order = CallOrder();
         var me = DiscordRpc.UserId;
         var selected = Selected(c);
-        var boxes = CallBoxes(order.Count);
+        var (boxes, rows, names) = CallLayout(order.Count);
         int extra = order.Count > 10 ? order.Count - 9 : 0;
         var ring = ColorTranslator.FromHtml(TalkColor(c));
+        var logo = DiscordRpc.GuildId is { } guild ? ServerLogos.Get(guild, DiscordRpc.GuildIcon) : null;
 
-        // On top the call's name; while you turn or pick someone, briefly who it is and their volume.
+        // The header: the call's name; while you pick someone, briefly their name.
         string top = overlay ?? CleanName(DiscordRpc.ChannelName ?? "Call");
 
         using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
@@ -179,12 +183,36 @@ internal static partial class Program
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Transparent);
-            using (var font = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            using (var brush = new SolidBrush(Color.FromArgb(0xE6, 0xE6, 0xE6)))
-                g.DrawString(top, font, brush, new RectangleF(4, 3, 192, 20), fmt);
+            if (logo != null) Backdrop(g, logo);
+
+            using (var grey = new SolidBrush(Color.FromArgb(0x9A, 0x9A, 0x9A)))
+            using (var white = new SolidBrush(Color.FromArgb(0xEE, 0xEE, 0xEE)))
+            {
+                if (logo != null)
+                {
+                    using var clip = RoundRect(4, 3, 15, 15, 5);
+                    g.SetClip(clip);
+                    g.DrawImage(logo, 4, 3, 15, 15);
+                    g.ResetClip();
+                }
+                else Speaker(g, 7, 6, 11, grey);
+
+                // How many are in the call, in a small chip on the right.
+                var count = order.Count.ToString();
+                using var countFont = new Font("Segoe UI Semibold", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + 19, chipX = 194 - chipWidth;
+                using (var chip = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
+                using (var path = Pill(chipX, 4, chipWidth, 15)) g.FillPath(chip, path);
+                PersonGlyph(g, chipX + 5, 7.5f, 9, grey);
+                g.DrawString(count, countFont, white, chipX + 14, 4.5f);
+
+                using var font = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+                g.DrawString(top, font, white, new RectangleF(22, 2, chipX - 26, 18), fmt);
+            }
 
             for (int i = 0; i < boxes.Count; i++)
             {
@@ -194,7 +222,7 @@ internal static partial class Program
                 {
                     using var more = new SolidBrush(Color.FromArgb(0x3A, 0x3C, 0x42));
                     g.FillEllipse(more, box);
-                    DrawCentered(g, "+" + extra, box, size * 0.38f, Color.White);
+                    DrawCentered(g, "+" + extra, box, size * 0.36f, Color.White);
                     continue;
                 }
                 var id = order[i];
@@ -205,7 +233,15 @@ internal static partial class Program
                 bool deaf = isMe ? DiscordRpc.SelfDeaf : m?.SelfDeaf == true;
                 bool muted = isMe ? DiscordRpc.SelfMute : m?.SelfMute == true;
                 bool mutedByMe = !isMe && m?.Muted == true;
+                bool talking = DiscordRpc.Speaking(id) && !mutedByMe;
 
+                if (talking)
+                    for (int k = 3; k >= 1; k--)
+                    {
+                        // A soft glow first, the crisp ring comes after the picture.
+                        using var glow = new Pen(Color.FromArgb(28 * (4 - k), ring), 2.5f + k * 2.2f);
+                        g.DrawEllipse(glow, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
+                    }
                 DrawAvatar(g, id, avatar, name, box);
                 if (mutedByMe)
                 {
@@ -213,26 +249,70 @@ internal static partial class Program
                     using var shade = new SolidBrush(Color.FromArgb(150, 0, 0, 0));
                     g.FillEllipse(shade, box);
                 }
-                if (DiscordRpc.Speaking(id) && !mutedByMe)
+                if (talking)
                 {
-                    using var pen = new Pen(ring, size >= 40 ? 3.5f : 3f);
+                    using var pen = new Pen(ring, 2.5f);
                     g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
                 }
                 // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
                 var mark = deaf ? "deaf" : muted ? "mute" : mutedByMe ? "speaker" : null;
                 if (mark != null) DrawMark(g, mark, box);
-                if (id == selected && order.Count > 1)
+
+                bool isSelected = id == selected && order.Count > 1;
+                if (names || rows == 1 && isSelected)
                 {
-                    // The selected person: a small rounded bar below the picture.
-                    using var line = new SolidBrush(Color.White);
-                    using var pill = Pill(box.X + size * 0.3f, box.Bottom + (boxes.Count > 5 ? 2.5f : 4.5f), size * 0.4f, 3);
-                    g.FillPath(line, pill);
+                    // Names below: everyone's in a small call, otherwise only the selected person's.
+                    using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var nameBrush = new SolidBrush(isSelected ? Color.White : Color.FromArgb(0x9A, 0x9A, 0x9A));
+                    using var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+                    float width = names ? size + 20 : size + 16;
+                    g.DrawString(isMe ? "You" : CleanName(name), nameFont, nameBrush, new RectangleF(box.X + size / 2f - width / 2, box.Bottom + 3, width, 14), fmt);
+                    if (isSelected && names)
+                    {
+                        using var pill = Pill(box.X + size * 0.3f, box.Bottom + 16.5f, size * 0.4f, 2.5f);
+                        g.FillPath(Brushes.White, pill);
+                    }
+                }
+                else if (isSelected)
+                {
+                    using var pill = Pill(box.X + size * 0.28f, box.Bottom + 2.5f, size * 0.44f, 3);
+                    g.FillPath(Brushes.White, pill);
                 }
             }
         }
         using var output = new MemoryStream();
         bmp.Save(output, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+    }
+
+    /// <summary>The server's logo, very blurred and faint behind everything, darker towards the bottom.</summary>
+    private static void Backdrop(Graphics g, Image logo)
+    {
+        using var tiny = new Bitmap(8, 4);
+        using (var t = Graphics.FromImage(tiny))
+        {
+            t.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            t.DrawImage(logo, new Rectangle(0, 0, 8, 4), new Rectangle(0, logo.Height / 4, logo.Width, logo.Height / 2), GraphicsUnit.Pixel);
+        }
+        using var faint = new ImageAttributes();
+        faint.SetColorMatrix(new ColorMatrix { Matrix33 = 0.38f });
+        g.DrawImage(tiny, new Rectangle(-30, -20, 260, 140), 0, 0, 8, 4, GraphicsUnit.Pixel, faint);
+        using var fade = new LinearGradientBrush(new Rectangle(0, 0, 200, 100), Color.FromArgb(40, 0, 0, 0), Color.FromArgb(150, 0, 0, 0), 90f);
+        g.FillRectangle(fade, 0, 0, 200, 100);
+    }
+
+    private static void Speaker(Graphics g, float x, float y, float d, Brush b)
+    {
+        g.FillPolygon(b, new[] { new PointF(x, y + d * 0.35f), new PointF(x + d * 0.3f, y + d * 0.35f), new PointF(x + d * 0.62f, y + d * 0.05f),
+            new PointF(x + d * 0.62f, y + d * 0.95f), new PointF(x + d * 0.3f, y + d * 0.65f), new PointF(x, y + d * 0.65f) });
+        using var pen = new Pen(b, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(pen, x + d * 0.45f, y + d * 0.22f, d * 0.5f, d * 0.56f, -50, 100);
+    }
+
+    private static void PersonGlyph(Graphics g, float x, float y, float d, Brush b)
+    {
+        g.FillEllipse(b, x + d * 0.28f, y, d * 0.44f, d * 0.44f);
+        g.FillPie(b, x, y + d * 0.5f, d, d, 180, 180);
     }
 
     /// <summary>A profile picture, or the first letter on Discord's blurple when there is none.</summary>
@@ -648,6 +728,7 @@ internal static class Avatars
 
     /// <summary>Raised when a picture arrived, so the dials and keys can show it.</summary>
     public static event Action? Arrived;
+    public static void RaiseArrived() => Arrived?.Invoke();
 
     /// <summary>The picture as a PNG data URL, or null while it is still being fetched.</summary>
     public static string? Get(string userId, string? hash)
@@ -700,3 +781,44 @@ internal static class Avatars
         return output.ToArray();
     }
 }
+
+/// <summary>Server logos, fetched once from Discord's picture server and kept on disk.</summary>
+internal static class ServerLogos
+{
+    private static readonly string Dir = Path.Combine(Store.Dir, "servers");
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly Dictionary<string, Image?> Cache = new();
+    private static readonly HashSet<string> Loading = new();
+
+    /// <summary>The logo, or null when the server has none or it is still being fetched (Avatars.Arrived fires when it is in).</summary>
+    public static Image? Get(string guildId, string? url)
+    {
+        if (string.IsNullOrEmpty(url) || !url.StartsWith("https://cdn.discordapp.com/")) return null;
+        var key = guildId + "_" + Path.GetFileNameWithoutExtension(new Uri(url).AbsolutePath);
+        lock (Cache)
+        {
+            if (Cache.TryGetValue(key, out var known)) return known;
+            var file = Path.Combine(Dir, key + ".png");
+            if (File.Exists(file)) { try { return Cache[key] = new Bitmap(new MemoryStream(File.ReadAllBytes(file))); } catch { } }
+            if (!Loading.Add(key)) return null;
+        }
+        _ = Task.Run(async () =>
+        {
+            Image? image = null;
+            try
+            {
+                var address = url.Split('?')[0];
+                if (address.EndsWith(".webp") || address.EndsWith(".gif")) address = Path.ChangeExtension(address, ".png");
+                var bytes = await Http.GetByteArrayAsync(address + "?size=128");
+                image = new Bitmap(new MemoryStream(bytes));
+                Directory.CreateDirectory(Dir);
+                image.Save(Path.Combine(Dir, key + ".png"), ImageFormat.Png);
+            }
+            catch (Exception e) { Store.Log("server logo: " + e.Message); }
+            lock (Cache) { Cache[key] = image; Loading.Remove(key); }
+            if (image != null) Avatars.RaiseArrived();
+        });
+        return null;
+    }
+}
+

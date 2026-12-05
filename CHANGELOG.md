@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Discord Control**: new look for everyone in the call: a header with the server's logo, the call's name and the number of people, a faint blur of the logo behind it, names under the pictures in small calls (and the selected person's name with 4 or 5), and a soft glow around who talks.
+
 - **Discord Control**: turning shows the person (or you, or all of Discord) large inside a volume ring with the percentage beside it; the selected person gets a rounded mark, and **Talking** is now **Speaking color** with a color wheel for your own color.
 
 - **Discord Control**: muting yourself while deafened undeafens you, like Discord's own mute button (dial and Mute key).

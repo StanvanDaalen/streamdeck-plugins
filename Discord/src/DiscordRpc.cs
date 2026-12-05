@@ -57,6 +57,8 @@ public static class DiscordRpc
     public static string? ChannelId { get; private set; }
     public static string? ChannelName { get; private set; }
     public static string? GuildId { get; private set; }
+    /// <summary>The logo of the server the call is in (a cdn.discordapp.com address), or null.</summary>
+    public static string? GuildIcon { get; private set; }
     private static readonly ConcurrentDictionary<string, DiscordMember> MembersById = new();
     private static readonly ConcurrentDictionary<string, bool> SpeakingIds = new();
 
@@ -312,7 +314,7 @@ public static class DiscordRpc
         foreach (var p in Pending.Values) p.TrySetException(new IOException("Discord closed the connection"));
         Pending.Clear();
         Voice = null;
-        ChannelId = ChannelName = GuildId = null;
+        ChannelId = ChannelName = GuildId = GuildIcon = null;
         MembersById.Clear();
         SpeakingIds.Clear();
     }
@@ -448,8 +450,15 @@ public static class DiscordRpc
         SpeakingIds.Clear();
         ChannelId = channel?["id"]?.GetValue<string>();
         ChannelName = channel?["name"]?.GetValue<string>();
-        GuildId = channel?["guild_id"]?.GetValue<string>();
+        var guild = channel?["guild_id"]?.GetValue<string>();
+        if (guild != GuildId) GuildIcon = null;
+        GuildId = guild;
         if (ChannelId == null) return;
+        if (GuildId != null && GuildIcon == null)
+        {
+            try { GuildIcon = (await Request("GET_GUILD", new JsonObject { ["guild_id"] = GuildId }))["data"]?["icon_url"]?.GetValue<string>(); }
+            catch (Exception e) { Store.Log("discord: server logo: " + e.Message); }
+        }
         if (channel?["voice_states"] is JsonArray states)
             foreach (var s in states.OfType<JsonObject>())
                 if (ToMember(s) is { } m) MembersById[m.Id] = m;
