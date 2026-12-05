@@ -42,13 +42,13 @@
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 6px; border: 1px solid #7a7a7a; border-radius: 50%;
           color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: 1px; }
   .info:hover, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
-  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 230px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px;
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px;
                color: #d8d8d8; font: 400 11px/1.45 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
   .info:hover .tip, .info:focus .tip { display: block; }
   /* One line per item, with a thin line between them so each explanation clearly belongs to its own item. */
   .tip div { display: flex; gap: 10px; padding: 4px 0; }
   .tip div + div { border-top: 1px solid #333; }
-  .tip div span:first-child { flex: 0 0 78px; color: #ffffff; font-weight: 600; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
   .tip div span:last-child { color: #b8b8b8; }
   /* Groups inside Controls: a label with a line, the settings indented below it. */
   .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
@@ -109,7 +109,7 @@
   </details>
 
   <details class="fold" id="secControls" data-open="1">
-    <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"><span class="only dial">Tap and long touch also work in a dial stack, where pressing the dial switches dials.</span><span class="only key">The key shows what its click does: bright while on, dim while off.</span></span></span></summary>
+    <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"></span></span></summary>
     <div class="only dial">
       <div class="grp">Turning</div>
       <div class="grpbody">
@@ -146,7 +146,7 @@
   </details>
 
   <details class="fold only dial" id="secLook">
-    <summary>Look</summary>
+    <summary>Look <span class="info" tabindex="0">i<span class="tip" id="helpLook"></span></span></summary>
     <div class="row" id="logoRow"><span class="lbl">Server logo</span><div class="seg" data-group="serverLogo">
       <button value="both">Both</button><button value="logo">Logo</button><button value="backdrop">Backdrop</button><button value="off">Off</button></div></div>
     <div class="row"><span class="lbl">Speaking color</span><div class="seg" id="talkSeg">
@@ -155,7 +155,7 @@
   </details>
 
   <details class="fold only key" id="secKeyLook">
-    <summary>Look</summary>
+    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Bright</span><span>What the click does is on</span></div><div><span>Dim</span><span>It is off</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
     <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
       <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </details>
@@ -293,10 +293,22 @@ function apply(p) {
   $('pressTurn').value = !everyone && p.pressTurn === 'choose' ? 'input' : p.pressTurn;
   $('step').value = p.step;
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
+  // Each (i) explains its own section: General what the dial is for, Controls what the gestures do, Look what you see.
   $('helpDial').innerHTML = everyone
-    ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Tap a picture', 'Select that person'], ['Tap again', 'Mute them for you (you: mute)'], ['Ring', 'Who is talking'], ['Red mark', 'Muted or deafened'],
-        ['In no call', 'Turn to browse, click or tap to open or join, hold to go back']])
-    : rows([['Turn', 'How loud you hear this person'], ['Name', 'Lights up while they talk']]);
+    ? rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose'],
+        ['Join', 'How the dial gets you into a call while you are in none'], ['Any server', 'Turn through your servers, click to see their calls'],
+        ['One server', 'The calls of the server you choose'], ['One call', 'Only the call you choose']])
+    : rows([['Everyone in call', 'Everyone in your call on the screen; the dial works on who is selected'], ['One person', 'Only the person you choose; kept when they leave']]);
+  $('helpControls').innerHTML = !window.isDial
+    ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
+    : everyone
+    ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Tap a picture', 'Select that person'], ['Tap again', 'Mute them for you (you: mute yourself)'],
+        ['In no call', 'Turn to browse, click or tap to open or join, hold to go back'], ['Dial stack', 'Tap and long touch still work when pressing switches dials']])
+    : rows([['Turn', 'How loud you hear this person'], ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);
+  $('helpLook').innerHTML = everyone
+    ? rows([['Ring', 'Glows around who is talking, in the speaking color'], ['Red mark', 'Muted or deafened (speaker: muted by you)'],
+        ['Dark picture', 'Someone you muted for yourself'], ['Grey backdrop', 'You are not in that call yet']])
+    : rows([['Name', 'Lights up in the speaking color while they talk']]);
   $('logoRow').classList.toggle('hide', !everyone);
 
   for (const g of GESTURES) if (p[g]) $(g).value = p[g];
