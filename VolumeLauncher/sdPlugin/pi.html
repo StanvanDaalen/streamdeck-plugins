@@ -169,6 +169,7 @@
   <details class="section appOnly" id="secStreaming"><summary><span class="sumTitle">Streaming</span><span class="sumState">· all dials</span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
   <div class="row"><label class="check"><input type="checkbox" id="showScore">Football score</label><span class="info left" tabindex="0">i<span class="tip">Football matches show the score below the clubs (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
   <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
   <details class="sub" id="extensionFold"><summary>Chrome extension</summary>
     <p class="muted">Shows the episode and picture of Netflix and other services in Chrome.</p>
@@ -235,7 +236,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
 function apply(p) {
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore']) $(k).checked = !!p[k];
+  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor']) $(k).checked = !!p[k];
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
   $('extensionNeeded').classList.toggle('hide', !p.extensionNeeded);
@@ -296,7 +297,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send({ [s.dataset.group]: b.value });
 })));
-for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore'])
+for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));

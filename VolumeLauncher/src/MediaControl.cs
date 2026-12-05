@@ -296,16 +296,9 @@ public static class MediaControl
             using var cover = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
             using (var g = ArtworkService.HighQuality(cover))
             {
-                using var tile = Rounded(new Rectangle(0, 0, 80, 80), 8);
-                // Home top left, away bottom right (as in the scoreboard beside it), each on its own shade of the tile.
-                g.SetClip(tile);
-                using var light = new SolidBrush(Color.FromArgb(40, 40, 40));
-                using var dark = new SolidBrush(Color.FromArgb(18, 18, 18));
-                g.FillRectangle(dark, 0, 0, 80, 80);
-                g.FillPolygon(light, new[] { new PointF(0, 0), new PointF(80, 0), new PointF(0, 80) });
-                g.ResetClip();
-                Fit(g, home, new Rectangle(3, 3, 42, 42));
-                Fit(g, away, new Rectangle(35, 35, 42, 42));
+                // Only the two badges, no tile: home top left, away bottom right (as in the scoreboard beside it).
+                Fit(g, home, new Rectangle(0, 0, 44, 44));
+                Fit(g, away, new Rectangle(36, 36, 44, 44));
             }
             var coverUrl = ArtworkService.DataUrl(cover);
             using (var key = new Bitmap(144, 144, PixelFormat.Format32bppArgb))

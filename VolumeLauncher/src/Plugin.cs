@@ -518,7 +518,7 @@ internal sealed partial class Plugin
         {
             var board = c.Overlay == null ? m.Scoreboard : null;
             // The goals in the service's colour (Prime blue, …), so they stand apart from the names.
-            var goalColor = appColor ?? "#FFFFFF";
+            var goalColor = G.ScoreColor && appColor != null ? appColor : "#FFFFFF";
             items["scoreHome"] = new() { ["value"] = board?.HomeGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
             items["homeName"] = new() { ["value"] = board?.Home ?? "", ["opacity"] = board != null ? 1 : 0 };
             items["scoreAway"] = new() { ["value"] = board?.AwayGoals ?? "", ["color"] = goalColor, ["opacity"] = board != null ? 1 : 0 };
@@ -1415,6 +1415,7 @@ internal sealed partial class Plugin
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
+                case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1513,6 +1514,7 @@ internal sealed partial class Plugin
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
                 ["showScore"] = G.ShowScore,
+                ["scoreColor"] = G.ScoreColor,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,

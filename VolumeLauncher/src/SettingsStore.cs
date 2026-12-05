@@ -29,6 +29,8 @@ public sealed class GlobalSettings
     public bool EpisodeArt { get; set; } = true;
     /// <summary>Football matches: the score below the clubs (from ESPN, a minute late).</summary>
     public bool ShowScore { get; set; } = true;
+    /// <summary>Football: the goals in the service's colour (Prime blue, …) instead of white.</summary>
+    public bool ScoreColor { get; set; } = true;
     public Dictionary<string, float> GameVolumes { get; set; } = new();
     /// <summary>Highest volume (0-1) per output device id, for System Volume dials and keys with the limit on.</summary>
     public Dictionary<string, float> DeviceLimits { get; set; } = new();
