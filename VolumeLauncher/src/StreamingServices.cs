@@ -44,6 +44,28 @@ public static class StreamingServices
 
     public static readonly StreamingService YouTube = All[0];
 
+    // The services' web addresses, for tabs whose title does not name the service (Prime Video: "Chelsea v Liverpool kijken").
+    private static readonly (Regex Host, string Id)[] Hosts =
+    {
+        (new(@"(^|\.)youtube\.com|(^|\.)youtu\.be"), "youtube"), (new(@"(^|\.)netflix\.com"), "netflix"),
+        (new(@"(^|\.)(hbomax|max)\.com"), "hbomax"), (new(@"(^|\.)paramountplus\.com"), "paramount"),
+        (new(@"(^|\.)viaplay\.\w+"), "viaplay"), (new(@"(^|\.)videoland\.com"), "videoland"),
+        (new(@"(^|\.)skyshowtime\.com"), "skyshowtime"), (new(@"(^|\.)disneyplus\.com"), "disney"),
+        (new(@"^tv\.apple\.com"), "appletv"), (new(@"(^|\.)primevideo\.com|(^|\.)amazon\.(com|nl|de|co\.uk)"), "prime"),
+        (new(@"(^|\.)ziggogo\.tv"), "ziggo"), (new(@"(^|\.)espn\.(nl|com)"), "espn"),
+        (new(@"(^|\.)kpn\.com"), "kpn"), (new(@"(^|\.)odido\.nl"), "odido"),
+        (new(@"^f1tv\.formula1\.com"), "f1tv"), (new(@"(^|\.)motogp\.com"), "motogp"), (new(@"(^|\.)fiawec\.(tv|com)"), "wec"),
+    };
+
+    /// <summary>The service of a web address (the browser's address bar), or null.</summary>
+    public static StreamingService? ForUrl(string url)
+    {
+        var host = Regex.Match(url, @"^(?:\w+://)?(?<h>[^/:?#\s]+)").Groups["h"].Value.ToLowerInvariant();
+        if (host.Length == 0) return null;
+        var id = Hosts.FirstOrDefault(h => h.Host.IsMatch(host)).Id;
+        return id == null ? null : All.FirstOrDefault(s => s.Id == id);
+    }
+
     private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi" };
 
     public static bool IsBrowser(string app) => Browsers.Contains(app);
@@ -73,10 +95,18 @@ public static class StreamingServices
         // (so F1 TV in front does not make a paused Paramount+ episode look like F1). 3. A title that signs with the
         // service ("… - Paramount+", "Netflix: …"). 4. Any window's tab. 5. The service named anywhere in the text,
         // last so an episode called "Max" is not HBO Max.
+        // Tabs that do not name their service (Prime Video) are known by their address: the page that shows what
+        // plays, else any page in front on a known service other than YouTube.
+        var pages = BrowserTabs.ActivePages(app);
+        StreamingService? byUrl = null;
+        if (playing != null && pages.FirstOrDefault(p => p.Title == playing) is { } shown) byUrl = ForUrl(shown.Url);
+        var anyUrl = pages.Select(p => ForUrl(p.Url)).FirstOrDefault(s => s != null && s != YouTube);
         return (playing != null ? InText(playing) : null)
             ?? (playingTab != null ? InText(playingTab) : null)
+            ?? byUrl
             ?? Signed(m.Title) ?? Signed(m.Artist)
             ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
+            ?? anyUrl
             ?? InText(m.Artist) ?? InText(m.Title)
             ?? YouTube;
     }

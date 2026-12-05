@@ -18,6 +18,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **Volume & Launcher**: Prime Video in a browser is recognised by its web address (its tab title does not name it), so it gets Prime's blue instead of YouTube red; the same for the other services.
 - **Volume & Launcher**: a Prime Video stream no longer turns into "Subtitles CC / Entitled" on App Volume when you click on another monitor: the Chrome extension keeps the title it read from the player and no longer takes caption menus or badges for a title.
 - **Volume & Launcher**: F1 TV in Dutch: *F2 Sprintrace* and *Hoofdrace* are now seen as Sprint and Race. F2 and F3 show just the session (*Sprint*), like F1: their logo and colour already say which series it is.
 

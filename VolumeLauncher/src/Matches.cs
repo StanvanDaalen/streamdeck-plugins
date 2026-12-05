@@ -82,6 +82,8 @@ public static class Matches
         name = Regex.Replace(name, @"\((?:live|replay|herhaling|samenvatting|highlights)[^)]*\)", "", RegexOptions.IgnoreCase);
         name = Regex.Replace(name, @"\b(?:live|replay|herhaling|samenvatting|highlights|full match)\b.*$", "", RegexOptions.IgnoreCase);
         name = Regex.Replace(name, @"^\s*\d+\s*[-–:]\s*\d+\s*|\s*\d+\s*[-–:]\s*\d+\s*$|\s+\d+$|^\d+\s+", "");
+        name = Regex.Replace(name, @"\s+(?:kijken|bekijken|live kijken)$|^(?:watch|kijk|bekijk)\s+", "", RegexOptions.IgnoreCase);
+        name = Regex.Replace(name, @"\s+[-–—]\s+(?:Google Chrome|Microsoft\s?Edge|Brave|Opera|Vivaldi)$", "");
         name = name.Trim(' ', '-', '–', '|', ',', '.', '!');
         return name.Length > 40 || name.Split(' ').Length > 5 ? "" : name;
     }

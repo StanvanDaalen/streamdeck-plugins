@@ -75,7 +75,7 @@
 
   // Player menus and badges whose names contain "title" but name no video: the captions menu ("Subtitles CC"),
   // audio tracks, Prime Video's "Entitled" badge.
-  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|untertitel|sous-titres|entitled)/i;
+  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|untertitel|sous-titres|entitled)\b/i;
   const titleText = el => { const t = usable(el?.textContent); return t && !NOT_A_TITLE.test(t) ? t : ''; };
 
   // Prime Video empties or removes its overlay while the controls are hidden, which happens when the window loses
@@ -155,6 +155,8 @@
     const m = navigator.mediaSession?.metadata;
     if (!m || m === ours) return false;
     const title = clean(m.title);
+    // Not a title at all (left behind by an older version of this script: "Subtitles Cc" / "Entitled").
+    if (NOT_A_TITLE.test(title) || NOT_A_TITLE.test(clean(m.artist))) return false;
     const siteName = clean(meta('og:site_name')) || host.replace(/^www\./, '').split('.')[0];
     return title.length > 1 && !new RegExp(`^${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(title)
       && title.toLowerCase() !== host && (clean(m.artist).length > 0 || m.artwork.length > 0);
@@ -397,5 +399,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.4.2'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.4.3'; // to check which version runs in a tab
 })();

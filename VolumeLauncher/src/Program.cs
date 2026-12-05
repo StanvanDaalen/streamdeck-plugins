@@ -48,6 +48,24 @@ internal static class Program
             }));
             return 0;
         }
+        if (Arg("--now-playing") is { } nowOut)
+        {
+            // Diagnostic: what the app reports now, the service, the tidied text and the match found in it.
+            var app = Arg("--app") ?? "chrome";
+            var lines = new List<string>();
+            for (int i = 0; i < 10; i++)
+            {
+                var m = await MediaControl.GetAsync(app);
+                var svc = m == null ? null : StreamingServices.Detect(app, m);
+                var tidy = m != null && svc != null ? StreamingServices.Tidy(StreamingServices.FromTab(app, m, svc), svc) : m;
+                var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray());
+                var clock = match is { } mm ? Matches.Clock(mm.Home, mm.Away) : null;
+                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
+                await Task.Delay(1000);
+            }
+            File.WriteAllLines(nowOut, lines);
+            return 0;
+        }
         if (Arg("--match-test") is { } matchDir)
         {
             // Diagnostic: which clubs titles name, and their match picture (cover, key, backdrop) as PNGs in a folder.

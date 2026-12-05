@@ -878,10 +878,14 @@ internal sealed partial class Plugin
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
         // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
         // the match clock below the clubs ("38'", "45'+2'", "HT", "FT", or the kick-off time).
-        var match = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null
-            ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
-        if (match is { } teams && Matches.Clock(teams.Home, teams.Away) is { } clock)
-            info = info with { Title = $"{teams.Home} v {teams.Away}", Artist = clock };
+        bool sport = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null;
+        var match = sport ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
+        // The site may report no match name at all (Prime Video's player menus), while its tab does: "Chelsea v Liverpool kijken".
+        bool fromTab = false;
+        if (sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido")
+            fromTab = (match = Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray())) != null;
+        if (match is { } teams && Matches.Clock(teams.Home, teams.Away) is var clock && (clock != null || fromTab))
+            info = info with { Title = $"{teams.Home} v {teams.Away}", Artist = clock ?? "" };
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim };
         // Motorsport: the flag of the race weekend's country.
