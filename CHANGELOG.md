@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.82 (2026-12-05)
+
+### New
+
 - **Discord Control**: **Selected calls** (instead of One call) under Join: pick your own calls, from any of your servers, in their own window (click **Selected calls** to open it: tick calls per server, put them in order). In no call the dial lists them with who is in each; a new **Switch call** gesture (long touch by default with Selected calls, or any gesture you choose, also on the Call key) goes to the other call, or with three or more opens a list on the screen to turn through, with **Leave call** at the bottom. A dial set to One call keeps its call.
 - **Discord Control**: **Volume via** under Turning: press and turn sets Discord's volume in the Windows volume mixer (the default, 0-100%), or Discord's own output volume (0-200%).
 - **Better Spotify Dial**: playlists are chosen in their own window: a **Playlists…** button sits right behind every gesture set to Show playlists or Play playlist. The window has your own Spotify playlists to search and add, a link to paste, and the list on the dial in order (up, down, remove). The Playlists section is gone from the settings.
