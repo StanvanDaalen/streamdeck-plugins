@@ -884,7 +884,7 @@ internal sealed partial class Plugin
         bool fromTab = false;
         if (sport && match == null && StreamingServices.IsBrowser(app) && service.Id is "prime" or "viaplay" or "videoland" or "ziggo" or "espn" or "kpn" or "odido")
             fromTab = (match = Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == service).Select(p => p.Title).ToArray())) != null;
-        if (match is { } teams && Matches.Clock(teams.Home, teams.Away) is var clock && (clock != null || fromTab))
+        if (match is { } teams && Matches.Clock(teams.Home, teams.Away, TimeSpan.FromSeconds(G.MatchDelay) + info.BehindLive) is var clock && (clock != null || fromTab))
             info = info with { Title = $"{teams.Home} v {teams.Away}", Artist = clock ?? "" };
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim };
@@ -1393,6 +1393,7 @@ internal sealed partial class Plugin
                 case "rememberVolume": G.RememberVolume = v.GetValue<bool>(); break;
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
+                case "matchDelay": if (int.TryParse(v.ToString(), out int delay)) G.MatchDelay = Math.Clamp(delay, 0, 900); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1490,6 +1491,7 @@ internal sealed partial class Plugin
                 ["rememberVolume"] = G.RememberVolume,
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
+                ["matchDelay"] = G.MatchDelay,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,

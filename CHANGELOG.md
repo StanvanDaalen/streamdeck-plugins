@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 - **Volume & Launcher**: football matches show both clubs' badges on App Volume (side by side as the picture, large on either side with the Picture style, and on the App Key), looked up on TheSportsDB. Works on Prime Video, Viaplay, Videoland, Ziggo GO, ESPN, KPN TV and Odido TV.
+- **Volume & Launcher**: football matches show the score and match clock below the clubs ("1-0 | 43:12", "HT", "FT", or the kick-off time), from ESPN's public scoreboard. Both are shown as far behind as your stream (**Football delay** under Streaming, plus any pausing or rewinding), so a goal never shows before you see it.
 - **Volume & Launcher**: App Volume recognises Ziggo GO, ESPN, KPN TV and Odido TV, with their colour and logo; the Chrome extension also reads what plays on these sites.
 
 ### Improved
