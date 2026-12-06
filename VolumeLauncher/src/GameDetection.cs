@@ -192,6 +192,9 @@ public sealed class GameDetector
 
     public RunningGame? FindById(string id) => Scan(null).GetValueOrDefault(id);
 
+    /// <summary>Every game of the library that has a window open now, by id (one scan for a whole list of games).</summary>
+    public Dictionary<string, RunningGame> FindAll() => Scan(null);
+
     private Dictionary<string, RunningGame> Scan(RunningGame? previous)
     {
         var found = new Dictionary<string, RunningGame>();

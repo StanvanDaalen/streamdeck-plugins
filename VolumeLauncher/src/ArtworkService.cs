@@ -21,13 +21,17 @@ public sealed class ArtworkService
     private readonly GameLibrary _lib;
     public Art NoGame { get; }
 
+    /// <summary>The controller of "No game" in white, as bright as the icons of the other dials (Picture backdrop).</summary>
+    public Bitmap ControllerWhite { get; } = Glyphs.Controller(96, Color.White);
+
     public ArtworkService(GameLibrary lib)
     {
         _lib = lib;
+        // Keys keep the grey controller for "No game"; the dial shows it white like its other icons.
         using var glyph = Glyphs.Controller(96, Color.FromArgb(0x70, 0x70, 0x70));
         NoGame = new Art
         {
-            Id = "none", IconUrl = DataUrl(glyph), BackgroundUrl = DataUrl(Solid(200, 100, Color.Black)),
+            Id = "none", IconUrl = DataUrl(ControllerWhite), BackgroundUrl = DataUrl(Solid(200, 100, Color.Black)),
             Accent = "#FFFFFF", KeyIcon = new Bitmap(glyph),
         };
     }

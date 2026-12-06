@@ -21,6 +21,8 @@ internal sealed class Ctx
     public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
     public int Clicks;
+    /// <summary>Game Volume with My games: which game of the list the dial offers while none of them runs.</summary>
+    public int GamePick;
     /// <summary>Which dial this is (0 = left), for the Look previews on that part of the touch strip background.</summary>
     public int Column;
     /// <summary>Only for a Look preview: the situation it shows (what plays, or that the app is closed).</summary>
@@ -384,8 +386,8 @@ internal sealed partial class Plugin
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
-    /// <summary>What a Game Volume dial looks like: "player" (default), "picture" or "classic" (the old look).</summary>
-    private static string GameStyle(Ctx c) => Str(c, "gameStyle", "player") switch { var s when s is "picture" or "classic" => s, _ => "player" };
+    /// <summary>What a Game Volume dial looks like: "picture" (default), "player" or "classic" (the old look).</summary>
+    private static string GameStyle(Ctx c) => Str(c, "gameStyle", "picture") switch { var s when s is "player" or "classic" => s, _ => "picture" };
 
     /// <summary>
     /// Game Volume in the Player and Picture looks, built like App Volume while nothing plays: the game's icon, its
@@ -413,6 +415,8 @@ internal sealed partial class Plugin
                 Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
             });
             name = DisplayName(fixedGame); status = "Not running";
+            // My games: which one of the list the dial offers, e.g. "Not running · 2/3".
+            if (GameList(c) is { Count: > 1 } list) status += $" · {list.IndexOf(fixedGame) + 1}/{list.Count}";
         }
         else { art = _art.NoGame; name = "No game"; status = "Start a game"; }
         if (game != null || fixedGame != null)
@@ -431,7 +435,8 @@ internal sealed partial class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
-            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = picture ? 0 : game != null ? 1 : 0.6 },
+            // The controller of "No game" is as bright as the icons of the other dials; a chosen game that is not running stays faint.
+            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = picture ? 0 : game != null || fixedGame == null ? 1 : 0.6 },
             ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
@@ -442,7 +447,9 @@ internal sealed partial class Plugin
         {
             // Like Scarlett Switch's Picture: the game's icon large and faint at the right, in the chosen glow.
             var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), game != null || fixedGame != null ? HtmlColor(art.Accent) : null);
-            var backdrop = PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
+            var backdrop = game == null && fixedGame == null
+                ? PictureArt.Backdrop("game|none", _art.ControllerWhite, null, glow, false)
+                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
             items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
         }
         else items["base"] = Base(c);
@@ -850,6 +857,7 @@ internal sealed partial class Plugin
         "window" => ToggleWindow(c),
         "close" => CloseTarget(c),
         "favorite" => GoToFavorite(c),
+        "nextgame" => NextGame(c),
         "playpause" or "next" or "previous" => RunMedia(c, action),
         "fullscreen" => ToggleFullscreen(c),
         _ => Task.CompletedTask,
@@ -899,15 +907,60 @@ internal sealed partial class Plugin
 
     // ---------- the game a Game Volume dial controls: its chosen game, or the game in front ----------
 
-    private string FixedId(Ctx c) => c.Action == GameAction ? Str(c, "gameId", "") : "";
+    /// <summary>The Game choice "My games": the dial uses its own list of games, in the user's order (setting gameList).</summary>
+    private const string ListChoice = "@list";
 
-    private GameEntry? FixedEntry(Ctx c) => FixedId(c) is { Length: > 0 } id ? _library.Entries.FirstOrDefault(e => e.Id == id) : null;
+    private string FixedId(Ctx c) => c.Action == GameAction && Str(c, "gameId", "") is var id && id != ListChoice ? id : "";
 
+    /// <summary>The games of this dial's own list, in the user's order; empty when Game is not "My games".</summary>
+    private List<GameEntry> GameList(Ctx c)
+    {
+        if (c.Action != GameAction || Str(c, "gameId", "") != ListChoice) return new();
+        return Str(c, "gameList", "").Split('|', StringSplitOptions.RemoveEmptyEntries).Distinct()
+            .Select(id => _library.Entries.FirstOrDefault(e => e.Id == id)).OfType<GameEntry>().ToList();
+    }
+
+    /// <summary>
+    /// The game the dial shows while it does not run: the chosen game, or with My games the one of the list the dial
+    /// offers now (Next game in my list steps through them).
+    /// </summary>
+    private GameEntry? FixedEntry(Ctx c)
+    {
+        if (FixedId(c) is { Length: > 0 } id) return _library.Entries.FirstOrDefault(e => e.Id == id);
+        var list = GameList(c);
+        return list.Count == 0 ? null : list[Math.Abs(c.GamePick) % list.Count];
+    }
+
+    /// <summary>
+    /// The running game the dial controls: the chosen game, the first game of My games that runs (in the user's order),
+    /// or the game in front. My games without any game in it works like Current game.
+    /// </summary>
     private RunningGame? DialGame(Ctx c)
     {
         var id = FixedId(c);
-        if (id.Length == 0) return _game;
-        return _game?.Entry.Id == id ? _game : _detector.FindById(id);
+        if (id.Length > 0) return _game?.Entry.Id == id ? _game : _detector.FindById(id);
+        var list = GameList(c);
+        if (list.Count == 0) return _game;
+        Dictionary<string, RunningGame>? running = null;
+        foreach (var e in list)
+        {
+            if (_game?.Entry.Id == e.Id) return _game;
+            running ??= _detector.FindAll();
+            if (running.TryGetValue(e.Id, out var g)) return g;
+        }
+        return null;
+    }
+
+    /// <summary>My games: offer the next game of the list while none of them runs.</summary>
+    private async Task NextGame(Ctx c)
+    {
+        var list = GameList(c);
+        if (list.Count < 2) { await ShowOverlay(c, list.Count == 0 ? "No games in list" : "Only one game"); return; }
+        if (DialGame(c) != null) { await ShowOverlay(c, "Game running"); return; }
+        if (FixedEntry(c) is { } now) c.GamePick = list.IndexOf(now);
+        c.GamePick = (c.GamePick + 1) % list.Count;
+        c.LastJson = null;
+        await RenderDial(c);
     }
 
     private void RememberVolume(Ctx c, float volume)
@@ -1193,7 +1246,7 @@ internal sealed partial class Plugin
 
     private string? FavoriteKey(Ctx c)
     {
-        if (c.Action == GameAction) return FixedId(c) is { Length: > 0 } id ? id : _game?.Entry.Id;
+        if (c.Action == GameAction) return FixedId(c) is { Length: > 0 } id ? id : GameList(c).Count > 0 ? DialGame(c)?.Entry.Id ?? FixedEntry(c)?.Id : _game?.Entry.Id;
         var app = Str(c, "app", "");
         return app.Length > 0 ? "app:" + app.ToLowerInvariant() : null;
     }
@@ -1583,7 +1636,7 @@ internal sealed partial class Plugin
             {
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1642,6 +1695,10 @@ internal sealed partial class Plugin
             }
         }
 
+        // Choosing My games: a tap on the screen steps through the list, unless the touch screen or a press already does something else.
+        if (p["gameId"]?.GetValue<string>() == ListChoice && Gesture(c, "tapAction") == "dial"
+            && !new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "touchHoldAction" }.Any(g => Gesture(c, g) == "nextgame"))
+            c.Settings["tapAction"] = "nextgame";
         if (library) ReloadLibrary();
         if (p.Count > 0) SettingsStore.MarkDirty();
         if (perAction)
@@ -1705,7 +1762,8 @@ internal sealed partial class Plugin
                 ["startFavorite"] = G.StartOnFavorite,
                 ["favorite"] = FavoriteKey(c) is { } fav && G.Favorites.TryGetValue(fav, out var favValue) ? (int)Math.Round(favValue * 100) : null,
                 ["gameId"] = Str(c, "gameId", ""),
-                ["favoriteFor"] = c.Action == GameAction ? (FixedEntry(c) is { } fixedGame ? DisplayName(fixedGame) : _game != null ? DisplayName(_game) : null) : (Str(c, "app", "") is { Length: > 0 } dialApp ? AppName(dialApp, _knownAppExe.GetValueOrDefault(dialApp) ?? G.AppExes.GetValueOrDefault(dialApp)) : null),
+                ["gameList"] = Str(c, "gameList", ""),
+                ["favoriteFor"] = c.Action == GameAction ? (DialGame(c) is { } dialGame ? DisplayName(dialGame) : FixedEntry(c) is { } fixedGame ? DisplayName(fixedGame) : null) : (Str(c, "app", "") is { Length: > 0 } dialApp ? AppName(dialApp, _knownAppExe.GetValueOrDefault(dialApp) ?? G.AppExes.GetValueOrDefault(dialApp)) : null),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["app"] = Str(c, "app", ""),
