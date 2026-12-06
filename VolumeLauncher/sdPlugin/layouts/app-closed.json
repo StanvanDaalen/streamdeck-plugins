@@ -11,6 +11,7 @@
         100
       ],
       "zOrder": 100
-    }
+    },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101 }
   ]
 }

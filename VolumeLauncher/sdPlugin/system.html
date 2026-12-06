@@ -217,7 +217,7 @@ const RESET_QUESTIONS = {
 };
 
 // The System Volume Look window: what it shows (see look.html).
-const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'ring', 'size'];
 const SYSTEM_LOOK = [
   { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch; Tiles shows them as two tiles like Discord Control's, which slide up to show the volume while you turn. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
     { key: 'systemStyle', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player'], ['classic', 'Classic']] },
@@ -231,6 +231,8 @@ const SYSTEM_LOOK = [
     { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in app color', show: d => d.featureMedia },
     { key: 'accentTimeline', type: 'check', text: 'Timeline in app color', show: d => d.featureMedia },
     { key: 'accentLogo', type: 'check', text: 'Small app logo', show: d => d.featureMedia } ] },
+  { title: 'Color ring', tip: "A ring around the dial in the color of what plays (Spotify green, Netflix red, …) or of the app itself, so you see at a glance which dial is which. Without anything playing: white; Side by side and Tiles get one ring per tile, full on the device in use. Off, or a color of your own.", rows: [
+    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'App color'], ['off', 'Off']] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];

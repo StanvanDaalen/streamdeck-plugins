@@ -167,6 +167,8 @@
     <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
   <div class="row lookOpt" id="displayRow"><span class="lbl">Logo</span><div class="seg" data-group="display">
     <button value="icon">Icon</button><button value="background">Background</button></div></div>
+<div class="row gameOnly" id="ringRow"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A ring around the dial in the game's own color, so you see at a glance which dial is which. Off, or a color of your own.</span></span></span><div class="seg" data-group="ring">
+    <button value="app">Game color</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
 <div class="row gameOnly" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, the game's own color or a color you pick.</span></span></span><div class="seg" data-group="glow">
     <button value="off">Off</button><button value="white">White</button><button value="auto">Game color</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row lookOpt" id="themeRow"><span class="lbl">Bar</span><div class="seg" data-group="theme">
@@ -264,7 +266,7 @@ const RESET_QUESTIONS = {
 };
 
 // The App Volume Look window: what it shows (see look.html).
-const APP_LOOK_KEYS = ['titleMode', 'customTitle', 'mediaStyle', 'idleStyle', 'display', 'theme', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const APP_LOOK_KEYS = ['titleMode', 'customTitle', 'mediaStyle', 'idleStyle', 'display', 'theme', 'accentPlay', 'accentTimeline', 'accentLogo', 'ring', 'size'];
 const APP_LOOK = [
   { title: 'Title', tip: "The app's name, or your own text.", rows: [
     { key: 'titleMode', label: 'Title', type: 'seg', options: [['app', 'Name'], ['custom', 'Custom text']] },
@@ -278,6 +280,8 @@ const APP_LOOK = [
     { key: 'idleStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture'], ['classic', 'Classic']] },
     { key: 'display', label: 'Logo', type: 'seg', options: [['icon', 'Icon'], ['background', 'Background']], show: d => d.idleStyle === 'classic' },
     { key: 'theme', label: 'Bar', type: 'seg', options: [['standard', 'White'], ['game', 'App color']], show: d => d.idleStyle === 'classic' } ] },
+  { title: 'Color ring', tip: "A ring around the dial in the color of what plays (Spotify green, Netflix red, …) or of the app itself, so you see at a glance which dial is which. A closed app has it faint. Off, or a color of your own.", rows: [
+    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'App color'], ['off', 'Off']] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
@@ -323,6 +327,9 @@ function apply(p) {
   const ownGlow = p.glow && p.glow.startsWith('#');
   $('glowColor').classList.toggle('on', !!ownGlow);
   if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+  const ownRing = p.ring && p.ring.startsWith('#');
+  $('ringColor').classList.toggle('on', !!ownRing);
+  if (ownRing && document.activeElement !== $('ringColor')) $('ringColor').value = p.ring.toLowerCase();
 
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
@@ -381,6 +388,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
 // All dials: every dial of your plugins takes the size shown here.
+$('ringColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="ring"] button').forEach(b => b.classList.remove('on')); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])

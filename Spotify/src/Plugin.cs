@@ -60,6 +60,7 @@ internal sealed partial class Plugin
         ["touchHold"] = "showPlaylists",
         ["volumeOf"] = "spotify",
         ["look"] = "picture",
+        [PanelArt.RingKey] = "app",
         // Look → Size is not here: DialSize decides it (this dial's own choice or "All dials"), Panel by default.
     };
 
@@ -969,10 +970,17 @@ internal sealed partial class Plugin
     /// title (the small Spotify logo sits after the artist, the shorter line); check before the artist;
     /// artist in green; or nothing.
     /// </summary>
+    private const string SpotifyRing = "#1DB954";
+
+    /// <summary>Look → Color ring: Spotify green (the default), off or your own color.</summary>
+    private static string? RingColor(Ctx c) => PanelArt.RingColor(Str(c, PanelArt.RingKey), SpotifyRing);
+
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
     {
         var mark = Str(c, "likedMark");
         if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "off")) mark = "ring";
+        // With the color ring on, a ring says "this is Spotify", not "liked": the liked song gets the badge (a green heart) then.
+        if (mark == "ring" && RingColor(c) != null) mark = "badge";
         const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
         var text = items.TryGetValue(textKey, out var t) ? (string?)t["value"] ?? "" : "";
@@ -1096,6 +1104,8 @@ internal sealed partial class Plugin
                 break;
         }
         AddLikedMark(c, items, look, v.Liked && hasTrack);
+        // Look → Color ring: Spotify green around the dial (faint while Spotify is closed), your own color, or none.
+        items["ring"] = new() { ["value"] = PanelArt.Ring(RingColor(c), DialSize.IsPanel(c.Settings), v.Running ? 1f : 0.4f) };
         return (layout, items);
     }
 }

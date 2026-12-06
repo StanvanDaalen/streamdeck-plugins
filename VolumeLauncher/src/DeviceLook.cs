@@ -94,19 +94,19 @@ internal static class DeviceLook
     public sealed record SideInfo(bool Headphones, string? IconFile, string? LogoFile);
 
     /// <summary>The split Picture: headphones left, speakers right; <paramref name="active"/> 0 left, 1 right, -1 neither.</summary>
-    public static string Split(ArtworkService art, string key, SideInfo? left, SideInfo? right, int active, Color? glow, bool dim, float level, bool full = false)
+    public static string Split(ArtworkService art, string key, SideInfo? left, SideInfo? right, int active, Color? glow, bool dim, float level, bool full = false, string? ring = null)
     {
         // A side without a device still shows its default icon (headphones left, speakers right).
         PictureArt.Side Side(SideInfo? s, bool headphones) => s == null ? new PictureArt.Side(Glyph(headphones), null) : new PictureArt.Side(Icon(art, s.Headphones, s.IconFile), Existing(s.LogoFile));
         var id = $"{key}|{Existing(left?.IconFile)}|{Existing(right?.IconFile)}|{left != null}|{right != null}";
-        return PictureArt.Split(id, Side(left, true), Side(right, false), active, glow, dim, level, full);
+        return PictureArt.Split(id, Side(left, true), Side(right, false), active, glow, dim, level, full, ring);
     }
 
     /// <summary>The Tiles picture: headphones left, speakers right, with their names; <paramref name="up"/> 0 at rest, 1 while turning.</summary>
-    public static string Tiles(ArtworkService art, string key, SideInfo left, SideInfo right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null)
+    public static string Tiles(ArtworkService art, string key, SideInfo left, SideInfo right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null, string? ring = null)
     {
         var id = $"{key}|{Existing(left.IconFile)}|{Existing(right.IconFile)}";
         return PictureArt.Tiles(id, new PictureArt.Side(Icon(art, left.Headphones, left.IconFile), Existing(left.LogoFile)),
-            new PictureArt.Side(Icon(art, right.Headphones, right.IconFile), Existing(right.LogoFile)), leftName, rightName, active, glow, dim, level, full, up, seam);
+            new PictureArt.Side(Icon(art, right.Headphones, right.IconFile), Existing(right.LogoFile)), leftName, rightName, active, glow, dim, level, full, up, seam, ring);
     }
 }

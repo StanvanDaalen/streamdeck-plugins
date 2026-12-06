@@ -153,6 +153,64 @@ internal static class PanelArt
         using (var b = new Bitmap(path)) return new Bitmap(b);
     }
 
+    // ---------- Color ring (Look → Color ring), the same in every plugin and in Discord Control ----------
+
+    /// <summary>The setting: "app" (the app's own color, the default), "off" or "#RRGGBB".</summary>
+    public const string RingKey = "ring";
+
+    /// <summary>The ring's color for a dial: null when off; your own color; else <paramref name="appColor"/> (null: no ring).</summary>
+    public static string? RingColor(string? setting, string? appColor)
+    {
+        if (setting == "off") return null;
+        if (setting is { Length: 7 } own && own[0] == '#') return own;
+        return appColor;
+    }
+
+    /// <summary>
+    /// A ring on the very edge of <paramref name="r"/> (dial pixels) with its rounded shape: a 2 px line in the color,
+    /// no glow, its outer side a hair past the edge so nothing of the picture shows outside it. A tile not chosen gets it at 40%.
+    /// </summary>
+    public static void DrawRing(Graphics g, RectangleF r, float radius, Color color, float opacity = 1f)
+    {
+        var smoothing = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var line = new RectangleF(r.X + 0.8f, r.Y + 0.8f, r.Width - 1.6f, r.Height - 1.6f);
+        using var path = Rounded(line, Math.Max(1, radius - 0.8f));
+        using var pen = new Pen(Color.FromArgb((int)(255 * opacity), color), 2f) { LineJoin = LineJoin.Round };
+        g.DrawPath(pen, path);
+        g.SmoothingMode = smoothing;
+    }
+
+    private static readonly Dictionary<string, string> Rings = new();
+
+    /// <summary>The ring as a picture for a full-screen layout item (400x200, twice the screen): around the panel (Size
+    /// Panel, radius 6) or the whole screen (Full, radius 8). Empty when <paramref name="color"/> is null.</summary>
+    public static string Ring(string? color, bool panel, float opacity = 1f)
+    {
+        if (color == null) return "";
+        var key = $"{color}|{panel}|{opacity:0.00}";
+        lock (Rings) if (Rings.TryGetValue(key, out var hit)) return hit;
+        string url;
+        try
+        {
+            var c = ColorTranslator.FromHtml(color);
+            using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                g.ScaleTransform(2, 2);
+                if (panel) DrawRing(g, new RectangleF(X, Y, W, H), Radius, c, opacity);
+                else DrawRing(g, new RectangleF(0, 0, 200, 100), 8, c, opacity);
+            }
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            url = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+        }
+        catch (Exception e) { Log("ring: " + e.Message); url = ""; }
+        lock (Rings) { if (Rings.Count > 32) Rings.Clear(); Rings[key] = url; }
+        return url;
+    }
+
     private static readonly Dictionary<string, (DateTime At, Bitmap? Seam)> Seams = new();
 
     /// <summary>

@@ -18,7 +18,7 @@ internal sealed partial class Plugin
     /// <summary>The settings the Look window may try; anything else in a draft is ignored.</summary>
     private static readonly HashSet<string> LookFields = new()
     {
-        "look", "accentPlay", "accentTimeline", "accentLogo", "accentLogoColor", "likedMark", "size",
+        "look", "accentPlay", "accentTimeline", "accentLogo", "accentLogoColor", "likedMark", "ring", "size",
     };
 
     /// <summary>Something that plays, for the previews while Spotify plays nothing.</summary>

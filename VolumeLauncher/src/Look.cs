@@ -20,7 +20,7 @@ internal sealed partial class Plugin
     private static readonly HashSet<string> LookFields = new()
     {
         "titleMode", "customTitle", "mediaStyle", "idleStyle", "systemStyle", "pictureLayout", "display", "theme", "glow", "glowLevel",
-        "accentPlay", "accentTimeline", "accentLogo", "showAdapter", "featureMedia", "size",
+        "accentPlay", "accentTimeline", "accentLogo", "showAdapter", "featureMedia", "size", "ring",
     };
 
     private sealed class Capture

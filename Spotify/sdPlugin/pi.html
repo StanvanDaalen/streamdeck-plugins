@@ -178,7 +178,7 @@ const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', '
 // Keep in step with Defaults in Plugin.cs. Dials set up before settings version 2 got the old values written in.
 const DEFAULTS = { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'repeat', pressClickHold: 'none',
                    touch: 'shuffle', touch2: 'like', touchHold: 'showPlaylists',
-                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'picture', likedMark: 'ring' };
+                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'picture', likedMark: 'ring', ring: 'app' };
 // Look → Size comes from the plugin: this dial's own choice, or the one set with All dials (shared by your plugins).
 let dialSize = 'panel';
 // Older versions stored one choice in "accent"; it is the starting point until a box is ticked. New dials: all on.
@@ -330,7 +330,7 @@ $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.targ
 // Reset per part. Two clicks, so a stray click changes nothing.
 const CONTROL_KEYS = [...GESTURES, ...GESTURES.map(g => g + 'Playlist'), 'playlistUri',
                       'preferVolume', 'volumeOf', 'volumeStep', 'seekStep', 'pressRotate'];
-const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'size', 'sizeAt'];
+const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'ring', 'size', 'sizeAt'];
 function resetPart(what) {
   const keys = what === 'controls' ? CONTROL_KEYS : what === 'look' ? LOOK_KEYS : what === 'all' ? [...CONTROL_KEYS, ...LOOK_KEYS] : [];
   if (keys.length) {
@@ -369,7 +369,7 @@ $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.tar
 
 // Look: the Look window (look.html, shared with Volume & Launcher) shows the options with previews the plugin draws;
 // only Apply changes the dial. It talks to this panel through lookwindow.js.
-const LOOK_KEYS_EDITED = ['look', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'size'];
+const LOOK_KEYS_EDITED = ['look', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'ring', 'likedMark', 'size'];
 const LOOK_SCHEMA = [
   { title: 'Style', tip: 'Picture: the cover across the whole screen. Player: like the official Spotify dial, the cover small at the left.', rows: [
     { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']] } ] },
@@ -378,14 +378,17 @@ const LOOK_SCHEMA = [
     { key: 'accentTimeline', type: 'check', text: 'Timeline in Spotify green' },
     { key: 'accentLogo', type: 'check', text: 'Small Spotify logo' },
     { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo } ] },
-  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Green ring: Player around the cover, Picture around the whole picture. Badge, dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
-    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']] } ] },
+  { title: 'Color ring', tip: 'A ring around the dial in Spotify green, so you see at a glance which dial is which (as on your other dials); faint while Spotify is closed. Off, or a color of your own. With the color ring on, a liked song shows with the badge instead of a ring.', rows: [
+    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'Spotify green'], ['off', 'Off']] } ] },
+  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Green ring (only with the color ring off): Player around the cover, Picture around the whole picture. Badge (a green heart), dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
+    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], show: d => d.ring === 'off' },
+    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], show: d => d.ring !== 'off' } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
 function lookSettings() {
   return { look: value('look'), accentPlay: indicator('accentPlay'), accentTimeline: indicator('accentTimeline'), accentLogo: indicator('accentLogo'),
-           accentLogoColor: !!settings.accentLogoColor, likedMark: value('likedMark'), size: dialSize };
+           accentLogoColor: !!settings.accentLogoColor, ring: value('ring'), likedMark: value('ring') !== 'off' && value('likedMark') === 'ring' ? 'badge' : value('likedMark'), size: dialSize };
 }
 LookWindow.setup({
   button: $('editLook'), keys: LOOK_KEYS_EDITED, schema: LOOK_SCHEMA,

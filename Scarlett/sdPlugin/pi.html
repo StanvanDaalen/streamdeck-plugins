@@ -118,6 +118,8 @@
     <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
   <div class="row pictureOnly"><span class="lbl">Shows<span class="info" tabindex="0">i<span class="tip"><div><span>Active</span><span>Only the output in use</span></div><div><span>Side by side</span><span>Headphones left, speakers right; the one in use is bright. Tap a side to switch to it</span></div><div><span>Tiles</span><span>The two as large squares with their names. Turning the dial slides them up and shows the volume below. Tap a tile to switch to it</span></div></span></span></span><div class="seg" data-group="pictureLayout">
     <button value="one">Active</button><button value="both">Side by side</button><button value="tiles">Tiles</button></div></div>
+  <div class="row dialOnly" id="ringRow"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A ring around the dial in Focusrite red, so you see at a glance which dial is which; with Side by side or Tiles one per tile, full on the output in use. Off, or a color of your own.</span></span></span><div class="seg" data-group="ring">
+    <button value="app">Focusrite red</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
   <div class="row pictureOnly"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow behind the icon or logo of the Picture style: none, white, Scarlett red or a color you pick.</span></span></span><div class="seg" data-group="glow">
     <button value="off">Off</button><button value="white">White</button><button value="#E4002B">Red</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row sub pictureOnly" id="glowLevelRow"><span class="lbl">Strength</span><div class="seg" data-group="glowLevel">
@@ -236,6 +238,10 @@ function apply(p) {
   const ownGlow = p.glow && p.glow.startsWith('#') && p.glow.toUpperCase() !== '#E4002B';
   $('glowColor').classList.toggle('on', !!ownGlow);
   if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+  const ownRing = p.ring && p.ring.startsWith('#');
+  $('ringColor').classList.toggle('on', !!ownRing);
+  if (ownRing && document.activeElement !== $('ringColor')) $('ringColor').value = p.ring.toLowerCase();
+  $('ringRow').classList.toggle('hide', !p.encoder);
   document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', !p.encoder || p.look !== 'picture'));
   $('glowLevelRow').classList.toggle('hide', !p.encoder || p.look !== 'picture' || p.glow === 'off');
   for (const k of PICKS) DevicePick.show('pick-' + k, p[k], p[k + 'Thumb']);
@@ -249,6 +255,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+$('ringColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="ring"] button').forEach(b => b.classList.remove('on')); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 for (const k of ['speakersName', 'headphonesName'])

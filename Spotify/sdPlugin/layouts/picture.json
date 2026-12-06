@@ -280,6 +280,7 @@
       "value": "imgs/liked-dot.svg",
       "opacity": 0,
       "zOrder": 18
-    }
+    },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101 }
   ]
 }

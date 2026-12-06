@@ -532,8 +532,18 @@ internal sealed class Plugin
             ["artist"] = new() { ["value"] = artist },
         };
         foreach (var (k, v) in VolumeRow(ready, hp)) items[k] = v;
+        AddRing(c, items, ready);
         await SendChanged(c, items);
     }
+
+    private const string FocusriteRed = "#CC2128";
+
+    /// <summary>Look → Color ring: Focusrite red (the default), off or your own color.</summary>
+    private static string? RingColor(Ctx c) => PanelArt.RingColor(Str(c, PanelArt.RingKey, "app"), FocusriteRed);
+
+    /// <summary>The color ring over the whole dial (Picture with one device, Player, Classic); faint while the Scarlett is offline.</summary>
+    private static void AddRing(Ctx c, Dictionary<string, JsonObject> items, bool ready) =>
+        items["ring"] = new() { ["value"] = PanelArt.Ring(RingColor(c), InPanel(c), ready ? 1f : 0.4f) };
 
     /// <summary>The glow chosen under Look (white by default) and its strength.</summary>
     private static (Color? Color, float Level) GlowOf(Ctx c, bool ready, string? glow = null, string? level = null)
@@ -563,6 +573,7 @@ internal sealed class Plugin
             ["artist"] = new() { ["value"] = artist },
         };
         foreach (var (k, v) in VolumeRow(ready, hp)) items[k] = v;
+        AddRing(c, items, ready);
         await SendChanged(c, items);
     }
 
@@ -579,7 +590,7 @@ internal sealed class Plugin
         var backdrop = DeviceLook.Split(_art, "scarlett",
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
             new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
-            !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c));
+            !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), RingColor(c));
         JsonObject Text(string value, bool on) => new() { ["value"] = value, ["color"] = on ? Standard : "#8C8C8C" };
         var items = new Dictionary<string, JsonObject>
         {
@@ -621,7 +632,7 @@ internal sealed class Plugin
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
             new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
             Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up,
-            InPanel(c) ? PanelArt.Seam("com.stan.scarlett.") : null);
+            InPanel(c) ? PanelArt.Seam("com.stan.scarlett.") : null, RingColor(c));
         // Not cut to the panel: the two tiles are the panels, with your background's own seam between them.
         var items = new Dictionary<string, JsonObject> { ["backdrop"] = new() { ["value"] = backdrop } };
         bool shown = c.Up >= 1;
@@ -678,7 +689,7 @@ internal sealed class Plugin
     {
         var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", null);
         return DeviceLook.Tiles(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null),
-            "DT 1990 Pro", "Yamaha HS5", headphones ? 0 : 1, color, false, strength, full, up, full ? null : PanelArt.Seam("com.stan.scarlett."));
+            "DT 1990 Pro", "Yamaha HS5", headphones ? 0 : 1, color, false, strength, full, up, full ? null : PanelArt.Seam("com.stan.scarlett."), FocusriteRed);
     }
 
     internal string SplitTest(bool headphones, string? logo, string? glow, string? level)
@@ -705,6 +716,7 @@ internal sealed class Plugin
             ["value"] = new JsonObject { ["value"] = vol < 0 ? "" : muted ? "Mute" : $"{vol}%", ["color"] = Standard },
             ["indicator"] = new JsonObject { ["value"] = Math.Max(vol, 0), ["bar_fill_c"] = muted ? MutedBar : Standard },
             ["base"] = Base(c),
+            ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(RingColor(c), InPanel(c), ready ? 1f : 0.4f) },
         };
         var state = payload.ToJsonString() + art.Id;
         if (state == c.LastJson) return;
@@ -735,13 +747,13 @@ internal sealed class Plugin
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
-            string[] look = { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle" };
+            string[] look = { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
         if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings); _dialSizeSeen = DialSize.Version; await RenderAll(); }
-        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -787,6 +799,7 @@ internal sealed class Plugin
                 ["logoSpeakersThumb"] = DeviceLook.LogoThumb(LogoFile(c, false)),
                 ["logoHeadphonesThumb"] = DeviceLook.LogoThumb(LogoFile(c, true)),
                 ["glow"] = Str(c, PictureArt.GlowKey, "white"),
+                [PanelArt.RingKey] = Str(c, PanelArt.RingKey, "app"),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
