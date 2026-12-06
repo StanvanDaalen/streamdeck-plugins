@@ -48,21 +48,6 @@
   .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
   .sumState.ok { color: #1ED760; }
   ol.muted { padding-left: 18px; } ol.muted li { margin: 3px 0; }
-  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
-  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
-  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
-  .reset { min-width: 0; }
-  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  /* Reset buttons in red, so they stand apart from the settings. */
-  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
-  button.reset:hover { color: #ff9b91; background: #3a2421; }
-  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
-  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
-  .confirmBox div { display: flex; gap: 6px; }
-  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  #resetYes:hover { background: #a3372f; }
   /* Help rows: one line per item, with a thin line between them. */
   .tip div { display: flex; gap: 10px; padding: 4px 0; }
   .tip div + div { border-top: 1px solid #333; }
@@ -81,8 +66,6 @@
   .side { margin-left: 6px; flex: none; }
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
-  .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
-  .lookSummary { flex: 1; min-width: 0; color: #9a9a9a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -115,25 +98,10 @@
   <div class="row"><label for="touch2">Double tap</label><select id="touch2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action sides"></select></div>
   </div>
-    <div class="sectionReset"><button class="reset" data-what="controls" title="Turn the dial, press the dial and touch the screen of this dial">Reset controls</button></div>
   </details>
 
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
-  <div class="lookrow"><button id="editLook">Open look editor…</button><span class="lookSummary" id="lookSummary"></span><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
-
-  <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
-  <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
-  <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
-    <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
-  </details>
-
-  <div class="dialReset" id="secDefaults">
-  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><button class="reset" data-what="playlists" title="Empties the list (all dials); Liked Songs stays">Reset playlists</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>All of the above; the login stays</span></div><div><span>Reset playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
-  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
-    <p id="resetQuestion"></p>
-    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
-  </div>
-  </div>
+  <div class="lookrow"><button id="editLook">Edit look</button></div>
 
   <details id="accountBox" class="section"><summary><span class="sumTitle">Spotify login</span><span class="sumState" id="accountSummary">· off</span></summary>
   <div class="row"><span class="lbl">Use login</span><div class="seg" id="account">
@@ -261,9 +229,6 @@ function render() {
   (turnVol ? $('turnRow') : holdVol ? $('holdRow') : $('volumeOfRow')).append($('volumeStep'));
   $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('volumeOf')));
   LookWindow.settings(lookSettings());
-  $('duck').checked = !!globalSettings.duck;
-  $('duckRow').classList.toggle('hide', !globalSettings.duck);
-  $('duckPercent').value = String(globalSettings.duckPercent ?? 40);
 
   // Account
   $('account').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (accountOn() ? '1' : '0')));
@@ -328,42 +293,6 @@ for (const k of GESTURES)
   $(k).addEventListener('change', e => { settings[k] = e.target.value; save(); });
 $('preferVolume').addEventListener('change', e => { settings.preferVolume = e.target.value === '1'; save(); });
 $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.target.value; save(); });
-// Reset per part. Two clicks, so a stray click changes nothing.
-const CONTROL_KEYS = [...GESTURES, ...GESTURES.map(g => g + 'Playlist'), 'playlistUri',
-                      'preferVolume', 'volumeOf', 'volumeStep', 'seekStep', 'pressRotate'];
-const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'ring', 'size', 'sizeAt'];
-function resetPart(what) {
-  const keys = what === 'controls' ? CONTROL_KEYS : what === 'look' ? LOOK_KEYS : what === 'all' ? [...CONTROL_KEYS, ...LOOK_KEYS] : [];
-  if (keys.length) {
-    for (const k of keys) delete settings[k];
-    settings.defaults = 3; // keeps the plugin from writing older defaults back (Player style, pre-1.4.1 controls)
-    save();
-  }
-  const global = {};
-  if (what === 'gaming' || what === 'all') { global.duck = false; global.duckPercent = 40; }
-  if (what === 'playlists' || what === 'all') global.playlists = [];
-  if (Object.keys(global).length) { Object.assign(globalSettings, global); saveGlobal(); }
-}
-const RESET_QUESTIONS = {
-  controls: 'Reset what turning, pressing and touching do to the suggested settings?',
-  gaming: 'Turn off lowering Spotify while gaming? This applies to all Spotify dials.',
-  playlists: 'Remove all playlists from the list? This applies to all Spotify dials; Liked Songs stays.',
-  look: "Reset this dial's look to the suggested settings?",
-  all: 'Reset all settings to the suggested defaults? This also empties the playlist list and resets Gaming for all Spotify dials. Your Spotify login stays.',
-};
-let resetWhat = null;
-function askReset(what) {
-  resetWhat = what;
-  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
-  $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
-  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
-  if (at) at.parentElement.after($('resetConfirm'));
-  $('resetConfirm').classList.toggle('hide', !what);
-}
-for (const b of document.querySelectorAll('button.reset'))
-  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
-$('resetNo').addEventListener('click', () => askReset(null));
-$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) resetPart(w); });
 $('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.volumeOf = b.value; save(); }));
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
@@ -371,17 +300,35 @@ $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.tar
 // Look: the Look window (look.html, shared with Volume & Launcher) shows the options with previews the plugin draws;
 // only Apply changes the dial. It talks to this panel through lookwindow.js.
 const LOOK_KEYS_EDITED = ['look', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'ring', 'likedMark', 'size'];
+const GREEN = '#1DB954';
+// The Liked mark choices, each a small cover (and a title line) with the mark as the dial shows it.
+const COVER = '<rect x="8" y="3" width="14" height="14" rx="2" fill="#6a6a6a"/>';
+const LIKED = {
+  ring: `<svg viewBox="0 0 30 20">${COVER}<rect x="6.5" y="1.5" width="17" height="17" rx="3" fill="none" stroke="${GREEN}" stroke-width="1.6"/></svg>`,
+  badge: `<svg viewBox="0 0 30 20">${COVER}<path d="M21 18.2l-3.4-3.2a2 2 0 0 1 3.4-2.2 2 2 0 0 1 3.4 2.2z" fill="${GREEN}" stroke="#2d2d2d" stroke-width=".8"/></svg>`,
+  dot: `<svg viewBox="0 0 30 20">${COVER}<circle cx="21.5" cy="4.5" r="2.8" fill="${GREEN}" stroke="#2d2d2d" stroke-width=".8"/></svg>`,
+  check: `<svg viewBox="0 0 30 20"><path d="M4 10.5l2.6 2.6L11.5 7.5" fill="none" stroke="${GREEN}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="9" width="12" height="2.5" rx="1.2" fill="#9a9a9a"/></svg>`,
+  artist: `<svg viewBox="0 0 30 20"><rect x="5" y="5" width="20" height="3" rx="1.5" fill="#d8d8d8"/><rect x="5" y="12" width="14" height="3" rx="1.5" fill="${GREEN}"/></svg>`,
+  off: `<svg viewBox="0 0 30 20">${COVER}</svg>`,
+};
 const LOOK_SCHEMA = [
   { title: 'Style', tip: 'Picture: the cover across the whole screen. Player: like the official Spotify dial, the cover small at the left.', rows: [
     { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']] } ] },
   { title: 'Color', tip: 'How you tell this dial apart from your other media dials. Color ring: a line on the edge in Spotify green; faint while Spotify is closed. App indicator: the play button, timeline and logo in Spotify green. Liked mark: how a song in your Liked Songs shows (needs the Spotify login); Ring around the cover or picture, not together with the color ring (then the Badge, a green heart); Dot: on the corner or after the title; Check: before the artist.', rows: [
     { key: 'ring', label: 'Color ring', type: 'check', text: 'Ring around the dial in Spotify green', on: 'app', off: 'off',
       set: d => { if (d.ring !== 'off' && d.likedMark === 'ring') d.likedMark = 'badge'; } },
-    { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in Spotify green' },
-    { key: 'accentTimeline', type: 'check', text: 'Timeline in Spotify green' },
-    { key: 'accentLogo', type: 'check', text: 'Small Spotify logo' },
-    { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo },
-    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], disabled: d => d.ring !== 'off' ? ['ring'] : [] } ] },
+    { label: 'App indicator', type: 'icons', items: [
+      { key: 'accentPlay', title: 'Play button in Spotify green', svg: LookWindow.icon.play(GREEN) },
+      { key: 'accentTimeline', title: 'Timeline in Spotify green', svg: LookWindow.icon.timeline(GREEN) },
+      // The small logo: white or green, one of the two (or neither).
+      { key: 'accentLogo', title: 'Small Spotify logo in white', svg: LookWindow.icon.spotify('#E6E6E6'),
+        get: d => !!d.accentLogo && !d.accentLogoColor, flip: d => { const on = d.accentLogo && !d.accentLogoColor; d.accentLogo = !on; d.accentLogoColor = false; } },
+      { key: 'accentLogoColor', title: 'Small Spotify logo in green', svg: LookWindow.icon.spotify(GREEN, '#000'),
+        get: d => !!d.accentLogo && !!d.accentLogoColor, flip: d => { const on = d.accentLogo && d.accentLogoColor; d.accentLogo = !on; d.accentLogoColor = !on; } } ] },
+    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [
+      ['ring', 'Ring around the cover', LIKED.ring], ['badge', 'Green heart on the cover', LIKED.badge], ['dot', 'Green dot', LIKED.dot],
+      ['check', 'Check before the artist', LIKED.check], ['artist', 'Artist in green', LIKED.artist], ['off', 'None', LIKED.off]],
+      disabled: d => d.ring !== 'off' ? ['ring'] : [] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
@@ -399,8 +346,6 @@ LookWindow.setup({
     save();
   },
 });
-$('duck').addEventListener('change', () => { globalSettings.duck = $('duck').checked; saveGlobal(); });
-$('duckPercent').addEventListener('change', () => { globalSettings.duckPercent = Number($('duckPercent').value); saveGlobal(); });
 
 $('account').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   globalSettings.account = b.value === '1'; saveGlobal();
@@ -412,7 +357,7 @@ $('login').addEventListener('click', () => {
   toPlugin({ cmd: 'login', clientId: globalSettings.clientId });
 });
 // Open and closed sections are remembered on this computer.
-const SECTIONS = ['secControls', 'secDefaults'];
+const SECTIONS = ['secControls'];
 try {
   const open = JSON.parse(localStorage.getItem('spotifySections') || '{}');
   for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];

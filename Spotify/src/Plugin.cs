@@ -108,8 +108,7 @@ internal sealed partial class Plugin
     private readonly Dictionary<string, Ctx> _contexts = new();
     private readonly SpotifyMedia _media = new();
     private DateTime _lastSkip = DateTime.MinValue;
-    private readonly GameDuck _duck = new();
-    /// <summary>Plugin-wide "Lower Spotify while gaming" (off by default); null until Stream Deck sent the global settings.</summary>
+    /// <summary>Plugin-wide settings (the Spotify account); null until Stream Deck sent them.</summary>
     private JsonObject? _global;
 
     // Spotify account (optional, "Spotify account" switch in the settings)
@@ -180,7 +179,7 @@ internal sealed partial class Plugin
         {
             await WithGate(async () =>
             {
-                if (_global != null) _duck.Update(DuckPercent());
+                DuckLeftover.Check();
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
                 CheckLiked();
@@ -675,13 +674,6 @@ internal sealed partial class Plugin
 
     // ---------- settings ----------
 
-    /// <summary>Spotify volume while gaming, as a share of its normal volume; null when the option is off.</summary>
-    private int? DuckPercent()
-    {
-        if (_global?["duck"] is not JsonValue on || !on.TryGetValue(out bool b) || !b) return null;
-        return _global["duckPercent"] is JsonValue p && p.TryGetValue(out int i) ? Math.Clamp(i, 0, 100) : 40;
-    }
-
     private static string Str(Ctx c, string key) =>
         c.Settings[key] is JsonValue v && v.TryGetValue(out string? s) && s != null ? s : Defaults.GetValueOrDefault(key, "");
 
@@ -767,8 +759,7 @@ internal sealed partial class Plugin
         if (ev == "didReceiveGlobalSettings")
         {
             _global = payload?["settings"] as JsonObject ?? new();
-            Log.Write("lower while gaming: " + (DuckPercent() is { } d ? d + "%" : "off") +
-                      "; account: " + (!AccountOn ? "off" : _api.LoggedIn ? "on, " + _api.Name : "on, not logged in"));
+            Log.Write("account: " + (!AccountOn ? "off" : _api.LoggedIn ? "on, " + _api.Name : "on, not logged in"));
             return;
         }
         if (context == null) return;

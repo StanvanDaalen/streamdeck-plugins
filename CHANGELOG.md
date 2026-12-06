@@ -18,6 +18,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**, **Better Spotify Dial**, **Console for OBS**: Look window → **App indicator** is a row of small buttons, each a picture of what it adds to the dial (the play button, the timeline or bar, the small logo; on Spotify the logo in white or in green), instead of a list of checkboxes. Spotify's **Liked mark** choices are pictures too.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: the Look button is **Edit look**, with a pencil, and nothing next to it.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**, **F1 Race Control**, **Monitor**: no more Reset buttons in the settings; to start over, remove the dial or key and place it again.
+- **Better Spotify Dial**: **Lower Spotify while gaming** is gone. If it had Spotify lowered at the update, Spotify gets its normal volume back once.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: every Look window has the same order: **Style**, **Color** (color ring, glow, app indicator), **Text**, **Size**; a group with nothing to show for the chosen style is left out.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look → **Same look on** (was *Same size on*): gives the dials on this page, in this profile or everywhere the whole look of this dial, not only its size: the style (Picture, Player, Classic), the color ring, the glow and the app indicator, where a dial has them. Each dial can still be changed on its own afterwards. F1 Race Control takes only the size.
 - **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.

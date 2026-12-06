@@ -52,6 +52,17 @@
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
   .pick.on { outline: 2px solid #e6e6e6; }
   .checks { display: flex; flex-direction: column; gap: 4px; }
+  /* Icon buttons: each a small piece of the dial, drawn as it looks there; grey while off. */
+  .icons { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ico { width: 44px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #4a4a4a; border-radius: 5px; background: #383838; cursor: pointer; }
+  .ico:hover { border-color: #7a7a7a; }
+  .ico.on { border-color: #e6e6e6; background: #444; }
+  .ico svg, .seg.iconic svg { width: 30px; height: 20px; pointer-events: none; }
+  .ico:not(.on) svg { filter: grayscale(1) brightness(.75); opacity: .5; }
+  .seg.iconic { flex: none; gap: 6px; border: 0; }
+  .seg.iconic button { flex: none; width: 44px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #4a4a4a; border-radius: 5px; background: #383838; }
+  .seg.iconic button + button { border-left: 1px solid #4a4a4a; }
+  .seg.iconic button.on { background: #444; border-color: #e6e6e6; }
 </style>
 </head>
 <body>
@@ -68,7 +79,10 @@
   <footer><button id="cancel">Cancel</button><button class="main" id="apply">Apply</button></footer>
 <script>
 // The settings panel that opened this window describes the options (schema) and talks with the plugin (lookApi in pi.html / system.html).
-// Schema: groups [{ title, tip, rows: [{ key, label, type: 'seg' | 'check' | 'text' | 'color', options: [[value, label]], show(draft) }] }].
+// Schema: groups [{ title, tip, rows: [{ key, label, type: 'seg' | 'check' | 'text' | 'color' | 'icons', options: [[value, label, svg?]], show(draft) }] }].
+// A seg whose options carry an svg shows those pictures as buttons (the label is the tooltip). An icons row is a row of
+// on/off buttons: items [{ key, title, svg (or svg(draft)), on, off, set(draft), show(draft) }], each a picture of what it adds; get(draft) and
+// flip(draft) replace reading and toggling the key, for buttons that share settings.
 // A check may store values instead of true/false (on, off: ticked unless the value is off). A seg may grey out options
 // (disabled(draft): the values). set(draft) runs after a row changed, to change other options along with it.
 const api = window.opener && window.opener.lookApi;
@@ -88,9 +102,10 @@ function build() {
       rows.push({ id, r, gi });
       let field = '';
       if (r.type === 'seg' || r.type === 'color')
-        field = `<div class="seg" data-k="${r.key}">${r.options.map(([v, l]) => `<button value="${esc(v)}">${esc(l)}</button>`).join('')}</div>`
+        field = `<div class="seg${r.options.some(o => o[2]) ? ' iconic' : ''}" data-k="${r.key}">${r.options.map(([v, l, svg]) => svg ? `<button value="${esc(v)}" title="${esc(l)}" aria-label="${esc(l)}">${svg}</button>` : `<button value="${esc(v)}">${esc(l)}</button>`).join('')}</div>`
           + (r.type === 'color' ? `<input type="color" class="pick" data-pick="${r.key}" title="Pick your own color">` : '');
       else if (r.type === 'check') field = `<label class="check"><input type="checkbox" data-c="${r.key}">${esc(r.text || '')}</label>`;
+      else if (r.type === 'icons') field = `<div class="icons">${r.items.map((it, i) => `<button class="ico" data-i="${i}" title="${esc(it.title)}" aria-label="${esc(it.title)}"></button>`).join('')}</div>`;
       else if (r.type === 'text') field = `<input type="text" data-t="${r.key}" placeholder="${esc(r.placeholder || '')}">`;
       html += `<div class="row" id="${id}"><span class="lbl">${esc(r.label || '')}</span>${field}</div>`;
     });
@@ -101,7 +116,14 @@ function build() {
   document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(rowOf(i)); }));
   document.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => { const r = rowOf(i); draft[i.dataset.c] = r && 'on' in r ? (i.checked ? r.on : r.off) : i.checked; changed(r); }));
   document.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.t] = i.value; changed(rowOf(i)); }));
+  document.querySelectorAll('.ico').forEach(b => b.addEventListener('click', () => {
+    const r = rowOf(b), it = r.items[b.dataset.i];
+    if (it.flip) it.flip(draft); else draft[it.key] = 'on' in it ? (isOn(it) ? it.off : it.on) : !isOn(it);
+    it.set?.(draft);
+    changed(r);
+  }));
 }
+const isOn = it => it.get ? it.get(draft) : 'on' in it ? draft[it.key] !== it.off : !!draft[it.key];
 function rowOf(el) { const id = el.closest('.row')?.id; return rows.find(x => x.id === id)?.r; }
 function render() {
   document.querySelectorAll('.seg[data-k]').forEach(s => {
@@ -115,6 +137,12 @@ function render() {
   });
   document.querySelectorAll('[data-c]').forEach(i => { const r = rowOf(i); i.checked = r && 'on' in r ? draft[i.dataset.c] !== r.off : !!draft[i.dataset.c]; });
   document.querySelectorAll('[data-t]').forEach(i => { if (document.activeElement !== i) i.value = draft[i.dataset.t] || ''; });
+  document.querySelectorAll('.ico').forEach(b => {
+    const it = rowOf(b).items[b.dataset.i], svg = typeof it.svg === 'function' ? it.svg(draft) : it.svg;
+    if (b.dataset.svg !== svg) { b.innerHTML = svg; b.dataset.svg = svg; }
+    b.classList.toggle('on', isOn(it));
+    b.style.display = !it.show || it.show(draft) ? '' : 'none';
+  });
   for (const { id, r } of rows) $(id).style.display = !r.show || r.show(draft) ? '' : 'none';
   // A group with nothing to show (all its rows hidden) hides its title too.
   state.schema.forEach((g, gi) => { $('g' + gi).style.display = rows.some(x => x.gi === gi && $(x.id).style.display !== 'none') ? '' : 'none'; });
