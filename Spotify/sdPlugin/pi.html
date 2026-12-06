@@ -393,7 +393,7 @@ LookWindow.setup({
   button: $('editLook'), keys: LOOK_KEYS_EDITED, schema: LOOK_SCHEMA,
   send: msg => {
     if (msg.lookPreview) { toPlugin({ cmd: 'lookPreview', draft: msg.lookPreview }); return; }
-    if (msg.sizeAll) { toPlugin({ cmd: 'sizeAll', size: msg.sizeAll, scope: msg.sizeScope }); return; }
+    if (msg.sizeAll) { toPlugin({ cmd: 'sizeAll', size: msg.sizeAll, scope: msg.sizeScope, look: msg.look }); return; }
     Object.assign(settings, msg);
     if (msg.size) dialSize = msg.size;
     save();

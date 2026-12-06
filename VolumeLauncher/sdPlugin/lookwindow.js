@@ -15,7 +15,8 @@ const LookWindow = (() => {
       for (const k of cfg.keys) if (k !== 'size' && draft[k] !== undefined && draft[k] !== last[k]) changes[k] = draft[k];
       if (draft.size && (draft.size !== last.size || scope)) { changes.size = draft.size; changes.sizeAt = String(Date.now()); }
       if (Object.keys(changes).length) cfg.send(changes);
-      if (scope && draft.size) cfg.send({ sizeAll: draft.size, sizeScope: scope });
+      // "Same look on": the size and the rest of the look tried here go to the other dials there.
+      if (scope && draft.size) cfg.send({ sizeAll: draft.size, sizeScope: scope, look: draft });
     },
   };
 

@@ -766,10 +766,64 @@ internal sealed partial class Plugin
         if (DialSize.Version != _dialSizeSeen)
         {
             _dialSizeSeen = DialSize.Version;
+            foreach (var d in _contexts.Values.Where(x => x.Encoder).ToList())
+                if (TakeLook(d))
+                {
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
+                    d.LastJson = null;
+                }
             if (_piContext != null && _contexts.TryGetValue(_piContext, out var shown)) await SendPi(shown);
         }
         await RenderAllAsync();
         await _launcher.Tick(_game, gameChanged);
+    }
+
+    /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of
+    /// <see cref="DialSize.Shared"/>. A glow in the game's own color is "app".</summary>
+    private static JsonObject SharedLook(Ctx c, JsonObject? draft)
+    {
+        var t = new Ctx { Id = c.Id, Action = c.Action, Encoder = true, Settings = (JsonObject)c.Settings.DeepClone() };
+        if (draft != null) foreach (var (k, v) in draft) if (v is JsonValue) t.Settings[k] = v.DeepClone();
+        var look = new JsonObject
+        {
+            ["style"] = t.Action == GameAction ? GameStyle(t) : IsSystem(t) ? SystemStyle(t)
+                : MediaStyle(t) == "background" ? "picture" : IdleStyle(t) == "classic" ? "classic" : "player",
+            ["ring"] = Str(t, "ring", "app"),
+            ["glow"] = Str(t, PictureArt.GlowKey, "white") switch { "auto" => "app", var s => s },
+            ["glowLevel"] = Str(t, PictureArt.GlowLevelKey, "medium"),
+        };
+        if (t.Action == AppAction)
+        {
+            var (play, timeline, logo) = Indicators(t);
+            look["accentPlay"] = play; look["accentTimeline"] = timeline; look["accentLogo"] = logo;
+        }
+        return look;
+    }
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[DialSize.LookSyncKey]?.ToJsonString();
+        if (DialSize.TakeLook(c.Settings) is not { } look) return c.Settings[DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (DialSize.Text(look, "style") is { } style)
+        {
+            if (c.Action == GameAction) c.Settings["gameStyle"] = DeviceLook.Style(style);
+            else if (IsSystem(c)) c.Settings["systemStyle"] = DeviceLook.Style(style);
+            else
+            {
+                c.Settings["mediaStyle"] = style == "picture" ? "background" : "player";
+                c.Settings["idleStyle"] = DeviceLook.Style(style);
+            }
+        }
+        if (DialSize.Text(look, "ring") is { } ring) c.Settings["ring"] = ring;
+        if (DialSize.Text(look, "glow") is { } glow && !(glow == "app" && IsSystem(c)))
+            c.Settings[PictureArt.GlowKey] = glow == "app" ? "auto" : glow;
+        if (DialSize.Text(look, "glowLevel") is { } level) c.Settings[PictureArt.GlowLevelKey] = level;
+        if (c.Action == AppAction)
+            foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
+                if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
+        SettingsStore.Log("same look: " + look.ToJsonString());
+        return true;
     }
 
     private static float? InitialVolume(string gameId)
@@ -1318,7 +1372,7 @@ internal sealed partial class Plugin
                 Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
-            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings))
+            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c)))
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             await RenderAsync(c);
             return;
@@ -1701,7 +1755,7 @@ internal sealed partial class Plugin
             switch (key)
             {
                 case "reset": break;
-                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings); break;
+                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c, p["look"] as JsonObject)); perAction = true; break;
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
                 case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"

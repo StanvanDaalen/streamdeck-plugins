@@ -175,6 +175,7 @@ internal sealed class Plugin
             {
                 foreach (var c in _contexts.Values.Where(x => x.Encoder).ToList())
                 {
+                    if (TakeLook(c)) await SaveSettings(c);
                     c.LastJson = null; c.Sent.Clear();
                     await RenderAsync(c);
                     await SendPi(c);
@@ -219,7 +220,7 @@ internal sealed class Plugin
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
             };
             _contexts[id] = c;
-            if (Upgrade(c) | DialSize.EnsureId(c.Settings)) await SaveSettings(c);
+            if (Upgrade(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c))) await SaveSettings(c);
             EnsureStarted();
             if (c.Encoder && !_masterBound) { _masterVolume.Bind(); _masterBound = true; }
             await RenderAsync(c);
@@ -538,6 +539,31 @@ internal sealed class Plugin
 
     private const string FocusriteRed = "#CC2128";
 
+    /// <summary>"Same look on": this dial's look in the shared words of <see cref="DialSize.Shared"/>. Scarlett red glow is "app".</summary>
+    private static JsonObject SharedLook(Ctx c)
+    {
+        var glow = Str(c, PictureArt.GlowKey, "white");
+        return new JsonObject
+        {
+            ["style"] = Look(c), ["ring"] = Str(c, PanelArt.RingKey, "app"),
+            ["glow"] = glow.Equals(ScarlettRed, StringComparison.OrdinalIgnoreCase) ? "app" : glow,
+            ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium"),
+        };
+    }
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[DialSize.LookSyncKey]?.ToJsonString();
+        if (DialSize.TakeLook(c.Settings) is not { } look) return c.Settings[DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (DialSize.Text(look, "style") is { } style) c.Settings["look"] = DeviceLook.Style(style);
+        if (DialSize.Text(look, "ring") is { } ring) c.Settings[PanelArt.RingKey] = ring;
+        if (DialSize.Text(look, "glow") is { } glow) c.Settings[PictureArt.GlowKey] = glow == "app" ? ScarlettRed : glow;
+        if (DialSize.Text(look, "glowLevel") is { } level) c.Settings[PictureArt.GlowLevelKey] = level;
+        SettingsStore.Log("same look: " + look.ToJsonString());
+        return true;
+    }
+
     /// <summary>Look → Color ring: Focusrite red (the default), off or your own color.</summary>
     private static string? RingColor(Ctx c) => PanelArt.RingColor(Str(c, PanelArt.RingKey, "app"), FocusriteRed);
 
@@ -752,7 +778,7 @@ internal sealed class Plugin
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
-        if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings); _dialSizeSeen = DialSize.Version; await RenderAll(); }
+        if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c)); await SaveSettings(c); _dialSizeSeen = DialSize.Version; await RenderAll(); }
         foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)

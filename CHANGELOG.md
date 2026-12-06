@@ -16,6 +16,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look → **Same look on** (was *Same size on*): gives the dials on this page, in this profile or everywhere the whole look of this dial, not only its size: the style (Picture, Player, Classic), the color ring, the glow and the app indicator, where a dial has them. Each dial can still be changed on its own afterwards. F1 Race Control takes only the size.
 - **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.
 
 ### Fixed

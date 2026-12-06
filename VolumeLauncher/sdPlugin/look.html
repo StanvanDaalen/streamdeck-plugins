@@ -91,7 +91,7 @@ function build() {
       html += `<div class="row" id="${id}"><span class="lbl">${esc(r.label || '')}</span>${field}</div>`;
     });
   });
-  html += '<div class="row"><span class="lbl">Same size on</span><select id="allDials" title="Also give other dials of your plugins this size"><option value="">This dial only</option><option value="page">All dials on this page</option><option value="profile">All dials in this profile</option><option value="everywhere">All dials everywhere</option></select></div>';
+  html += '<div class="row"><span class="lbl">Same look on</span><select id="allDials" title="Also give other dials of your plugins this look: size, style, color ring, glow and app indicator"><option value="">This dial only</option><option value="page">All dials on this page</option><option value="profile">All dials in this profile</option><option value="everywhere">All dials everywhere</option></select></div>';
   $('opts').innerHTML = html;
   document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(); })));
   document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(); }));

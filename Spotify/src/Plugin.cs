@@ -190,6 +190,13 @@ internal sealed partial class Plugin
                 if (DialSize.Version != _dialSizeSeen)
                 {
                     _dialSizeSeen = DialSize.Version;
+                    foreach (var d in _contexts.Values.ToList())
+                        if (TakeLook(d))
+                        {
+                            await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
+                            d.Sent.Clear();
+                            await RenderAsync(d);
+                        }
                     if (_piContext != null) await SendSizeAsync(_piContext);
                 }
             });
@@ -383,7 +390,12 @@ internal sealed partial class Plugin
                 await SendSizeAsync(context);
                 break;
             case "sizeAll":
-                DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], _contexts.TryGetValue(context, out var from) ? from.Settings : null);
+                if (_contexts.TryGetValue(context, out var from))
+                {
+                    DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], from.Settings, SharedLook(from, p["look"] as JsonObject));
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = from.Settings.DeepClone() });
+                }
+                else DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"]);
                 await WithGate(async () => { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); });
                 await SendSizeAsync(context);
                 break;
@@ -648,6 +660,36 @@ internal sealed partial class Plugin
 
     private const string SpotifyGreen = "#1ED760";
 
+    /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of <see cref="DialSize.Shared"/>.</summary>
+    private static JsonObject SharedLook(Ctx c, JsonObject? draft)
+    {
+        var t = new Ctx { Id = c.Id, Settings = (JsonObject)c.Settings.DeepClone() };
+        if (draft != null) foreach (var (k, v) in draft) if (v is JsonValue) t.Settings[k] = v.DeepClone();
+        var (play, timeline, logo, _) = Indicators(t);
+        return new JsonObject
+        {
+            ["style"] = Str(t, "look") == "player" ? "player" : "picture",
+            ["ring"] = Str(t, "ring"), ["accentPlay"] = play, ["accentTimeline"] = timeline, ["accentLogo"] = logo,
+        };
+    }
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[DialSize.LookSyncKey]?.ToJsonString();
+        if (DialSize.TakeLook(c.Settings) is not { } look) return c.Settings[DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (DialSize.Text(look, "style") is { } style) c.Settings["look"] = style == "picture" ? "picture" : "player";
+        if (DialSize.Text(look, "ring") is { } ring)
+        {
+            c.Settings["ring"] = ring;
+            // The color ring and a Liked ring don't go together: the badge then.
+            if (ring != "off" && Str(c, "likedMark") == "ring") c.Settings["likedMark"] = "badge";
+        }
+        foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
+            if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
+        return true;
+    }
+
     /// <summary>
     /// How the dial shows which app it is; any combination can be on. Older settings stored one choice in
     /// "accent" (play / timeline / logo / off): that choice is the starting point until a box is ticked.
@@ -713,7 +755,7 @@ internal sealed partial class Plugin
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
                 _contexts[context] = c;
-                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings))
+                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings) | TakeLook(c))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);

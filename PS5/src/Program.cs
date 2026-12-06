@@ -156,6 +156,8 @@ internal static class Program
                         Sound.Refresh();
                         await Ps5.Update(Obs, Sound, VideoSource, AudioSource);
                         if (Ps5.State != before) Log.Write($"ps5: {before} -> {Ps5.State} ({Ps5.Detail})");
+                        foreach (var d in Contexts.Values.ToList())
+                            if (TakeLook(d)) await Send(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
                         await RenderAll();
                         if (_piContext != null && Contexts.TryGetValue(_piContext, out var pi)) await SendPi(pi);
                     });
@@ -199,7 +201,7 @@ internal static class Program
         {
             var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             Contexts[id] = added;
-            if (GameVolume.DialSize.EnsureId(added.Settings))
+            if (GameVolume.DialSize.EnsureId(added.Settings) | TakeLook(added))
                 await Send(new JsonObject { ["event"] = "setSettings", ["context"] = id, ["payload"] = added.Settings.DeepClone() });
             Sound.Refresh();
             await Render(added);
@@ -461,6 +463,32 @@ internal static class Program
         await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
+    /// <summary>"Same look on": this dial's look in the shared words of <see cref="GameVolume.DialSize.Shared"/>.</summary>
+    private static JsonObject SharedLook(Ctx c) => new()
+    {
+        ["style"] = Str(c, "look", "player") == "picture" ? "picture" : "player",
+        ["ring"] = Str(c, "ring", "app"),
+        ["glow"] = Str(c, "glow", "app"),
+        ["accentTimeline"] = Bool(c, "accentBar", true),
+        ["accentLogo"] = Bool(c, "accentLogo", true),
+    };
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[GameVolume.DialSize.LookSyncKey]?.ToJsonString();
+        if (GameVolume.DialSize.TakeLook(c.Settings) is not { } look)
+            return c.Settings[GameVolume.DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (GameVolume.DialSize.Text(look, "style") is { } style) c.Settings["look"] = style == "picture" ? "picture" : "player";
+        if (GameVolume.DialSize.Text(look, "ring") is { } ring) c.Settings["ring"] = ring;
+        if (GameVolume.DialSize.Text(look, "glow") is { } glow) c.Settings["glow"] = glow;
+        if (GameVolume.DialSize.Flag(look, "accentTimeline") is { } bar) c.Settings["accentBar"] = bar;
+        if (GameVolume.DialSize.Flag(look, "accentLogo") is { } logo) c.Settings["accentLogo"] = logo;
+        c.LastImage = null;
+        Log.Write("same look: " + look.ToJsonString());
+        return true;
+    }
+
     /// <summary>Look → Glow of the Picture style: "app" (the console's color, the default), "white", "off" or "#RRGGBB".</summary>
     private static string? GlowColor(Ctx c, ConsoleKind kind) => Str(c, "glow", "app") switch
     {
@@ -485,7 +513,8 @@ internal static class Program
         // All dials: every dial of the user's plugins takes this size (the slow loop re-renders the others).
         if ((string?)p[GameVolume.DialSize.AllKey] is { } all)
         {
-            GameVolume.DialSize.SetAll(all, (string?)p[GameVolume.DialSize.ScopeKey], c.Settings);
+            GameVolume.DialSize.SetAll(all, (string?)p[GameVolume.DialSize.ScopeKey], c.Settings, SharedLook(c));
+            changed = true;
             await RenderAll();
         }
         // Reset to defaults: clear the keys of that part, so the fallbacks below (the defaults) apply again.
