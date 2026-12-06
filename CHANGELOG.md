@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.85 (2026-12-06)
+
+### New
+
 - **Volume & Launcher**: Game Volume → Game → **My games**: your own list of games, in your own order (add a game, move it up or down, remove it). The dial follows the first game of the list that runs; while none runs it shows one of them to start (*Not running · 2/3*): the new gesture **Next game in my list** (set on a tap of the screen when you choose My games) steps through them, and *Minimize / open* starts it. With no games in the list the dial works like *Current game*.
 - **Volume & Launcher**: Streaming → **Original episode titles** (on by default): episode names as the series itself has them, from TVmaze, instead of the service's translation (*Intern in the Incinerator* instead of Disney+'s *Stagiaire in de verbrandingsoven*). Works when the service names season and episode.
 - **Volume & Launcher**: Streaming → **Racing**, like Football: **Country flag** (the race weekend's flag as the picture), **F2 and F3 colours** (their own colour and logo on F1 TV) and **Muted streams** (a race stream that starts muted is still shown).
