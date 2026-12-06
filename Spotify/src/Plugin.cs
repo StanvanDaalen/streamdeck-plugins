@@ -122,6 +122,8 @@ internal sealed partial class Plugin
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
     private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
+    /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial.</summary>
+    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -200,7 +202,7 @@ internal sealed partial class Plugin
     private bool AccountOn => _global?["account"] is JsonValue v && v.TryGetValue(out bool b) && b;
     private bool ApiOn => AccountOn && _api.LoggedIn;
 
-    /// <summary>Looks up Liked Songs once per song; failed checks retry after a minute. Dial actions update the state directly.</summary>
+    /// <summary>Looks up Liked Songs for the song that plays, again every 20 s (a heart in the Spotify app); failed checks retry after a minute. Dial actions update the state directly.</summary>
     private void CheckLiked(bool force = false)
     {
         var s = _media.State;
@@ -214,7 +216,7 @@ internal sealed partial class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
-        if (_api.RateLimited || _likedBusy || (!force && (_liked != null || DateTime.UtcNow - _likedAt < LikedRetry))) return;
+        if (_api.RateLimited || _likedBusy || (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry))) return;
         var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
