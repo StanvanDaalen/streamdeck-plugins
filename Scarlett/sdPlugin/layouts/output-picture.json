@@ -3,7 +3,7 @@
   "items": [
     { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
     { "key": "title", "type": "text", "rect": [12, 10, 132, 22], "font": { "size": 16, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
-    { "key": "artist", "type": "text", "rect": [12, 32, 132, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 12 },
+    { "key": "artist", "type": "text", "rect": [12, 32, 104, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 12 },
     { "key": "volumeIcon", "type": "pixmap", "rect": [12, 57, 20, 20], "zOrder": 20 },
     { "key": "headphonesIcon", "type": "pixmap", "rect": [70, 56, 24, 24], "zOrder": 21 },
     { "key": "speakersIcon", "type": "pixmap", "rect": [106, 56, 24, 24], "zOrder": 22 },

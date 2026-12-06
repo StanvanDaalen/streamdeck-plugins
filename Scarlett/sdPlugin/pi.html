@@ -118,6 +118,10 @@
     <span id="iconSpeakersName">Default</span>
     <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button>
     <input type="file" id="iconSpeakersFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the second line, in the Picture style. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
+    <span id="logoSpeakersName">None</span>
+    <label class="btn" for="logoSpeakersFile">File</label><button data-clear="logoSpeakers">Clear</button>
+    <input type="file" id="logoSpeakersFile" accept="image/png,image/svg+xml"></div></div>
   </div>
   <div class="grp">Headphones</div>
   <div class="grpbody">
@@ -126,6 +130,10 @@
     <span id="iconHeadphonesName">Default</span>
     <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button>
     <input type="file" id="iconHeadphonesFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the second line, in the Picture style. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
+    <span id="logoHeadphonesName">None</span>
+    <label class="btn" for="logoHeadphonesFile">File</label><button data-clear="logoHeadphones">Clear</button>
+    <input type="file" id="logoHeadphonesFile" accept="image/png,image/svg+xml"></div></div>
   </div>
   </div>
   <div class="keyOnly">
@@ -140,7 +148,7 @@
   </details>
 
   <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, size, title, names and icons of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, size, title, names, icons and logos of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
@@ -254,6 +262,8 @@ function apply(p) {
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['speakersName', 'headphonesName', 'customTitle'])
     if (document.activeElement !== $(k)) $(k).value = p[k] || '';
+  for (const k of ['logoSpeakers', 'logoHeadphones']) $(k + 'Name').textContent = p[k] ? baseName(p[k]) : 'None';
+  document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', p.look !== 'picture'));
   for (const k of ['iconSpeakers', 'iconHeadphones'])
     $(k + 'Name').textContent = $(k + 'Name2').textContent = p[k] ? baseName(p[k]) : 'Default';
   for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
@@ -276,7 +286,7 @@ $('midiPort').addEventListener('change', () => send({ midiPort: $('midiPort').va
 $('reapply').addEventListener('click', () => send({ reapply: true }));
 document.querySelectorAll('[data-lib]').forEach(b => b.addEventListener('click', () => openLibrary(b.dataset.lib)));
 document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => send({ [b.dataset.clear]: '' })));
-for (const k of ['iconSpeakers', 'iconHeadphones'])
+for (const k of ['iconSpeakers', 'iconHeadphones', 'logoSpeakers', 'logoHeadphones'])
   $(k + 'File').addEventListener('change', e => { if (e.target.value) send({ [k]: filePath(e.target.value) }); e.target.value = ''; });
 $('secFocusrite').querySelector('summary').addEventListener('click', () => { focusriteToggled = true; });
 
@@ -290,7 +300,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: 'Reset pressing and touch to the suggested settings? The volume step goes back to 5% for all Scarlett dials.',
-  look: 'Reset the style, size, title, names and icons to the suggested settings?',
+  look: 'Reset the style, size, title, names, icons and logos to the suggested settings?',
   all: 'Reset all settings to the suggested defaults? The volume step goes back to 5% for all Scarlett dials. The Focusrite settings stay.',
 };
 let resetWhat = null;

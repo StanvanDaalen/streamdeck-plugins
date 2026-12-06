@@ -24,7 +24,7 @@ internal static class Program
         if (Arg("--picture-test") is { } pic)
         {
             // Diagnostic: the Picture look's background for headphones (--speakers for speakers, --icon for an own icon).
-            var url = new Plugin(0, "", "").Backdrop(!args.Contains("--speakers"), !args.Contains("--offline"), Arg("--icon"));
+            var url = new Plugin(0, "", "").Backdrop(!args.Contains("--speakers"), !args.Contains("--offline"), Arg("--icon"), Arg("--logo"));
             File.WriteAllBytes(pic, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
@@ -373,6 +373,13 @@ internal sealed class Plugin
         return _art.ForGlyph(id, () => headphones ? Glyphs.Headphones(96, color) : Glyphs.Speakers(96, color));
     }
 
+    /// <summary>The brand logo the user picked for this output (Picture look), or null.</summary>
+    private static string? LogoFile(Ctx c, bool headphones)
+    {
+        var path = Str(c, headphones ? "logoHeadphones" : "logoSpeakers", "");
+        return path.Length > 0 && File.Exists(path) ? path : null;
+    }
+
     private static string? IconFile(Ctx c, bool headphones)
     {
         var path = Str(c, headphones ? "iconHeadphones" : "iconSpeakers", "");
@@ -491,7 +498,7 @@ internal sealed class Plugin
         string name = Str(c, hp ? "headphonesName" : "speakersName", "");
         string title = !ready ? "Scarlett offline" : name.Length > 0 ? name : kind;
         string artist = !ready ? StatusText(_outputs.Status) : name.Length > 0 ? kind : _outputs.Device?.Name ?? "Scarlett";
-        var backdrop = Backdrop(hp, ready, ready ? IconFile(c, hp) : null);
+        var backdrop = Backdrop(hp, ready, ready ? IconFile(c, hp) : null, LogoFile(c, hp));
 
         var items = new Dictionary<string, JsonObject>
         {
@@ -522,9 +529,9 @@ internal sealed class Plugin
     /// or the colour of an own icon when it has one), dark on the left for the name and darker at the bottom for the
     /// volume row. Nothing sharp sits under the text, so the name, percentage and bar stay easy to read.
     /// </summary>
-    internal string Backdrop(bool headphones, bool ready, string? iconFile)
+    internal string Backdrop(bool headphones, bool ready, string? iconFile, string? logoFile = null)
     {
-        var key = $"backdrop|{headphones}|{ready}|{iconFile}";
+        var key = $"backdrop|{headphones}|{ready}|{iconFile}|{logoFile}";
         if (_covers.TryGetValue(key, out var url)) return url;
         var own = iconFile != null ? _art.ForFile(iconFile) : null;
         var icon = own?.KeyIcon ?? DeviceArt(headphones, true).KeyIcon;
@@ -559,8 +566,45 @@ internal sealed class Plugin
             using (var bottom = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 96, 400, 104),
                        Color.FromArgb(0, 0, 0, 0), Color.FromArgb(170, 0, 0, 0), 90f))
                 g.FillRectangle(bottom, 0, 97, 400, 103);
+            if (logoFile != null) DrawLogo(g, logoFile, new RectangleF(240, 64, 136, 40), ready);
         }
         return _covers[key] = ArtworkService.DataUrl(bmp);
+    }
+
+    /// <summary>
+    /// The brand logo (Beyerdynamic, Yamaha, …) in white at the right of the second line, kept in proportion and
+    /// right-aligned in <paramref name="box"/>. White like the app logos on the media dials, so any logo (black,
+    /// coloured) reads on the dark picture; it needs a transparent background (PNG or SVG).
+    /// </summary>
+    private static void DrawLogo(Graphics g, string file, RectangleF box, bool ready)
+    {
+        try
+        {
+            using var logo = LoadLogo(file);
+            if (logo == null) return;
+            float scale = Math.Min(box.Width / logo.Width, box.Height / logo.Height);
+            float w = logo.Width * scale, h = logo.Height * scale;
+            var dest = new RectangleF(box.Right - w, box.Y + (box.Height - h) / 2, w, h);
+            using var attrs = new ImageAttributes();
+            float a = ready ? 0.95f : 0.5f;
+            attrs.SetColorMatrix(new ColorMatrix(new[]
+            {
+                new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, a, 0 }, new float[] { 1, 1, 1, 0, 1 },
+            }));
+            g.DrawImage(logo, Rectangle.Round(dest), 0, 0, logo.Width, logo.Height, GraphicsUnit.Pixel, attrs);
+        }
+        catch (Exception e) { SettingsStore.Log("logo: " + e.Message); }
+    }
+
+    private static Bitmap? LoadLogo(string file)
+    {
+        if (!file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return new Bitmap(file);
+        var doc = Svg.SvgDocument.Open(file);
+        var size = doc.GetDimensions();
+        if (size.Width <= 0 || size.Height <= 0) return doc.Draw(400, 400);
+        float scale = 400 / Math.Max(size.Width, size.Height);
+        return doc.Draw((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale));
     }
 
     /// <summary>Classic look: icon, title, percentage and a volume bar.</summary>
@@ -612,13 +656,13 @@ internal sealed class Plugin
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
-            string[] look = { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle" };
+            string[] look = { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "titleMode", "customTitle" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
         if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all); _dialSizeSeen = DialSize.Version; await RenderAll(); }
-        foreach (var key in new[] { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -654,6 +698,8 @@ internal sealed class Plugin
                 ["headphonesName"] = Str(c, "headphonesName", ""),
                 ["iconSpeakers"] = Str(c, "iconSpeakers", ""),
                 ["iconHeadphones"] = Str(c, "iconHeadphones", ""),
+                ["logoSpeakers"] = Str(c, "logoSpeakers", ""),
+                ["logoHeadphones"] = Str(c, "logoHeadphones", ""),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),

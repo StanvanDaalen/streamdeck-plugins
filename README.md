@@ -132,7 +132,7 @@ Options:
 
 - **Focusrite** (at the bottom of the settings, the only part on the Speakers and Headphones keys): whether the Scarlett, Focusrite Control 2 and the MIDI port were found, with the reason when something is missing, plus the mixes, the start mode and MIDI below.
 - **Style** (dial): **Player**, in the style of the media and Spotify dials with the device name as title, **Picture**, a picture of the active output across the screen (a glow in its colour with its icon), or **Classic** with icon, title and volume bar. With Classic you choose the device or your own text as title.
-- **Speakers** / **Headphones** (dial): your own names, such as "Yamaha HS5" or "DT 1990 Pro".
+- **Speakers** / **Headphones** (dial): your own names, such as "Yamaha HS5" or "DT 1990 Pro", and for the Picture style a **Logo** of the maker that you pick yourself (PNG or SVG with a transparent background), shown in white.
 - **Custom icons** (Scarlett Switch): your own icon for speakers and for headphones, from a file or from the icons installed in Stream Deck (**Library**).
 - **Speaker mix** / **Headphone mix**: which Focusrite Control 2 mix (A, B or C) belongs to each device.
 - **Focusrite**: start Focusrite Control 2 hidden and close it afterwards, start it hidden and keep it running, or never start it.
