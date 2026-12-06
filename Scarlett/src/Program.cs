@@ -79,6 +79,9 @@ internal sealed class Ctx
     public required string Action { get; init; }
     public JsonObject Settings { get; set; } = new();
     public bool Encoder;
+    public int Column;
+    /// <summary>A Look window preview: whether the Scarlett is connected and which output is active (else the real state).</summary>
+    public (bool Ready, bool Hp)? Preview;
     public string? Layout, ArtId, LastJson, KeyHash;
     public readonly Dictionary<string, string> Sent = new();
 
@@ -97,7 +100,7 @@ internal sealed class Ctx
 /// Scarlett Switch: switches a Focusrite Scarlett between speakers and headphones through Focusrite Control 2
 /// (over a MIDI loopback port), and turns the Windows volume on a dial.
 /// </summary>
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private const string SwitchAction = "com.stan.scarlett.switch";
     private const string SpeakersAction = "com.stan.scarlett.speakers";
@@ -194,6 +197,7 @@ internal sealed class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (Captured(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -218,6 +222,7 @@ internal sealed class Plugin
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
+                Column = (int?)payload?["coordinates"]?["column"] ?? 0,
             };
             _contexts[id] = c;
             if (Upgrade(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c))) await SaveSettings(c);
@@ -445,8 +450,8 @@ internal sealed class Plugin
 
     private async Task RenderKey(Ctx c)
     {
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         int state = c.Action == SpeakersAction ? (hp ? 0 : 1) : (hp ? 1 : 0);
         var custom = c.Action == SwitchAction ? IconFile(c, hp) : null;
         var hash = $"{ready}|{state}|{custom}";
@@ -499,7 +504,7 @@ internal sealed class Plugin
     private (string Title, string Second) Names(Ctx c, bool hp, bool ready)
     {
         string name = OwnName(c, hp), kind = DeviceLook.Kind(hp);
-        if (!ready) return ("Scarlett offline", StatusText(_outputs.Status));
+        if (!ready) return ("Scarlett offline", StatusText(_outputs.Status == LinkStatus.Ready ? LinkStatus.NoFocusriteControl : _outputs.Status));
         return name.Length > 0 ? (name, kind) : (kind, _outputs.Device?.Name ?? "Scarlett");
     }
 
@@ -522,8 +527,8 @@ internal sealed class Plugin
     private async Task RenderPlayer(Ctx c)
     {
         await SetLayout(c, "layouts/output-player.json");
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         var (title, artist) = Names(c, hp, ready);
         var items = new Dictionary<string, JsonObject>
         {
@@ -587,8 +592,8 @@ internal sealed class Plugin
     private async Task RenderPicture(Ctx c)
     {
         await SetLayout(c, "layouts/output-picture.json");
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         var (title, artist) = Names(c, hp, ready);
         var (glow, level) = GlowOf(c, ready);
         var backdrop = DeviceLook.Picture(_art, "scarlett", hp, ready ? IconFile(c, hp) : null, LogoFile(c, hp), glow, !ready, level);
@@ -610,8 +615,8 @@ internal sealed class Plugin
     private async Task RenderSplit(Ctx c)
     {
         await SetLayout(c, "layouts/device-split.json");
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         var (glow, level) = GlowOf(c, ready);
         var backdrop = DeviceLook.Split(_art, "scarlett",
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
@@ -650,8 +655,8 @@ internal sealed class Plugin
     private async Task RenderTiles(Ctx c)
     {
         await SetLayout(c, "layouts/device-tiles.json");
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         var (glow, level) = GlowOf(c, ready);
         string Name(bool headphones) => OwnName(c, headphones) is { Length: > 0 } n ? n : DeviceLook.Kind(headphones);
         var backdrop = DeviceLook.Tiles(_art, "scarlett",
@@ -728,8 +733,8 @@ internal sealed class Plugin
     private async Task RenderClassic(Ctx c)
     {
         await SetLayout(c, "layouts/icon.json");
-        bool ready = _outputs.Status == LinkStatus.Ready;
-        bool hp = _outputs.Output == Output.Headphones;
+        bool ready = Ready(c);
+        bool hp = Hp(c);
         int vol = _masterVolume.Percent;
         bool muted = _masterVolume.Muted;
         string title = !ready ? "Offline" : OwnName(c, hp) is { Length: > 0 } own ? own : DeviceLook.Kind(hp);
@@ -751,10 +756,22 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
+    private bool Ready(Ctx c) => c.Preview?.Ready ?? _outputs.Status == LinkStatus.Ready;
+    private bool Hp(Ctx c) => c.Preview?.Hp ?? _outputs.Output == Output.Headphones;
+
     // ---------- settings panel ----------
 
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
+        if (p["lookPreview"] is JsonObject draft)
+        {
+            await SendAsync(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
+                ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(c, draft) },
+            });
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject

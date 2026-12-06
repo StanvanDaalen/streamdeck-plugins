@@ -80,6 +80,9 @@
   .side { margin-left: 6px; flex: none; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
   .pick.on { outline: 2px solid #e6e6e6; }
+  /* The dial's look is set in the Look window (look.html); here only the button and a line with what it shows. */
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookSummary { flex: 1; min-width: 0; color: #9a9a9a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -111,23 +114,12 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">Console<span class="info" tabindex="0">i<span class="tip">The console on your capture card: its name and color on the dial (PlayStation blue, Xbox green, Switch red; white for another one).</span></span></span><select id="console"><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Nintendo Switch</option><option value="other">Other</option></select></div>
-  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the Spotify player dial: the icon on a small cover at the top left</span></div><div><span>Picture</span><span>The console's color and its icon, large, across the whole screen</span></div></span></span></span><div class="seg" id="look">
-    <button value="player">Player</button><button value="picture">Picture</button></div></div>
-  <div class="row sub" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">The soft glow at the right of the Picture style: the console's color, white, a color you pick, or none.</span></span></span><div class="seg" id="glow">
-    <button value="off">Off</button><button value="white">White</button><button value="app">Console color</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
-  <div class="row"><label for="title">Title<span class="info" tabindex="0">i<span class="tip">Empty: the console's name. A title typed in Stream Deck itself wins over this one.</span></span></label><input type="text" id="title" placeholder="PlayStation 5"></div>
+  <div class="lookrow"><button id="editLook">Open look editor…</button><span class="lookSummary" id="lookSummary"></span></div>
   <div class="row"><span class="lbl">Icon</span><div class="file">
     <span id="iconName">Default</span>
     <button id="iconLib">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
     <input type="file" id="iconFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
   <div id="libPanel" class="hide"></div>
-  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Tells this dial apart from your other volume dials.</span></span></span><label class="check"><input type="checkbox" id="accentBar">Bar in the console's color</label></div>
-  <div class="row" id="logoRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small PlayStation logo</label></div>
-  <div class="row"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A thin line on the edge of the dial in the console's color, so you see at a glance which dial is which (as on your other dials); faint while the console is off. Off, or a color of your own.</span></span></span><div class="seg" id="ring">
-    <button value="app">Console color</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div></div>
-  <div class="row"><span class="lbl">Same look on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console for OBS and Discord Control (F1 takes only the size). What goes: the size and, where a dial has them, the style (Picture, Player, Classic), the color ring, the glow and the app indicator. Each dial can still be changed on its own afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there this dial's look: size, style, color ring, glow and app indicator">Apply</button></div>
     <div class="sectionReset"><button class="reset" data-what="look" title="Style, glow, title, icon, app indicator, color ring and size of this dial">Reset look</button></div>
   </details>
 
@@ -148,6 +140,7 @@
   </details>
 
 <script src="iconlib.js"></script>
+<script src="lookwindow.js"></script>
 <script>
 let ws, uuid, actionId, obsToggled = false;
 const $ = id => document.getElementById(id);
@@ -183,24 +176,10 @@ function apply(p) {
   $('obsSummary').classList.toggle('ok', !!p.obsOk);
   // Opens by itself only while OBS is running but not connected: something to fix.
   if (!obsToggled) $('secObs').open = !!p.obsRunning && !p.obsOk;
-  if (!focused($('title'))) $('title').value = p.title;
-  $('title').placeholder = p.consoleName || 'PlayStation 5';
+  consoleName = p.consoleName || 'PlayStation 5';
   if (!focused($('console'))) $('console').value = p.console;
-  $('logoRow').classList.toggle('hide', p.console !== 'ps5');
-  for (const b of $('look').children) b.classList.toggle('on', b.value === p.look);
-  $('glowRow').classList.toggle('hide', p.look !== 'picture');
-  const ownGlow = (p.glow || '').startsWith('#');
-  for (const b of $('glow').children) b.classList.toggle('on', b.value === p.glow);
-  $('glowColor').classList.toggle('on', ownGlow);
-  if (ownGlow && !focused($('glowColor'))) $('glowColor').value = p.glow.toLowerCase();
-  const ownRing = (p.ring || '').startsWith('#');
-  for (const b of $('ring').children) b.classList.toggle('on', b.value === p.ring);
-  $('ringColor').classList.toggle('on', ownRing);
-  if (ownRing && !focused($('ringColor'))) $('ringColor').value = p.ring.toLowerCase();
+  LookWindow.settings(p);
   if (!focused($('defaultVolume'))) $('defaultVolume').value = p.defaultVolume;
-  $('accentBar').checked = !!p.accentBar;
-  $('accentLogo').checked = !!p.accentLogo;
-  for (const b of $('size').children) b.classList.toggle('on', b.value === p.size);
   for (const k of GESTURES) if (!focused($(k))) $(k).value = p[k];
   $('defaultRow').classList.toggle('hide', !GESTURES.some(k => p[k] === 'default'));
   setPressedTurn(p.pressedTurn);
@@ -221,24 +200,31 @@ for (const k of GESTURES) $(k).addEventListener('change', () => {
   $('defaultRow').classList.toggle('hide', !GESTURES.some(g => $(g).value === 'default'));
   send({ [k]: $(k).value });
 });
-$('title').addEventListener('change', e => send({ title: e.target.value.trim() || ' ' }));
 $('console').addEventListener('change', e => send({ console: e.target.value }));
-for (const b of $('look').children) b.addEventListener('click', () => { for (const x of $('look').children) x.classList.toggle('on', x === b); $('glowRow').classList.toggle('hide', b.value !== 'picture'); send({ look: b.value }); });
-for (const b of $('glow').children) b.addEventListener('click', () => { for (const x of $('glow').children) x.classList.toggle('on', x === b); $('glowColor').classList.remove('on'); send({ glow: b.value }); });
-$('glowColor').addEventListener('change', () => { for (const x of $('glow').children) x.classList.remove('on'); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
-for (const b of $('ring').children) b.addEventListener('click', () => { for (const x of $('ring').children) x.classList.toggle('on', x === b); $('ringColor').classList.remove('on'); send({ ring: b.value }); });
-$('ringColor').addEventListener('change', () => { for (const x of $('ring').children) x.classList.remove('on'); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('discordStep').addEventListener('change', e => send({ discordStep: e.target.value }));
 $('step').addEventListener('change', e => send({ step: e.target.value }));
-$('accentBar').addEventListener('change', e => send({ accentBar: e.target.checked }));
-$('accentLogo').addEventListener('change', e => send({ accentLogo: e.target.checked }));
-for (const b of $('size').children) b.addEventListener('click', () => { for (const x of $('size').children) x.classList.toggle('on', x === b); send({ size: b.value, sizeAt: String(Date.now()) }); });
-$('sizeAll').addEventListener('click', () => { send({ sizeAll: [...$('size').children].find(x => x.classList.contains('on'))?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
+// The Look window: what it shows (see look.html). The console and the icon stay in the settings.
+const LOOK_KEYS = ['look', 'ring', 'glow', 'accentBar', 'accentLogo', 'title', 'size', 'console'];
+const LOOK = [
+  { title: 'Style', tip: "What the dial looks like. Player: like the Spotify player dial, the icon on a small cover at the top left. Picture: the console's color and its icon, large, across the whole screen. The console and the icon: in the settings.", rows: [
+    { key: 'look', label: 'Style', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture']] } ] },
+  { title: 'Color', tip: "How you tell this dial apart at a glance. Color ring: a line on the edge in the console's color (PlayStation blue, Xbox green, Switch red), faint while the console is off. Glow: the soft light behind the icon in the Picture style. App indicator: the bar in the console's color, and on a PlayStation a small logo on the cover.", rows: [
+    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'Console color'], ['off', 'Off']] },
+    { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White'], ['app', 'Console color']], show: d => d.look === 'picture' },
+    { key: 'accentBar', label: 'App indicator', type: 'check', text: "Bar in the console's color" },
+    { key: 'accentLogo', type: 'check', text: 'Small PlayStation logo', show: d => d.console === 'ps5' && d.look !== 'picture' } ] },
+  { title: 'Text', tip: "The title: empty shows the console's name. A title typed in Stream Deck itself wins over this one.", rows: [
+    { key: 'title', label: 'Title', type: 'text', placeholder: "Empty: the console's name" } ] },
+  { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
+    { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
+];
+let consoleName = 'PlayStation 5';
+LookWindow.setup({ send, button: $('editLook'), keys: LOOK_KEYS, schema: LOOK });
 $('defaultVolume').addEventListener('change', e => send({ defaultVolume: Math.max(0, Math.min(100, parseInt(e.target.value || '70', 10))) }));
 $('videoSource').addEventListener('change', e => send({ videoSource: e.target.value }));
 $('audioSource').addEventListener('change', e => send({ audioSource: e.target.value }));
 $('iconFile').addEventListener('change', e => { if (e.target.value) send({ icon: filePath(e.target.value) }); e.target.value = ''; });
-$('iconLib').addEventListener('click', () => IconLib.open(send, $('title').placeholder, path => send({ icon: path })));
+$('iconLib').addEventListener('click', () => IconLib.open(send, consoleName, path => send({ icon: path })));
 $('iconClear').addEventListener('click', () => send({ icon: ' ' }));
 $('secObs').querySelector('summary').addEventListener('click', () => { obsToggled = true; });
 
@@ -286,7 +272,9 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }));
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.event === 'sendToPropertyInspector') { if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload); }
+    if (m.event !== 'sendToPropertyInspector') return;
+    if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
   };
 }
 </script>

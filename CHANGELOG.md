@@ -14,8 +14,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Console for OBS** (was PlayStation 5 for OBS; the dial is now **Console Volume**): Look → **Console**: PlayStation 5, Xbox, Nintendo Switch or Other, for the name and color of the dial (PlayStation blue, Xbox green, Switch red, white). Look → **Style** *Picture*: the console's color and icon across the screen. Look → **Color ring** in the console's color, off or your own. Look → **Glow** of the Picture style: the console's color, white, your own or off. Your dials stay as they are: the plugin keeps its id.
 
+- **Volume & Launcher** (Game Volume), **Scarlett Switch**, **Console for OBS**: Look → **Open look editor…**, the Look window the App Volume, System Volume and Spotify dials already had: the options on the left, previews of the dial on the right (game running / no game; headphones, speakers, offline and, for Tiles, turning the volume; console on, off and OBS closed), and nothing changes until Apply. The settings show only the button and a line with what the dial shows now (e.g. *Picture · Panel · Color ring: Game color*). Names, icons, logos and the console stay in the settings.
+
 ### Improved
 
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: every Look window has the same order: **Style**, **Color** (color ring, glow, app indicator), **Text**, **Size**; a group with nothing to show for the chosen style is left out.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look → **Same look on** (was *Same size on*): gives the dials on this page, in this profile or everywhere the whole look of this dial, not only its size: the style (Picture, Player, Classic), the color ring, the glow and the app indicator, where a dial has them. Each dial can still be changed on its own afterwards. F1 Race Control takes only the size.
 - **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.
 

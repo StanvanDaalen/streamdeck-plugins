@@ -10,6 +10,9 @@ internal sealed class Ctx
     public JsonObject Settings { get; set; } = new();
     public string? LastImage;
     public string? LayoutSet; // the layout last sent
+    public int Column;
+    /// <summary>A Look window preview: the console's state to draw (else the real one).</summary>
+    public Ps5State? Preview;
     public CancellationTokenSource? Hold;
     public bool HoldFired, RotatedWhileDown;
     public int Clicks;
@@ -20,7 +23,7 @@ internal sealed class Ctx
     public DateTime DiscordUntil; // just turned Discord: show its level, with a white bar
 }
 
-internal static class Program
+internal static partial class Program
 {
     // An own icon in this spot is used by default; otherwise a drawn controller.
     private static readonly string DefaultIcon = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OBS Stream", "icons", "ps5.png");
@@ -122,6 +125,7 @@ internal static class Program
 
     private static async Task Send(JsonObject o)
     {
+        if (Captured(o)) return;
         var bytes = Encoding.UTF8.GetBytes(o.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -199,7 +203,7 @@ internal static class Program
 
         if (ev == "willAppear" && id != null)
         {
-            var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
             Contexts[id] = added;
             if (GameVolume.DialSize.EnsureId(added.Settings) | TakeLook(added))
                 await Send(new JsonObject { ["event"] = "setSettings", ["context"] = id, ["payload"] = added.Settings.DeepClone() });
@@ -402,13 +406,14 @@ internal static class Program
         }
         var kind = ConsoleKind.Of(Str(c, "console", "ps5"));
         bool panel = GameVolume.DialSize.IsPanel(c.Settings);
-        var state = Ps5.State;
+        var state = c.Preview ?? Ps5.State;
         bool on = state == Ps5State.On;
         bool closed = state == Ps5State.ObsClosed;
         bool discordShown = DateTime.UtcNow < c.DiscordUntil && Sound.HasDiscord;
         int? volume = discordShown ? (int)Math.Round((Sound.DiscordVolume ?? 0f) * 100f)
             : Sound.HasSessions && Sound.Volume is { } v ? (int)Math.Round(v * 100f) : null;
         bool muted = !discordShown && Sound.HasSessions && Sound.Muted;
+        if (c.Preview != null) { volume ??= 60; muted = false; }
         // The title typed in Stream Deck wins, then the one in our own settings.
         var name = c.SdTitle.Length > 0 ? c.SdTitle : Str(c, "title", kind.Name);
         var iconPath = Str(c, "icon", File.Exists(DefaultIcon) ? DefaultIcon : "");
@@ -500,6 +505,15 @@ internal static class Program
 
     private static async Task OnPi(Ctx c, JsonObject p)
     {
+        if (p["lookPreview"] is JsonObject draft)
+        {
+            await Send(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
+                ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(c, draft) },
+            });
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await Send(new JsonObject

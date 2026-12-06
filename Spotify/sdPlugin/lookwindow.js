@@ -35,6 +35,15 @@ const LookWindow = (() => {
     settings(p) {
       if (!cfg) return;
       last = p;
+      // One line next to the button (an element with id lookSummary): what the dial shows now, e.g. "Picture · Panel · Color ring: Game color".
+      const sum = document.getElementById('lookSummary');
+      if (sum) sum.textContent = cfg.schema.flatMap(g => g.rows)
+        .filter(r => (r.type === 'seg' || r.type === 'color') && (!r.show || r.show(p)))
+        .map(r => {
+          const v = p[r.key], o = r.options.find(([x]) => x === String(v));
+          const text = o ? o[1] : typeof v === 'string' && v.startsWith('#') ? v.toUpperCase() : null;
+          return text && (r.type === 'color' ? r.label + ': ' + text : text);
+        }).filter(Boolean).join(' · ');
       if (open() && window.lookWindow.refresh) window.lookWindow.refresh();
     },
     /** Call with the plugin's lookPreviews answer. */

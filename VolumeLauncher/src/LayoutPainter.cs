@@ -50,7 +50,7 @@ internal static class LayoutPainter
                     case "bar": Bar(g, it, r, opacity); break;
                 }
             }
-            catch (Exception e) { SettingsStore.Log($"look preview {key}: {e.Message}"); }
+            catch (Exception e) { PanelArt.Log($"look preview {key}: {e.Message}"); }
         }
         return bmp;
     }

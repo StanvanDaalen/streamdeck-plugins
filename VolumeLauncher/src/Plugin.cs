@@ -410,7 +410,7 @@ internal sealed partial class Plugin
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
         var game = DialGame(c);
-        var fixedGame = game == null ? FixedEntry(c) : null;
+        var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
         Art art;
         string name, status;
         if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = "Playing"; }
@@ -996,6 +996,17 @@ internal sealed partial class Plugin
     /// </summary>
     private RunningGame? DialGame(Ctx c)
     {
+        // Look window previews: "Game running" shows this dial's game (or the last one played), "No game" none.
+        if (c.Preview is { } look)
+        {
+            if (look.Closed) return null;
+            var entry = FixedEntry(c) ?? (_game?.Entry) ?? _library.Entries.FirstOrDefault(e => e.Id == G.LastGameId) ?? _library.Entries.FirstOrDefault();
+            if (entry == null) return null;
+            return _game?.Entry.Id == entry.Id ? _game : new RunningGame
+            {
+                Entry = entry, Window = IntPtr.Zero, ExePath = entry.ExactExe ?? GameLibrary.GuessExe(entry), Pids = new(), Started = DateTime.Now,
+            };
+        }
         var id = FixedId(c);
         if (id.Length > 0) return _game?.Entry.Id == id ? _game : _detector.FindById(id);
         var list = GameList(c);

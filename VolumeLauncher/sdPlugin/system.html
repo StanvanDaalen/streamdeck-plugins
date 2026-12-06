@@ -99,6 +99,7 @@
   .pickimg .thumb { flex: none; width: 24px; height: 24px; border-radius: 4px; background: #1a1a1a; box-shadow: 0 0 0 1px #4a4a4a; object-fit: contain; }
   .pickimg select { flex: 1; min-width: 0; }
   .pickimg.bad select { color: #ffb020; }
+  .lookSummary { flex: 1; min-width: 0; color: #9a9a9a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -150,7 +151,7 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="lookrow only dial"><button id="editLook">Open look editor…</button></div>
+  <div class="lookrow only dial"><button id="editLook">Open look editor…</button><span class="lookSummary" id="lookSummary"></span></div>
   <div class="row only dial lookOpt"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
   <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>Like the Scarlett Switch dial: the device's icon or your logo large at the right, in a glow</span></div><div><span>Player</span><span>The device's icon, name and volume</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="systemStyle">
     <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
@@ -219,20 +220,20 @@ const RESET_QUESTIONS = {
 // The System Volume Look window: what it shows (see look.html).
 const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'ring', 'size'];
 const SYSTEM_LOOK = [
-  { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch; Tiles shows them as two tiles like Discord Control's, which slide up to show the volume while you turn. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
+  { title: 'Style', tip: "What the dial looks like. Picture: the device's icon or logo large at the right; Shows the device in use, both side by side (tap a side to switch), or Tiles like Discord Control's, which slide up to show the volume while you turn. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Playing: what plays in Windows (Spotify, YouTube, …), with Player (picture, title and a timeline) or Picture (the picture across the screen). Names, icons and logos: under Devices in the settings.", rows: [
     { key: 'systemStyle', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player'], ['classic', 'Classic']] },
-    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Active device'], ['both', 'Side by side'], ['tiles', 'Tiles']], show: d => d.systemStyle === 'picture' },
+    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Device in use'], ['both', 'Side by side'], ['tiles', 'Tiles']], show: d => d.systemStyle === 'picture' },
+    { key: 'featureMedia', label: 'Playing', type: 'check', text: "Show what's playing" },
+    { key: 'mediaStyle', label: 'Playing style', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']], show: d => d.featureMedia } ] },
+  { title: 'Color', tip: "How you tell this dial apart at a glance. Color ring: a line on the edge in the color of what plays, white when nothing plays; Side by side and Tiles get one per tile, full on the device in use. Glow: the soft light behind the device in the Picture style. App indicator: the play button, timeline and small logo in the color of what plays.", rows: [
+    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'App color'], ['off', 'Off']] },
     { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White']], show: d => d.systemStyle === 'picture' },
     { key: 'glowLevel', label: 'Strength', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], show: d => d.systemStyle === 'picture' && d.glow !== 'off' },
-    { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },
-  { title: 'Playing', tip: 'What plays in Windows (Spotify, YouTube, …). Player: picture, title and a timeline. Picture: the picture across the whole screen. App indicator: the color and small logo of the app or service that plays.', rows: [
-    { key: 'featureMedia', label: 'Playing', type: 'check', text: "Show what's playing" },
-    { key: 'mediaStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']], show: d => d.featureMedia },
     { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in app color', show: d => d.featureMedia },
     { key: 'accentTimeline', type: 'check', text: 'Timeline in app color', show: d => d.featureMedia },
     { key: 'accentLogo', type: 'check', text: 'Small app logo', show: d => d.featureMedia } ] },
-  { title: 'Color ring', tip: "A ring around the dial in the color of what plays (Spotify green, Netflix red, …) or of the app itself, so you see at a glance which dial is which. Without anything playing: white; Side by side and Tiles get one ring per tile, full on the device in use. Off, or a color of your own.", rows: [
-    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'App color'], ['off', 'Off']] } ] },
+  { title: 'Text', tip: 'Below Speakers or Headphones: the name Windows gives the device.', rows: [
+    { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];

@@ -82,6 +82,7 @@
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
   .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
+  .lookSummary { flex: 1; min-width: 0; color: #9a9a9a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -118,7 +119,7 @@
   </details>
 
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
-  <div class="lookrow"><button id="editLook">Open look editor…</button><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
+  <div class="lookrow"><button id="editLook">Open look editor…</button><span class="lookSummary" id="lookSummary"></span><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
 
   <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
@@ -373,14 +374,13 @@ const LOOK_KEYS_EDITED = ['look', 'accentPlay', 'accentTimeline', 'accentLogo', 
 const LOOK_SCHEMA = [
   { title: 'Style', tip: 'Picture: the cover across the whole screen. Player: like the official Spotify dial, the cover small at the left.', rows: [
     { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']] } ] },
-  { title: 'Spotify green', tip: 'Tells this dial apart from your other media dials.', rows: [
+  { title: 'Color', tip: 'How you tell this dial apart from your other media dials. Color ring: a line on the edge in Spotify green; faint while Spotify is closed. App indicator: the play button, timeline and logo in Spotify green. Liked mark: how a song in your Liked Songs shows (needs the Spotify login); Ring around the cover or picture, not together with the color ring (then the Badge, a green heart); Dot: on the corner or after the title; Check: before the artist.', rows: [
+    { key: 'ring', label: 'Color ring', type: 'check', text: 'Ring around the dial in Spotify green', on: 'app', off: 'off',
+      set: d => { if (d.ring !== 'off' && d.likedMark === 'ring') d.likedMark = 'badge'; } },
     { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in Spotify green' },
     { key: 'accentTimeline', type: 'check', text: 'Timeline in Spotify green' },
     { key: 'accentLogo', type: 'check', text: 'Small Spotify logo' },
     { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo },
-    { key: 'ring', type: 'check', text: 'Ring around the dial in Spotify green', on: 'app', off: 'off',
-      set: d => { if (d.ring !== 'off' && d.likedMark === 'ring') d.likedMark = 'badge'; } } ] },
-  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Ring: green, Player around the cover, Picture around the whole picture (not with the ring of App indicator, which is the ring then: the mark becomes Badge). Badge (a green heart), dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
     { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], disabled: d => d.ring !== 'off' ? ['ring'] : [] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },

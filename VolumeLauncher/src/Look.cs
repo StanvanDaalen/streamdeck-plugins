@@ -20,7 +20,7 @@ internal sealed partial class Plugin
     private static readonly HashSet<string> LookFields = new()
     {
         "titleMode", "customTitle", "mediaStyle", "idleStyle", "systemStyle", "pictureLayout", "display", "theme", "glow", "glowLevel",
-        "accentPlay", "accentTimeline", "accentLogo", "showAdapter", "featureMedia", "size", "ring",
+        "accentPlay", "accentTimeline", "accentLogo", "showAdapter", "featureMedia", "size", "ring", "gameStyle",
     };
 
     private sealed class Capture
@@ -73,6 +73,12 @@ internal sealed partial class Plugin
             list.Add(new JsonObject { ["title"] = title, ["image"] = OnBackground(t, dial) });
         }
 
+        if (c.Action == GameAction)
+        {
+            await Add("Game running", new LookSituation(null, false));
+            await Add("No game", new LookSituation(null, true));
+            return list;
+        }
         var playing = DialApp(c) is { Length: > 0 } app && _media.GetValueOrDefault(app) is { } now ? now : SampleMedia;
         bool system = IsSystem(c);
         if (!system || settings["featureMedia"] is JsonValue fm && fm.TryGetValue<bool>(out var on) && on) await Add("Playing", new LookSituation(playing, false));
