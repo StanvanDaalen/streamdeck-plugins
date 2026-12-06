@@ -9,6 +9,12 @@ public sealed record StreamingService(string Id, string Name, string? Color, str
     public bool Motorsport => Id is "f1tv" or "motogp" or "wec";
 
     public string Badge => $"images/media/badge-{Id}.svg";
+
+    /// <summary>
+    /// Services without live TV here (Disney+, Apple TV): their player's endless video length (Disney+ plays every film
+    /// as one) means no timeline, never live.
+    /// </summary>
+    public bool NeverLive => Id is "disney" or "appletv";
 }
 
 /// <summary>
@@ -144,8 +150,8 @@ public static class StreamingServices
         text.Length == 0 ? null : All.FirstOrDefault(s => s.TitleNames.Any(n =>
             Regex.IsMatch(text, $@"(?:[|\-–—:·•]|\bon\b)\s*{Regex.Escape(n)}(?:\.\w+)?\s*$|^{Regex.Escape(n)}\s*[|\-–—:·•]", RegexOptions.IgnoreCase)));
 
-    // "S1:E3", "S1 E3", "Season 1 Episode 8", "Seizoen 1 Aflevering 2", "Episode 3", "Ep. 3".
-    private const string Code = @"\b(?:S(?:eason|eizoen)?\s*(?<s>\d+)\s*[:,.]?\s*(?:E|Ep\.?|Episode|Aflevering)\s*(?<e>\d+)|(?:Episode|Aflevering|Ep\.?)\s*(?<e>\d+))\b";
+    // "S1:E3", "S1 E3", "Season 1 Episode 8", "Seizoen 1 Aflevering 2", "S3: Afl. 6" (Disney+), "Episode 3", "Ep. 3".
+    private const string Code = @"\b(?:S(?:eason|eizoen)?\s*(?<s>\d+)\s*[:,.]?\s*(?:E|Ep\.?|Episode|Aflevering|Afl\.?)\s*(?<e>\d+)|(?:Episode|Aflevering|Afl\.|Ep\.?)\s*(?<e>\d+))\b";
 
     // Series, then the code (with or without a separator), then the episode's own name.
     private static readonly Regex Episode = new($@"^(?<series>.+?)(?:\s*[:\-–|,]\s*|\s+){Code}\s*(?:[:\-–|.]\s*)?(?<episode>.*)$", RegexOptions.IgnoreCase);
@@ -182,7 +188,7 @@ public static class StreamingServices
     /// <summary>F1 TV also streams Formula 2 and 3: "f2" or "f3" for those (own colour and logo), otherwise null.</summary>
     public static string? Series(StreamingService s, MediaInfo m)
     {
-        if (s.Id != "f1tv") return null;
+        if (s.Id != "f1tv" || !SettingsStore.Current.SeriesColors) return null;
         var text = $"{m.RawTitle} {m.Title} {m.Artist}";
         if (Regex.IsMatch(text, @"\b(F2|Formula\s*2|Formule\s*2)\b", RegexOptions.IgnoreCase)) return "f2";
         if (Regex.IsMatch(text, @"\b(F3|Formula\s*3|Formule\s*3)\b", RegexOptions.IgnoreCase)) return "f3";
@@ -309,9 +315,12 @@ public static class StreamingServices
         return m with { Title = evt, Artist = session, Country = country };
     }
 
+    /// <summary>A tab title without the count of new messages some sites put in front: "(3) Disney+" -> "Disney+".</summary>
+    public static string WithoutCount(string text) => Regex.Replace(text.Trim(), @"^\(\d{1,3}\+?\)\s*", "");
+
     private static string Strip(string text, StreamingService s)
     {
-        text = text.Trim();
+        text = WithoutCount(text);
         foreach (var n in s.TitleNames)
         {
             var name = Regex.Escape(n);

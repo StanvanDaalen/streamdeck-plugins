@@ -35,7 +35,10 @@ public static class KeyMedia
         }
         else sb.Append($"<image x=\"40\" y=\"14\" width=\"64\" height=\"64\" xlink:href=\"{icon}\"/>");
 
-        if (badge != null && BadgeInner(badge) is { } inner)
+        // The service's real logo (a picture, as on the dial) or the plugin's own drawing (an SVG file).
+        if (badge != null && badge.StartsWith("data:", StringComparison.Ordinal))
+            sb.Append($"<image x=\"7\" y=\"7\" width=\"22.5\" height=\"22.5\" xlink:href=\"{badge}\"/>");
+        else if (badge != null && BadgeInner(badge) is { } inner)
             sb.Append($"<g transform=\"translate(7,7) scale(1.25)\">{inner}</g>");
         if (muted || !m.Playing)
         {

@@ -66,7 +66,7 @@ internal static class Program
                 var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray())
                     ?? Matches.NationalMatch(tidy?.Title, tidy?.Artist, m.Title);
                 var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
-                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
+                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} src={m?.Source} ext={ChromeExtension.InstalledFor(m?.Source)} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
                 await Task.Delay(1000);
             }
             File.WriteAllLines(nowOut, lines);

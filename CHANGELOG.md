@@ -8,6 +8,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Volume & Launcher**: Streaming → **Racing**, like Football: **Country flag** (the race weekend's flag as the picture), **F2 and F3 colours** (their own colour and logo on F1 TV) and **Muted streams** (a race stream that starts muted is still shown).
 - **Better Spotify Dial**, **Volume & Launcher**, **PlayStation 5 for OBS**, **F1 Race Control**, **Scarlett Switch**: Look → **Size: Panel | Full** on every dial. *Panel* (the default) keeps the dial inside the dark rounded panel of a touch-strip background (x 6–194, y 8–92 of each dial, corners of 6 px): pictures that fill the screen (the Spotify and App Volume *Picture* style, the Classic *Background* logo, the "Open Spotify", "Open <app>" and "Open OBS" covers) get the panel's rounded corners and leave its frame visible, and F1's colored line moves from the top edge into the panel. *Full* uses the whole screen, black wherever the dial draws nothing, so the touch-strip background never shows through half-way. **All dials** next to it sets that size on every dial of your plugins at once (Discord Control too); one dial can still be changed afterwards. The Scarlett Switch picture gets the rounded corners too.
 - **Volume & Launcher**: App Volume and System Volume dials set their look in a **Look editor** window (*Open look editor…* under Look): every option with previews of the dial (playing, nothing playing, not running) on your own touch strip background (Panel) or on black (Full); Apply puts them on the dial, Cancel leaves it as it is. Game Volume and the keys keep their rows.
 - **Scarlett Switch**, **Volume & Launcher**: one **Picture** look for Scarlett Switch, System Volume and Game Volume, after Scarlett's: dark on the left for the name, the icon (speakers, headphones or the game's) large and faint at the right, or on Scarlett your own **Logo** in its place. New **Glow** under Look: *Off*, *White* (the new default), *Red* (Scarlett), *Game color* (Game Volume) or a color you pick. System Volume gets **Not playing: Player | Picture**; Game Volume's Picture now uses this look instead of the Steam header.
@@ -17,11 +18,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: **Fullscreen** works on every streaming service, YouTube and TV site: in a browser the Chrome extension (1.5.0) presses the site's own fullscreen button (also inside Disney+'s player), and else the dial tries F; in an app F, then F11. Each next try only when the window did not go fullscreen.
+- **Volume & Launcher**: the App Key shows the service's real logo (Disney+, Netflix, …), like the dial, instead of the plugin's own drawing.
+- **Volume & Launcher**: the hint "Chrome only reports the service's name: load the extension." only shows when it applies: the Chrome profile that plays has no extension (checked in that profile), and only for a few minutes after the name alone was reported. A tab title with a count, "(3) Disney+", counts as the name alone.
+- **Volume & Launcher**: every site with special handling is described in `docs/streaming-services.md`: what works, what is still to do and what to test.
 - **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits after the title.
 - **Better Spotify Dial**, **Volume & Launcher**: in the Picture style the small app logo (Spotify, YouTube, …) sits after the artist or channel instead of after the title, which is nearly always the longer line. On App Volume the title gets the whole width.
 - **Better Spotify Dial**, **Volume & Launcher**: only the **Player** and **Picture** styles are left; dials set to Compact (or Off on App Volume) now show the Player.
 
 ### Fixed
+
+- **Volume & Launcher**: Disney+ works like Paramount+ and Netflix: the series and episode (*Bones* / *Stagiaire in de verbrandingsoven*, with the episode still from TVmaze) or the film, and the real timeline. It showed only "Disney+" with LIVE, because Disney+'s player hides its title in its own components and plays every video with an endless length. Seeking on the dial jumps within what Disney+ has loaded. "S3: Afl. 6" in a title is read as season 3, episode 6.
 
 ## 1.1.84 (2026-12-05)
 

@@ -885,12 +885,12 @@ internal sealed partial class Plugin
             WindowControl.Activate(tab.Window);
             tab.Select();
             await Task.Delay(250);
-            await WindowControl.ToggleFullscreen(tab.Window, refocus: true);
+            await WindowControl.ToggleFullscreen(tab.Window, refocus: true, browser: true);
             return;
         }
         // The tab's title carries what the service reported (before tidying), e.g. "FBI" in "Watch FBI Season 5 …".
         var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.RawTitle ?? playing?.Title ?? "");
-        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd);
+        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd, browser: StreamingServices.IsBrowser(app));
     }
 
     // ---------- the game a Game Volume dial controls: its chosen game, or the game in front ----------
@@ -937,6 +937,7 @@ internal sealed partial class Plugin
         lock (_timelines)
         {
             if (_liveTitles.TryGetValue(app, out var liveTitle) && liveTitle != info.Title) _liveTitles.Remove(app);
+            if (service is { NeverLive: true }) { _liveTitles.Remove(app); _timelines.Remove(app); return false; }
             if (info.Duration < TimeSpan.Zero) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
             bool known = _liveTitles.ContainsKey(app);
             // A race service playing without any timeline (F1 TV live reports none while it plays) is live.
@@ -1004,7 +1005,7 @@ internal sealed partial class Plugin
     {
         var info = await MediaControl.GetAsync(app);
         // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
-        if (StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
+        if (G.MutedRaces && StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
         var key = info.Title + "|" + info.Artist;
@@ -1026,9 +1027,11 @@ internal sealed partial class Plugin
         }
         info = info with { Live = IsLive(app, info, service) };
         if (service == null) return info;
-        // A browser that reports only the service's name ("Netflix") is a sign the Chrome extension is not loaded.
-        if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
-            ChromeExtension.NeedsLoading = info.Artist.Length == 0 && service.TitleNames.Any(n => n.Equals(info.Title.Trim(), StringComparison.OrdinalIgnoreCase));
+        // A browser that reports only the service's name ("Netflix", "(3) Disney+") is a sign the Chrome extension is
+        // not loaded in that browser profile; anything else playing clears the sign.
+        if (StreamingServices.IsBrowser(app))
+            ChromeExtension.Report(service != StreamingServices.YouTube && !service.Motorsport && info.Artist.Length == 0
+                && service.TitleNames.Any(n => n.Equals(StreamingServices.WithoutCount(info.Title), StringComparison.OrdinalIgnoreCase)), info.Source);
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
         // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
         // the score below the clubs ("1-0", or the kick-off time before it starts).
@@ -1086,7 +1089,7 @@ internal sealed partial class Plugin
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim, MatchArt = true };
         // Motorsport: the flag of the race weekend's country.
-        else if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
+        else if (service.Motorsport && G.EpisodeArt && G.RaceFlag && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
         // No picture from the service (Paramount+, …): the episode's still from TVmaze.
         else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && service != StreamingServices.YouTube
@@ -1607,6 +1610,9 @@ internal sealed partial class Plugin
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
                 case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
                 case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
+                case "raceFlag": G.RaceFlag = v.GetValue<bool>(); break;
+                case "seriesColors": G.SeriesColors = v.GetValue<bool>(); break;
+                case "mutedRaces": G.MutedRaces = v.GetValue<bool>(); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1710,6 +1716,9 @@ internal sealed partial class Plugin
                 ["showScore"] = G.ShowScore,
                 ["scoreColor"] = G.ScoreColor,
                 ["teamColors"] = G.TeamColors,
+                ["raceFlag"] = G.RaceFlag,
+                ["seriesColors"] = G.SeriesColors,
+                ["mutedRaces"] = G.MutedRaces,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,
