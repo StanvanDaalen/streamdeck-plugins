@@ -28,6 +28,7 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; font: inherit; cursor: pointer; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .seg button:disabled { opacity: .35; cursor: default; }
   .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .check input { margin: 0; }
   .link { background: none; border: 0; padding: 0; color: #b8b8b8; text-decoration: underline; font: inherit; cursor: pointer; }
@@ -68,6 +69,8 @@
 <script>
 // The settings panel that opened this window describes the options (schema) and talks with the plugin (lookApi in pi.html / system.html).
 // Schema: groups [{ title, tip, rows: [{ key, label, type: 'seg' | 'check' | 'text' | 'color', options: [[value, label]], show(draft) }] }].
+// A check may store values instead of true/false (on, off: ticked unless the value is off). A seg may grey out options
+// (disabled(draft): the values). set(draft) runs after a row changed, to change other options along with it.
 const api = window.opener && window.opener.lookApi;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -94,19 +97,23 @@ function build() {
   });
   html += '<div class="row"><span class="lbl">Same size on</span><select id="allDials" title="Also give other dials of your plugins this size"><option value="">This dial only</option><option value="page">All dials on this page</option><option value="profile">All dials in this profile</option><option value="everywhere">All dials everywhere</option></select></div>';
   $('opts').innerHTML = html;
-  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(); })));
-  document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(); }));
-  document.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => { draft[i.dataset.c] = i.checked; changed(); }));
-  document.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.t] = i.value; changed(); }));
+  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(rowOf(s)); })));
+  document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(rowOf(i)); }));
+  document.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => { const r = rowOf(i); draft[i.dataset.c] = r && 'on' in r ? (i.checked ? r.on : r.off) : i.checked; changed(r); }));
+  document.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.t] = i.value; changed(rowOf(i)); }));
 }
+function rowOf(el) { const id = el.closest('.row')?.id; return rows.find(x => x.id === id)?.r; }
 function render() {
-  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === String(draft[s.dataset.k]))));
+  document.querySelectorAll('.seg[data-k]').forEach(s => {
+    const off = rowOf(s)?.disabled?.(draft) || [];
+    s.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.value === String(draft[s.dataset.k])); b.disabled = off.includes(b.value); });
+  });
   document.querySelectorAll('[data-pick]').forEach(i => {
     const v = draft[i.dataset.pick], own = typeof v === 'string' && v.startsWith('#') && !i.previousElementSibling.querySelector(`button[value="${v}"]`);
     i.classList.toggle('on', own);
     if (own && document.activeElement !== i) i.value = v.toLowerCase();
   });
-  document.querySelectorAll('[data-c]').forEach(i => { i.checked = !!draft[i.dataset.c]; });
+  document.querySelectorAll('[data-c]').forEach(i => { const r = rowOf(i); i.checked = r && 'on' in r ? draft[i.dataset.c] !== r.off : !!draft[i.dataset.c]; });
   document.querySelectorAll('[data-t]').forEach(i => { if (document.activeElement !== i) i.value = draft[i.dataset.t] || ''; });
   for (const { id, r } of rows) $(id).style.display = !r.show || r.show(draft) ? '' : 'none';
 }
@@ -116,7 +123,7 @@ function shots() {
   if (list) $('shots').innerHTML = list.map(x => `<div class="shot"><span>${esc(x.title)}</span><img src="${x.image}" alt=""></div>`).join('');
 }
 // Ask the plugin for new pictures, a moment after the last change.
-function changed() { render(); clearTimeout(timer); timer = setTimeout(() => api && api.preview(draft), 150); }
+function changed(row) { row?.set?.(draft); render(); clearTimeout(timer); timer = setTimeout(() => api && api.preview(draft), 150); }
 
 $('cancel').addEventListener('click', () => window.close());
 $('apply').addEventListener('click', () => { if (api) api.apply(draft, $('allDials').value); window.close(); });

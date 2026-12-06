@@ -377,12 +377,11 @@ const LOOK_SCHEMA = [
     { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in Spotify green' },
     { key: 'accentTimeline', type: 'check', text: 'Timeline in Spotify green' },
     { key: 'accentLogo', type: 'check', text: 'Small Spotify logo' },
-    { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo } ] },
-  { title: 'Color ring', tip: 'A ring around the dial in Spotify green, so you see at a glance which dial is which (as on your other dials); faint while Spotify is closed. Off, or a color of your own. With the color ring on, a liked song shows with the badge instead of a ring.', rows: [
-    { key: 'ring', label: 'Color ring', type: 'color', options: [['app', 'Spotify green'], ['off', 'Off']] } ] },
-  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Green ring (only with the color ring off): Player around the cover, Picture around the whole picture. Badge (a green heart), dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
-    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], show: d => d.ring === 'off' },
-    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], show: d => d.ring !== 'off' } ] },
+    { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo },
+    { key: 'ring', type: 'check', text: 'Ring around the dial in Spotify green', on: 'app', off: 'off',
+      set: d => { if (d.ring !== 'off' && d.likedMark === 'ring') d.likedMark = 'badge'; } } ] },
+  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Ring: green, Player around the cover, Picture around the whole picture (not with the ring of App indicator, which is the ring then: the mark becomes Badge). Badge (a green heart), dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
+    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']], disabled: d => d.ring !== 'off' ? ['ring'] : [] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
