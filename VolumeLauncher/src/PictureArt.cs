@@ -144,87 +144,96 @@ internal static class PictureArt
     }
 
     /// <summary>
-    /// The Tiles picture (Scarlett Switch): two large rounded squares side by side, like the server tiles of Discord
-    /// Control, headphones left and speakers right, each with its icon or logo and its name below. <paramref name="up"/>
-    /// 0 is at rest; 1 is while the dial turns: the tiles are smaller and higher, the names gone, and the volume row (a
-    /// layout item) shows below them. In between are the frames of the slide. The active tile is lighter, with the glow
-    /// and a frame in the glow's colour; the other one is dark and its icon dim.
+    /// The Tiles picture (Scarlett Switch), made like the two-call tiles of Discord Control: headphones left, speakers
+    /// right, each tile one of the two panels of your touch strip background (Size Panel: the piece of your background
+    /// between two dials, <paramref name="seam"/>, goes between them, so one dial looks like two), or each half of the
+    /// screen (Full). The icon or logo large in the tile, darker towards the bottom, the name over it at the bottom left.
+    /// The tile not in use is dimmed; the one in use has a thin white edge and the glow. <paramref name="up"/> 0 is at
+    /// rest; 1 is while the dial turns: the tiles are lower cards at the top, the seam gone, and the volume row (a layout
+    /// item) shows below them. In between are the frames of the slide.
     /// </summary>
-    public static string Tiles(string key, Side left, Side right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up)
+    public static string Tiles(string key, Side left, Side right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null)
     {
         up = Math.Clamp(up, 0f, 1f);
-        var id = $"tiles|{key}|{left.LogoFile}|{right.LogoFile}|{leftName}|{rightName}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{up:0.00}";
+        var id = $"tiles3|{key}|{left.LogoFile}|{right.LogoFile}|{leftName}|{rightName}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{up:0.00}|{seam?.GetHashCode()}";
         lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
-        // In dial pixels, always inside the touch strip's panel (y 8 to 92). At rest two 82 px squares fill the height;
-        // turning, they become 88 x 50 cards at the top, with room for the volume row below.
         float ease = up * up * (3 - 2 * up);
-        float w = 82 + 6 * ease, h = 82 - 32 * ease, top = 9, gap = 6;
+        static RectangleF Mix(RectangleF a, RectangleF b, float t) =>
+            new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Width + (b.Width - a.Width) * t, a.Height + (b.Height - a.Height) * t);
+        // In dial pixels. At rest: the two panels (Panel) or the two halves (Full). Turning: cards at the top, above the volume row (y 66-86).
+        var rest = full ? new[] { new RectangleF(0, 0, 98, 100), new RectangleF(102, 0, 98, 100) } : new[] { new RectangleF(6, 8, 88, 84), new RectangleF(106, 8, 88, 84) };
+        var high = full ? new[] { new RectangleF(4, 4, 94, 54), new RectangleF(102, 4, 94, 54) } : new[] { new RectangleF(10, 12, 86, 46), new RectangleF(104, 12, 86, 46) };
+        float radius = full ? 8 : 6;
         using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
         {
             g.Clear(full ? Color.Black : Color.Transparent);
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.ScaleTransform(2, 2);
+            // The seam between the two panels, fading out as the tiles slide up (one panel holds the volume row then).
+            if (!full && seam != null && ease < 1)
+            {
+                using var attrs = new ImageAttributes();
+                attrs.SetColorMatrix(new ColorMatrix { Matrix33 = 1 - ease });
+                var mode = g.InterpolationMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.DrawImage(seam, new Rectangle(88, 0, 24, 100), 0, 0, seam.Width, seam.Height, GraphicsUnit.Pixel, attrs);
+                g.InterpolationMode = mode;
+            }
             for (int i = 0; i < 2; i++)
             {
                 var side = i == 0 ? left : right;
                 bool on = i == active;
-                float x = i == 0 ? 100 - gap / 2 - w : 100 + gap / 2;
-                var tile = new RectangleF(x * 2, top * 2, w * 2, h * 2);
-                using var shape = PanelArt.Rounded(tile, 20);
-                using (var fill = new SolidBrush(on ? Color.FromArgb(0x2A, 0x2A, 0x2A) : Color.FromArgb(0x16, 0x16, 0x16)))
-                    g.FillPath(fill, shape);
-                float cx = tile.X + tile.Width / 2;
+                var r = Mix(rest[i], high[i], ease);
+                using var shape = PanelArt.Rounded(r, radius);
                 var state = g.Save();
                 g.SetClip(shape);
-                if (on && glow is { } color) DrawGlow(g, color, new PointF(cx, tile.Y + tile.Height * 0.4f), tile.Width * 0.85f, dim, level);
-                g.Restore(state);
+                using (var bg = new SolidBrush(Color.FromArgb(0x2A, 0x2A, 0x2A))) g.FillRectangle(bg, r);
+                if (on && glow is { } color) DrawGlow(g, color, new PointF(r.X + r.Width / 2, r.Y + r.Height * 0.4f), r.Width * 0.75f, dim, level);
 
-                // The name inside the tile, bottom left, in bold like Discord Control's server tiles: two lines at
-                // rest, one while turning.
+                // The name: Semibold 12 at the bottom left, two lines at rest, one while turning; smaller when long, no word cut in two.
                 var name = i == 0 ? leftName : rightName;
-                float pad = 14, textW = tile.Width - pad * 2;
-                int maxLines = h > 66 ? 2 : 1;
+                int maxLines = ease < 0.5f ? 2 : 1;
+                float textW = r.Width - 12;
                 Font font = null!;
-                SizeF size = default;
-                // The largest size (from 23 down to 18) where no word is cut in two and the lines fit.
-                var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                for (float fs = 23; fs >= 18; fs -= 1)
+                foreach (var fs in new[] { 12f, 11.5f, 11f, 10.5f })
                 {
                     font?.Dispose();
-                    font = new Font("Segoe UI", fs, FontStyle.Bold, GraphicsUnit.Pixel);
-                    size = g.MeasureString(name, font, (int)textW);
+                    font = new Font("Segoe UI Semibold", fs, FontStyle.Regular, GraphicsUnit.Pixel);
                     var f = font;
-                    bool wordsFit = words.All(wd => g.MeasureString(wd, f).Width <= textW);
-                    if (wordsFit && size.Height <= font.Height * maxLines + 2) break;
+                    bool wordsFit = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(wd => g.MeasureString(wd, f).Width <= textW);
+                    if (wordsFit && g.MeasureString(name, font, (int)textW).Height <= 14 * maxLines + 2) break;
                 }
                 using var _ = font;
-                float textH = Math.Min(size.Height, font.Height * maxLines + 2);
-                var textBox = new RectangleF(tile.X + pad, tile.Bottom - pad + 2 - textH, textW, textH);
-                var textColor = on && !dim ? Color.White : Color.FromArgb(0x8C, 0x8C, 0x8C);
-                using (var brush = new SolidBrush(textColor))
-                using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisWord })
-                {
-                    if (maxLines == 1) fmt.FormatFlags = StringFormatFlags.NoWrap;
-                    g.DrawString(name, font, brush, textBox, fmt);
-                }
+                int lines = Math.Clamp((int)Math.Round(g.MeasureString(name, font, (int)textW).Height / font.GetHeight(g)), 1, maxLines);
+                float nameTop = r.Bottom - 5 - lines * 14;
 
-                // The icon or logo, as large as fits above the name.
-                float alpha = (dim ? 0.5f : 1f) * (on ? 1f : 0.4f);
-                float boxTop = tile.Y + 12, boxH = textBox.Y - 6 - boxTop;
-                float boxW = Math.Min(tile.Width - 28, side.LogoFile != null ? tile.Width - 28 : boxH);
-                var box = new RectangleF(cx - boxW / 2, boxTop, boxW, Math.Max(boxH, 10));
-                bool logo = side.LogoFile != null && DrawLogo(g, side.LogoFile, box, alpha, center: true);
+                // The icon or logo, large, in the tile above the name (it may reach a little behind it).
+                float areaTop = r.Y + 6, areaBottom = nameTop + 8;
+                float sq = Math.Min(r.Width * 0.62f, areaBottom - areaTop);
+                float cx = r.X + r.Width / 2, cy = (areaTop + areaBottom) / 2;
+                float alpha = dim ? 0.5f : 1f;
+                bool logo = side.LogoFile != null && DrawLogo(g, side.LogoFile, new RectangleF(r.X + 8, cy - sq * 0.4f, r.Width - 16, sq * 0.8f), alpha, center: true);
                 if (!logo && side.Icon is { } icon)
                 {
-                    float sq = Math.Min(box.Width, box.Height);
                     using var attrs = new ImageAttributes();
                     attrs.SetColorMatrix(new ColorMatrix { Matrix33 = alpha });
-                    g.DrawImage(icon, Rectangle.Round(new RectangleF(cx - sq / 2, box.Y + (box.Height - sq) / 2, sq, sq)), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+                    g.DrawImage(icon, Rectangle.Round(new RectangleF(cx - sq / 2, cy - sq / 2, sq, sq)), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
                 }
+                // Darker towards the bottom, so the name reads over the picture.
+                using (var fade = new LinearGradientBrush(new RectangleF(r.X, r.Y + r.Height * 0.15f, r.Width, r.Height * 0.85f + 1), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(230, 0, 0, 0), 90f))
+                    g.FillRectangle(fade, r.X, r.Y + r.Height * 0.15f + 0.5f, r.Width, r.Height * 0.85f);
+                if (!on) using (var veil = new SolidBrush(Color.FromArgb(120, 0, 0, 0))) g.FillRectangle(veil, r);
+                g.Restore(state);
+                if (on)
+                    using (var edge = new Pen(Color.FromArgb(dim ? 70 : 170, 255, 255, 255), 1.2f))
+                    using (var path = PanelArt.Rounded(new RectangleF(r.X + 0.6f, r.Y + 0.6f, r.Width - 1.2f, r.Height - 1.2f), radius))
+                        g.DrawPath(edge, path);
 
-                var edge = on && glow is { } gc && !dim ? Color.FromArgb(230, gc) : on ? Color.FromArgb(dim ? 60 : 200, 255, 255, 255) : Color.FromArgb(40, 255, 255, 255);
-                using var frame = new Pen(edge, on ? 3f : 2f);
-                g.DrawPath(frame, shape);
+                using var brush = new SolidBrush(on && !dim ? Color.White : Color.FromArgb(0xC0, 0xC0, 0xC0));
+                using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisWord };
+                if (maxLines == 1) fmt.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString(name, font, brush, new RectangleF(r.X + 6, nameTop - 1, textW, lines * 14 + 4), fmt);
             }
         }
         var url = ArtworkService.DataUrl(bmp);

@@ -153,6 +153,52 @@ internal static class PanelArt
         using (var b = new Bitmap(path)) return new Bitmap(b);
     }
 
+    private static readonly Dictionary<string, (DateTime At, Bitmap? Seam)> Seams = new();
+
+    /// <summary>
+    /// The piece of your touch strip background between the first two dials (x 188-212 of 800): the right edge of one
+    /// panel, the rim between the dials and the left edge of the next, 24x100. Drawn between two tiles on one dial, it
+    /// makes one panel look like two, as Discord Control does. Taken from the profile that holds an action whose UUID
+    /// starts with <paramref name="actionPrefix"/>; looked up again every minute; null without a background.
+    /// </summary>
+    public static Bitmap? Seam(string actionPrefix)
+    {
+        lock (Seams)
+        {
+            if (Seams.TryGetValue(actionPrefix, out var known) && DateTime.UtcNow - known.At < TimeSpan.FromMinutes(1)) return known.Seam;
+            Bitmap? seam = known.Seam;
+            try
+            {
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "ProfilesV3");
+                foreach (var profile in Directory.Exists(root) ? Directory.GetDirectories(root, "*.sdProfile") : Array.Empty<string>())
+                {
+                    var manifest = Path.Combine(profile, "manifest.json");
+                    if (!File.Exists(manifest)) continue;
+                    if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))?["Backgrounds"]?["Encoder"]?.GetValue<string>() is not { Length: > 0 } rel) continue;
+                    var pages = Path.Combine(profile, "Profiles");
+                    if (!Directory.Exists(pages) || !Directory.GetFiles(pages, "manifest.json", SearchOption.AllDirectories)
+                        .Any(f => File.ReadAllText(f).Contains(actionPrefix))) continue;
+                    var file = Path.Combine(profile, rel.Replace('/', Path.DirectorySeparatorChar));
+                    if (!File.Exists(file)) continue;
+                    using var original = new Bitmap(new MemoryStream(File.ReadAllBytes(file)));
+                    var piece = new Bitmap(24, 100, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(piece))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        float sx = original.Width / 800f, sy = original.Height / 100f;
+                        g.DrawImage(original, new Rectangle(0, 0, 24, 100), new RectangleF(188 * sx, 0, 24 * sx, 100 * sy), GraphicsUnit.Pixel);
+                    }
+                    seam = piece;
+                    break;
+                }
+            }
+            catch (Exception e) { Log("seam: " + e.Message); }
+            Seams[actionPrefix] = (DateTime.UtcNow, seam);
+            return seam;
+        }
+    }
+
     /// <summary>Set by the plugin that links this file, so problems end up in its own log.</summary>
     public static Action<string> Log { get; set; } = _ => { };
 

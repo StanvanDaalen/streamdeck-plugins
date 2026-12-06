@@ -34,7 +34,7 @@ internal static class Program
         {
             // Diagnostic: the Tiles picture at rest (--up 0) or turning (--up 1), headphones active (--speakers for speakers).
             var url = new Plugin(0, "", "").TilesTest(!args.Contains("--speakers"), Arg("--logo"), Arg("--glow"),
-                float.Parse(Arg("--up") ?? "0", System.Globalization.CultureInfo.InvariantCulture));
+                float.Parse(Arg("--up") ?? "0", System.Globalization.CultureInfo.InvariantCulture), args.Contains("--full"));
             File.WriteAllBytes(tiles, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
@@ -620,11 +620,10 @@ internal sealed class Plugin
         var backdrop = DeviceLook.Tiles(_art, "scarlett",
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
             new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
-            Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up);
-        var items = new Dictionary<string, JsonObject>
-        {
-            ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
-        };
+            Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up,
+            InPanel(c) ? PanelArt.Seam("com.stan.scarlett.") : null);
+        // Not cut to the panel: the two tiles are the panels, with your background's own seam between them.
+        var items = new Dictionary<string, JsonObject> { ["backdrop"] = new() { ["value"] = backdrop } };
         bool shown = c.Up >= 1;
         foreach (var (k, v) in VolumeRow(ready, hp))
             if (k is "volumeIcon" or "volumeLevel" or "volumeBar")
@@ -675,11 +674,11 @@ internal sealed class Plugin
         });
     }
 
-    internal string TilesTest(bool headphones, string? logo, string? glow, float up)
+    internal string TilesTest(bool headphones, string? logo, string? glow, float up, bool full = false)
     {
         var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", null);
         return DeviceLook.Tiles(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null),
-            "Headphones", "Speakers", headphones ? 0 : 1, color, false, strength, true, up);
+            "DT 1990 Pro", "Yamaha HS5", headphones ? 0 : 1, color, false, strength, full, up, full ? null : PanelArt.Seam("com.stan.scarlett."));
     }
 
     internal string SplitTest(bool headphones, string? logo, string? glow, string? level)

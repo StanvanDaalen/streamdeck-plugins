@@ -103,10 +103,10 @@ internal static class DeviceLook
     }
 
     /// <summary>The Tiles picture: headphones left, speakers right, with their names; <paramref name="up"/> 0 at rest, 1 while turning.</summary>
-    public static string Tiles(ArtworkService art, string key, SideInfo left, SideInfo right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up)
+    public static string Tiles(ArtworkService art, string key, SideInfo left, SideInfo right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null)
     {
         var id = $"{key}|{Existing(left.IconFile)}|{Existing(right.IconFile)}";
         return PictureArt.Tiles(id, new PictureArt.Side(Icon(art, left.Headphones, left.IconFile), Existing(left.LogoFile)),
-            new PictureArt.Side(Icon(art, right.Headphones, right.IconFile), Existing(right.LogoFile)), leftName, rightName, active, glow, dim, level, full, up);
+            new PictureArt.Side(Icon(art, right.Headphones, right.IconFile), Existing(right.LogoFile)), leftName, rightName, active, glow, dim, level, full, up, seam);
     }
 }

@@ -12,7 +12,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Monitor**: Second device → **Move windows to the new main display** (on by default, shown once a Main display is chosen). When the monitor switches to a console and another display becomes the main one, the app windows on it (Steam, Spotify, …) move along to that display, at the same spot scaled to its size, maximized windows maximized and minimized ones minimized; switching back to the PC puts them back where they were, unless you moved them yourself meanwhile.
 - **Volume & Launcher**: **Fullscreen on / off** is a choice for the App Key's Click, Double-click and Hold, like on the App Volume dial.
 
-- **Scarlett Switch**: Picture → Shows **Tiles**: headphones and speakers as two large tiles like the server tiles of Discord Control, with the icon or logo and the name in each. Turning the dial slides them up into smaller cards with the volume row below; a moment after the last turn they slide back. Tap a tile to switch to it.
+- **Scarlett Switch**: Picture → Shows **Tiles**: headphones and speakers as two tiles made like the two-call tiles of Discord Control: in Size Panel each is one panel of your touch strip background, with the piece of your background between two dials in the middle, so one dial looks like two. The icon or logo fills the tile, the name sits at the bottom left; the one not in use is dimmed. Turning the dial slides them up into lower cards with the volume row below; a moment after the last turn they slide back. Tap a tile to switch to it.
 
 ### Improved
 
