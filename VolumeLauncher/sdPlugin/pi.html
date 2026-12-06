@@ -90,6 +90,11 @@
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   #libPanel iframe { height: 440px; }
   .side { margin-left: 6px; flex: none; }
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow img { flex: none; width: 140px; height: 70px; border-radius: 4px; background: #1a1a1a; cursor: pointer; }
+  .lookrow img:not([src]) { visibility: hidden; }
+  /* App Volume: the look is set in the Look window; the rows stay for Game Volume. */
+  body.appLook .lookOpt { display: none !important; }
 </style>
 </head>
 <body>
@@ -135,25 +140,26 @@
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row gameOnly"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The game's icon, name and status, the volume below, like the other dials; a controller when no game runs</span></div><div><span>Picture</span><span>The same, on the game's artwork (Steam header) across the screen</span></div><div><span>Classic</span><span>The old look, with the Logo choice below</span></div></span></span></span><div class="seg" data-group="gameStyle">
     <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
-  <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
+  <div class="lookrow appOnly"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
+  <div class="row lookOpt"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
     <button value="app">Name</button><button value="custom">Custom text</button></div></div>
-  <div class="row sub hide" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
-  <div class="row appOnly"><span class="lbl">Playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
+  <div class="row sub hide lookOpt" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
+  <div class="row appOnly lookOpt"><span class="lbl">Playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
     <button value="player">Player</button><button value="background">Picture</button></div></div>
-  <div class="row appOnly"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Logo, name and a volume bar, like the PS5 dial</span></div><div><span>Picture</span><span>The app's colours across the screen, its logo at the top right and a volume bar; the default when Playing is Picture</span></div><div><span>Classic</span><span>The old look, with the Logo and Bar choices below</span></div></span></span></span><div class="seg" data-group="idleStyle">
+  <div class="row appOnly lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Logo, name and a volume bar, like the PS5 dial</span></div><div><span>Picture</span><span>The app's colours across the screen, its logo at the top right and a volume bar; the default when Playing is Picture</span></div><div><span>Classic</span><span>The old look, with the Logo and Bar choices below</span></div></span></span></span><div class="seg" data-group="idleStyle">
     <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
-  <div class="row" id="displayRow"><span class="lbl">Logo</span><div class="seg" data-group="display">
+  <div class="row lookOpt" id="displayRow"><span class="lbl">Logo</span><div class="seg" data-group="display">
     <button value="icon">Icon</button><button value="background">Background</button></div></div>
 <div class="row gameOnly" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, the game's own color or a color you pick.</span></span></span><div class="seg" data-group="glow">
     <button value="off">Off</button><button value="white">White</button><button value="auto">Game color</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
-  <div class="row" id="themeRow"><span class="lbl">Bar</span><div class="seg" data-group="theme">
+  <div class="row lookOpt" id="themeRow"><span class="lbl">Bar</span><div class="seg" data-group="theme">
     <button value="standard">White</button><button value="game">Game color</button></div></div>
-  <div class="appOnly">
+  <div class="appOnly lookOpt">
   <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
   </div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
+  <div class="row lookOpt"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
     <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
   </details>
 
@@ -208,6 +214,7 @@
   </details>
 
 <script src="iconlib.js"></script>
+<script src="lookwindow.js"></script>
 <script>
 let ws, uuid, actionId = '', lib = [], selected = null, addExe = '', lastCurrent = null, extensionToggled = false;
 const STORE = 'vlDial-';
@@ -230,11 +237,32 @@ const RESET_QUESTIONS = {
   all: 'Reset all settings of this dial to the suggested defaults? The game or app, favorites and the settings for all dials stay.',
 };
 
+// The App Volume Look window: what it shows (see look.html).
+const APP_LOOK_KEYS = ['titleMode', 'customTitle', 'mediaStyle', 'idleStyle', 'display', 'theme', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const APP_LOOK = [
+  { title: 'Title', tip: "The app's name, or your own text.", rows: [
+    { key: 'titleMode', label: 'Title', type: 'seg', options: [['app', 'Name'], ['custom', 'Custom text']] },
+    { key: 'customTitle', label: 'Custom title', type: 'text', placeholder: 'Chrome', show: d => d.titleMode === 'custom' } ] },
+  { title: 'Playing', tip: 'While the app plays something. Player: picture, title and a timeline. Picture: the picture across the whole screen. App indicator: the color (YouTube red, Spotify green, …) and small logo of the app or service that plays.', rows: [
+    { key: 'mediaStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']] },
+    { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in app color' },
+    { key: 'accentTimeline', type: 'check', text: 'Timeline in app color' },
+    { key: 'accentLogo', type: 'check', text: 'Small app logo' } ] },
+  { title: 'Not playing', tip: "Player: logo, name and a volume bar. Picture: the app's colors across the screen with its logo. Classic: the old look, with the logo as an icon or as the background and the bar in white or the app's color.", rows: [
+    { key: 'idleStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture'], ['classic', 'Classic']] },
+    { key: 'display', label: 'Logo', type: 'seg', options: [['icon', 'Icon'], ['background', 'Background']], show: d => d.idleStyle === 'classic' },
+    { key: 'theme', label: 'Bar', type: 'seg', options: [['standard', 'White'], ['game', 'App color']], show: d => d.idleStyle === 'classic' } ] },
+  { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
+    { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
+];
+
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
   try { actionId = JSON.parse(actionInfo).action; } catch {}
   const isApp = actionId.endsWith('.app');
   window.isAppDial = isApp;
+  document.body.classList.toggle('appLook', isApp);
+  if (isApp) LookWindow.setup({ send, button: $('editLook'), keys: APP_LOOK_KEYS, schema: APP_LOOK });
   $('appRow').classList.toggle('hide', !isApp);
   $('gameRow').classList.toggle('hide', isApp);
   document.querySelectorAll('.appOnly').forEach(el => el.classList.toggle('hide', !isApp));
@@ -245,11 +273,13 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
+    if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
     if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
   };
 }
 
 function apply(p) {
+  if (window.isAppDial) LookWindow.settings(p);
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors']) $(k).checked = !!p[k];

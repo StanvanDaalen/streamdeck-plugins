@@ -21,6 +21,10 @@ internal sealed class Ctx
     public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
     public int Clicks;
+    /// <summary>Which dial this is (0 = left), for the Look previews on that part of the touch strip background.</summary>
+    public int Column;
+    /// <summary>Only for a Look preview: the situation it shows (what plays, or that the app is closed).</summary>
+    public LookSituation? Preview;
     public TimeSpan SeekTarget;
     public bool SeekSending, SeekPending;
 }
@@ -143,6 +147,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (Captured(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -472,6 +477,7 @@ internal sealed partial class Plugin
     /// <summary>An App Volume dial whose app is not running at all.</summary>
     private static bool AppClosed(Ctx c)
     {
+        if (c.Preview is { } look) return look.Closed;
         if (c.Action != AppAction) return false;
         var app = Str(c, "app", "");
         if (app.Length == 0) return false;
@@ -535,7 +541,7 @@ internal sealed partial class Plugin
     /// <summary>The plugin folder (the exe runs from its bin folder); layout images are relative to it.</summary>
     private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
 
-    private MediaInfo? MediaFor(Ctx c) =>
+    private MediaInfo? MediaFor(Ctx c) => c.Preview is { } look ? (MediaStyle(c) != "off" ? look.Media : null) :
         IsMediaDial(c) && MediaStyle(c) != "off" && DialApp(c) is { Length: > 0 } app ? _media.GetValueOrDefault(app) : null;
 
     private void ShowVolumeBriefly(Ctx c)
@@ -1238,6 +1244,7 @@ internal sealed partial class Plugin
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
+                Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
             if (UpgradeSettings(c))
@@ -1424,7 +1431,7 @@ internal sealed partial class Plugin
 
     private async Task RenderDial(Ctx c)
     {
-        if (!_contexts.ContainsKey(c.Id)) return;
+        if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
@@ -1544,6 +1551,15 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
+        if (p["lookPreview"] is JsonObject draft)
+        {
+            await SendAsync(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
+                ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(c, draft) },
+            });
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject

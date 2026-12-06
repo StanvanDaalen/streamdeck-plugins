@@ -79,6 +79,12 @@
   .row input.num { flex: 0 0 64px; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
   .pick.on { outline: 2px solid #e6e6e6; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow img { flex: none; width: 140px; height: 70px; border-radius: 4px; background: #1a1a1a; cursor: pointer; }
+  .lookrow img:not([src]) { visibility: hidden; }
+  /* The System Volume dial sets its look in the Look window; the keys keep the rows. */
+  body.dialLook .lookOpt { display: none !important; }
   .side { margin-left: 6px; flex: none; }
 </style>
 </head>
@@ -130,12 +136,13 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row only dial"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
-  <div class="row only dial"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The speakers or headphones icon, name and volume</span></div><div><span>Picture</span><span>Like the Scarlett Switch dial: the icon large and faint at the right, in a glow; the default when Playing is Picture</span></div></span></span></span><div class="seg" data-group="systemStyle">
+  <div class="lookrow only dial"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
+  <div class="row only dial lookOpt"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
+  <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The speakers or headphones icon, name and volume</span></div><div><span>Picture</span><span>Like the Scarlett Switch dial: the icon large and faint at the right, in a glow; the default when Playing is Picture</span></div></span></span></span><div class="seg" data-group="systemStyle">
     <button value="player">Player</button><button value="picture">Picture</button></div></div>
-  <div class="row only dial" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, or a color you pick.</span></span></span><div class="seg" data-group="glow">
+  <div class="row only dial lookOpt" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, or a color you pick.</span></span></span><div class="seg" data-group="glow">
     <button value="off">Off</button><button value="white">White</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
-  <div class="only vol">
+  <div class="only vol lookOptDial">
   <div class="row"><span class="lbl">Playing</span><label class="check"><input type="checkbox" id="featureMedia">Show what's playing</label></div>
   <div id="mediaOpts">
     <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
@@ -169,6 +176,7 @@
   </div>
   </details>
 
+<script src="lookwindow.js"></script>
 <script>
 let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null, last = {};
 const STORE = 'vlSystem-';
@@ -184,23 +192,49 @@ const RESET_QUESTIONS = {
   all: 'Reset all settings to the suggested defaults? The device, device names and volume limits stay.',
 };
 
+// The System Volume Look window: what it shows (see look.html).
+const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'glow', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const SYSTEM_LOOK = [
+  { title: 'Not playing', tip: 'Player: the speakers or headphones icon, name and volume. Picture: like the Scarlett Switch dial, the icon large and faint at the right in a glow (none, white or a color you pick).', rows: [
+    { key: 'systemStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture']] },
+    { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White']], show: d => d.systemStyle === 'picture' },
+    { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },
+  { title: 'Playing', tip: 'What plays in Windows (Spotify, YouTube, …). Player: picture, title and a timeline. Picture: the picture across the whole screen. App indicator: the color and small logo of the app or service that plays.', rows: [
+    { key: 'featureMedia', label: 'Playing', type: 'check', text: "Show what's playing" },
+    { key: 'mediaStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']], show: d => d.featureMedia },
+    { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in app color', show: d => d.featureMedia },
+    { key: 'accentTimeline', type: 'check', text: 'Timeline in app color', show: d => d.featureMedia },
+    { key: 'accentLogo', type: 'check', text: 'Small app logo', show: d => d.featureMedia } ] },
+  { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
+    { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
+];
+
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
   try { actionId = JSON.parse(actionInfo).action; } catch {}
   kind = actionId.endsWith('.system') ? 'dial' : actionId.endsWith('.systemkey') ? 'syskey' : actionId.endsWith('.outputkey') ? 'out' : 'mic';
   const show = { vol: kind === 'dial' || kind === 'syskey', dial: kind === 'dial', syskey: kind === 'syskey', out: kind === 'out', mic: kind === 'mic' };
   document.querySelectorAll('.only').forEach(el => el.classList.toggle('hide', ![...el.classList].some(c => show[c])));
+  document.body.classList.toggle('dialLook', kind === 'dial');
+  document.querySelectorAll('.lookOptDial').forEach(el => el.classList.toggle('lookOpt', kind === 'dial'));
+  if (kind === 'dial') LookWindow.setup({ send, button: $('editLook'), keys: SYSTEM_LOOK_KEYS, schema: SYSTEM_LOOK });
   $('pressTitle').textContent = kind === 'dial' ? 'Pressing the dial' : 'Pressing';
   // The first section that shows has no line above it.
   const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
   if (first) first.classList.add('first');
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event !== 'sendToPropertyInspector') return;
+    if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    apply(m.payload);
+  };
 }
 
 function apply(p) {
   last = p;
+  if (kind === 'dial') LookWindow.settings(p);
   outs = p.outputs || [];
   const ownGlow = p.glow && p.glow.startsWith('#');
   $('glowColor').classList.toggle('on', !!ownGlow);
