@@ -1312,7 +1312,7 @@ internal sealed partial class Plugin
                 Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
-            if (UpgradeSettings(c))
+            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings))
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             await RenderAsync(c);
             return;
@@ -1325,7 +1325,7 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
-                if (UpgradeSettings(ctx))
+                if (UpgradeSettings(ctx) | DialSize.EnsureId(ctx.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctx.Id, ["payload"] = ctx.Settings.DeepClone() });
                 await RenderAsync(ctx);
                 break;
@@ -1643,7 +1643,8 @@ internal sealed partial class Plugin
             switch (key)
             {
                 case "reset": break;
-                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
+                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings); break;
+                case DialSize.ScopeKey: break; // every dial re-renders on the next tick
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:

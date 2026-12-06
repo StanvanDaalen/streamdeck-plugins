@@ -48,6 +48,9 @@
   .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
   .sumState.ok { color: #1ED760; }
   ol.muted { padding-left: 18px; } ol.muted li { margin: 3px 0; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
   .reset { min-width: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
@@ -107,24 +110,27 @@
   <div class="row"><label for="touch2">Double tap</label><select id="touch2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action sides"></select></div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="controls" title="Turn the dial, press the dial and touch the screen of this dial">Reset controls</button></div>
   </details>
 
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
   <div class="lookrow"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
+  <div class="sectionReset"><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
 
   <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
   <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
     <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
+    <div class="sectionReset"><button class="reset" data-what="gaming" title="Turns off lowering Spotify while gaming (all dials)">Reset gaming</button></div>
   </details>
 
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="playlists">Playlists</button><button class="reset" data-what="gaming">Gaming</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turn the dial, press the dial and touch the screen of this dial</span></div><div><span>Look</span><span>This dial's look</span></div><div><span>Playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Gaming</span><span>Turns off lowering Spotify while gaming (all dials)</span></div><div><span>All</span><span>All of the above; the login stays</span></div></span></span></div>
+  <div class="dialReset" id="secDefaults">
+  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><button class="reset" data-what="playlists" title="Empties the list (all dials); Liked Songs stays">Reset playlists</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>All of the above; the login stays</span></div><div><span>Reset playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
   <details id="accountBox" class="section"><summary><span class="sumTitle">Spotify login</span><span class="sumState" id="accountSummary">· off</span></summary>
   <div class="row"><span class="lbl">Use login</span><div class="seg" id="account">
@@ -347,6 +353,8 @@ function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 for (const b of document.querySelectorAll('button.reset'))
@@ -381,7 +389,7 @@ LookWindow.setup({
   button: $('editLook'), keys: LOOK_KEYS_EDITED, schema: LOOK_SCHEMA,
   send: msg => {
     if (msg.lookPreview) { toPlugin({ cmd: 'lookPreview', draft: msg.lookPreview }); return; }
-    if (msg.sizeAll) { toPlugin({ cmd: 'sizeAll', size: msg.sizeAll }); return; }
+    if (msg.sizeAll) { toPlugin({ cmd: 'sizeAll', size: msg.sizeAll, scope: msg.sizeScope }); return; }
     Object.assign(settings, msg);
     if (msg.size) dialSize = msg.size;
     save();

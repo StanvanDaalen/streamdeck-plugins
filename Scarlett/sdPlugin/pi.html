@@ -67,6 +67,9 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
@@ -103,6 +106,7 @@
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
   </div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="controls" title="Pressing and touch of this dial or key, plus the volume step (all dials)">Reset controls</button></div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
@@ -115,8 +119,9 @@
     <button value="off">Off</button><button value="white">White</button><button value="#E4002B">Red</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row sub pictureOnly" id="glowLevelRow"><span class="lbl">Strength</span><div class="seg" data-group="glowLevel">
     <button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button></div></div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the picture gets its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the picture gets its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
   <div id="classicTitle" class="hide">
     <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
       <button value="app">Device</button><button value="custom">Custom text</button></div></div>
@@ -136,15 +141,16 @@
   <div class="row encOnly pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoHeadphones" data-kind="logo"></span></div>
   </div>
   <div id="libPanel" class="hide"></div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="Style, size, title, names, icons and logos of this dial or key">Reset look</button></div>
   </details>
 
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, size, title, names, icons and logos of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
+  <div class="dialReset" id="secDefaults">
+  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>Both; the Focusrite settings stay</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
   <details class="section" id="secFocusrite"><summary><span class="sumTitle">Focusrite<span class="info up" tabindex="0">i<span class="tip"><div><span>Mixes</span><span>The Focusrite Control 2 mix routed to the speaker output and to the headphone output</span></div><div><span>Focusrite</span><span>What happens when Focusrite Control 2 is closed and you switch</span></div><div><span>All</span><span>These settings apply to every Scarlett dial and key</span></div></span></span></span><span class="sumState" id="focusriteSummary">· …</span></summary>
   <div class="row"><span class="lbl">Status</span><span id="status" class="status">Connecting…</span></div>
@@ -241,7 +247,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
-$('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
+$('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 for (const k of ['speakersName', 'headphonesName'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value.trim() }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
@@ -269,6 +275,8 @@ function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 for (const b of document.querySelectorAll('button.reset'))

@@ -377,7 +377,7 @@ internal sealed partial class Plugin
                 await SendSizeAsync(context);
                 break;
             case "sizeAll":
-                DialSize.SetAll((string?)p["size"] ?? "panel");
+                DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], _contexts.TryGetValue(context, out var from) ? from.Settings : null);
                 await WithGate(async () => { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); });
                 await SendSizeAsync(context);
                 break;
@@ -707,7 +707,7 @@ internal sealed partial class Plugin
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
                 _contexts[context] = c;
-                if (PinDefaults(c.Settings))
+                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);
@@ -722,7 +722,7 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
-                if (PinDefaults(ctx.Settings))
+                if (PinDefaults(ctx.Settings) | DialSize.EnsureId(ctx.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);

@@ -10,12 +10,13 @@ const LookWindow = (() => {
   window.lookApi = {
     state: () => ({ settings: draftOf(last), schema: cfg.schema, previews }),
     preview: draft => cfg.send({ lookPreview: draft }),
-    apply: (draft, allDials) => {
+    /** scope: '' (this dial only), 'page', 'profile' or 'everywhere': where else the size goes. */
+    apply: (draft, scope) => {
       const changes = {};
       for (const k of cfg.keys) if (k !== 'size' && draft[k] !== undefined && draft[k] !== last[k]) changes[k] = draft[k];
-      if (draft.size && (draft.size !== last.size || allDials)) { changes.size = draft.size; changes.sizeAt = String(Date.now()); }
+      if (draft.size && (draft.size !== last.size || scope)) { changes.size = draft.size; changes.sizeAt = String(Date.now()); }
       if (Object.keys(changes).length) cfg.send(changes);
-      if (allDials && draft.size) cfg.send({ sizeAll: draft.size });
+      if (scope && draft.size) cfg.send({ sizeAll: draft.size, sizeScope: scope });
     },
   };
 

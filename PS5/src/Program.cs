@@ -43,6 +43,7 @@ internal static class Program
         if (Arg("--assets") is { } assets) { Art.WriteAssets(assets); return 0; }
         if (Arg("--mark") is { } mark) { Art.MarkPreview(mark); return 0; }
         GameVolume.PanelArt.Log = Log.Write;
+        GameVolume.DialSize.Logger = Log.Write;
         if (Arg("--preview") is { } preview) { Art.Preview(preview, File.Exists(DefaultIcon) ? DefaultIcon : null); return 0; }
         Log.Reset();
         if (Arg("--probe") is { } probe) { await Probe(probe); return 0; }
@@ -179,6 +180,8 @@ internal static class Program
         {
             var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             Contexts[id] = added;
+            if (GameVolume.DialSize.EnsureId(added.Settings))
+                await Send(new JsonObject { ["event"] = "setSettings", ["context"] = id, ["payload"] = added.Settings.DeepClone() });
             Sound.Refresh();
             await Render(added);
             return;
@@ -196,6 +199,8 @@ internal static class Program
                 break;
             case "didReceiveSettings":
                 c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (GameVolume.DialSize.EnsureId(c.Settings))
+                    await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
                 Ps5.Reset();
                 c.LastImage = null;
                 await Render(c);
@@ -437,7 +442,7 @@ internal static class Program
         // All dials: every dial of the user's plugins takes this size (the slow loop re-renders the others).
         if ((string?)p[GameVolume.DialSize.AllKey] is { } all)
         {
-            GameVolume.DialSize.SetAll(all);
+            GameVolume.DialSize.SetAll(all, (string?)p[GameVolume.DialSize.ScopeKey], c.Settings);
             await RenderAll();
         }
         // Reset to defaults: clear the keys of that part, so the fallbacks below (the defaults) apply again.

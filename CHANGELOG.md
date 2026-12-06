@@ -8,7 +8,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: Look → **Same size on** *This page*, *This profile* or *Everywhere* (was the *All dials* button): gives the dials of your own plugins there the Size picked above, with *Apply*. In the Look editor: *Same size on* This dial only, all dials on this page, in this profile or everywhere. A dial finds its page and profile through a `dialId` of its own that Stream Deck keeps in the profile.
+
 ### Improved
+
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: each section has its own **Reset** button at its bottom (Reset controls, Reset look, …), and **Reset whole dial** sits at the very bottom instead of a folded *Reset to defaults* section. The Reset / Cancel question shows right below the button you pressed.
+- **Scarlett Switch**, **Volume & Launcher**: logos are cut free of the transparent border around them and sized by their surface, so a wide word mark (Beyerdynamic) and a round emblem (Yamaha) look about as large.
 
 ### Fixed
 

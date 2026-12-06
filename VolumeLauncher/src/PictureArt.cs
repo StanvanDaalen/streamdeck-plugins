@@ -166,9 +166,14 @@ internal static class PictureArt
         try
         {
             if (!File.Exists(file)) return false;
-            using var logo = LoadLogo(file);
-            if (logo == null) return false;
-            float scale = Math.Min(box.Width / logo.Width, box.Height / logo.Height);
+            using var loaded = LoadLogo(file);
+            if (loaded == null) return false;
+            using var logo = Trim(loaded);
+            // Logos of every shape look about as large: a wide word mark gets as much room (area) as a round
+            // emblem fitted at 85% of the box height, and never more than fits in the box.
+            float fit = Math.Min(box.Width / logo.Width, box.Height / logo.Height);
+            float even = MathF.Sqrt(0.72f * box.Height * box.Height / (logo.Width * logo.Height));
+            float scale = Math.Min(fit, even);
             float w = logo.Width * scale, h = logo.Height * scale;
             var dest = new RectangleF(center ? box.X + (box.Width - w) / 2 : box.Right - w, box.Y + (box.Height - h) / 2, w, h);
             using var attrs = new ImageAttributes();
@@ -181,6 +186,32 @@ internal static class PictureArt
             return true;
         }
         catch (Exception e) { SettingsStore.Log("logo: " + e.Message); return false; }
+    }
+
+    /// <summary>The logo without the transparent edge around it, so a picture with a wide empty border is not drawn smaller.</summary>
+    private static Bitmap Trim(Bitmap src)
+    {
+        var bmp = src.PixelFormat == PixelFormat.Format32bppArgb ? src : src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppArgb);
+        try
+        {
+            var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var px = new byte[data.Stride * bmp.Height];
+            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+            bmp.UnlockBits(data);
+            int left = bmp.Width, top = bmp.Height, right = -1, bottom = -1;
+            for (int y = 0; y < bmp.Height; y++)
+                for (int x = 0; x < bmp.Width; x++)
+                    if (px[y * data.Stride + x * 4 + 3] > 24)
+                    {
+                        if (x < left) left = x;
+                        if (x > right) right = x;
+                        if (y < top) top = y;
+                        if (y > bottom) bottom = y;
+                    }
+            if (right < 0) return new Bitmap(bmp);
+            return bmp.Clone(new Rectangle(left, top, right - left + 1, bottom - top + 1), PixelFormat.Format32bppArgb);
+        }
+        finally { if (!ReferenceEquals(bmp, src)) bmp.Dispose(); }
     }
 
     private static Bitmap? LoadLogo(string file)

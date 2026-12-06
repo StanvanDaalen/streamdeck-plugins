@@ -111,9 +111,18 @@ const resetKeys = what => { const parts = PART_KEYS[kind] || {}; return what ===
 function buildReset() {
   const parts = Object.keys(PART_KEYS[kind] || {});
   const list = parts.length > 1 ? [...parts, 'all'] : parts;
-  const tip = list.map(w => `<div><span>${PART_NAMES[w]}</span><span>${w === 'all' ? 'All of the above' : 'The settings under ' + PART_NAMES[w]}, for all F1 keys</span></div>`).join('');
-  $('resetRow').innerHTML = list.map(w => `<button class="reset" data-what="${w}">${PART_NAMES[w]}</button>`).join('') +
-    `<span class="info" tabindex="0">i<span class="tip">${tip}</span></span>`;
+  // Each section gets its own Reset at the bottom; Reset all sits at the very bottom.
+  document.querySelectorAll('.sectionReset').forEach(x => x.remove());
+  const bottom = [];
+  for (const w of list) {
+    const sec = w === 'all' ? null : $('sec' + PART_NAMES[w]);
+    const btn = `<button class="reset" data-what="${w}" title="${w === 'all' ? 'Every setting of this key' : 'The settings under ' + PART_NAMES[w]}, for all F1 keys">Reset ${PART_NAMES[w].toLowerCase()}</button>`;
+    if (sec && !sec.classList.contains('hide')) sec.insertAdjacentHTML('beforeend', `<div class="sectionReset">${btn}</div>`);
+    else bottom.push(btn);
+  }
+  const tip = '<div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div><div><span>Shared</span><span>These settings are shared by all F1 keys</span></div>';
+  $('resetRow').innerHTML = bottom.join('') + `<span class="info" tabindex="0">i<span class="tip">${tip}</span></span>`;
+  if (!bottom.length) $('secDefaults').classList.add('hide');
   for (const b of document.querySelectorAll('button.reset'))
     b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
 }
@@ -130,7 +139,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   $('help').innerHTML = HELP[kind] || '';
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
   // Size is for the dial's screen only (Flags is a key too), and is this dial's own setting.
-  if (!isDial) { $('sizeRow').classList.add('hide'); if (kind !== 'back') $('secLook').classList.add('hide'); }
+  if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); if (kind !== 'back') $('secLook').classList.add('hide'); }
   showSize();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   buildReset();
@@ -220,10 +229,10 @@ document.addEventListener('change', e => {
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
 // Look → Size: stored with this dial (Stream Deck's own per-action settings); Panel unless set to Full.
-// The plugin tells which size the dial has now: its own choice, or the one set with All dials.
+// The plugin tells which size the dial has now: its own choice, or the one set with Same size on.
 let dialSize = 'panel';
 function showSize() { $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize)); }
-$('sizeAll').addEventListener('click', () => send({ sizeAll: dialSize }));
+$('sizeAll').addEventListener('click', () => { send({ sizeAll: dialSize, sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   dialSize = b.value;
   dialSettings = { ...dialSettings, size: b.value, sizeAt: String(Date.now()) };
@@ -249,6 +258,8 @@ function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 $('resetNo').addEventListener('click', () => askReset(null));

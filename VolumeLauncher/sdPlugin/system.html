@@ -61,6 +61,9 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
@@ -139,6 +142,7 @@
   <div class="row sub" id="presetOpts"><label for="presetLevel">Level</label><input type="number" class="num" id="presetLevel" min="0" max="100"><span class="unit">%</span></div>
   </div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="controls" title="Turning, pressing, touch and the Volume extras of this dial or key">Reset controls</button></div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
@@ -153,8 +157,9 @@
   <div id="mediaOpts">
     <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
       <button value="player">Player</button><button value="background">Picture</button></div></div>
-    <div class="row only dial"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
-      <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
+    <div class="row only dial"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
+      <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row only dial"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
     <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
@@ -167,6 +172,7 @@
   <div class="row only syskey out"><span class="lbl">Name<span class="info" tabindex="0">i<span class="tip"><div><span>Device</span><span>Its own name, such as AirPods</span></div><div><span>Type</span><span>Speakers or Headphones</span></div></span></span></span><div class="seg" data-group="keyName">
     <button value="device">Device</button><button value="type">Type</button></div></div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="What this dial or key shows">Reset look</button></div>
   </details>
 
   <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Devices<span class="info" tabindex="0">i<span class="tip"><div><span>Type</span><span>Speakers or headphones: its icon, and its side in the side-by-side Picture. You can have more than one of each</span></div><div><span>Name</span><span>Your own name, such as Yamaha HS5: the title, with the type below it. Empty: the name Windows uses</span></div><div><span>Icon</span><span>The default speakers or headphones, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo in white in the Picture style, instead of the large icon. PNG, SVG or WebP with a transparent background</span></div><div><span>All dials</span><span>Shown on every System dial and key</span></div></span></span></span><span class="sumState">· all dials</span></summary>
@@ -180,13 +186,13 @@
   <div id="libPanel" class="hide"></div>
   </details>
 
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the Volume extras of this dial or key</span></div><div><span>Look</span><span>What this dial or key shows</span></div><div><span>All</span><span>Both; the device, Devices and volume limits stay</span></div></span></span></div>
+  <div class="dialReset" id="secDefaults">
+  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>Both; the device, Devices and volume limits stay</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
 <script src="lookwindow.js"></script>
 <script src="iconlib.js"></script>
@@ -342,7 +348,7 @@ document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('b
 })));
 // All dials: every dial of your plugins takes the size shown here.
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
-$('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
+$('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 $('pressTurn').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ featureMic: b.value === 'mic' })));
 for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
@@ -369,6 +375,8 @@ function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 for (const b of document.querySelectorAll('button.reset'))

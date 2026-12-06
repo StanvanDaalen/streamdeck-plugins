@@ -19,6 +19,7 @@ internal static class Program
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         SettingsStore.LogFile = "scarlett.log";
         PanelArt.Log = SettingsStore.Log;
+        DialSize.Logger = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Plugin.WriteAssets(dir); return 0; }
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
         if (Arg("--picture-test") is { } pic)
@@ -204,7 +205,7 @@ internal sealed class Plugin
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
             };
             _contexts[id] = c;
-            if (Upgrade(c)) await SaveSettings(c);
+            if (Upgrade(c) | DialSize.EnsureId(c.Settings)) await SaveSettings(c);
             EnsureStarted();
             if (c.Encoder && !_masterBound) { _masterVolume.Bind(); _masterBound = true; }
             await RenderAsync(c);
@@ -221,7 +222,7 @@ internal sealed class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
-                if (Upgrade(ctx)) await SaveSettings(ctx);
+                if (Upgrade(ctx) | DialSize.EnsureId(ctx.Settings)) await SaveSettings(ctx);
                 ctx.KeyHash = null; ctx.LastJson = null; ctx.Sent.Clear();
                 await RenderAsync(ctx);
                 break;
@@ -647,7 +648,7 @@ internal sealed class Plugin
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
-        if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all); _dialSizeSeen = DialSize.Version; await RenderAll(); }
+        if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings); _dialSizeSeen = DialSize.Version; await RenderAll(); }
         foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)

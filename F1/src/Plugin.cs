@@ -409,8 +409,12 @@ internal sealed class Plugin
                 Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
                 Settings = payload?["settings"]?.DeepClone() as JsonObject,
             };
+            var added = _contexts[ctxId];
+            added.Settings ??= new JsonObject();
+            if (added.Encoder && GameVolume.DialSize.EnsureId(added.Settings))
+                await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctxId, ["payload"] = added.Settings.DeepClone() });
             if (action == Zone && _zones.Count == 0) await LoadZonesAsync();
-            await RenderAsync(_contexts[ctxId]);
+            await RenderAsync(added);
             return;
         }
         if (ev == "willDisappear" && ctxId != null)
@@ -1373,7 +1377,7 @@ internal sealed class Plugin
     private async Task FromPi(Ctx c, JsonObject p)
     {
         // All dials: every dial of the user's plugins takes this size.
-        if ((string?)p[GameVolume.DialSize.AllKey] is { } all) { GameVolume.DialSize.SetAll(all); await SendPi(c); return; }
+        if ((string?)p[GameVolume.DialSize.AllKey] is { } all) { GameVolume.DialSize.SetAll(all, (string?)p[GameVolume.DialSize.ScopeKey], c.Settings); await SendPi(c); return; }
         static bool B(JsonNode n) => n.GetValueKind() == JsonValueKind.True || n.ToString() is "true" or "1";
         static double D(JsonNode n, double min, double max, double fallback) =>
             double.TryParse(n.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
