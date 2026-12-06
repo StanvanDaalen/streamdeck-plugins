@@ -73,11 +73,13 @@
   .row button.plBtn { flex: none; margin-left: 6px; padding: 3px 8px; }
   a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
   .side { margin-left: 6px; flex: none; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
 </style>
 </head>
 <body>
   <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turning</div>
+  <div class="grp">Turn the dial</div>
   <div class="grpbody">
   <div class="row" id="turnRow"><label for="preferVolume">Turn</label>
     <select id="preferVolume"><option value="1">Volume</option><option value="0">Previous / next</option></select></div>
@@ -90,7 +92,7 @@
   <p class="muted hide" id="volumeOfNote">Log in under Spotify login first; until then the Windows mixer is used.</p>
   </div>
 
-  <div class="grp">Pressing the dial</div>
+  <div class="grp">Press the dial</div>
   <div class="grpbody">
   <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
   <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double- and triple-click to Nothing and a single click reacts a little faster: the dial no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
@@ -99,7 +101,7 @@
   <div class="row"><label for="pressClickHold">Click + hold<span class="info" tabindex="0">i<span class="tip">Click once, then press again and keep it down.</span></span></label><select id="pressClickHold" class="action"></select></div>
   </div>
 
-  <div class="grp">Touch screen<span class="info" tabindex="0">i<span class="tip"><div><span>Spotify closed</span><span>Any action starts it</span></div><div id="likeNote"><span>Liked Songs</span><span>Without a Spotify login Spotify comes to the front for a moment; doing it again removes the song</span></div></span></span></div>
+  <div class="grp">Touch the screen<span class="info" tabindex="0">i<span class="tip"><div><span>Spotify closed</span><span>Any action starts it</span></div><div id="likeNote"><span>Liked Songs</span><span>Without a Spotify login Spotify comes to the front for a moment; doing it again removes the song</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="touch">Tap</label><select id="touch" class="action"></select></div>
   <div class="row"><label for="touch2">Double tap</label><select id="touch2" class="action"></select></div>
@@ -107,18 +109,8 @@
   </div>
   </details>
 
-  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the official Spotify dial</span></div><div><span>Picture</span><span>The cover across the whole screen</span></div></span></span></span><div class="seg" id="look">
-    <button value="player">Player</button><button value="picture">Picture</button></div></div>
-  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Tells this dial apart from your other media dials.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in Spotify green</label></div>
-  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in Spotify green</label></div>
-  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small Spotify logo</label></div>
-  <div class="row" id="likedMarkRow"><span class="lbl">Liked mark<span class="info" tabindex="0">i<span class="tip"><div><span>Green ring</span><span>Player: around the cover. Picture: around the whole picture</span></div><div><span>Badge, dot</span><span>Player: on the cover's corner. Picture: after the title</span></div><div><span>Check</span><span>Before the artist</span></div></span></span></span>
-    <select id="likedMark"><option value="ring">Green ring</option><option value="badge">Badge</option><option value="dot">Small dot</option><option value="check">Check before the artist</option><option value="artist">Artist in green</option><option value="off">None</option></select></div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" id="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
-
-  </details>
+  <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
+  <div class="lookrow"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
 
   <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
@@ -127,7 +119,7 @@
   </details>
 
   <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="playlists">Playlists</button><button class="reset" data-what="gaming">Gaming</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing and touch of this dial</span></div><div><span>Look</span><span>This dial's look</span></div><div><span>Playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Gaming</span><span>Turns off lowering Spotify while gaming (all dials)</span></div><div><span>All</span><span>All of the above; the login stays</span></div></span></span></div>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="playlists">Playlists</button><button class="reset" data-what="gaming">Gaming</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turn the dial, press the dial and touch the screen of this dial</span></div><div><span>Look</span><span>This dial's look</span></div><div><span>Playlists</span><span>Empties the list (all dials); Liked Songs stays</span></div><div><span>Gaming</span><span>Turns off lowering Spotify while gaming (all dials)</span></div><div><span>All</span><span>All of the above; the login stays</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
@@ -155,6 +147,7 @@
   </details>
 
 
+<script src="lookwindow.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const ACTION_UUID = 'com.stan.spotify.player';
@@ -177,7 +170,7 @@ const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', '
 // Keep in step with Defaults in Plugin.cs. Dials set up before settings version 2 got the old values written in.
 const DEFAULTS = { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'repeat', pressClickHold: 'none',
                    touch: 'shuffle', touch2: 'like', touchHold: 'showPlaylists',
-                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'player', likedMark: 'ring' };
+                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'picture', likedMark: 'ring' };
 // Look → Size comes from the plugin: this dial's own choice, or the one set with All dials (shared by your plugins).
 let dialSize = 'panel';
 // Older versions stored one choice in "accent"; it is the starting point until a box is ticked. New dials: all on.
@@ -249,8 +242,6 @@ function render() {
   $('preferVolume').value = value('preferVolume') ? '1' : '0';
   $('pressRotate').value = value('pressRotate');
   $('volumeStep').value = String(value('volumeStep'));
-  $('likedMark').value = value('likedMark');
-  $('likedMarkRow').classList.toggle('hide', !accountOn());
   $('volumeOfRow').classList.toggle('hide', !accountOn());
   $('volumeOfNote').classList.toggle('hide', value('volumeOf') !== 'spotify' || !accountOn() || apiOn());
   $('seekStep').value = String(value('seekStep'));
@@ -260,9 +251,7 @@ function render() {
   $('seekStep').classList.toggle('hide', value('pressRotate') !== 'seek');
   (turnVol ? $('turnRow') : holdVol ? $('holdRow') : $('volumeOfRow')).append($('volumeStep'));
   $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('volumeOf')));
-  $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('look')));
-  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
-  for (const k of ['accentPlay', 'accentTimeline', 'accentLogo']) $(k).checked = indicator(k);
+  LookWindow.settings(lookSettings());
   $('duck').checked = !!globalSettings.duck;
   $('duckRow').classList.toggle('hide', !globalSettings.duck);
   $('duckPercent').value = String(globalSettings.duckPercent ?? 40);
@@ -333,12 +322,12 @@ $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.targ
 // Reset per part. Two clicks, so a stray click changes nothing.
 const CONTROL_KEYS = [...GESTURES, ...GESTURES.map(g => g + 'Playlist'), 'playlistUri',
                       'preferVolume', 'volumeOf', 'volumeStep', 'seekStep', 'pressRotate'];
-const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'likedMark', 'size', 'sizeAt'];
+const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'size', 'sizeAt'];
 function resetPart(what) {
   const keys = what === 'controls' ? CONTROL_KEYS : what === 'look' ? LOOK_KEYS : what === 'all' ? [...CONTROL_KEYS, ...LOOK_KEYS] : [];
   if (keys.length) {
     for (const k of keys) delete settings[k];
-    settings.defaults = 2; // keeps the plugin from writing the pre-1.4.1 defaults back
+    settings.defaults = 3; // keeps the plugin from writing older defaults back (Player style, pre-1.4.1 controls)
     save();
   }
   const global = {};
@@ -347,7 +336,7 @@ function resetPart(what) {
   if (Object.keys(global).length) { Object.assign(globalSettings, global); saveGlobal(); }
 }
 const RESET_QUESTIONS = {
-  controls: 'Reset turning, pressing the dial and the touch screen to the suggested settings?',
+  controls: 'Reset what turning, pressing and touching do to the suggested settings?',
   gaming: 'Turn off lowering Spotify while gaming? This applies to all Spotify dials.',
   playlists: 'Remove all playlists from the list? This applies to all Spotify dials; Liked Songs stays.',
   look: "Reset this dial's look to the suggested settings?",
@@ -364,15 +353,40 @@ for (const b of document.querySelectorAll('button.reset'))
   b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
 $('resetNo').addEventListener('click', () => askReset(null));
 $('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) resetPart(w); });
-$('likedMark').addEventListener('change', e => { settings.likedMark = e.target.value; save(); });
 $('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.volumeOf = b.value; save(); }));
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
-$('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.look = b.value; save(); }));
-$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.size = dialSize = b.value; settings.sizeAt = String(Date.now()); save(); }));
-$('sizeAll').addEventListener('click', () => toPlugin({ cmd: 'sizeAll', size: dialSize }));
-for (const k of ['accentPlay', 'accentTimeline', 'accentLogo'])
-  $(k).addEventListener('change', () => { settings[k] = $(k).checked; save(); });
+
+// Look: the Look window (look.html, shared with Volume & Launcher) shows the options with previews the plugin draws;
+// only Apply changes the dial. It talks to this panel through lookwindow.js.
+const LOOK_KEYS_EDITED = ['look', 'accentPlay', 'accentTimeline', 'accentLogo', 'accentLogoColor', 'likedMark', 'size'];
+const LOOK_SCHEMA = [
+  { title: 'Style', tip: 'Picture: the cover across the whole screen. Player: like the official Spotify dial, the cover small at the left.', rows: [
+    { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']] } ] },
+  { title: 'Spotify green', tip: 'Tells this dial apart from your other media dials.', rows: [
+    { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in Spotify green' },
+    { key: 'accentTimeline', type: 'check', text: 'Timeline in Spotify green' },
+    { key: 'accentLogo', type: 'check', text: 'Small Spotify logo' },
+    { key: 'accentLogoColor', type: 'check', text: 'Logo in Spotify green', show: d => !!d.accentLogo } ] },
+  { title: 'Liked mark', tip: 'How a song in your Liked Songs shows; needs the Spotify login. Green ring: Player around the cover, Picture around the whole picture. Badge, dot: Player on the cover\'s corner, Picture after the title. Check: before the artist.', rows: [
+    { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [['ring', 'Ring'], ['badge', 'Badge'], ['dot', 'Dot'], ['check', 'Check'], ['artist', 'Green artist'], ['off', 'None']] } ] },
+  { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
+    { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
+];
+function lookSettings() {
+  return { look: value('look'), accentPlay: indicator('accentPlay'), accentTimeline: indicator('accentTimeline'), accentLogo: indicator('accentLogo'),
+           accentLogoColor: !!settings.accentLogoColor, likedMark: value('likedMark'), size: dialSize };
+}
+LookWindow.setup({
+  button: $('editLook'), keys: LOOK_KEYS_EDITED, schema: LOOK_SCHEMA,
+  send: msg => {
+    if (msg.lookPreview) { toPlugin({ cmd: 'lookPreview', draft: msg.lookPreview }); return; }
+    if (msg.sizeAll) { toPlugin({ cmd: 'sizeAll', size: msg.sizeAll }); return; }
+    Object.assign(settings, msg);
+    if (msg.size) dialSize = msg.size;
+    save();
+  },
+});
 $('duck').addEventListener('change', () => { globalSettings.duck = $('duck').checked; saveGlobal(); });
 $('duckPercent').addEventListener('change', () => { globalSettings.duckPercent = Number($('duckPercent').value); saveGlobal(); });
 
@@ -386,7 +400,7 @@ $('login').addEventListener('click', () => {
   toPlugin({ cmd: 'login', clientId: globalSettings.clientId });
 });
 // Open and closed sections are remembered on this computer.
-const SECTIONS = ['secControls', 'secLook', 'secDefaults'];
+const SECTIONS = ['secControls', 'secDefaults'];
 try {
   const open = JSON.parse(localStorage.getItem('spotifySections') || '{}');
   for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
@@ -426,6 +440,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
       }
       if (Array.isArray(p.playlists)) myPlaylists = p.playlists;
       if (p.dialSize) dialSize = p.dialSize;
+      if (p.lookPreviews !== undefined) { LookWindow.previews(p.lookPreviews); return; }
       if (p.resolved) {
         const r = p.resolved;
         resolveMsg = r.uri ? '' : 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';

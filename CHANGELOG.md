@@ -17,11 +17,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Better Spotify Dial**: a **Look editor** window, like App Volume's: *Open look editor…* under Look opens every look option (Style, Spotify green, Liked mark, Size) with previews of the dial while playing, with a liked song, while turning the volume and with Spotify closed, on your own touch strip background (Panel) or on black (Full). Apply puts them on the dial, Cancel leaves it as it is. The settings panel itself only shows the button.
+- **Better Spotify Dial**: new option **Logo in Spotify green**: the small Spotify logo in Spotify green (with a black symbol) instead of white, like the play button and the timeline.
+- **Better Spotify Dial**: **Picture** is the default style for new dials, then Player; dials you already have keep the style they show.
+- **Better Spotify Dial**: the Controls groups are named **Turn the dial**, **Press the dial** and **Touch the screen** (were Turning, Pressing the dial, Touch screen).
 - **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits after the title.
 - **Better Spotify Dial**, **Volume & Launcher**: in the Picture style the small app logo (Spotify, YouTube, …) sits after the artist or channel instead of after the title, which is nearly always the longer line. On App Volume the title gets the whole width.
 - **Better Spotify Dial**, **Volume & Launcher**: only the **Player** and **Picture** styles are left; dials set to Compact (or Off on App Volume) now show the Player.
 
 ### Fixed
+
+- **Better Spotify Dial**: in Picture with Size Panel, the green liked ring no longer runs over the timeline and volume bar: the bar and the buttons sit a little higher, with the same margin to the ring as at the sides, and the ring stays visible above the dark base while you turn the volume.
 
 ## 1.1.84 (2026-12-05)
 
