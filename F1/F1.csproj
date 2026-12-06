@@ -14,6 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Look → Size per dial and "All dials", shared with the other plugins. -->
+    <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- SVG artwork rendered to PNG for the dial touch strip, on Windows and Linux alike (SkiaSharp). -->
     <PackageReference Include="Svg.Skia" Version="5.2.3" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.148.0" />

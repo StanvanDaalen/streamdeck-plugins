@@ -19,6 +19,7 @@
     <Compile Include="..\VolumeLauncher\src\SettingsStore.cs" Link="Shared\SettingsStore.cs" />
     <!-- Look → Size: Panel cuts full-screen pictures to the touch-strip background's rounded panel. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

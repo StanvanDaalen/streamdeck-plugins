@@ -77,6 +77,7 @@
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
   .row.top { align-items: flex-start; }
   .row input.num { flex: 0 0 64px; }
+  .side { margin-left: 6px; flex: none; }
 </style>
 </head>
 <body>
@@ -133,8 +134,8 @@
   <div id="mediaOpts">
     <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
       <button value="player">Player</button><button value="background">Picture</button></div></div>
-    <div class="row only dial"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
-      <button value="panel">Panel</button><button value="full">Full</button></div></div>
+    <div class="row only dial"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
+      <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
     <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
@@ -261,8 +262,10 @@ function fillGestures(p) {
 
 document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  send({ [s.dataset.group]: b.value });
+  send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+// All dials: every dial of your plugins takes the size shown here.
+$('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 $('pressTurn').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ featureMic: b.value === 'mic' })));
 for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));

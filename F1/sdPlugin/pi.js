@@ -154,6 +154,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const m = JSON.parse(e.data);
     if (m.event === 'sendToPropertyInspector') apply(m.payload);
     if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); }
+    if (m.event === 'sendToPropertyInspector' && m.payload?.dialSize) { dialSize = m.payload.dialSize; showSize(); }
   };
 }
 
@@ -219,9 +220,13 @@ document.addEventListener('change', e => {
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
 // Look → Size: stored with this dial (Stream Deck's own per-action settings); Panel unless set to Full.
-function showSize() { $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (dialSettings.size === 'full' ? 'full' : 'panel'))); }
+// The plugin tells which size the dial has now: its own choice, or the one set with All dials.
+let dialSize = 'panel';
+function showSize() { $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize)); }
+$('sizeAll').addEventListener('click', () => send({ sizeAll: dialSize }));
 $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-  dialSettings = { ...dialSettings, size: b.value };
+  dialSize = b.value;
+  dialSettings = { ...dialSettings, size: b.value, sizeAt: String(Date.now()) };
   showSize();
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: dialSettings }));
 }));

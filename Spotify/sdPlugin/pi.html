@@ -72,6 +72,7 @@
   /* Playlists…: behind a gesture that shows or plays playlists, opens the window to choose them in. */
   .row button.plBtn { flex: none; margin-left: 6px; padding: 3px 8px; }
   a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
+  .side { margin-left: 6px; flex: none; }
 </style>
 </head>
 <body>
@@ -114,8 +115,8 @@
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small Spotify logo</label></div>
   <div class="row" id="likedMarkRow"><span class="lbl">Liked mark<span class="info" tabindex="0">i<span class="tip"><div><span>Green ring</span><span>Player: around the cover. Picture: around the whole picture</span></div><div><span>Badge, dot</span><span>Player: on the cover's corner. Picture: after the title</span></div><div><span>Check</span><span>Before the artist</span></div></span></span></span>
     <select id="likedMark"><option value="ring">Green ring</option><option value="badge">Badge</option><option value="dot">Small dot</option><option value="check">Check before the artist</option><option value="artist">Artist in green</option><option value="off">None</option></select></div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" id="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
 
   </details>
 
@@ -176,7 +177,9 @@ const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', '
 // Keep in step with Defaults in Plugin.cs. Dials set up before settings version 2 got the old values written in.
 const DEFAULTS = { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'repeat', pressClickHold: 'none',
                    touch: 'shuffle', touch2: 'like', touchHold: 'showPlaylists',
-                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'player', likedMark: 'ring', size: 'panel' };
+                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'player', likedMark: 'ring' };
+// Look → Size comes from the plugin: this dial's own choice, or the one set with All dials (shared by your plugins).
+let dialSize = 'panel';
 // Older versions stored one choice in "accent"; it is the starting point until a box is ticked. New dials: all on.
 function indicator(key) {
   if (typeof settings[key] === 'boolean') return settings[key];
@@ -258,7 +261,7 @@ function render() {
   (turnVol ? $('turnRow') : holdVol ? $('holdRow') : $('volumeOfRow')).append($('volumeStep'));
   $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('volumeOf')));
   $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('look')));
-  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('size')));
+  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
   for (const k of ['accentPlay', 'accentTimeline', 'accentLogo']) $(k).checked = indicator(k);
   $('duck').checked = !!globalSettings.duck;
   $('duckRow').classList.toggle('hide', !globalSettings.duck);
@@ -330,7 +333,7 @@ $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.targ
 // Reset per part. Two clicks, so a stray click changes nothing.
 const CONTROL_KEYS = [...GESTURES, ...GESTURES.map(g => g + 'Playlist'), 'playlistUri',
                       'preferVolume', 'volumeOf', 'volumeStep', 'seekStep', 'pressRotate'];
-const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'likedMark', 'size'];
+const LOOK_KEYS = ['look', 'accent', 'accentPlay', 'accentTimeline', 'accentLogo', 'likedMark', 'size', 'sizeAt'];
 function resetPart(what) {
   const keys = what === 'controls' ? CONTROL_KEYS : what === 'look' ? LOOK_KEYS : what === 'all' ? [...CONTROL_KEYS, ...LOOK_KEYS] : [];
   if (keys.length) {
@@ -366,7 +369,8 @@ $('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click'
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
 $('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.look = b.value; save(); }));
-$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.size = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.size = dialSize = b.value; settings.sizeAt = String(Date.now()); save(); }));
+$('sizeAll').addEventListener('click', () => toPlugin({ cmd: 'sizeAll', size: dialSize }));
 for (const k of ['accentPlay', 'accentTimeline', 'accentLogo'])
   $(k).addEventListener('change', () => { settings[k] = $(k).checked; save(); });
 $('duck').addEventListener('change', () => { globalSettings.duck = $('duck').checked; saveGlobal(); });
@@ -421,6 +425,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
         if (!account.loggedIn) myPlaylists = [];
       }
       if (Array.isArray(p.playlists)) myPlaylists = p.playlists;
+      if (p.dialSize) dialSize = p.dialSize;
       if (p.resolved) {
         const r = p.resolved;
         resolveMsg = r.uri ? '' : 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';

@@ -18,8 +18,10 @@ internal sealed class Ctx
     public int Clicks;
     public bool DialImageSet;
     public string Device = "";
-    /// <summary>Look → Size of a dial (its own Stream Deck settings): Panel (default) or Full.</summary>
-    public bool Panel = true;
+    /// <summary>The dial's own Stream Deck settings (only Look → Size lives there).</summary>
+    public JsonObject? Settings;
+    /// <summary>Look → Size: this dial's own choice or "All dials" (DialSize); Panel by default.</summary>
+    public bool Panel => GameVolume.DialSize.IsPanel(Settings);
 }
 
 internal sealed class Plugin
@@ -323,6 +325,13 @@ internal sealed class Plugin
                 _f1Running = state.Online || Desktops.IsRunning(Uf1.Process);
                 if (!_f1Running && _hidden) { _hidden = false; _hiddenWindows = new(); _mutedBefore = new(); }
                 await RenderAllAsync();
+                // Size set for all dials (here or in another plugin): the open settings page shows it too.
+                GameVolume.DialSize.Refresh();
+                if (GameVolume.DialSize.Version != _dialSizeSeen)
+                {
+                    _dialSizeSeen = GameVolume.DialSize.Version;
+                    if (_piContext != null && _contexts.TryGetValue(_piContext, out var shown)) await SendPi(shown);
+                }
             });
             // the Session key's page may need more than the basic state (leader, fastest lap, chance of rain)
             if (_sessionPage != SessionPages.Main) _ = SessionPages.RefreshAsync(_sessionPage, state);
@@ -358,7 +367,8 @@ internal sealed class Plugin
         }
     }
 
-    private int _ticks;
+    private int _ticks, _dialSizeSeen;
+    private string? _piContext;
 
     /// <summary>Every 30 s: keep the best-of-the-rest onboards on the two best drivers outside the top teams.</summary>
     private async Task RestLoop()
@@ -397,7 +407,7 @@ internal sealed class Plugin
             _contexts[ctxId] = new Ctx
             {
                 Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
-                Panel = (string?)payload?["settings"]?["size"] != "full",
+                Settings = payload?["settings"]?.DeepClone() as JsonObject,
             };
             if (action == Zone && _zones.Count == 0) await LoadZonesAsync();
             await RenderAsync(_contexts[ctxId]);
@@ -418,9 +428,9 @@ internal sealed class Plugin
             case "dialRotate": await Rotate(c, (int?)payload?["ticks"] ?? 0); break;
             case "dialDown": await Push(c); break;
             case "touchTap": await Touch(c); break;
-            case "propertyInspectorDidAppear": await SendPi(c); break;
+            case "propertyInspectorDidAppear": _piContext = c.Id; await SendPi(c); break;
             case "sendToPlugin": await FromPi(c, payload ?? new()); break;
-            case "didReceiveSettings": c.Panel = (string?)payload?["settings"]?["size"] != "full"; c.Hash = null; break;
+            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject; c.Hash = null; break;
         }
         await RenderAllAsync();
     }
@@ -1355,12 +1365,15 @@ internal sealed class Plugin
                 ["placeUf1"] = S.PlaceUf1?.ToString() ?? "not set",
                 ["mvOnline"] = _mv.Online,
                 ["status"] = _pairStatus ?? "",
+                ["dialSize"] = GameVolume.DialSize.Effective(c.Settings),
             },
         });
     }
 
     private async Task FromPi(Ctx c, JsonObject p)
     {
+        // All dials: every dial of the user's plugins takes this size.
+        if ((string?)p[GameVolume.DialSize.AllKey] is { } all) { GameVolume.DialSize.SetAll(all); await SendPi(c); return; }
         static bool B(JsonNode n) => n.GetValueKind() == JsonValueKind.True || n.ToString() is "true" or "1";
         static double D(JsonNode n, double min, double max, double fallback) =>
             double.TryParse(n.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)

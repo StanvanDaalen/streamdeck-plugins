@@ -408,7 +408,7 @@ internal static class Program
             // Look → Size: Panel (default) cuts the cover to the touch-strip background's rounded panel.
             ["overlay"] = new JsonObject
             {
-                ["value"] = GameVolume.PanelArt.IsPanel(Str(c, GameVolume.PanelArt.SettingKey, "panel"))
+                ["value"] = GameVolume.DialSize.IsPanel(c.Settings)
                     ? GameVolume.PanelArt.Cut(Art.ObsClosed(icon), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
                     : Art.ObsClosed(icon),
                 ["opacity"] = closed && c.Overlay == null ? 1 : 0,
@@ -432,17 +432,23 @@ internal static class Program
             return;
         }
         bool changed = false;
+        // All dials: every dial of the user's plugins takes this size (the slow loop re-renders the others).
+        if ((string?)p[GameVolume.DialSize.AllKey] is { } all)
+        {
+            GameVolume.DialSize.SetAll(all);
+            await RenderAll();
+        }
         // Reset to defaults: clear the keys of that part, so the fallbacks below (the defaults) apply again.
         // The OBS sources are shared by all dials and never reset.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
-            string[] look = { "title", "icon", "accentBar", "accentLogo", GameVolume.PanelArt.SettingKey };
+            string[] look = { "title", "icon", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.PanelArt.SettingKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -481,7 +487,7 @@ internal static class Program
                 ["defaultVolume"] = Int(c, "defaultVolume", 70),
                 ["accentBar"] = Bool(c, "accentBar", true),
                 ["accentLogo"] = Bool(c, "accentLogo", true),
-                [GameVolume.PanelArt.SettingKey] = Str(c, GameVolume.PanelArt.SettingKey, "panel") == "full" ? "full" : "panel",
+                [GameVolume.DialSize.Key] = GameVolume.DialSize.Effective(c.Settings),
                 ["pressedTurn"] = Str(c, "pressedTurn", "discord") == "fine" ? "fine" : "discord",
                 ["discordStep"] = Int(c, "discordStep", 5).ToString(),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),

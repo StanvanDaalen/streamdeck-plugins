@@ -57,8 +57,7 @@ internal sealed class Plugin
         ["touch2"] = "like",
         ["touchHold"] = "showPlaylists",
         ["volumeOf"] = "spotify",
-        // Look → Size. Not in OldDefaults on purpose: every dial, old or new, fits the touch-strip panel.
-        ["size"] = "panel",
+        // Look → Size is not here: DialSize decides it (this dial's own choice or "All dials"), Panel by default.
     };
 
     /// <summary>Settings version: dials set up before 1.4.1 ran on other defaults.</summary>
@@ -176,6 +175,13 @@ internal sealed class Plugin
                 foreach (var c in _contexts.Values)
                     if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil) { c.Browse = false; c.Seq++; }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+                // Size set for all dials (here or in another plugin): the open settings page shows it too.
+                DialSize.Refresh();
+                if (DialSize.Version != _dialSizeSeen)
+                {
+                    _dialSizeSeen = DialSize.Version;
+                    if (_piContext != null) await SendSizeAsync(_piContext);
+                }
             });
             await Task.Delay(500);
         }
@@ -335,6 +341,19 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction, ["payload"] = payload });
     }
 
+    private int _dialSizeSeen;
+
+    /// <summary>The size this dial has now (its own choice or "All dials"), for the Size switch in the settings.</summary>
+    private async Task SendSizeAsync(string context)
+    {
+        if (!_contexts.TryGetValue(context, out var c)) return;
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+            ["payload"] = new JsonObject { ["dialSize"] = DialSize.Effective(c.Settings) },
+        });
+    }
+
     private async Task OnPropertyInspectorMessage(string context, JsonObject p)
     {
         try { await OnPropertyInspectorMessageCore(context, p); }
@@ -348,6 +367,12 @@ internal sealed class Plugin
         {
             case "status":
                 await SendAccountAsync(context, playlists: (bool?)p["playlists"] ?? false);
+                await SendSizeAsync(context);
+                break;
+            case "sizeAll":
+                DialSize.SetAll((string?)p["size"] ?? "panel");
+                await WithGate(async () => { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); });
+                await SendSizeAsync(context);
                 break;
             case "login":
                 var clientId = (string?)p["clientId"] ?? "";
@@ -685,6 +710,7 @@ internal sealed class Plugin
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);
+                if (context == _piContext) await SendSizeAsync(context);
                 break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
             case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
@@ -931,7 +957,7 @@ internal sealed class Plugin
 
         items["liked"] = new() { ["value"] = "imgs/liked-badge.svg", ["opacity"] = liked && mark == "badge" ? 1 : 0 };
         items["likedRing"] = look == "picture"
-            ? new() { ["value"] = PanelArt.IsPanel(Str(c, PanelArt.SettingKey)) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
+            ? new() { ["value"] = DialSize.IsPanel(c.Settings) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
             : new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
         items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
         bool check = liked && mark == "check";
@@ -958,7 +984,7 @@ internal sealed class Plugin
     private static string? Fit(Ctx c, string image, System.Drawing.Rectangle item, bool opaque = false)
     {
         var fill = opaque ? System.Drawing.Color.Black : (System.Drawing.Color?)null;
-        if (PanelArt.IsPanel(Str(c, PanelArt.SettingKey))) return PanelArt.Cut(image, item, PluginDir, fill);
+        if (DialSize.IsPanel(c.Settings)) return PanelArt.Cut(image, item, PluginDir, fill);
         return opaque ? PanelArt.Flatten(image, item, PluginDir, System.Drawing.Color.Black) : image;
     }
 

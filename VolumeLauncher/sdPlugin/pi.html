@@ -87,6 +87,7 @@
   .path { word-break: break-all; }
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   #libPanel iframe { height: 440px; }
+  .side { margin-left: 6px; flex: none; }
 </style>
 </head>
 <body>
@@ -146,8 +147,8 @@
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
   </div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
   </details>
 
   <details class="section gameOnly" id="secLibrary"><summary><span class="sumTitle" id="libSummary">Game library<span class="info" tabindex="0">i<span class="tip"><div><span>Found</span><span>Through Steam, Epic, Xbox and Lunar Client</span></div><div><span>Changes</span><span>Show on every dial and key of the game</span></div><div><span>Not a game</span><span>No longer detected as a game</span></div></span></span></span><span class="sumState" id="libCount">· all dials</span></summary>
@@ -305,8 +306,10 @@ function showGame() {
 
 document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  send({ [s.dataset.group]: b.value });
+  send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+// All dials: every dial of your plugins takes the size shown here.
+$('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors'])
   $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
 function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }

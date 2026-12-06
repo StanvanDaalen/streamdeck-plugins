@@ -54,6 +54,7 @@ internal sealed partial class Plugin
     private static readonly TimeSpan VolumeShown = TimeSpan.FromMilliseconds(1500);
 
     private string? _piContext;
+    private int _dialSizeSeen;
 
     private static GlobalSettings G => SettingsStore.Current;
 
@@ -297,7 +298,7 @@ internal sealed partial class Plugin
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
     private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
-        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", PanelArt.SettingKey };
+        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
     {
@@ -432,7 +433,7 @@ internal sealed partial class Plugin
         : Str(c, "mediaStyle", "player") == "background" ? "background" : "player";
 
     /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
-    private static bool InPanel(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey, "panel"));
+    private static bool InPanel(Ctx c) => DialSize.IsPanel(c.Settings);
 
     private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
     private const string VolumePanelSvg = "images/media/panel.svg";
@@ -640,6 +641,13 @@ internal sealed partial class Plugin
             _art.Clear();
             foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
             await _launcher.Redraw();
+        }
+        // Size set for all dials (here or in another plugin): the open settings page shows it too.
+        DialSize.Refresh();
+        if (DialSize.Version != _dialSizeSeen)
+        {
+            _dialSizeSeen = DialSize.Version;
+            if (_piContext != null && _contexts.TryGetValue(_piContext, out var shown)) await SendPi(shown);
         }
         await RenderAllAsync();
         await _launcher.Tick(_game, gameChanged);
@@ -1456,9 +1464,10 @@ internal sealed partial class Plugin
             switch (key)
             {
                 case "reset": break;
+                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or PanelArt.SettingKey:
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
