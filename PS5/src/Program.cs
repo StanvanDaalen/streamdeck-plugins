@@ -54,7 +54,7 @@ internal static class Program
                 var icon = File.Exists(DefaultIcon) ? DefaultIcon : null;
                 var rows = ConsoleKind.All.Select(x => (k: x, on: true)).Append((k: ConsoleKind.All[0], on: false)).ToList();
                 for (int i = 0; i < rows.Count; i++)
-                    foreach (var url in new[] { Art.Picture(icon, rows[i].on, rows[i].k), GameVolume.PanelArt.Ring(rows[i].k.Color, false, rows[i].on ? 1f : 0.4f) })
+                    foreach (var url in new[] { Art.Picture(icon, rows[i].on, rows[i].k, rows[i].k.Light), GameVolume.PanelArt.Ring(rows[i].k.Color, false, rows[i].on ? 1f : 0.4f) })
                     {
                         using var pic = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
                         using var b = new System.Drawing.Bitmap(pic);
@@ -447,8 +447,8 @@ internal static class Program
         };
         if (picture)
             payload["backdrop"] = panel
-                ? GameVolume.PanelArt.Cut(Art.Picture(icon, on, kind), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
-                : Art.Picture(icon, on, kind);
+                ? GameVolume.PanelArt.Cut(Art.Picture(icon, on, kind, GlowColor(c, kind)), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
+                : Art.Picture(icon, on, kind, GlowColor(c, kind));
         else
         {
             payload["artwork"] = Art.Tile(icon, on, kind);
@@ -460,6 +460,15 @@ internal static class Program
         c.LastImage = json;
         await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
+
+    /// <summary>Look → Glow of the Picture style: "app" (the console's color, the default), "white", "off" or "#RRGGBB".</summary>
+    private static string? GlowColor(Ctx c, ConsoleKind kind) => Str(c, "glow", "app") switch
+    {
+        "off" => null,
+        "white" => "#FFFFFF",
+        { Length: 7 } own when own[0] == '#' => own,
+        _ => kind.Light,
+    };
 
     private static async Task OnPi(Ctx c, JsonObject p)
     {
@@ -484,12 +493,12 @@ internal static class Program
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
-            string[] look = { "title", "icon", "look", "ring", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
+            string[] look = { "title", "icon", "look", "ring", "glow", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "glow", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -527,6 +536,7 @@ internal static class Program
                 ["consoleName"] = ConsoleKind.Of(Str(c, "console", "ps5")).Name,
                 ["look"] = Str(c, "look", "player") == "picture" ? "picture" : "player",
                 ["ring"] = Str(c, "ring", "app"),
+                ["glow"] = Str(c, "glow", "app"),
                 ["icon"] = Str(c, "icon", File.Exists(DefaultIcon) ? DefaultIcon : ""),
                 ["step"] = Int(c, "step", 5).ToString(),
                 ["defaultVolume"] = Int(c, "defaultVolume", 70),

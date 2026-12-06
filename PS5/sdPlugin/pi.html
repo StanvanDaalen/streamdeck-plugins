@@ -113,6 +113,8 @@
   <div class="row"><span class="lbl">Console<span class="info" tabindex="0">i<span class="tip">The console on your capture card: its name and color on the dial (PlayStation blue, Xbox green, Switch red; white for another one).</span></span></span><select id="console"><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Nintendo Switch</option><option value="other">Other</option></select></div>
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the Spotify player dial: the icon on a small cover at the top left</span></div><div><span>Picture</span><span>The console's color and its icon, large, across the whole screen</span></div></span></span></span><div class="seg" id="look">
     <button value="player">Player</button><button value="picture">Picture</button></div></div>
+  <div class="row sub" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">The soft glow at the right of the Picture style: the console's color, white, a color you pick, or none.</span></span></span><div class="seg" id="glow">
+    <button value="off">Off</button><button value="white">White</button><button value="app">Console color</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row"><label for="title">Title<span class="info" tabindex="0">i<span class="tip">Empty: the console's name. A title typed in Stream Deck itself wins over this one.</span></span></label><input type="text" id="title" placeholder="PlayStation 5"></div>
   <div class="row"><span class="lbl">Icon</span><div class="file">
     <span id="iconName">Default</span>
@@ -126,7 +128,7 @@
   <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size">
     <button value="panel">Panel</button><button value="full">Full</button></div></div>
   <div class="row"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console for OBS, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
-    <div class="sectionReset"><button class="reset" data-what="look" title="Console, style, title, icon, app indicator, color ring and size of this dial">Reset look</button></div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="Style, glow, title, icon, app indicator, color ring and size of this dial">Reset look</button></div>
   </details>
 
   <div class="dialReset" id="secDefaults">
@@ -186,6 +188,11 @@ function apply(p) {
   if (!focused($('console'))) $('console').value = p.console;
   $('logoRow').classList.toggle('hide', p.console !== 'ps5');
   for (const b of $('look').children) b.classList.toggle('on', b.value === p.look);
+  $('glowRow').classList.toggle('hide', p.look !== 'picture');
+  const ownGlow = (p.glow || '').startsWith('#');
+  for (const b of $('glow').children) b.classList.toggle('on', b.value === p.glow);
+  $('glowColor').classList.toggle('on', ownGlow);
+  if (ownGlow && !focused($('glowColor'))) $('glowColor').value = p.glow.toLowerCase();
   const ownRing = (p.ring || '').startsWith('#');
   for (const b of $('ring').children) b.classList.toggle('on', b.value === p.ring);
   $('ringColor').classList.toggle('on', ownRing);
@@ -216,7 +223,9 @@ for (const k of GESTURES) $(k).addEventListener('change', () => {
 });
 $('title').addEventListener('change', e => send({ title: e.target.value.trim() || ' ' }));
 $('console').addEventListener('change', e => send({ console: e.target.value }));
-for (const b of $('look').children) b.addEventListener('click', () => { for (const x of $('look').children) x.classList.toggle('on', x === b); send({ look: b.value }); });
+for (const b of $('look').children) b.addEventListener('click', () => { for (const x of $('look').children) x.classList.toggle('on', x === b); $('glowRow').classList.toggle('hide', b.value !== 'picture'); send({ look: b.value }); });
+for (const b of $('glow').children) b.addEventListener('click', () => { for (const x of $('glow').children) x.classList.toggle('on', x === b); $('glowColor').classList.remove('on'); send({ glow: b.value }); });
+$('glowColor').addEventListener('change', () => { for (const x of $('glow').children) x.classList.remove('on'); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 for (const b of $('ring').children) b.addEventListener('click', () => { for (const x of $('ring').children) x.classList.toggle('on', x === b); $('ringColor').classList.remove('on'); send({ ring: b.value }); });
 $('ringColor').addEventListener('change', () => { for (const x of $('ring').children) x.classList.remove('on'); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('discordStep').addEventListener('change', e => send({ discordStep: e.target.value }));
@@ -243,7 +252,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: "Reset this dial's turning, pressing, touch and default volume to the suggested settings?",
-  look: "Reset this dial's style, title, icon, app indicator, color ring and size to the suggested settings? The console stays.",
+  look: "Reset this dial's style, glow, title, icon, app indicator, color ring and size to the suggested settings? The console stays.",
   all: 'Reset all settings of this dial to the suggested defaults? The OBS sources stay.',
 };
 let resetWhat = null;

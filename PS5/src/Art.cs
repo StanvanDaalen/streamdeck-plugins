@@ -213,13 +213,15 @@ public static class Art
     /// color glowing from the right, the icon very large and faint running off the right edge, darker at the bottom for
     /// the volume row. Grey and dimmer while the console is off.
     /// </summary>
-    public static string Picture(string? path, bool on, ConsoleKind kind)
+    public static string Picture(string? path, bool on, ConsoleKind kind, string? glowColor)
     {
         var stamp = path != null && File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
-        return Cached($"picture|{path}|{stamp}|{on}|{kind.Id}", () => Canvas(400, 200, g =>
+        return Cached($"picture|{path}|{stamp}|{on}|{kind.Id}|{glowColor}", () => Canvas(400, 200, g =>
         {
             g.Clear(Color.Black);
-            var c = on ? ColorTranslator.FromHtml(kind.Light) : Color.FromArgb(0x55, 0x55, 0x55);
+            // Look → Glow: the console's color, white, a color of your own, or none (null).
+            var c = on ? ColorTranslator.FromHtml(glowColor ?? "#000000") : Color.FromArgb(0x55, 0x55, 0x55);
+            if (glowColor != null)
             using (var glow = new GraphicsPath())
             {
                 glow.AddEllipse(150, -150, 420, 420);

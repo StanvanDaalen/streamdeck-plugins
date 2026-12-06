@@ -183,11 +183,15 @@ internal static class PanelArt
 
     private static readonly Dictionary<string, string> Rings = new();
 
+    /// <summary>A 1x1 transparent PNG.</summary>
+    private const string NoRing = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==";
+
     /// <summary>The ring as a picture for a full-screen layout item (400x200, twice the screen): around the panel (Size
-    /// Panel, radius 6) or the whole screen (Full, radius 8). Empty when <paramref name="color"/> is null.</summary>
+    /// Panel, radius 6) or the whole screen (Full, radius 8). A transparent picture when <paramref name="color"/> is null:
+    /// an empty value would leave the last ring standing on the dial.</summary>
     public static string Ring(string? color, bool panel, float opacity = 1f)
     {
-        if (color == null) return "";
+        if (color == null) return NoRing;
         var key = $"{color}|{panel}|{opacity:0.00}";
         lock (Rings) if (Rings.TryGetValue(key, out var hit)) return hit;
         string url;
