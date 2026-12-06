@@ -87,6 +87,7 @@
   .pick.on { outline: 2px solid #e6e6e6; }
   .hint { color: #8a8a8a; font-size: 11px; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
   .lookrow img { flex: none; width: 140px; height: 70px; border-radius: 4px; background: #1a1a1a; cursor: pointer; }
   .lookrow img:not([src]) { visibility: hidden; }
   /* The System Volume dial sets its look in the Look window; the keys keep the rows. */
@@ -109,7 +110,7 @@
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="only dial">
-  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Microphone</span><span>Press and turn sets the microphone level</span></div><div><span>Seek</span><span>Press and turn seeks in what plays (with Show what's playing under Look)</span></div></span></span></div>
+  <div class="grp">Turn the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Microphone</span><span>Press and turn sets the microphone level</span></div><div><span>Seek</span><span>Press and turn seeks in what plays (with Show what's playing under Look)</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -118,7 +119,7 @@
   </div>
   </div>
 
-  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info only mic" tabindex="0">i<span class="tip">Mute microphone mutes the default microphone, and the one for calls when that is another one.</span></span></div>
+  <div class="grp"><span id="pressTitle">Press the dial</span><span class="info only mic" tabindex="0">i<span class="tip">Mute microphone mutes the default microphone, and the one for calls when that is another one.</span></span></div>
   <div class="grpbody">
   <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
   <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
@@ -127,7 +128,7 @@
   </div>
 
   <div class="only dial">
-  <div class="grp">Touch screen</div>
+  <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
@@ -149,7 +150,7 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="lookrow only dial"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
+  <div class="lookrow only dial"><button id="editLook">Open look editor…</button></div>
   <div class="row only dial lookOpt"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
   <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>Like the Scarlett Switch dial: the device's icon or your logo large at the right, in a glow</span></div><div><span>Player</span><span>The device's icon, name and volume</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="systemStyle">
     <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
@@ -243,7 +244,8 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   document.body.classList.toggle('dialLook', kind === 'dial');
   document.querySelectorAll('.lookOptDial').forEach(el => el.classList.toggle('lookOpt', kind === 'dial'));
   if (kind === 'dial') LookWindow.setup({ send, button: $('editLook'), keys: SYSTEM_LOOK_KEYS, schema: SYSTEM_LOOK });
-  $('pressTitle').textContent = kind === 'dial' ? 'Pressing the dial' : 'Pressing';
+  tidyLookRow();
+  $('pressTitle').textContent = kind === 'dial' ? 'Press the dial' : 'Press the key';
   // The first section that shows has no line above it.
   const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
   if (first) first.classList.add('first');
@@ -373,6 +375,12 @@ document.addEventListener('click', e => {
 });
 
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+// Look with only the editor: Reset look goes on the same row as the button.
+function tidyLookRow() {
+  const row = document.querySelector('.lookrow'), r = document.querySelector('.sectionReset button.reset[data-what="look"]');
+  if (row && r) { const box = r.parentElement; row.append(r); box.remove(); }
+}
+
 let resetWhat = null;
 function askReset(what) {
   resetWhat = what;

@@ -88,14 +88,14 @@
 <body>
   <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="encOnly">
-  <div class="grp">Turning <small>step: all dials</small></div>
+  <div class="grp">Turn the dial <small>step: all dials</small></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Windows volume</span>
     <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   </div>
   </div>
 
-  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info" tabindex="0">i<span class="tip"><div><span>Switch</span><span>Speakers ↔ headphones</span></div><div><span>Mute</span><span>The Windows volume</span></div><div><span>Double-click</span><span>Set to Nothing and a click switches at once</span></div></span></span></div>
+  <div class="grp"><span id="pressTitle">Press the dial</span><span class="info" tabindex="0">i<span class="tip"><div><span>Switch</span><span>Speakers ↔ headphones</span></div><div><span>Mute</span><span>The Windows volume</span></div><div><span>Double-click</span><span>Set to Nothing and a click switches at once</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"></select></div>
   <div class="row"><label for="press2">Double-click</label><select id="press2" class="gesture"></select></div>
@@ -103,7 +103,7 @@
   </div>
 
   <div class="encOnly">
-  <div class="grp">Touch screen</div>
+  <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
@@ -215,7 +215,7 @@ function apply(p) {
   const sw = !!p.switchAction;
   for (const id of ['secControls', 'secLook', 'secDefaults']) $(id).classList.toggle('hide', !sw);
   document.querySelectorAll('.encOnly').forEach(el => el.classList.toggle('hide', !p.encoder));
-  $('pressTitle').textContent = p.encoder ? 'Pressing the dial' : 'Pressing';
+  $('pressTitle').textContent = p.encoder ? 'Press the dial' : 'Press the key';
   $('secControls').classList.toggle('first', sw);
   $('secFocusrite').classList.toggle('first', !sw);
   for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) $(k).value = p[k];

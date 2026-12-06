@@ -81,6 +81,7 @@
   .side { margin-left: 6px; flex: none; }
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
 </style>
 </head>
 <body>
@@ -117,8 +118,7 @@
   </details>
 
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
-  <div class="lookrow"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
-  <div class="sectionReset"><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
+  <div class="lookrow"><button id="editLook">Open look editor…</button><button class="reset" data-what="look" title="This dial's look">Reset look</button></div>
 
   <details class="section" id="secGaming" open><summary><span class="sumTitle">Gaming<span class="info" tabindex="0">i<span class="tip">While a game from Steam, Epic, Xbox or your Volume &amp; Launcher game list runs, Spotify plays at the volume below, and goes back when the game closes.</span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>

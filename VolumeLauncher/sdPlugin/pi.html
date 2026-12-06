@@ -97,6 +97,7 @@
   #libPanel iframe { height: 440px; }
   .side { margin-left: 6px; flex: none; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
   .lookrow img { flex: none; width: 140px; height: 70px; border-radius: 4px; background: #1a1a1a; cursor: pointer; }
   .lookrow img:not([src]) { visibility: hidden; }
   /* App Volume: the look is set in the Look window; the rows stay for Game Volume. */
@@ -120,7 +121,7 @@
   </details>
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turning<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
+  <div class="grp">Turn the dial<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -130,7 +131,7 @@
     <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   </div>
 
-  <div class="grp">Pressing the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Double-click</span><span>Set double- and triple-click to Nothing and a single click reacts a little faster</span></div><div><span>Favorite volume</span><span>Sets the volume you choose under Favorite volume below</span></div></span></span></div>
+  <div class="grp">Press the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Double-click</span><span>Set double- and triple-click to Nothing and a single click reacts a little faster</span></div><div><span>Favorite volume</span><span>Sets the volume you choose under Favorite volume below</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
   <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
@@ -138,7 +139,7 @@
   <div class="row"><label for="holdAction">Hold</label><select id="holdAction" class="gesture"></select></div>
   </div>
 
-  <div class="grp">Touch screen</div>
+  <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
@@ -156,7 +157,7 @@
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row gameOnly"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>The game's icon large and soft at the right with its name, status and volume, like the other dials (the default)</span></div><div><span>Player</span><span>The game's icon, name and status, the volume below; a controller when no game runs</span></div><div><span>Classic</span><span>The old look, with the Logo choice below</span></div></span></span></span><div class="seg" data-group="gameStyle">
     <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
-  <div class="lookrow appOnly"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
+  <div class="lookrow appOnly"><button id="editLook">Open look editor…</button></div>
   <div class="row lookOpt"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
     <button value="app">Name</button><button value="custom">Custom text</button></div></div>
   <div class="row sub hide lookOpt" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
@@ -288,6 +289,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   window.isAppDial = isApp;
   document.body.classList.toggle('appLook', isApp);
   if (isApp) LookWindow.setup({ send, button: $('editLook'), keys: APP_LOOK_KEYS, schema: APP_LOOK });
+  tidyLookRow();
   $('appRow').classList.toggle('hide', !isApp);
   $('gameRow').classList.toggle('hide', isApp);
   document.querySelectorAll('.appOnly').forEach(el => el.classList.toggle('hide', !isApp));
@@ -510,6 +512,12 @@ document.addEventListener('click', e => {
 });
 
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+// Look with only the editor: Reset look goes on the same row as the button.
+function tidyLookRow() {
+  const row = document.querySelector('.lookrow'), r = document.querySelector('.sectionReset button.reset[data-what="look"]');
+  if (row && r) { const box = r.parentElement; row.append(r); box.remove(); }
+}
+
 let resetWhat = null;
 function askReset(what) {
   resetWhat = what;
