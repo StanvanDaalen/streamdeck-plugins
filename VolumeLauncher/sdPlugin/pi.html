@@ -185,6 +185,7 @@
   <div class="grp">General</div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges and colours (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="originalTitles">Original episode titles</label><span class="info left" tabindex="0">i<span class="tip">Episode names as the series itself has them (from TVmaze), instead of the service's translation (Disney+ and Netflix use your account's language). Needs Look up pictures online.</span></span></div>
   </div>
   <div class="grp">Football</div>
   <div class="grpbody">
@@ -288,7 +289,7 @@ function apply(p) {
   if (window.isAppDial) LookWindow.settings(p);
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
+  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
   scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
@@ -359,7 +360,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
 // All dials: every dial of your plugins takes the size shown here.
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
-for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])
+for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])
   $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
 function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));

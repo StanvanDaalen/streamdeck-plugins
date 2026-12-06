@@ -1033,6 +1033,11 @@ internal sealed partial class Plugin
             ChromeExtension.Report(service != StreamingServices.YouTube && !service.Motorsport && info.Artist.Length == 0
                 && service.TitleNames.Any(n => n.Equals(StreamingServices.WithoutCount(info.Title), StringComparison.OrdinalIgnoreCase)), info.Source);
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
+        // The episode's original name instead of the service's translation (Disney+ in Dutch: "Stagiaire in de
+        // verbrandingsoven" -> "Intern in the Incinerator").
+        if (G.OriginalTitles && G.EpisodeArt && info is { Season: { } sn, Episode: { } en } && info.Artist.Length > 0
+            && EpisodeArt.OriginalName(info.Artist, sn, en) is { } original)
+            info = info with { Title = original };
         // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
         // the score below the clubs ("1-0", or the kick-off time before it starts).
         bool sport = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null;
@@ -1607,6 +1612,7 @@ internal sealed partial class Plugin
                 case "rememberVolume": G.RememberVolume = v.GetValue<bool>(); break;
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
+                case "originalTitles": G.OriginalTitles = v.GetValue<bool>(); break;
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
                 case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
                 case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
@@ -1713,6 +1719,7 @@ internal sealed partial class Plugin
                 ["rememberVolume"] = G.RememberVolume,
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
+                ["originalTitles"] = G.OriginalTitles,
                 ["showScore"] = G.ShowScore,
                 ["scoreColor"] = G.ScoreColor,
                 ["teamColors"] = G.TeamColors,

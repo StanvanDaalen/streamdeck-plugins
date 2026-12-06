@@ -24,6 +24,7 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 | What | How | Where |
 |---|---|---|
 | Episode on top, series below | Titles such as "Watch FBI Season 5 Episode 1: Hero's Journey - Paramount+" and "S3: Afl. 6 …" are split | `StreamingServices.Tidy` |
+| Original episode name | TVmaze's name for that season and episode replaces the service's translation (setting *Original episode titles*) | `EpisodeArt.OriginalName`, `Plugin.FetchMedia` |
 | Episode still | TVmaze, when the service gives no picture and the title names season and episode | `EpisodeArt` |
 | LIVE | An endless length, a length that grows, or a rewind window that moves along. Disney+ and Apple TV never count as live | `Plugin.IsLive`, `StreamingService.NeverLive` |
 | Next / previous | The extension presses Skip intro / recap / credits, else Next episode; previous starts the episode over | `nowplaying.js` `next()` / `previous()` |
@@ -48,7 +49,7 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
   length (Chrome reports that as live). The player is built from web components with open shadow roots
   (`disney-web-player-ui`, `title-bug`, `progress-bar`, `toggle-fullscreen`, `play-next`, `skip-overlay`), and the
   title bar and timeline only exist while the controls show.
-- **Fixed in 3.20.26 / extension 1.5.1** (checked on the page, 2026-12-06): the extension reads `title-bug span`
+- **Fixed in 3.20.27 / extension 1.5.1** (checked on the page, 2026-12-06): the extension reads `title-bug span`
   ("Bones" + "S3: Afl. 6 Stagiaire in de verbrandingsoven"; a film has one line) and the timeline's
   `.progress-bar__seekable-range` `aria-valuenow` / `aria-valuemax` (episode seconds), keeps the difference with the
   video's own clock, and sets `mediaSession.setPositionState`; Windows then gets the real length (44:22) and position.
@@ -56,7 +57,8 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
   plugin no longer treats Disney+ as live.
 - **Seeking** on the dial only works within what the video has loaded (`video.seekable`, about a minute); Disney+
   loads a new part for a bigger jump.
-- **To do**: a picture for films (Disney+ gives none; TVmaze only has series).
+- **Works** (2026-12-06): *Bones* S3 E6 with title, still and timeline; with *Original episode titles* the English name (*Intern in the Incinerator*).
+- **To do**: a picture and the original title for films (Disney+ gives neither; TVmaze only has series).
 - **To test**: a film (title, timeline, no LIVE), an episode (title, still), autoplay of the next episode, the dial's
   Next (Skip intro / Volgende afspelen), Fullscreen, the App Key's logo.
 

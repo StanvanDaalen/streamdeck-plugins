@@ -27,6 +27,8 @@ public sealed class GlobalSettings
     public bool Balance { get; set; } = true;
     /// <summary>Look up episode pictures on TVmaze for series whose service shows none.</summary>
     public bool EpisodeArt { get; set; } = true;
+    /// <summary>Episode names as the series itself has them (TVmaze), instead of the service's translation.</summary>
+    public bool OriginalTitles { get; set; } = true;
     /// <summary>Football matches: the score below the clubs (from ESPN, a minute late).</summary>
     public bool ShowScore { get; set; } = true;
     /// <summary>Football: the goals in the service's colour (Prime blue, …) instead of white.</summary>
