@@ -913,6 +913,7 @@ internal sealed class Plugin
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
         var items = new Dictionary<string, JsonObject>
         {
+            ["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
             ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
             ["cover"] = new() { ["value"] = Cover(i) },
@@ -1031,6 +1032,8 @@ internal sealed class Plugin
             ["volumeBar"] = new() { ["value"] = volume ?? 0, ["bar_fill_c"] = muted ? "#555555" : "#FFFFFF", ["opacity"] = showVolume ? 1 : 0 },
         };
         items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
+        // Size Full: black under the player, so nothing of the touch-strip background shows through.
+        if (look == "player") items["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 };
         {
             items["shuffleIcon"] = new() { ["value"] = Icons.Get(s.Shuffle == true ? "shuffleOn" : "shuffleOff") };
             items["autoRepeatIcon"] = new()

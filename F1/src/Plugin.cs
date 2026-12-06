@@ -1789,6 +1789,8 @@ internal sealed class Plugin
 
         var payload = new JsonObject
         {
+            // Size Full: black under everything, so nothing of the touch-strip background shows through.
+            ["base"] = new JsonObject { ["opacity"] = c.Panel ? 0 : 1 },
             ["accent"] = AccentLine(accent, c.Panel),
             ["icon"] = Art.Png(Art.Icon(icon), 72),
             ["title"] = title,

@@ -352,6 +352,7 @@ internal sealed partial class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
+            ["base"] = Base(c),
             ["icon"] = new() { ["value"] = art.IconUrl },
             ["name"] = new() { ["value"] = name },
             ["status"] = new() { ["value"] = status },
@@ -434,6 +435,10 @@ internal sealed partial class Plugin
 
     /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
     private static bool InPanel(Ctx c) => DialSize.IsPanel(c.Settings);
+
+    /// <summary>The black layer under a dial without a full-screen picture: shown in Size Full, so nothing of the
+    /// touch-strip background shows through; hidden in Panel, which keeps the real background.</summary>
+    private static JsonObject Base(Ctx c) => new() { ["opacity"] = InPanel(c) ? 0 : 1 };
 
     private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
     private const string VolumePanelSvg = "images/media/panel.svg";
@@ -522,6 +527,7 @@ internal sealed partial class Plugin
             ["volumeLevel"] = new() { ["value"] = muted ? "Mute" : $"{volume}%", ["opacity"] = showVolume ? 1 : 0 },
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
+        if (style == "player") items["base"] = Base(c);
         if (style is "player" or "background")
             items["service"] = new() { ["value"] = liveMatch ? m.Service!.Name : "", ["color"] = appColor ?? TimeWhite, ["opacity"] = liveMatch ? timeOpacity : 0 };
         if (style is "player" or "background")
@@ -1405,7 +1411,7 @@ internal sealed partial class Plugin
             ["value"] = new JsonObject { ["value"] = value, ["color"] = Standard },
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = barColor },
         };
-        bool panelArt = background && InPanel(c);
+        bool panelArt = InPanel(c);
         var artId = art.Id + (panelArt ? "|panel" : "");
         var state = payload.ToJsonString() + artId;
         if (state == c.LastJson) return;
@@ -1414,7 +1420,7 @@ internal sealed partial class Plugin
         {
             c.ArtId = artId;
             if (background) payload["background"] = panelArt ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl;
-            else payload["icon"] = art.IconUrl;
+            else { payload["icon"] = art.IconUrl; payload["base"] = Base(c); }
         }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }

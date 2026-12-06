@@ -395,6 +395,8 @@ internal static class Program
 
         var payload = new JsonObject
         {
+            // Size Full: black under everything, so nothing of the touch-strip background shows through.
+            ["base"] = new JsonObject { ["opacity"] = GameVolume.DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["artwork"] = Art.Tile(icon, on),
             ["name"] = new JsonObject { ["value"] = name, ["color"] = on ? "#FFFFFF" : "#8C8C8C" },
             ["status"] = new JsonObject { ["value"] = status },
