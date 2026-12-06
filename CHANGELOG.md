@@ -15,13 +15,21 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: App Volume → **Not playing: Picture**. While the app plays nothing, the dial keeps a picture: the app's colours as a soft wash across the screen, its logo at the top right, the name and "Nothing playing" / "No audio", and the volume below. It is the default on dials whose *Playing* style is Picture, so the dial no longer jumps to the player look between songs or videos.
 - **Scarlett Switch**: a **Picture** style next to Player and Classic: a picture of the active output across the screen (the speakers or headphones icon very large and faint, running off the right edge, in a glow of Scarlett red or the colour of your own icon), with an optional **Logo** per output: the maker's logo you pick yourself (Beyerdynamic, Yamaha, …, a PNG or SVG with a transparent background), in white at the right of the second line, the device name on top and the volume with the speakers / headphones switch below.
 
+- **Scarlett Switch**, **Volume & Launcher**: the System Volume dial now handles devices like Scarlett Switch. Under **Devices** each Windows output device gets a **Type** (speakers or headphones, any number of each), your own **Name** (the title, with the type below), an **Icon** (Default, Library… or File…) and a **Logo** for the Picture style; the dial shows the speakers or headphones like Scarlett, and its Player and Classic styles use the device's icon. System Volume gets the **Classic** style too.
+- **Scarlett Switch**, **Volume & Launcher**: a second Picture layout, **Side by side**: headphones on the left, speakers on the right, the one in use bright and in the glow; tap a side to switch to it (on System Volume: Windows' output device).
+- **Scarlett Switch**, **Volume & Launcher**: Glow **Strength** (Low, Medium, High) next to the glow color in the Picture style.
+
 ### Improved
 
 - **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits after the title.
 - **Better Spotify Dial**, **Volume & Launcher**: in the Picture style the small app logo (Spotify, YouTube, …) sits after the artist or channel instead of after the title, which is nearly always the longer line. On App Volume the title gets the whole width.
 - **Better Spotify Dial**, **Volume & Launcher**: only the **Player** and **Picture** styles are left; dials set to Compact (or Off on App Volume) now show the Player.
+- **Scarlett Switch**, **Volume & Launcher**: the styles are in the order **Picture**, **Player**, **Classic**, and Picture is the default on a new Scarlett Switch or System Volume dial; dials set up before keep their style.
+- **Scarlett Switch**, **Volume & Launcher**: Icon and Logo in the settings are a small picture of what the dial shows plus a dropdown (Default / Library… / File…, or None / File… for the logo), so no file name gets cut off.
 
 ### Fixed
+
+- **Scarlett Switch**, **Volume & Launcher**: logos and icons in WebP (and other formats Windows can open) now show; a WebP logo used to be left out.
 
 ## 1.1.84 (2026-12-05)
 

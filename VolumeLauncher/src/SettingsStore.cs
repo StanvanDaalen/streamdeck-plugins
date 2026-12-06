@@ -3,10 +3,20 @@ using System.Text.Json;
 namespace GameVolume;
 
 /// <summary>Your own name for an output device (the line below "Speakers": Focusrite, AirPods, …); empty means Windows' own.</summary>
+/// <summary>Your own settings for an output device (System Volume, Output Device key): name, kind, icon and logo.</summary>
 public sealed class DeviceName
 {
     public string? Name { get; set; }
+    /// <summary>Your own name for the device (Yamaha HS5, AirPods); null: Windows' own.</summary>
     public string? Label { get; set; }
+    /// <summary>"speakers" or "headphones"; null: what Windows reports.</summary>
+    public string? Kind { get; set; }
+    /// <summary>Your own icon file; null: the default speakers or headphones.</summary>
+    public string? Icon { get; set; }
+    /// <summary>Your own logo file for the Picture style; null: none.</summary>
+    public string? Logo { get; set; }
+
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Label) && Kind == null && string.IsNullOrEmpty(Icon) && string.IsNullOrEmpty(Logo) && Name == null;
 }
 
 public sealed class GameOverride

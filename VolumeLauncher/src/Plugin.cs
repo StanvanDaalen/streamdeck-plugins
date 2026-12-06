@@ -269,14 +269,16 @@ internal sealed partial class Plugin
     /// key showing only its icon. A dial or key set up before keeps how it worked: its missing values get the old
     /// defaults, written once. Keep the defaults in step with GestureDefault, Feature and KeyStyle (PluginSystem.cs);
     /// the settings pages show what SendPi reports, so they hold no copy.
+    /// Version 4 made Picture the System Volume dial's default style (SystemStyle); a System dial set up before keeps the
+    /// style it had (Player, or Picture when Playing was Picture).
     /// </summary>
-    private const int SettingsVersion = 3;
+    private const int SettingsVersion = 4;
 
     private static bool UpgradeSettings(Ctx c)
     {
         int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
         if (version >= SettingsVersion) return false;
-        if (c.Settings.Count > 0)
+        if (c.Settings.Count > 0 && version < 3)
         {
             if (version < 2)
             {
@@ -294,6 +296,8 @@ internal sealed partial class Plugin
                     c.Settings[key] ??= true;
             if (c.Action == SystemKeyAction) c.Settings["keyStyle"] ??= "full";
         }
+        if (c.Settings.Count > 0 && version < 4 && c.Action == SystemAction && c.Settings["systemStyle"] == null)
+            c.Settings["systemStyle"] = Str(c, "mediaStyle", "player") == "background" ? "picture" : "player";
         c.Settings["v"] = SettingsVersion;
         return true;
     }
@@ -302,7 +306,7 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "glow", "accent", "accentPlay", "accentTimeline",
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
@@ -1283,6 +1287,7 @@ internal sealed partial class Plugin
                 // The screen has its own gestures, or ("dial", the default) does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                else if (await SystemSplitTap(ctx, payload)) { }
                 else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
                 break;
@@ -1578,7 +1583,7 @@ internal sealed partial class Plugin
             {
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "glow" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1586,9 +1591,9 @@ internal sealed partial class Plugin
                     break;
                 case "piLog": SettingsStore.Log("pi file: " + v); break;
                 case "limit": SetLimit(c, v.ToString()); break;
-                case "deviceLabel" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
-                    RenameDevice(labelId, v.GetValue<string>());
-                    foreach (var x in _contexts.Values) x.KeyHash = null;
+                case "deviceLabel" or "deviceKind" or "deviceIcon" or "deviceLogo" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
+                    SetDevice(labelId, key, v.GetValue<string>());
+                    foreach (var x in _contexts.Values) { x.KeyHash = null; x.MediaSent.Clear(); }
                     break;
                 case "startFavorite": G.StartOnFavorite = v.GetValue<bool>(); break;
                 case "favorite":

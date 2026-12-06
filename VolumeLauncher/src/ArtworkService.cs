@@ -75,10 +75,37 @@ public sealed class ArtworkService
         catch (Exception e) { SettingsStore.Log("icon file: " + e.Message); return null; }
     }
 
-    private static Bitmap LoadImageFile(string path) =>
-        Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-            ? Svg.SvgDocument.Open(path).Draw(288, 288)
-            : new Bitmap(path);
+    /// <summary>An image file: SVG, the formats GDI+ reads (PNG, JPEG, …), and through Windows' own decoders also WebP and HEIC.</summary>
+    internal static Bitmap LoadImageFile(string path)
+    {
+        if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)) return Svg.SvgDocument.Open(path).Draw(288, 288);
+        try { return new Bitmap(path); }
+        catch (ArgumentException) { return DecodeWithWindows(path) ?? throw new ArgumentException("This image can't be read: " + Path.GetFileName(path)); }
+    }
+
+    private static Bitmap? DecodeWithWindows(string path)
+    {
+        try
+        {
+            return Task.Run(async () =>
+            {
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath(path));
+                using var stream = await file.OpenReadAsync();
+                var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+                var pixels = await decoder.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Straight,
+                    new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.RespectExifOrientation,
+                    Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
+                var bytes = pixels.DetachPixelData();
+                int w = (int)decoder.OrientedPixelWidth, h = (int)decoder.OrientedPixelHeight;
+                var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                for (int y = 0; y < h; y++) Marshal.Copy(bytes, y * w * 4, data.Scan0 + y * data.Stride, w * 4);
+                bmp.UnlockBits(data);
+                return bmp;
+            }).GetAwaiter().GetResult();
+        }
+        catch (Exception e) { SettingsStore.Log("image (" + Path.GetFileName(path) + "): " + e.Message); return null; }
+    }
 
     /// <summary>Icon packs installed in Stream Deck, as shown in its own icon library.</summary>
     public static System.Text.Json.Nodes.JsonArray IconLibrary()

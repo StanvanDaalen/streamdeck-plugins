@@ -23,6 +23,8 @@
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <Compile Include="..\VolumeLauncher\src\PictureArt.cs" Link="Shared\PictureArt.cs" />
+    <!-- Names, icons, logos and styles of a sound device, the same as on the System Volume dial. -->
+    <Compile Include="..\VolumeLauncher\src\DeviceLook.cs" Link="Shared\DeviceLook.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

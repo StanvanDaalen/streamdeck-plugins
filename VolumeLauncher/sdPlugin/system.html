@@ -86,6 +86,12 @@
   /* The System Volume dial sets its look in the Look window; the keys keep the rows. */
   body.dialLook .lookOpt { display: none !important; }
   .side { margin-left: 6px; flex: none; }
+  /* Icon and logo: a small picture of what the dial shows, and a dropdown (devicepick.js). */
+  .slot { flex: 1; min-width: 0; display: flex; }
+  .pickimg { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .pickimg .thumb { flex: none; width: 24px; height: 24px; border-radius: 4px; background: #1a1a1a; box-shadow: 0 0 0 1px #4a4a4a; object-fit: contain; }
+  .pickimg select { flex: 1; min-width: 0; }
+  .pickimg.bad select { color: #ffb020; }
 </style>
 </head>
 <body>
@@ -138,8 +144,8 @@
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="lookrow only dial"><button id="editLook">Open look editor…</button><span class="hint">previews of every option</span></div>
   <div class="row only dial lookOpt"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
-  <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The speakers or headphones icon, name and volume</span></div><div><span>Picture</span><span>Like the Scarlett Switch dial: the icon large and faint at the right, in a glow; the default when Playing is Picture</span></div></span></span></span><div class="seg" data-group="systemStyle">
-    <button value="player">Player</button><button value="picture">Picture</button></div></div>
+  <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>Like the Scarlett Switch dial: the device's icon or your logo large at the right, in a glow</span></div><div><span>Player</span><span>The device's icon, name and volume</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="systemStyle">
+    <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
   <div class="row only dial lookOpt" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, or a color you pick.</span></span></span><div class="seg" data-group="glow">
     <button value="off">Off</button><button value="white">White</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="only vol lookOptDial">
@@ -163,13 +169,19 @@
   </div>
   </details>
 
-  <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Device names<span class="info" tabindex="0">i<span class="tip">Your own name for a device, such as AirPods instead of Realtek USB Audio. Shown on every System dial and key; empty: the name Windows uses.</span></span></span><span class="sumState">· all dials</span></summary>
+  <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Devices<span class="info" tabindex="0">i<span class="tip"><div><span>Type</span><span>Speakers or headphones: its icon, and its side in the side-by-side Picture. You can have more than one of each</span></div><div><span>Name</span><span>Your own name, such as Yamaha HS5: the title, with the type below it. Empty: the name Windows uses</span></div><div><span>Icon</span><span>The default speakers or headphones, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo in white in the Picture style, instead of the large icon. PNG, SVG or WebP with a transparent background</span></div><div><span>All dials</span><span>Shown on every System dial and key</span></div></span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label for="renameId">Device</label><select id="renameId"></select></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Type</span><div class="seg" id="devKind"><button value="speakers">Speakers</button><button value="headphones">Headphones</button></div></div>
   <div class="row"><label for="deviceLabel">Name</label><input type="text" id="deviceLabel"></div>
+  <div class="row"><span class="lbl">Icon</span><span class="slot" id="devIconSlot"></span></div>
+  <div class="row"><span class="lbl">Logo</span><span class="slot" id="devLogoSlot"></span></div>
+  </div>
+  <div id="libPanel" class="hide"></div>
   </details>
 
   <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the Volume extras of this dial or key</span></div><div><span>Look</span><span>What this dial or key shows</span></div><div><span>All</span><span>Both; the device, device names and volume limits stay</span></div></span></span></div>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the Volume extras of this dial or key</span></div><div><span>Look</span><span>What this dial or key shows</span></div><div><span>All</span><span>Both; the device, Devices and volume limits stay</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
@@ -177,6 +189,8 @@
   </details>
 
 <script src="lookwindow.js"></script>
+<script src="iconlib.js"></script>
+<script src="devicepick.js"></script>
 <script>
 let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null, last = {};
 const STORE = 'vlSystem-';
@@ -188,16 +202,18 @@ const label = d => d.name + (d.adapter ? ' \u2013 ' + d.adapter : '');
 const options = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`).join('');
 const RESET_QUESTIONS = {
   controls: 'Reset turning, pressing, touch and the Volume extras to the suggested settings?',
-  look: 'Reset what this dial or key shows to the suggested settings?',
-  all: 'Reset all settings to the suggested defaults? The device, device names and volume limits stay.',
+  look: 'Reset what this dial or key shows to the suggested settings? Devices stay as they are.',
+  all: 'Reset all settings to the suggested defaults? The device, Devices and volume limits stay.',
 };
 
 // The System Volume Look window: what it shows (see look.html).
-const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'glow', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
 const SYSTEM_LOOK = [
-  { title: 'Not playing', tip: 'Player: the speakers or headphones icon, name and volume. Picture: like the Scarlett Switch dial, the icon large and faint at the right in a glow (none, white or a color you pick).', rows: [
-    { key: 'systemStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture']] },
+  { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
+    { key: 'systemStyle', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player'], ['classic', 'Classic']] },
+    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Active device'], ['both', 'Side by side']], show: d => d.systemStyle === 'picture' },
     { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White']], show: d => d.systemStyle === 'picture' },
+    { key: 'glowLevel', label: 'Strength', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], show: d => d.systemStyle === 'picture' && d.glow !== 'off' },
     { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },
   { title: 'Playing', tip: 'What plays in Windows (Spotify, YouTube, …). Player: picture, title and a timeline. Picture: the picture across the whole screen. App indicator: the color and small logo of the app or service that plays.', rows: [
     { key: 'featureMedia', label: 'Playing', type: 'check', text: "Show what's playing" },
@@ -228,6 +244,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
     if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    if (m.payload.iconLibrary) { IconLib.packs(m.payload.iconLibrary); return; }
     apply(m.payload);
   };
 }
@@ -271,7 +288,7 @@ function apply(p) {
 
   // Device names: the device in use is selected first; the choice stays while you type.
   if (!renameSel || !outs.some(d => d.id === renameSel)) renameSel = p.target || p.device || p.defaultId || (outs[0] && outs[0].id);
-  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.name)} \u2013 ${esc(d.adapter || 'no name')}</option>`).join('');
+  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.ownLabel || d.autoAdapter || d.name)} \u2013 ${esc(d.ownLabel ? d.autoAdapter || d.name : d.name)}</option>`).join('');
   $('renameId').value = renameSel || '';
   showRename();
 }
@@ -280,8 +297,23 @@ function showRename() {
   const d = outs.find(x => x.id === renameSel);
   if (!d) return;
   if (document.activeElement !== $('deviceLabel')) $('deviceLabel').value = d.ownLabel || '';
-  $('deviceLabel').placeholder = d.autoAdapter || 'None';
+  $('deviceLabel').placeholder = d.name;
+  $('devKind').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === d.kind));
+  DevicePick.show('devIcon', d.icon, d.iconThumb);
+  DevicePick.show('devLogo', d.logo, d.logoThumb);
 }
+
+// Type, icon and logo of the device chosen under Devices (for every System dial and key).
+const sendDevice = (key, value) => renameSel && send({ renameId: renameSel, [key]: value });
+$('devIconSlot').innerHTML = DevicePick.html('devIcon', 'icon');
+$('devLogoSlot').innerHTML = DevicePick.html('devLogo', 'logo');
+DevicePick.wire('devIcon', 'icon', path => sendDevice('deviceIcon', path), send, 'Device');
+DevicePick.wire('devLogo', 'logo', path => sendDevice('deviceLogo', path), send);
+$('devKind').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  const d = outs.find(x => x.id === renameSel);
+  // Choosing what Windows reports clears your own choice.
+  sendDevice('deviceKind', d && b.value === d.autoKind ? '' : b.value);
+}));
 
 // Only the gestures that apply: the extras that are off are left out.
 function fillGestures(p) {

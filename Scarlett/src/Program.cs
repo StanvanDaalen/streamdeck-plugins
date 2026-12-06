@@ -29,6 +29,14 @@ internal static class Program
             return 0;
         }
 
+        if (Arg("--split-test") is { } split)
+        {
+            // Diagnostic: the side-by-side Picture, headphones active (--speakers for speakers), with an optional --logo for the headphones.
+            var url = new Plugin(0, "", "").SplitTest(!args.Contains("--speakers"), Arg("--logo"), Arg("--glow"), Arg("--level"));
+            File.WriteAllBytes(split, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
         try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
@@ -94,7 +102,6 @@ internal sealed class Plugin
     private Settings _scarlett => _settings!;
     private OutputController _outputs => _controller!;
     private EndpointVolume _masterVolume => _master!;
-    private readonly Dictionary<string, string> _covers = new();
     private string? _piContext;
     private LinkStatus? _loggedStatus;
     private bool _masterBound;
@@ -197,6 +204,7 @@ internal sealed class Plugin
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
             };
             _contexts[id] = c;
+            if (Upgrade(c)) await SaveSettings(c);
             EnsureStarted();
             if (c.Encoder && !_masterBound) { _masterVolume.Bind(); _masterBound = true; }
             await RenderAsync(c);
@@ -213,6 +221,7 @@ internal sealed class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (Upgrade(ctx)) await SaveSettings(ctx);
                 ctx.KeyHash = null; ctx.LastJson = null; ctx.Sent.Clear();
                 await RenderAsync(ctx);
                 break;
@@ -229,7 +238,15 @@ internal sealed class Plugin
                 await OnUp(ctx);
                 break;
             case "touchTap":
-                await Do(ctx, Gesture(ctx, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"));
+                bool held = payload?["hold"]?.GetValue<bool>() == true;
+                // Side by side: tapping a side makes that output the active one.
+                if (!held && ctx.Encoder && SplitShown(ctx) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
+                {
+                    _outputs.Set(pos[0]!.GetValue<int>() < 100 ? Output.Headphones : Output.Speakers);
+                    if (_outputs.Status != LinkStatus.Ready) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = ctx.Id });
+                    break;
+                }
+                await Do(ctx, Gesture(ctx, held ? "touchHold" : "tap"));
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
@@ -243,6 +260,32 @@ internal sealed class Plugin
                 break;
         }
     }
+
+    // ---------- settings version ----------
+
+    /// <summary>
+    /// Settings version 1 made Picture the default style (it was Player). A dial set up before keeps Player: its missing
+    /// "look" is written in once. A new, empty dial only gets the version and so the new default.
+    /// Keep the default in step with <see cref="Look"/>; pi.html shows what SendPi reports.
+    /// </summary>
+    private const int SettingsVersion = 1;
+
+    private static bool Upgrade(Ctx c)
+    {
+        int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+        if (version >= SettingsVersion) return false;
+        if (c.Settings.Count > 0 && version < 1) c.Settings["look"] ??= "player";
+        c.Settings["v"] = SettingsVersion;
+        return true;
+    }
+
+    private Task SaveSettings(Ctx c) => SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+
+    /// <summary>The dial's style: Picture (the default), Player or Classic.</summary>
+    private static string Look(Ctx c) => DeviceLook.Style(Str(c, "look", "picture"));
+
+    /// <summary>Picture with both outputs side by side.</summary>
+    private static bool SplitShown(Ctx c) => Look(c) == "picture" && DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"));
 
     // ---------- gestures (Scarlett Switch key and dial) ----------
 
@@ -349,9 +392,9 @@ internal sealed class Plugin
         foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
     }
 
-    private Task RenderAsync(Ctx c) => !c.Encoder ? RenderKey(c) : Str(c, "look", "player") switch
+    private Task RenderAsync(Ctx c) => !c.Encoder ? RenderKey(c) : Look(c) switch
     {
-        "picture" => RenderPicture(c),
+        "picture" => SplitShown(c) ? RenderSplit(c) : RenderPicture(c),
         "classic" => RenderClassic(c),
         _ => RenderPlayer(c),
     };
@@ -374,17 +417,12 @@ internal sealed class Plugin
     }
 
     /// <summary>The brand logo the user picked for this output (Picture look), or null.</summary>
-    private static string? LogoFile(Ctx c, bool headphones)
-    {
-        var path = Str(c, headphones ? "logoHeadphones" : "logoSpeakers", "");
-        return path.Length > 0 && File.Exists(path) ? path : null;
-    }
+    private static string? LogoFile(Ctx c, bool headphones) => DeviceLook.Existing(Str(c, headphones ? "logoHeadphones" : "logoSpeakers", ""));
 
-    private static string? IconFile(Ctx c, bool headphones)
-    {
-        var path = Str(c, headphones ? "iconHeadphones" : "iconSpeakers", "");
-        return path.Length > 0 && File.Exists(path) ? path : null;
-    }
+    private static string? IconFile(Ctx c, bool headphones) => DeviceLook.Existing(Str(c, headphones ? "iconHeadphones" : "iconSpeakers", ""));
+
+    /// <summary>Your own name for an output, or empty.</summary>
+    private static string OwnName(Ctx c, bool headphones) => Str(c, headphones ? "headphonesName" : "speakersName", "").Trim();
 
     private async Task RenderKey(Ctx c)
     {
@@ -417,30 +455,48 @@ internal sealed class Plugin
         return ArtworkService.DataUrl(bmp);
     }
 
-    /// <summary>The "cover": the active device's icon on a dark rounded tile, like album art.</summary>
-    private string Cover(bool headphones, bool ready, string? iconFile)
-    {
-        var key = $"{headphones}|{ready}|{iconFile}";
-        if (_covers.TryGetValue(key, out var url)) return url;
-        using var bmp = new Bitmap(96, 96, PixelFormat.Format32bppArgb);
-        using (var g = ArtworkService.HighQuality(bmp))
-        {
-            using var tile = new System.Drawing.Drawing2D.GraphicsPath();
-            tile.AddArc(0, 0, 24, 24, 180, 90); tile.AddArc(72, 0, 24, 24, 270, 90);
-            tile.AddArc(72, 72, 24, 24, 0, 90); tile.AddArc(0, 72, 24, 24, 90, 90); tile.CloseFigure();
-            using var fill = new SolidBrush(Color.FromArgb(0x2E, 0x2E, 0x2E));
-            g.FillPath(fill, tile);
-            var icon = (iconFile != null ? _art.ForFile(iconFile)?.KeyIcon : null) ?? DeviceArt(headphones, ready).KeyIcon;
-            g.DrawImage(icon, 18, 18, 60, 60);
-        }
-        return _covers[key] = ArtworkService.DataUrl(bmp);
-    }
-
     private async Task SetLayout(Ctx c, string layout)
     {
         if (c.Layout == layout) return;
         c.Layout = layout; c.ArtId = null; c.LastJson = null; c.Sent.Clear();
         await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+    }
+
+    /// <summary>Sends only the items that changed since the last time.</summary>
+    private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
+    {
+        var payload = new JsonObject();
+        foreach (var (key, value) in items)
+        {
+            var json = value.ToJsonString();
+            if (c.Sent.GetValueOrDefault(key) == json) continue;
+            c.Sent[key] = json;
+            payload[key] = value;
+        }
+        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>Title and second line: your own name with the kind below it, else the kind with the interface's name below it.</summary>
+    private (string Title, string Second) Names(Ctx c, bool hp, bool ready)
+    {
+        string name = OwnName(c, hp), kind = DeviceLook.Kind(hp);
+        if (!ready) return ("Scarlett offline", StatusText(_outputs.Status));
+        return name.Length > 0 ? (name, kind) : (kind, _outputs.Device?.Name ?? "Scarlett");
+    }
+
+    /// <summary>The volume row shared by the Player and Picture looks: the speaker icon, the switch icons, the level and the bar.</summary>
+    private Dictionary<string, JsonObject> VolumeRow(bool ready, bool hp)
+    {
+        int vol = _masterVolume.Percent;
+        bool muted = _masterVolume.Muted;
+        return new()
+        {
+            ["speakersIcon"] = new() { ["value"] = Icons.Get("speakers"), ["opacity"] = ready && !hp ? 1 : 0.35 },
+            ["headphonesIcon"] = new() { ["value"] = Icons.Get("headphones"), ["opacity"] = ready && hp ? 1 : 0.35 },
+            ["volumeIcon"] = new() { ["value"] = Icons.Volume(vol < 0 ? null : vol, muted), ["opacity"] = vol < 0 ? 0 : 1 },
+            ["volumeLevel"] = new() { ["value"] = vol < 0 ? "" : muted ? "Mute" : $"{vol}%" },
+            ["volumeBar"] = new() { ["value"] = Math.Max(vol, 0), ["bar_fill_c"] = muted ? MutedBar : Standard },
+        };
     }
 
     /// <summary>Player look: the same design as the media and Spotify dials, with the device name as title.</summary>
@@ -449,42 +505,29 @@ internal sealed class Plugin
         await SetLayout(c, "layouts/output-player.json");
         bool ready = _outputs.Status == LinkStatus.Ready;
         bool hp = _outputs.Output == Output.Headphones;
-        int vol = _masterVolume.Percent;
-        bool muted = _masterVolume.Muted;
-        string kind = hp ? "Headphones" : "Speakers";
-        string name = Str(c, hp ? "headphonesName" : "speakersName", "");
-
-        string title = !ready ? "Scarlett offline" : name.Length > 0 ? name : kind;
-        // With a device name the second line says what it is; without one it names the interface.
-        string artist = !ready ? StatusText(_outputs.Status) : name.Length > 0 ? kind : _outputs.Device?.Name ?? "Scarlett";
-
+        var (title, artist) = Names(c, hp, ready);
         var items = new Dictionary<string, JsonObject>
         {
             ["base"] = Base(c),
-            ["cover"] = new() { ["value"] = Cover(hp, ready, ready ? IconFile(c, hp) : null) },
+            ["cover"] = new() { ["value"] = DeviceLook.Cover(_art, hp, ready, ready ? IconFile(c, hp) : null) },
             ["title"] = new() { ["value"] = title, ["color"] = ready ? Standard : Dim },
             ["artist"] = new() { ["value"] = artist },
-            ["speakersIcon"] = new() { ["value"] = Icons.Get("speakers"), ["opacity"] = ready && !hp ? 1 : 0.35 },
-            ["headphonesIcon"] = new() { ["value"] = Icons.Get("headphones"), ["opacity"] = ready && hp ? 1 : 0.35 },
-            ["volumeIcon"] = new() { ["value"] = Icons.Volume(vol < 0 ? null : vol, muted), ["opacity"] = vol < 0 ? 0 : 1 },
-            ["volumeLevel"] = new() { ["value"] = vol < 0 ? "" : muted ? "Mute" : $"{vol}%" },
-            ["volumeBar"] = new() { ["value"] = Math.Max(vol, 0), ["bar_fill_c"] = muted ? MutedBar : Standard },
         };
+        foreach (var (k, v) in VolumeRow(ready, hp)) items[k] = v;
+        await SendChanged(c, items);
+    }
 
-        var payload = new JsonObject();
-        foreach (var (key, value) in items)
-        {
-            var json = value.ToJsonString();
-            if (c.Sent.GetValueOrDefault(key) == json) continue;
-            c.Sent[key] = json;
-            payload[key] = value;
-        }
-        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    /// <summary>The glow chosen under Look (white by default) and its strength.</summary>
+    private static (Color? Color, float Level) GlowOf(Ctx c, bool ready, string? glow = null, string? level = null)
+    {
+        glow ??= Str(c, PictureArt.GlowKey, "white");
+        var color = ready ? PictureArt.Glow(glow, ColorTranslator.FromHtml(ScarlettRed)) : PictureArt.Glow(glow, null) is null ? null : Color.FromArgb(0x60, 0x60, 0x60);
+        return (color, PictureArt.Level(level ?? Str(c, PictureArt.GlowLevelKey, "medium")));
     }
 
     /// <summary>
     /// Picture look: like the Picture style of the media and Spotify dials. A picture of the active output fills
-    /// the screen (a glow in its colour with its icon at the top right), the device name and kind on top, and the
+    /// the screen (a glow with its icon or your logo at the right), the device name and kind on top, and the
     /// volume with the speakers / headphones switch below.
     /// </summary>
     private async Task RenderPicture(Ctx c)
@@ -492,47 +535,65 @@ internal sealed class Plugin
         await SetLayout(c, "layouts/output-picture.json");
         bool ready = _outputs.Status == LinkStatus.Ready;
         bool hp = _outputs.Output == Output.Headphones;
-        int vol = _masterVolume.Percent;
-        bool muted = _masterVolume.Muted;
-        string kind = hp ? "Headphones" : "Speakers";
-        string name = Str(c, hp ? "headphonesName" : "speakersName", "");
-        string title = !ready ? "Scarlett offline" : name.Length > 0 ? name : kind;
-        string artist = !ready ? StatusText(_outputs.Status) : name.Length > 0 ? kind : _outputs.Device?.Name ?? "Scarlett";
-        var backdrop = Backdrop(hp, ready, ready ? IconFile(c, hp) : null, LogoFile(c, hp), Str(c, PictureArt.GlowKey, "white"));
-
+        var (title, artist) = Names(c, hp, ready);
+        var (glow, level) = GlowOf(c, ready);
+        var backdrop = DeviceLook.Picture(_art, "scarlett", hp, ready ? IconFile(c, hp) : null, LogoFile(c, hp), glow, !ready, level);
         var items = new Dictionary<string, JsonObject>
         {
             ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
             ["title"] = new() { ["value"] = title, ["color"] = ready ? Standard : Dim },
             ["artist"] = new() { ["value"] = artist },
-            ["speakersIcon"] = new() { ["value"] = Icons.Get("speakers"), ["opacity"] = ready && !hp ? 1 : 0.35 },
-            ["headphonesIcon"] = new() { ["value"] = Icons.Get("headphones"), ["opacity"] = ready && hp ? 1 : 0.35 },
-            ["volumeIcon"] = new() { ["value"] = Icons.Volume(vol < 0 ? null : vol, muted), ["opacity"] = vol < 0 ? 0 : 1 },
-            ["volumeLevel"] = new() { ["value"] = vol < 0 ? "" : muted ? "Mute" : $"{vol}%" },
-            ["volumeBar"] = new() { ["value"] = Math.Max(vol, 0), ["bar_fill_c"] = muted ? MutedBar : Standard },
         };
-
-        var payload = new JsonObject();
-        foreach (var (key, value) in items)
-        {
-            var json = value.ToJsonString();
-            if (c.Sent.GetValueOrDefault(key) == json) continue;
-            c.Sent[key] = json;
-            payload[key] = value;
-        }
-        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+        foreach (var (k, v) in VolumeRow(ready, hp)) items[k] = v;
+        await SendChanged(c, items);
     }
 
     /// <summary>
-    /// The Picture look's picture, drawn by the shared <see cref="PictureArt"/>: the output's icon large and faint at
-    /// the right, or the maker's logo when one is set, in the glow chosen under Look (white by default).
+    /// Picture, side by side: headphones on the left, speakers on the right, each with its name, icon or logo; the
+    /// active one bright in the glow. Tapping a side switches to it. The volume row below is the Windows volume.
     /// </summary>
-    internal string Backdrop(bool headphones, bool ready, string? iconFile, string? logoFile = null, string? glow = null)
+    private async Task RenderSplit(Ctx c)
     {
-        var own = iconFile != null ? _art.ForFile(iconFile) : null;
-        var icon = own?.KeyIcon ?? DeviceArt(headphones, true).KeyIcon;
-        var color = ready ? PictureArt.Glow(glow, ColorTranslator.FromHtml(ScarlettRed)) : PictureArt.Glow(glow, null) is null ? null : Color.FromArgb(0x60, 0x60, 0x60);
-        return PictureArt.Backdrop($"scarlett|{headphones}|{iconFile}", icon, logoFile, color, !ready);
+        await SetLayout(c, "layouts/device-split.json");
+        bool ready = _outputs.Status == LinkStatus.Ready;
+        bool hp = _outputs.Output == Output.Headphones;
+        var (glow, level) = GlowOf(c, ready);
+        var backdrop = DeviceLook.Split(_art, "scarlett",
+            new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
+            new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
+            !ready ? -1 : hp ? 0 : 1, glow, !ready, level);
+        JsonObject Text(string value, bool on) => new() { ["value"] = value, ["color"] = on ? Standard : "#8C8C8C" };
+        var items = new Dictionary<string, JsonObject>
+        {
+            ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
+        };
+        foreach (var (side, headphones) in new[] { ("left", true), ("right", false) })
+        {
+            bool on = ready && hp == headphones;
+            string name = OwnName(c, headphones);
+            items[side + "Name"] = Text(name.Length > 0 ? name : DeviceLook.Kind(headphones), on);
+            items[side + "Kind"] = Text(name.Length > 0 ? DeviceLook.Kind(headphones) : "", on);
+        }
+        if (!ready) items["leftKind"] = Text("Scarlett offline", false);
+        foreach (var (k, v) in VolumeRow(ready, hp))
+            if (k is "volumeIcon" or "volumeLevel" or "volumeBar") items[k] = v;
+        await SendChanged(c, items);
+    }
+
+    /// <summary>
+    /// The Picture look's picture (also for --picture-test), drawn by the shared <see cref="DeviceLook"/>: the output's
+    /// icon large and faint at the right, or the maker's logo when one is set, in the glow chosen under Look.
+    /// </summary>
+    internal string Backdrop(bool headphones, bool ready, string? iconFile, string? logoFile = null, string? glow = null, string? level = null)
+    {
+        var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, ready, glow ?? "white", level);
+        return DeviceLook.Picture(_art, "scarlett", headphones, iconFile, logoFile, color, !ready, strength);
+    }
+
+    internal string SplitTest(bool headphones, string? logo, string? glow, string? level)
+    {
+        var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", level);
+        return DeviceLook.Split(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null), headphones ? 0 : 1, color, false, strength);
     }
 
     /// <summary>Classic look: icon, title, percentage and a volume bar.</summary>
@@ -543,10 +604,9 @@ internal sealed class Plugin
         bool hp = _outputs.Output == Output.Headphones;
         int vol = _masterVolume.Percent;
         bool muted = _masterVolume.Muted;
-        string title = ready ? (hp ? "Headphones" : "Speakers") : "Offline";
+        string title = !ready ? "Offline" : OwnName(c, hp) is { Length: > 0 } own ? own : DeviceLook.Kind(hp);
         if (ready && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) title = custom;
-        var iconFile = ready ? IconFile(c, hp) : null;
-        var art = (iconFile != null ? _art.ForFile(iconFile) : null) ?? DeviceArt(hp, ready);
+        var art = DeviceLook.ClassicArt(_art, hp, ready, IconFile(c, hp));
 
         var payload = new JsonObject
         {
@@ -584,13 +644,13 @@ internal sealed class Plugin
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
-            string[] look = { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "titleMode", "customTitle" };
+            string[] look = { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
         if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all); _dialSizeSeen = DialSize.Version; await RenderAll(); }
-        foreach (var key in new[] { "look", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -620,7 +680,9 @@ internal sealed class Plugin
             ["payload"] = new JsonObject
             {
                 ["encoder"] = c.Encoder,
-                ["look"] = Str(c, "look", "player"),
+                ["look"] = Look(c),
+                ["pictureLayout"] = DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) ? "both" : "one",
+                ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium"),
                 ["size"] = DialSize.Effective(c.Settings),
                 ["speakersName"] = Str(c, "speakersName", ""),
                 ["headphonesName"] = Str(c, "headphonesName", ""),
@@ -628,6 +690,11 @@ internal sealed class Plugin
                 ["iconHeadphones"] = Str(c, "iconHeadphones", ""),
                 ["logoSpeakers"] = Str(c, "logoSpeakers", ""),
                 ["logoHeadphones"] = Str(c, "logoHeadphones", ""),
+                // Small pictures of what the dial shows, next to Icon and Logo in the settings.
+                ["iconSpeakersThumb"] = DeviceLook.Cover(_art, false, true, IconFile(c, false)),
+                ["iconHeadphonesThumb"] = DeviceLook.Cover(_art, true, true, IconFile(c, true)),
+                ["logoSpeakersThumb"] = DeviceLook.LogoThumb(LogoFile(c, false)),
+                ["logoHeadphonesThumb"] = DeviceLook.LogoThumb(LogoFile(c, true)),
                 ["glow"] = Str(c, PictureArt.GlowKey, "white"),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),

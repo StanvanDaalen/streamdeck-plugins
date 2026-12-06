@@ -19,7 +19,7 @@ internal sealed partial class Plugin
     /// <summary>The settings the Look window may try; anything else in a draft is ignored.</summary>
     private static readonly HashSet<string> LookFields = new()
     {
-        "titleMode", "customTitle", "mediaStyle", "idleStyle", "systemStyle", "display", "theme", "glow",
+        "titleMode", "customTitle", "mediaStyle", "idleStyle", "systemStyle", "pictureLayout", "display", "theme", "glow", "glowLevel",
         "accentPlay", "accentTimeline", "accentLogo", "showAdapter", "featureMedia", "size",
     };
 
@@ -79,6 +79,19 @@ internal sealed partial class Plugin
         await Add("Nothing playing", new LookSituation(null, false));
         if (!system) await Add("Not running", new LookSituation(null, true));
         return list;
+    }
+
+    /// <summary>Diagnostic (--system-look): the System Volume dial's Look previews for these settings, as PNG data URLs.</summary>
+    internal async Task<List<(string Title, string Image)>> SystemLookTest(JsonObject settings)
+    {
+        var c = new Ctx { Id = "test", Action = SystemAction, Encoder = true, Settings = settings };
+        await _gate.WaitAsync();
+        try
+        {
+            return (await LookPreviews(c, new JsonObject())).OfType<JsonObject>()
+                .Select(x => (x["title"]!.GetValue<string>(), x["image"]!.GetValue<string>())).ToList();
+        }
+        finally { _gate.Release(); }
     }
 
     /// <summary>Something that plays, for the "Playing" preview while nothing plays right now.</summary>

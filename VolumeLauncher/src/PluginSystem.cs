@@ -224,7 +224,6 @@ internal sealed partial class Plugin
         var level = SystemAudio.Level(DeviceId(c));
         int volume = (int)Math.Round((level?.Volume ?? 0f) * 100f);
         bool muted = level?.Muted ?? false;
-        var name = device?.Name ?? "No output";
         var deviceIcon = Icons.Get(device?.Headphones == true ? "headphones" : "speakers");
         string? overlay = null;
         if (c.Overlay != null)
@@ -240,58 +239,151 @@ internal sealed partial class Plugin
             return;
         }
 
-        bool picture = SystemStyle(c) == "picture";
-        var layout = picture ? "layouts/app-picture.json" : "layouts/system-player.json";
+        var style = SystemStyle(c);
+        bool split = style == "picture" && DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"));
+        var layout = style switch
+        {
+            "classic" => "layouts/icon.json",
+            "picture" => split ? "layouts/device-split.json" : "layouts/app-picture.json",
+            _ => "layouts/system-player.json",
+        };
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
-        var items = new Dictionary<string, JsonObject>
+
+        // The same device look as Scarlett Switch: your own name (with the kind below it), icon and logo.
+        var own = device == null ? null : G.DeviceNames.GetValueOrDefault(device.Id);
+        bool hp = device?.Headphones == true;
+        var (title, second) = DeviceTitle(device);
+        var status = overlay ?? (Feature(c, "showAdapter") ? second : "");
+        var percent = level == null ? "—" : muted ? "Mute" : $"{volume}%";
+        var mic = micShown ? SystemAudio.Microphone() : null;
+        int micLevel = mic == null ? 0 : (int)Math.Round(mic.Value.Volume * 100f);
+        string? micIcon = mic == null ? null : Icons.Get(mic.Value.Muted ? "micOff" : "mic");
+        var micStatus = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "";
+        var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), null);
+        var glowLevel = PictureArt.Level(Str(c, PictureArt.GlowLevelKey, "medium"));
+        Dictionary<string, JsonObject> items;
+
+        if (style == "classic")
         {
-            ["base"] = Base(c),
-            ["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = device == null ? 0.4 : 1 },
-            ["name"] = new() { ["value"] = name },
-            ["status"] = new() { ["value"] = overlay ?? (Feature(c, "showAdapter") ? device?.Adapter ?? "" : "") },
-            ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
-            ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
-            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
-        };
-        if (picture)
-        {
-            // Like Scarlett Switch's Picture: the speakers or headphones large and faint at the right, in the chosen glow.
-            bool hp = device?.Headphones == true;
-            var backdrop = PictureArt.Backdrop("system|" + (hp ? "hp" : "sp"), hp ? HeadphonesGlyph : SpeakersGlyph, null,
-                PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), null), device == null);
-            items.Remove("base");
-            items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
-            items["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = 0 };
+            items = new()
+            {
+                ["base"] = Base(c),
+                ["icon"] = new() { ["value"] = micIcon ?? DeviceLook.ClassicArt(_art, hp, device != null, own?.Icon).IconUrl },
+                ["title"] = new() { ["value"] = mic != null ? "Microphone" : overlay ?? title, ["color"] = device != null || mic != null ? Standard : Dim },
+                ["value"] = new() { ["value"] = mic is { } m0 ? (m0.Muted ? "Mute" : $"{micLevel}%") : percent, ["color"] = Standard },
+                ["indicator"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard },
+            };
         }
-        if (micShown && SystemAudio.Microphone() is { } mic)
+        else if (split)
         {
-            // Pressed turn: the same screen, for the microphone.
-            int micLevel = (int)Math.Round(mic.Volume * 100f);
-            var micIcon = Icons.Get(mic.Muted ? "micOff" : "mic");
-            items["icon"] = new() { ["value"] = micIcon, ["opacity"] = picture ? 0 : 1 };
-            items["name"] = new() { ["value"] = "Microphone" };
-            items["status"] = new() { ["value"] = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "" };
-            items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
-            items["percent"] = new() { ["value"] = mic.Muted ? "Mute" : $"{micLevel}%", ["color"] = mic.Muted ? "#8C8C8C" : Standard };
-            items["progress"] = new() { ["value"] = micLevel, ["bar_fill_c"] = Standard, ["opacity"] = mic.Muted ? 0.3 : 0.8 };
+            // Headphones left, speakers right: the one in use bright, in the glow. Tapping a side switches to it.
+            var activeId = SystemAudio.DefaultId();
+            var (left, right) = SplitDevices(c, activeId);
+            DeviceLook.SideInfo? Side(OutputDevice? d) => d == null ? null
+                : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
+            int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
+            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel);
+            items = new() { ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop } };
+            foreach (var (side, d, i, kind) in new[] { ("left", left, 0, true), ("right", right, 1, false) })
+            {
+                var (n, s) = d == null ? (DeviceLook.Kind(kind), "Not connected") : DeviceTitle(d);
+                var color = i == active ? Standard : "#8C8C8C";
+                items[side + "Name"] = new() { ["value"] = n, ["color"] = color };
+                items[side + "Kind"] = new() { ["value"] = i == active && overlay != null ? overlay : d == null || Feature(c, "showAdapter") ? s : "", ["color"] = color };
+            }
+            items["volumeIcon"] = new() { ["value"] = micIcon ?? Icons.Volume(volume, muted), ["opacity"] = level == null && mic == null ? 0.4 : 1 };
+            items["volumeLevel"] = new() { ["value"] = mic is { } m1 ? (m1.Muted ? "Mute" : $"{micLevel}%") : percent };
+            items["volumeBar"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard };
+        }
+        else
+        {
+            bool picture = style == "picture";
+            items = new()
+            {
+                ["base"] = Base(c),
+                ["icon"] = new() { ["value"] = DeviceLook.Cover(_art, hp, device != null, own?.Icon) },
+                ["name"] = new() { ["value"] = title },
+                ["status"] = new() { ["value"] = status },
+                ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
+                ["percent"] = new() { ["value"] = percent, ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
+                ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
+            };
+            if (picture)
+            {
+                // Like Scarlett Switch's Picture: the device's icon large and faint at the right, or your logo, in the chosen glow.
+                var backdrop = DeviceLook.Picture(_art, "system", hp, own?.Icon, own?.Logo, glow, device == null, glowLevel);
+                items.Remove("base");
+                items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+                items["icon"] = new() { ["value"] = "", ["opacity"] = 0 };
+            }
+            if (mic is { } m)
+            {
+                // Pressed turn: the same screen, for the microphone.
+                items["icon"] = new() { ["value"] = micIcon, ["opacity"] = picture ? 0 : 1 };
+                items["name"] = new() { ["value"] = "Microphone" };
+                items["status"] = new() { ["value"] = micStatus };
+                items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
+                items["percent"] = new() { ["value"] = m.Muted ? "Mute" : $"{micLevel}%", ["color"] = m.Muted ? "#8C8C8C" : Standard };
+                items["progress"] = new() { ["value"] = micLevel, ["bar_fill_c"] = Standard, ["opacity"] = m.Muted ? 0.3 : 0.8 };
+            }
         }
         await SendChanged(c, items);
     }
 
-    /// <summary>System Volume while nothing plays: "player" or "picture" (like Scarlett Switch's Picture).
-    /// Without a choice it follows Playing: Picture there gives a picture here too.</summary>
-    private static string SystemStyle(Ctx c) => Str(c, "systemStyle", "") switch
+    /// <summary>A device's title and second line, like Scarlett Switch: your own name with its kind below it, else Windows' name with the hardware below it.</summary>
+    private static (string Title, string Second) DeviceTitle(OutputDevice? d)
     {
-        var s when s is "player" or "picture" => s,
-        _ => Str(c, "mediaStyle", "player") == "background" ? "picture" : "player",
-    };
+        if (d == null) return ("No output", "");
+        var label = G.DeviceNames.GetValueOrDefault(d.Id)?.Label?.Trim() ?? "";
+        return label.Length > 0 ? (label, DeviceLook.Kind(d.Headphones)) : (d.Name, d.AutoAdapter);
+    }
 
-    private static readonly System.Drawing.Bitmap HeadphonesGlyph = Glyphs.Headphones(96, System.Drawing.Color.White),
-        SpeakersGlyph = Glyphs.Speakers(96, System.Drawing.Color.White);
+    /// <summary>The headphones and speakers that were used last, for the side-by-side Picture.</summary>
+    private static string? _lastHeadphones, _lastSpeakers;
+
+    /// <summary>
+    /// The devices of the side-by-side Picture: the headphones (left) and speakers (right) in use or used last, else the
+    /// first of each among the devices output switching goes through.
+    /// </summary>
+    private static (OutputDevice? Left, OutputDevice? Right) SplitDevices(Ctx c, string? activeId)
+    {
+        var all = SystemAudio.Outputs();
+        if (all.FirstOrDefault(d => d.Id == activeId) is { } now)
+        {
+            if (now.Headphones) _lastHeadphones = now.Id; else _lastSpeakers = now.Id;
+        }
+        var pool = Cycle(c, all);
+        OutputDevice? Pick(bool hp, string? last) =>
+            all.FirstOrDefault(d => d.Id == last && d.Headphones == hp) ?? pool.FirstOrDefault(d => d.Headphones == hp) ?? all.FirstOrDefault(d => d.Headphones == hp);
+        return (Pick(true, _lastHeadphones), Pick(false, _lastSpeakers));
+    }
+
+    /// <summary>Side by side: a tap on a side makes that device Windows' output device. False when this dial doesn't show it.</summary>
+    private async Task<bool> SystemSplitTap(Ctx c, JsonObject? payload)
+    {
+        if (c.Action != SystemAction || SystemStyle(c) != "picture" || !DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"))) return false;
+        if (MediaFor(c) != null || DateTime.UtcNow < c.MicUntil) return false;
+        if (payload?["tapPos"] is not JsonArray { Count: > 0 } pos) return false;
+        var current = SystemAudio.DefaultId();
+        var (left, right) = SplitDevices(c, current);
+        var target = pos[0]!.GetValue<int>() < 100 ? left : right;
+        if (target == null) { await Alert(c); return true; }
+        if (target.Id != current)
+        {
+            if (!SystemAudio.SetDefault(target.Id)) { await Alert(c); return true; }
+            _previousOutput = current;
+            SettingsStore.Log("output: " + target.Name);
+        }
+        await RenderSystemAll();
+        return true;
+    }
+
+    /// <summary>System Volume while nothing plays: "picture" (the default, like Scarlett Switch), "player" or "classic".</summary>
+    private static string SystemStyle(Ctx c) => DeviceLook.Style(Str(c, "systemStyle", "picture"));
 
     private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
     {
@@ -441,6 +533,13 @@ internal sealed partial class Plugin
             {
                 ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter, ["autoName"] = d.AutoName, ["autoAdapter"] = d.AutoAdapter,
                 ["ownLabel"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Label ?? "",
+                // The Devices section: kind, icon and logo, with small pictures of what the dial shows.
+                ["kind"] = d.Headphones ? "headphones" : "speakers",
+                ["autoKind"] = d.AutoHeadphones ? "headphones" : "speakers",
+                ["icon"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Icon ?? "",
+                ["logo"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Logo ?? "",
+                ["iconThumb"] = DeviceLook.Cover(_art, d.Headphones, true, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon),
+                ["logoThumb"] = DeviceLook.LogoThumb(G.DeviceNames.GetValueOrDefault(d.Id)?.Logo),
             });
         var resolved = DeviceId(c) ?? SystemAudio.DefaultId();
         var payload = new JsonObject
@@ -457,6 +556,8 @@ internal sealed partial class Plugin
             ["mediaStyle"] = Str(c, "mediaStyle", "player") == "background" ? "background" : "player",
             ["systemStyle"] = SystemStyle(c),
             ["glow"] = Str(c, PictureArt.GlowKey, "white"),
+            ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium") is var gl && gl is "low" or "high" ? gl : "medium",
+            ["pictureLayout"] = DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) ? "both" : "one",
             [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
@@ -477,13 +578,22 @@ internal sealed partial class Plugin
         });
     }
 
-    /// <summary>Your own name for an output device (the line below Speakers or Headphones); empty goes back to Windows' own.</summary>
-    private static void RenameDevice(string id, string label)
+    /// <summary>
+    /// Your own settings for an output device, from the Devices section: name ("deviceLabel"), kind ("deviceKind":
+    /// speakers / headphones), icon and logo files. Empty goes back to Windows' own name and kind, the default icon, no logo.
+    /// </summary>
+    private static void SetDevice(string id, string what, string value)
     {
-        if (label.Trim().Length == 0) { G.DeviceNames.Remove(id); return; }
+        value = value.Trim();
         if (!G.DeviceNames.TryGetValue(id, out var own)) G.DeviceNames[id] = own = new DeviceName();
-        own.Name = null;
-        own.Label = label.Trim();
+        switch (what)
+        {
+            case "deviceLabel": own.Name = null; own.Label = value.Length > 0 ? value : null; break;
+            case "deviceKind": own.Kind = value is "speakers" or "headphones" ? value : null; break;
+            case "deviceIcon": own.Icon = value.Length > 0 ? value : null; break;
+            case "deviceLogo": own.Logo = value.Length > 0 ? value : null; break;
+        }
+        if (own.IsEmpty) G.DeviceNames.Remove(id);
     }
 
     /// <summary>The volume limit typed in the settings, for the device the dial controls.</summary>
