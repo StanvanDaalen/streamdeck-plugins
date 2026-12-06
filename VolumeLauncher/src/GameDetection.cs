@@ -344,10 +344,24 @@ public static class WindowControl
     {
         bool Full() => Native.FillsMonitor(hwnd) && !Native.IsIconic(hwnd);
         bool full = Full();
+        bool minimized = Native.IsIconic(hwnd);
         bool wasFront = Native.GetForegroundWindow() == hwnd && !refocus; // refocus: the caller just switched tabs
-        if (!wasFront) { Activate(hwnd); await Task.Delay(120); }
-        if (Native.GetForegroundWindow() != hwnd) return; // never send keys to another window
-        if (full) { Native.Tap(0x1B); return; }           // Esc
+        if (!wasFront)
+        {
+            Activate(hwnd);
+            // A minimized window takes a moment to come back; wait until it is in front (at most a second).
+            for (int i = 0; i < 20 && (Native.GetForegroundWindow() != hwnd || Native.IsIconic(hwnd)); i++) await Task.Delay(50);
+            if (minimized) await Task.Delay(150); // its restore animation
+            await Task.Delay(60);
+            // Brought back already fullscreen (it was minimized while fullscreen): in front is all that was asked.
+            if (!wasFront && !refocus && Full()) return;
+        }
+        if (Native.GetForegroundWindow() != hwnd)
+        {
+            SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not come to the front");
+            return; // never send keys to another window
+        }
+        if (full && wasFront) { Native.Tap(0x1B); return; } // Esc
         // Activating may have tapped Alt, which puts Chrome's focus on its menu button; Esc puts it back on the page.
         if (!wasFront) { Native.Tap(0x1B); await Task.Delay(40); }
         var tries = browser

@@ -42,14 +42,14 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 ### Netflix (`netflix.com`)
 - **Works**: the extension reads Netflix's own player data (series, episode, `S1:E3`, still); next episode from its
   episode list when no button shows; previous via Netflix's player (a direct time change is refused).
-- **Fullscreen** (extension 1.5.0): `[data-uia="control-fullscreen-enter"]`. **To test**.
+- **Fullscreen** (extension 1.5.2): `[data-uia="control-fullscreen-enter"]`. **To test**.
 
 ### Disney+ (`disneyplus.com`)
 - Disney+ itself reports "Bones | Disney+" (the page title), no artist, no picture, and its video has an endless
   length (Chrome reports that as live). The player is built from web components with open shadow roots
   (`disney-web-player-ui`, `title-bug`, `progress-bar`, `toggle-fullscreen`, `play-next`, `skip-overlay`), and the
   title bar and timeline only exist while the controls show.
-- **Fixed in 3.20.27 / extension 1.5.1** (checked on the page, 2026-12-06): the extension reads `title-bug span`
+- **Fixed in 3.20.28 / extension 1.5.2** (checked on the page, 2026-12-06): the extension reads `title-bug span`
   ("Bones" + "S3: Afl. 6 Stagiaire in de verbrandingsoven"; a film has one line) and the timeline's
   `.progress-bar__seekable-range` `aria-valuenow` / `aria-valuemax` (episode seconds), keeps the difference with the
   video's own clock, and sets `mediaSession.setPositionState`; Windows then gets the real length (44:22) and position.

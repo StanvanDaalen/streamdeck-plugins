@@ -494,9 +494,12 @@
   const FULLSCREEN_TEXT = /^(enter )?full\s?-?screen|^volledig scherm|^schermvullend|^vollbild|^plein [ée]cran|^pantalla completa/i;
   const NOT_FULLSCREEN = /exit|leave|sluit|verlaat|afsluiten|beenden|quitter|salir/i;
 
+  // A known player's button also counts while its controls are faded out (still in the page, just see-through).
+  const present = el => el.isConnected && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+
   function fullscreenButton() {
     for (const s of FULLSCREEN_SELECTORS) {
-      const el = deepAll(s).find(visible);
+      const el = deepAll(s).find(present);
       if (el) return el;
     }
     return deepAll('button, [role="button"]')
@@ -519,14 +522,18 @@
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     const video = mainVideo();
     let el = fullscreenButton();
+    // Players that remove their controls while hidden (Disney+): bring them up and take the button as soon as it is there.
     if (!el && video) {
       revealControls(video);
-      await sleep(300);
-      el = fullscreenButton();
+      for (let i = 0; i < 8 && !el; i++) { await sleep(50); el = fullscreenButton(); }
     }
     if (el) {
+      const entered = new Promise(resolve => {
+        document.addEventListener('fullscreenchange', resolve, { once: true });
+        setTimeout(resolve, 400);
+      });
       el.click();
-      await sleep(400);
+      await entered;
       if (document.fullscreenElement) return;
     }
     if (video) playerBox(video).requestFullscreen().catch(() => {});
@@ -582,5 +589,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.5.1'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.5.2'; // to check which version runs in a tab
 })();
