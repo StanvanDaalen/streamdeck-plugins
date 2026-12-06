@@ -21,8 +21,6 @@ internal sealed class Ctx
     public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
     public int Clicks;
-    /// <summary>Which dial this is (0 = left), for the Look previews on that part of the touch strip background.</summary>
-    public int Column;
     public TimeSpan SeekTarget;
     public bool SeekSending, SeekPending;
 }
@@ -1162,7 +1160,6 @@ internal sealed partial class Plugin
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
-                Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
             if (UpgradeSettings(c))
@@ -1468,15 +1465,6 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
-        if (p["lookPreview"] is JsonObject draft)
-        {
-            await SendAsync(new JsonObject
-            {
-                ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
-                ["payload"] = new JsonObject { ["lookPreviews"] = LookPreviews(c, draft) },
-            });
-            return;
-        }
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject
