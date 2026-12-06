@@ -131,6 +131,8 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row gameOnly"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The game's icon, name and status, the volume below, like the other dials; a controller when no game runs</span></div><div><span>Picture</span><span>The same, on the game's artwork (Steam header) across the screen</span></div><div><span>Classic</span><span>The old look, with the Logo choice below</span></div></span></span></span><div class="seg" data-group="gameStyle">
+    <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
   <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
     <button value="app">Name</button><button value="custom">Custom text</button></div></div>
   <div class="row sub hide" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Game"></div>
@@ -254,6 +256,7 @@ function apply(p) {
   if (p.extensionNeeded && !extensionToggled) { $('secStreaming').open = true; $('extensionFold').open = true; }
   // Logo and bar color only apply to the Classic look.
   if (window.isAppDial) for (const r of ['displayRow', 'themeRow']) $(r).classList.toggle('hide', p.idleStyle !== 'classic');
+  else $('displayRow').classList.toggle('hide', p.gameStyle !== 'classic');
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
   for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';

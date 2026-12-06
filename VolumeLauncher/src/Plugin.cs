@@ -297,7 +297,7 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
@@ -361,6 +361,73 @@ internal sealed partial class Plugin
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
             ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
+        };
+        if (picture) items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl };
+        else items["base"] = Base(c);
+        var payload = new JsonObject();
+        foreach (var (key, value) in items)
+        {
+            var json = value.ToJsonString();
+            if (c.MediaSent.GetValueOrDefault(key) == json) continue;
+            c.MediaSent[key] = json;
+            payload[key] = value;
+        }
+        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>What a Game Volume dial looks like: "player" (default), "picture" or "classic" (the old look).</summary>
+    private static string GameStyle(Ctx c) => Str(c, "gameStyle", "player") switch { var s when s is "picture" or "classic" => s, _ => "player" };
+
+    /// <summary>
+    /// Game Volume in the Player and Picture looks, built like App Volume while nothing plays: the game's icon, its
+    /// name and a status on top, the volume below. Picture puts the game's artwork (Steam header) across the screen.
+    /// Without a game it shows a controller and "No game".
+    /// </summary>
+    private async Task RenderGame(Ctx c)
+    {
+        bool picture = GameStyle(c) == "picture";
+        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
+        if (c.Layout != layout)
+        {
+            c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+        }
+        var game = DialGame(c);
+        var fixedGame = game == null ? FixedEntry(c) : null;
+        Art art;
+        string name, status;
+        if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = "Playing"; }
+        else if (fixedGame != null)
+        {
+            art = _art.ForGame(new RunningGame
+            {
+                Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
+            });
+            name = DisplayName(fixedGame); status = "Not running";
+        }
+        else { art = _art.NoGame; name = "No game"; status = "Start a game"; }
+        if (game != null || fixedGame != null)
+            if (Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
+        if (c.Overlay != null)
+        {
+            if (DateTime.UtcNow < c.OverlayUntil) status = c.Overlay; else c.Overlay = null;
+        }
+
+        var sessions = game != null ? SessionsFor(c) : new List<Session>();
+        bool audio = sessions.Count > 0;
+        int volume = audio ? (int)Math.Round((AudioSessions.Volume(sessions) ?? 0f) * 100f) : 0;
+        bool muted = audio && AudioSessions.Muted(sessions);
+        bool themed = Str(c, "theme", "standard") == "game";
+        var barColor = muted ? MutedBar : themed && game != null ? art.Accent : Standard;
+
+        var items = new Dictionary<string, JsonObject>
+        {
+            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = game != null ? 1 : 0.6 },
+            ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
+            ["status"] = new() { ["value"] = status },
+            ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
+            ["percent"] = new() { ["value"] = !audio ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
+            ["progress"] = new() { ["value"] = volume, ["bar_fill_c"] = barColor, ["opacity"] = !audio ? 0.4 : muted ? 0.3 : picture ? 1 : 0.8 },
         };
         if (picture) items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl };
         else items["base"] = Base(c);
@@ -1351,6 +1418,7 @@ internal sealed partial class Plugin
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
         if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
+        if (c.Action == GameAction && GameStyle(c) != "classic") { await RenderGame(c); return; }
         string title, value;
         int bar;
         string titleColor = Standard, barColor = Standard;
@@ -1483,7 +1551,7 @@ internal sealed partial class Plugin
             {
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1588,6 +1656,7 @@ internal sealed partial class Plugin
                 [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
                 ["mediaStyle"] = MediaStyle(c),
                 ["idleStyle"] = IdleStyle(c),
+                ["gameStyle"] = GameStyle(c),
                 ["accentPlay"] = Indicators(c).Play,
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,

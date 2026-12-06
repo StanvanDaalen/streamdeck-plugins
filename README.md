@@ -47,7 +47,7 @@ Controls the volume of the game that is open right now, with that game's name an
 - **Turn**: volume, in steps of 1, 2, 3, 5 or 10% (**Volume step**, 5% for a new dial).
 - **Click, double-click, triple-click and hold** (also tap and long touch on the screen): for each gesture choose mute, mute microphone, minimize/open, close, favorite volume or nothing. Default: click = mute, double-click = minimize/open, hold = close.
 - **Press and turn** (under Controls, Turning): with **Game / Discord balance** chosen, you shift the volume between the game and Discord: the game louder and Discord quieter, or the other way round.
-- **Look**: the game name or your own text as title; the logo as a small icon or as the background; the volume bar in white or in the game's color.
+- **Look**: **Style** *Player* (like the other dials: icon, name, status and volume; a controller when no game runs), *Picture* (the same on the game's artwork) or *Classic* (the old look, with the logo as a small icon or as the background); the game name or your own text as title; the volume bar in white or in the game's color.
 - **Favorite volume**: set a fixed volume per game, or take the current one. With **Start games at favorite volume** the game always starts at that volume.
 - **Game options** (apply to all Game Volume dials):
   - **Remember volume per game**: every game starts at the volume it had last time.
