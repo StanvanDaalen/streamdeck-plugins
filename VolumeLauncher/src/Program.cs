@@ -31,6 +31,22 @@ internal static class Program
             File.WriteAllBytes(closedPng, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
+        if (Arg("--look-test") is { } lookDir)
+        {
+            // Diagnostic: the Game Volume Look previews (Chrome's art as the game), Panel and Full, icon and background.
+            if (Arg("--profiles") is { } profiles) Plugin.ProfilesRoot = profiles;
+            var art = new ArtworkService(new GameLibrary()).ForExe("app:chrome", SettingsStore.Current.AppExes.GetValueOrDefault("chrome")) ?? throw new Exception("no chrome");
+            foreach (var size in new[] { "panel", "full" })
+            foreach (var display in new[] { "icon", "background" })
+            {
+                var t = new Ctx { Id = "t", Action = "com.stan.gamevolume.game", Column = 1,
+                    Settings = new() { ["size"] = size, ["sizeAt"] = "9999999999999", ["display"] = display, ["theme"] = "game" } };
+                using var dial = Plugin.GameDialPicture(t, art, "Chrome", "64%", 64, "#FFFFFF", art.Accent);
+                var url = Plugin.OnBackground(t, dial);
+                File.WriteAllBytes(Path.Combine(lookDir, $"look-{size}-{display}.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            }
+            return 0;
+        }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
         if (Arg("--muted-test") is { } mutedOut)
         {
