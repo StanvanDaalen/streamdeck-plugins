@@ -367,14 +367,15 @@ public static class WindowControl
         var tries = browser
             ? new Action[] { () => Native.Chord(0x11, 0x12, 0x10, 0x46), () => Native.Tap(0x46) } // Ctrl+Alt+Shift+F, F
             : new Action[] { () => Native.Tap(0x46), () => Native.Tap(0x7A) };                    // F, F11
-        foreach (var press in tries)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int t = 0; t < tries.Length; t++)
         {
             if (Native.GetForegroundWindow() != hwnd) return;
-            press();
+            tries[t]();
             for (int i = 0; i < 12; i++)
             {
                 await Task.Delay(100);
-                if (Full()) return;
+                if (Full()) { SettingsStore.Log($"fullscreen: on with try {t + 1} after {watch.ElapsedMilliseconds} ms (was {(minimized ? "minimized" : wasFront ? "in front" : "behind")})"); return; }
             }
         }
         SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not go fullscreen");
