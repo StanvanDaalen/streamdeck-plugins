@@ -29,6 +29,10 @@ internal sealed class Ctx
     public LookSituation? Preview;
     public TimeSpan SeekTarget;
     public bool SeekSending, SeekPending;
+    /// <summary>System Volume, Tiles: how far the tiles have slid up (0 at rest, 1 while turning), where to, until when, and which slide is the latest.</summary>
+    public float Up, UpTarget;
+    public DateTime UpUntil = DateTime.MinValue;
+    public int UpSeq;
 }
 
 internal sealed partial class Plugin

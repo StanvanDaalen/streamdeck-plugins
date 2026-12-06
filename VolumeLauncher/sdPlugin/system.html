@@ -219,9 +219,9 @@ const RESET_QUESTIONS = {
 // The System Volume Look window: what it shows (see look.html).
 const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
 const SYSTEM_LOOK = [
-  { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
+  { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch; Tiles shows them as two tiles like Discord Control's, which slide up to show the volume while you turn. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
     { key: 'systemStyle', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player'], ['classic', 'Classic']] },
-    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Active device'], ['both', 'Side by side']], show: d => d.systemStyle === 'picture' },
+    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Active device'], ['both', 'Side by side'], ['tiles', 'Tiles']], show: d => d.systemStyle === 'picture' },
     { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White']], show: d => d.systemStyle === 'picture' },
     { key: 'glowLevel', label: 'Strength', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], show: d => d.systemStyle === 'picture' && d.glow !== 'off' },
     { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },

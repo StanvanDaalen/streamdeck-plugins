@@ -96,6 +96,7 @@ internal sealed partial class Plugin
 
     private async Task RotateSystem(Ctx c, int ticks, bool pressed)
     {
+        if (TilesShown(c) && !(pressed && !Feature(c, "featureMic") && MediaFor(c) is { CanSeek: true })) RaiseTiles(c);
         if (pressed && Feature(c, "featureMic"))
         {
             var mic = SystemAudio.Microphone();
@@ -241,10 +242,11 @@ internal sealed partial class Plugin
 
         var style = SystemStyle(c);
         bool split = style == "picture" && DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"));
+        bool tiles = style == "picture" && DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one"));
         var layout = style switch
         {
             "classic" => "layouts/icon.json",
-            "picture" => split ? "layouts/device-split.json" : "layouts/app-picture.json",
+            "picture" => tiles ? "layouts/device-tiles.json" : split ? "layouts/device-split.json" : "layouts/app-picture.json",
             _ => "layouts/system-player.json",
         };
         if (c.Layout != layout)
@@ -276,6 +278,27 @@ internal sealed partial class Plugin
                 ["title"] = new() { ["value"] = mic != null ? "Microphone" : overlay ?? title, ["color"] = device != null || mic != null ? Standard : Dim },
                 ["value"] = new() { ["value"] = mic is { } m0 ? (m0.Muted ? "Mute" : $"{micLevel}%") : percent, ["color"] = Standard },
                 ["indicator"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard },
+            };
+        }
+        else if (tiles)
+        {
+            // Like Scarlett Switch's Tiles: two tiles like Discord Control's, which slide up while the dial turns.
+            var activeId = SystemAudio.DefaultId();
+            var (left, right) = SplitDevices(c, activeId);
+            DeviceLook.SideInfo Side(OutputDevice? d, bool kind) => d == null ? new DeviceLook.SideInfo(kind, null, null)
+                : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
+            int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
+            // Your name (else Windows'), or on the active tile for a moment what just happened (→ device, Limit 60%).
+            string Name(OutputDevice? d, int i, bool kind) => i == active && overlay != null ? overlay : d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
+            var backdrop = DeviceLook.Tiles(_art, "system", Side(left, true), Side(right, false), Name(left, 0, true), Name(right, 1, false),
+                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? PanelArt.Seam("com.stan.gamevolume.") : null);
+            bool shown = c.Up >= 1;
+            items = new()
+            {
+                ["backdrop"] = new() { ["value"] = backdrop },
+                ["volumeIcon"] = new() { ["value"] = micIcon ?? Icons.Volume(volume, muted), ["opacity"] = !shown ? 0 : level == null && mic == null ? 0.4 : 1 },
+                ["volumeLevel"] = new() { ["value"] = mic is { } m2 ? (m2.Muted ? "Mute" : $"{micLevel}%") : percent, ["opacity"] = shown ? 1 : 0 },
+                ["volumeBar"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard, ["opacity"] = shown ? 1 : 0 },
             };
         }
         else if (split)
@@ -333,6 +356,49 @@ internal sealed partial class Plugin
         await SendChanged(c, items);
     }
 
+    /// <summary>System Volume with Picture → Tiles, showing the devices (not something that plays).</summary>
+    private bool TilesShown(Ctx c) => c.Action == SystemAction && c.Encoder && c.Preview == null && SystemStyle(c) == "picture"
+        && DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one")) && MediaFor(c) == null;
+
+    private static readonly TimeSpan TilesUp = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>Turning: the tiles slide up (when not up already) and stay up until a moment after the last turn.</summary>
+    private void RaiseTiles(Ctx c)
+    {
+        c.UpUntil = DateTime.UtcNow + TilesUp;
+        if (c.UpTarget < 1) SlideTiles(c, 1);
+        var until = c.UpUntil;
+        _ = Task.Delay(TilesUp + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>
+        {
+            if (_contexts.ContainsKey(c.Id) && c.UpUntil == until) SlideTiles(c, 0);
+            return Task.CompletedTask;
+        }));
+    }
+
+    /// <summary>The slide itself: a few frames, each one a new picture.</summary>
+    private void SlideTiles(Ctx c, float target)
+    {
+        int seq = ++c.UpSeq;
+        c.UpTarget = target;
+        float from = c.Up;
+        const int Frames = 4;
+        _ = Task.Run(async () =>
+        {
+            for (int k = 1; k <= Frames; k++)
+            {
+                await Task.Delay(30);
+                bool stop = false;
+                await WithGate(async () =>
+                {
+                    if (c.UpSeq != seq || !_contexts.ContainsKey(c.Id)) { stop = true; return; }
+                    c.Up = from + (target - from) * k / Frames;
+                    if (TilesShown(c)) await RenderDial(c);
+                });
+                if (stop) return;
+            }
+        });
+    }
+
     /// <summary>A device's title and second line, like Scarlett Switch: your own name with its kind below it, else Windows' name with the hardware below it.</summary>
     private static (string Title, string Second) DeviceTitle(OutputDevice? d)
     {
@@ -364,7 +430,7 @@ internal sealed partial class Plugin
     /// <summary>Side by side: a tap on a side makes that device Windows' output device. False when this dial doesn't show it.</summary>
     private async Task<bool> SystemSplitTap(Ctx c, JsonObject? payload)
     {
-        if (c.Action != SystemAction || SystemStyle(c) != "picture" || !DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"))) return false;
+        if (c.Action != SystemAction || SystemStyle(c) != "picture" || !(DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) || DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one")))) return false;
         if (MediaFor(c) != null || DateTime.UtcNow < c.MicUntil) return false;
         if (payload?["tapPos"] is not JsonArray { Count: > 0 } pos) return false;
         var current = SystemAudio.DefaultId();
@@ -558,7 +624,7 @@ internal sealed partial class Plugin
             ["systemStyle"] = SystemStyle(c),
             ["glow"] = Str(c, PictureArt.GlowKey, "white"),
             ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium") is var gl && gl is "low" or "high" ? gl : "medium",
-            ["pictureLayout"] = DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) ? "both" : "one",
+            ["pictureLayout"] = Str(c, DeviceLook.LayoutKey, "one") is "both" or "tiles" ? Str(c, DeviceLook.LayoutKey, "one") : "one",
             [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
