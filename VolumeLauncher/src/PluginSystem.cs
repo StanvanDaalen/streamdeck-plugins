@@ -240,7 +240,8 @@ internal sealed partial class Plugin
             return;
         }
 
-        const string layout = "layouts/system-player.json";
+        bool picture = SystemStyle(c) == "picture";
+        var layout = picture ? "layouts/app-picture.json" : "layouts/system-player.json";
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
@@ -254,14 +255,24 @@ internal sealed partial class Plugin
             ["status"] = new() { ["value"] = overlay ?? (Feature(c, "showAdapter") ? device?.Adapter ?? "" : "") },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
-            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
+            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
         };
+        if (picture)
+        {
+            // Like Scarlett Switch's Picture: the speakers or headphones large and faint at the right, in the chosen glow.
+            bool hp = device?.Headphones == true;
+            var backdrop = PictureArt.Backdrop("system|" + (hp ? "hp" : "sp"), hp ? HeadphonesGlyph : SpeakersGlyph, null,
+                PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), null), device == null);
+            items.Remove("base");
+            items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+            items["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = 0 };
+        }
         if (micShown && SystemAudio.Microphone() is { } mic)
         {
             // Pressed turn: the same screen, for the microphone.
             int micLevel = (int)Math.Round(mic.Volume * 100f);
             var micIcon = Icons.Get(mic.Muted ? "micOff" : "mic");
-            items["icon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
+            items["icon"] = new() { ["value"] = micIcon, ["opacity"] = picture ? 0 : 1 };
             items["name"] = new() { ["value"] = "Microphone" };
             items["status"] = new() { ["value"] = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "" };
             items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
@@ -270,6 +281,17 @@ internal sealed partial class Plugin
         }
         await SendChanged(c, items);
     }
+
+    /// <summary>System Volume while nothing plays: "player" or "picture" (like Scarlett Switch's Picture).
+    /// Without a choice it follows Playing: Picture there gives a picture here too.</summary>
+    private static string SystemStyle(Ctx c) => Str(c, "systemStyle", "") switch
+    {
+        var s when s is "player" or "picture" => s,
+        _ => Str(c, "mediaStyle", "player") == "background" ? "picture" : "player",
+    };
+
+    private static readonly System.Drawing.Bitmap HeadphonesGlyph = Glyphs.Headphones(96, System.Drawing.Color.White),
+        SpeakersGlyph = Glyphs.Speakers(96, System.Drawing.Color.White);
 
     private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
     {
@@ -433,6 +455,8 @@ internal sealed partial class Plugin
             ["presetLevel"] = Preset(c),
             ["switchDevices"] = Str(c, "switchDevices", ""),
             ["mediaStyle"] = Str(c, "mediaStyle", "player") == "background" ? "background" : "player",
+            ["systemStyle"] = SystemStyle(c),
+            ["glow"] = Str(c, PictureArt.GlowKey, "white"),
             [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,

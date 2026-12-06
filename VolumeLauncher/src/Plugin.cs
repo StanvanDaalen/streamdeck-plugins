@@ -297,7 +297,7 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "accent", "accentPlay", "accentTimeline",
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "glow", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
@@ -422,14 +422,20 @@ internal sealed partial class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
-            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = game != null ? 1 : 0.6 },
+            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = picture ? 0 : game != null ? 1 : 0.6 },
             ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
             ["percent"] = new() { ["value"] = !audio ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
             ["progress"] = new() { ["value"] = volume, ["bar_fill_c"] = barColor, ["opacity"] = !audio ? 0.4 : muted ? 0.3 : picture ? 1 : 0.8 },
         };
-        if (picture) items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl };
+        if (picture)
+        {
+            // Like Scarlett Switch's Picture: the game's icon large and faint at the right, in the chosen glow.
+            var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), game != null || fixedGame != null ? HtmlColor(art.Accent) : null);
+            var backdrop = PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
+            items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+        }
         else items["base"] = Base(c);
         var payload = new JsonObject();
         foreach (var (key, value) in items)
@@ -440,6 +446,11 @@ internal sealed partial class Plugin
             payload[key] = value;
         }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private static System.Drawing.Color? HtmlColor(string? html)
+    {
+        try { return string.IsNullOrEmpty(html) ? null : System.Drawing.ColorTranslator.FromHtml(html); } catch { return null; }
     }
 
     /// <summary>
@@ -1551,7 +1562,7 @@ internal sealed partial class Plugin
             {
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel"); break; // every dial re-renders on the next tick
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "glow" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1657,6 +1668,7 @@ internal sealed partial class Plugin
                 ["mediaStyle"] = MediaStyle(c),
                 ["idleStyle"] = IdleStyle(c),
                 ["gameStyle"] = GameStyle(c),
+                ["glow"] = Str(c, PictureArt.GlowKey, "white"),
                 ["accentPlay"] = Indicators(c).Play,
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,

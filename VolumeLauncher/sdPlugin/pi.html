@@ -11,6 +11,8 @@
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
   button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
@@ -142,6 +144,8 @@
     <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
   <div class="row" id="displayRow"><span class="lbl">Logo</span><div class="seg" data-group="display">
     <button value="icon">Icon</button><button value="background">Background</button></div></div>
+<div class="row gameOnly" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, the game's own color or a color you pick.</span></span></span><div class="seg" data-group="glow">
+    <button value="off">Off</button><button value="white">White</button><button value="auto">Game color</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row" id="themeRow"><span class="lbl">Bar</span><div class="seg" data-group="theme">
     <button value="standard">White</button><button value="game">Game color</button></div></div>
   <div class="appOnly">
@@ -257,6 +261,11 @@ function apply(p) {
   // Logo and bar color only apply to the Classic look.
   if (window.isAppDial) for (const r of ['displayRow', 'themeRow']) $(r).classList.toggle('hide', p.idleStyle !== 'classic');
   else $('displayRow').classList.toggle('hide', p.gameStyle !== 'classic');
+  if (!window.isAppDial) $('glowRow').classList.toggle('hide', p.gameStyle !== 'picture');
+  const ownGlow = p.glow && p.glow.startsWith('#');
+  $('glowColor').classList.toggle('on', !!ownGlow);
+  if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
   for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';
@@ -312,6 +321,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
 // All dials: every dial of your plugins takes the size shown here.
+$('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors'])
   $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });

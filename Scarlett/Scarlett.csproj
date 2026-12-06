@@ -22,6 +22,7 @@
     <!-- Look → Size (Panel | Full), shared with the other dials. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
+    <Compile Include="..\VolumeLauncher\src\PictureArt.cs" Link="Shared\PictureArt.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

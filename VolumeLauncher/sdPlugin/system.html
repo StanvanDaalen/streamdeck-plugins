@@ -77,6 +77,8 @@
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
   .row.top { align-items: flex-start; }
   .row input.num { flex: 0 0 64px; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   .side { margin-left: 6px; flex: none; }
 </style>
 </head>
@@ -129,6 +131,10 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row only dial"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
+  <div class="row only dial"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>The speakers or headphones icon, name and volume</span></div><div><span>Picture</span><span>Like the Scarlett Switch dial: the icon large and faint at the right, in a glow; the default when Playing is Picture</span></div></span></span></span><div class="seg" data-group="systemStyle">
+    <button value="player">Player</button><button value="picture">Picture</button></div></div>
+  <div class="row only dial" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, or a color you pick.</span></span></span><div class="seg" data-group="glow">
+    <button value="off">Off</button><button value="white">White</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="only vol">
   <div class="row"><span class="lbl">Playing</span><label class="check"><input type="checkbox" id="featureMedia">Show what's playing</label></div>
   <div id="mediaOpts">
@@ -196,6 +202,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
 function apply(p) {
   last = p;
   outs = p.outputs || [];
+  const ownGlow = p.glow && p.glow.startsWith('#');
+  $('glowColor').classList.toggle('on', !!ownGlow);
+  if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+  $('glowRow').classList.toggle('hide', kind !== 'dial' || p.systemStyle !== 'picture');
   document.querySelectorAll('.seg[data-group]').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
@@ -265,6 +275,7 @@ document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('b
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
 // All dials: every dial of your plugins takes the size shown here.
+$('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 $('pressTurn').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ featureMic: b.value === 'mic' })));
 for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])

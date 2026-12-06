@@ -24,6 +24,8 @@
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
   .hide { display: none !important; }
   .side { margin-left: 6px; flex: none; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
@@ -104,6 +106,8 @@
   <div class="encOnly">
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Picture</span><span>A picture of the active output across the screen, a glow in its colour with its icon, like the Picture style of the media dials</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
     <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
+  <div class="row pictureOnly"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, Scarlett red or a color you pick.</span></span></span><div class="seg" data-group="glow">
+    <button value="off">Off</button><button value="white">White</button><button value="#E4002B">Red</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
   <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the picture gets its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
     <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
   <div id="classicTitle" class="hide">
@@ -118,7 +122,7 @@
     <span id="iconSpeakersName">Default</span>
     <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button>
     <input type="file" id="iconSpeakersFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
-  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the second line, in the Picture style. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
+  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the Picture style, instead of the large icon. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
     <span id="logoSpeakersName">None</span>
     <label class="btn" for="logoSpeakersFile">File</label><button data-clear="logoSpeakers">Clear</button>
     <input type="file" id="logoSpeakersFile" accept="image/png,image/svg+xml"></div></div>
@@ -130,7 +134,7 @@
     <span id="iconHeadphonesName">Default</span>
     <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button>
     <input type="file" id="iconHeadphonesFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
-  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the second line, in the Picture style. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
+  <div class="row pictureOnly"><span class="lbl">Logo<span class="info" tabindex="0">i<span class="tip">The maker's logo (e.g. Beyerdynamic, Yamaha) in white at the right of the Picture style, instead of the large icon. Use a PNG or SVG with a transparent background; you pick the file yourself.</span></span></span><div class="file">
     <span id="logoHeadphonesName">None</span>
     <label class="btn" for="logoHeadphonesFile">File</label><button data-clear="logoHeadphones">Clear</button>
     <input type="file" id="logoHeadphonesFile" accept="image/png,image/svg+xml"></div></div>
@@ -263,6 +267,9 @@ function apply(p) {
   for (const k of ['speakersName', 'headphonesName', 'customTitle'])
     if (document.activeElement !== $(k)) $(k).value = p[k] || '';
   for (const k of ['logoSpeakers', 'logoHeadphones']) $(k + 'Name').textContent = p[k] ? baseName(p[k]) : 'None';
+  const ownGlow = p.glow && p.glow.startsWith('#') && p.glow.toUpperCase() !== '#E4002B';
+  $('glowColor').classList.toggle('on', !!ownGlow);
+  if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
   document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', p.look !== 'picture'));
   for (const k of ['iconSpeakers', 'iconHeadphones'])
     $(k + 'Name').textContent = $(k + 'Name2').textContent = p[k] ? baseName(p[k]) : 'Default';
@@ -276,6 +283,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+$('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 for (const k of ['speakersName', 'headphonesName'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value.trim() }));
