@@ -91,10 +91,11 @@ internal static class DeviceLook
     public sealed record SideInfo(bool Headphones, string? IconFile, string? LogoFile);
 
     /// <summary>The split Picture: headphones left, speakers right; <paramref name="active"/> 0 left, 1 right, -1 neither.</summary>
-    public static string Split(ArtworkService art, string key, SideInfo? left, SideInfo? right, int active, Color? glow, bool dim, float level)
+    public static string Split(ArtworkService art, string key, SideInfo? left, SideInfo? right, int active, Color? glow, bool dim, float level, bool full = false)
     {
-        PictureArt.Side Side(SideInfo? s) => s == null ? new PictureArt.Side(null, null) : new PictureArt.Side(Icon(art, s.Headphones, s.IconFile), Existing(s.LogoFile));
+        // A side without a device still shows its default icon (headphones left, speakers right).
+        PictureArt.Side Side(SideInfo? s, bool headphones) => s == null ? new PictureArt.Side(Glyph(headphones), null) : new PictureArt.Side(Icon(art, s.Headphones, s.IconFile), Existing(s.LogoFile));
         var id = $"{key}|{Existing(left?.IconFile)}|{Existing(right?.IconFile)}|{left != null}|{right != null}";
-        return PictureArt.Split(id, Side(left), Side(right), active, glow, dim, level);
+        return PictureArt.Split(id, Side(left, true), Side(right, false), active, glow, dim, level, full);
     }
 }

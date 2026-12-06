@@ -561,7 +561,7 @@ internal sealed class Plugin
         var backdrop = DeviceLook.Split(_art, "scarlett",
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
             new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
-            !ready ? -1 : hp ? 0 : 1, glow, !ready, level);
+            !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c));
         JsonObject Text(string value, bool on) => new() { ["value"] = value, ["color"] = on ? Standard : "#8C8C8C" };
         var items = new Dictionary<string, JsonObject>
         {
@@ -593,7 +593,7 @@ internal sealed class Plugin
     internal string SplitTest(bool headphones, string? logo, string? glow, string? level)
     {
         var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", level);
-        return DeviceLook.Split(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null), headphones ? 0 : 1, color, false, strength);
+        return DeviceLook.Split(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null), headphones ? 0 : 1, color, false, strength, true);
     }
 
     /// <summary>Classic look: icon, title, percentage and a volume bar.</summary>

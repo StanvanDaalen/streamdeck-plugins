@@ -286,7 +286,7 @@ internal sealed partial class Plugin
             DeviceLook.SideInfo? Side(OutputDevice? d) => d == null ? null
                 : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
             int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
-            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel);
+            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel, !InPanel(c));
             items = new() { ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop } };
             foreach (var (side, d, i, kind) in new[] { ("left", left, 0, true), ("right", right, 1, false) })
             {

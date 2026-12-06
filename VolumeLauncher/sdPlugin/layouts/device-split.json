@@ -2,12 +2,12 @@
   "id": "gv-device-split",
   "items": [
     { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
-    { "key": "leftName", "type": "text", "rect": [10, 9, 86, 20], "font": { "size": 14, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
-    { "key": "leftKind", "type": "text", "rect": [10, 28, 86, 18], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 12 },
-    { "key": "rightName", "type": "text", "rect": [107, 9, 86, 20], "font": { "size": 14, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 13 },
-    { "key": "rightKind", "type": "text", "rect": [107, 28, 86, 18], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 14 },
-    { "key": "volumeIcon", "type": "pixmap", "rect": [12, 57, 20, 20], "zOrder": 20 },
-    { "key": "volumeLevel", "type": "text", "rect": [134, 57, 50, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 21 },
-    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [12, 83, 176, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 30 }
+    { "key": "leftName", "type": "text", "rect": [16, 16, 78, 18], "font": { "size": 14, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
+    { "key": "leftKind", "type": "text", "rect": [16, 34, 78, 16], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 12 },
+    { "key": "rightName", "type": "text", "rect": [109, 16, 78, 18], "font": { "size": 14, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 13 },
+    { "key": "rightKind", "type": "text", "rect": [109, 34, 78, 16], "font": { "size": 12, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 14 },
+    { "key": "volumeIcon", "type": "pixmap", "rect": [12, 68, 20, 20], "zOrder": 20 },
+    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [40, 74, 104, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 21 },
+    { "key": "volumeLevel", "type": "text", "rect": [146, 68, 42, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 22 }
   ]
 }
