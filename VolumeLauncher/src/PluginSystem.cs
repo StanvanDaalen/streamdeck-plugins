@@ -432,6 +432,7 @@ internal sealed partial class Plugin
             ["presetLevel"] = Preset(c),
             ["switchDevices"] = Str(c, "switchDevices", ""),
             ["mediaStyle"] = Str(c, "mediaStyle", "player") is "background" or "compact" ? Str(c, "mediaStyle", "player") : "player",
+            [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
             ["accentLogo"] = Indicators(c).Logo,

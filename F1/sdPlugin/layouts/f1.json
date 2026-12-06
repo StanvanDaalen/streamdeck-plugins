@@ -1,7 +1,7 @@
 {
   "id": "f1-dial",
   "items": [
-    { "key": "accent", "type": "bar", "rect": [0, 0, 200, 5], "subtype": 0, "border_w": 0, "bar_h": 5, "bar_bg_c": "#111116", "bar_fill_c": "#E10600", "value": 100, "range": { "min": 0, "max": 100 }, "zOrder": 0 },
+    { "key": "accent", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
     { "key": "icon", "type": "pixmap", "rect": [10, 14, 40, 40], "zOrder": 1 },
     { "key": "title", "type": "text", "rect": [58, 12, 136, 18], "font": { "size": 13, "weight": 600 }, "alignment": "left", "color": "#9A9AA4", "text-overflow": "ellipsis", "zOrder": 2 },
     { "key": "value", "type": "text", "rect": [58, 30, 136, 28], "font": { "size": 21, "weight": 700 }, "alignment": "left", "text-overflow": "ellipsis", "zOrder": 3 },

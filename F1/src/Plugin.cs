@@ -18,6 +18,8 @@ internal sealed class Ctx
     public int Clicks;
     public bool DialImageSet;
     public string Device = "";
+    /// <summary>Look → Size of a dial (its own Stream Deck settings): Panel (default) or Full.</summary>
+    public bool Panel = true;
 }
 
 internal sealed class Plugin
@@ -392,7 +394,11 @@ internal sealed class Plugin
         }
         if (ev == "willAppear" && ctxId != null && action != null)
         {
-            _contexts[ctxId] = new Ctx { Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "" };
+            _contexts[ctxId] = new Ctx
+            {
+                Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
+                Panel = (string?)payload?["settings"]?["size"] != "full",
+            };
             if (action == Zone && _zones.Count == 0) await LoadZonesAsync();
             await RenderAsync(_contexts[ctxId]);
             return;
@@ -414,6 +420,7 @@ internal sealed class Plugin
             case "touchTap": await Touch(c); break;
             case "propertyInspectorDidAppear": await SendPi(c); break;
             case "sendToPlugin": await FromPi(c, payload ?? new()); break;
+            case "didReceiveSettings": c.Panel = (string?)payload?["settings"]?["size"] != "full"; c.Hash = null; break;
         }
         await RenderAllAsync();
     }
@@ -1497,6 +1504,19 @@ internal sealed class Plugin
 
     // ------------------------------------------------------------ rendering
 
+    /// <summary>
+    /// The coloured line on top of a dial. Full: along the screen's top edge. Panel: the top of the rounded panel
+    /// each dial has on the touch-strip background (x 6–194 from y 8, corners of 6 px), so nothing sits on its frame.
+    /// </summary>
+    private static string AccentLine(string color, bool panel)
+    {
+        var shape = panel
+            ? $"<path d=\"M6.8 11A6 6 0 0 1 12 8H188A6 6 0 0 1 193.2 11Z\" fill=\"{color}\"/>"
+            : $"<rect width=\"200\" height=\"5\" fill=\"{color}\"/>";
+        var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\" viewBox=\"0 0 200 100\">{shape}</svg>";
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+    }
+
     private async Task RenderAllAsync()
     {
         foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
@@ -1756,7 +1776,7 @@ internal sealed class Plugin
 
         var payload = new JsonObject
         {
-            ["accent"] = new JsonObject { ["value"] = 100, ["bar_fill_c"] = accent },
+            ["accent"] = AccentLine(accent, c.Panel),
             ["icon"] = Art.Png(Art.Icon(icon), 72),
             ["title"] = title,
             ["value"] = new JsonObject { ["value"] = value, ["color"] = valueColor },

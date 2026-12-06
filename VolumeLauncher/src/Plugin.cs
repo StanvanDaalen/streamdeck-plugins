@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.Net.WebSockets;
 using System.Text;
@@ -297,7 +297,7 @@ internal sealed partial class Plugin
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
     private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
-        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName" };
+        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", PanelArt.SettingKey };
 
     private static bool ResetPart(JsonObject settings, string part)
     {
@@ -408,6 +408,7 @@ internal sealed partial class Plugin
         var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app);
         var art = _art.ForExe("app:" + app.ToLowerInvariant(), exe) ?? _art.NoGame;
         var cover = _art.ClosedCover(art, AppName(app, exe));
+        if (InPanel(c)) cover = PanelArt.Cut(cover, FullScreen, PluginDir) ?? cover;
         if (c.LastJson == cover) return;
         c.LastJson = cover;
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["cover"] = cover } });
@@ -430,6 +431,14 @@ internal sealed partial class Plugin
         "off" => "off",
         _ => "player",
     };
+
+    /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
+    private static bool InPanel(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey, "panel"));
+
+    private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
+    private const string VolumePanelSvg = "images/media/panel.svg";
+    /// <summary>The plugin folder (the exe runs from its bin folder); layout images are relative to it.</summary>
+    private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
 
     private MediaInfo? MediaFor(Ctx c) =>
         IsMediaDial(c) && MediaStyle(c) != "off" && DialApp(c) is { Length: > 0 } app ? _media.GetValueOrDefault(app) : null;
@@ -554,8 +563,15 @@ internal sealed partial class Plugin
             case "background":
                 items["title"] = lineText;
                 items["artist"] = new() { ["value"] = m.Artist };
-                items["backdrop"] = new() { ["value"] = (showVolume ? m.BackdropDim : m.Backdrop) ?? art.BackgroundUrl };
-                items["volumePanel"] = new() { ["opacity"] = showVolume ? 1 : 0 }; // calm, dark base under the volume
+                var backdrop = (showVolume ? m.BackdropDim : m.Backdrop) ?? art.BackgroundUrl;
+                bool panel = InPanel(c);
+                items["backdrop"] = new() { ["value"] = panel ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+                // Calm, dark base under the volume; with Size Panel cut to the panel's rounded bottom corners.
+                items["volumePanel"] = new()
+                {
+                    ["value"] = panel ? PanelArt.Cut(VolumePanelSvg, VolumePanelRect, PluginDir) : VolumePanelSvg,
+                    ["opacity"] = showVolume ? 1 : 0,
+                };
                 break;
             default:
                 items["title"] = new() { ["value"] = m.Service is { } service && service.Id != "youtube" ? service.Name : AppName(app, exe) };
@@ -1387,13 +1403,15 @@ internal sealed partial class Plugin
             ["value"] = new JsonObject { ["value"] = value, ["color"] = Standard },
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = barColor },
         };
-        var state = payload.ToJsonString() + art.Id;
+        bool panelArt = background && InPanel(c);
+        var artId = art.Id + (panelArt ? "|panel" : "");
+        var state = payload.ToJsonString() + artId;
         if (state == c.LastJson) return;
         c.LastJson = state;
-        if (c.ArtId != art.Id)
+        if (c.ArtId != artId)
         {
-            c.ArtId = art.Id;
-            if (background) payload["background"] = art.BackgroundUrl;
+            c.ArtId = artId;
+            if (background) payload["background"] = panelArt ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl;
             else payload["icon"] = art.IconUrl;
         }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
@@ -1446,7 +1464,7 @@ internal sealed partial class Plugin
                 case "reset": break;
                 case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or PanelArt.SettingKey:
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
@@ -1546,6 +1564,7 @@ internal sealed partial class Plugin
             ["payload"] = new JsonObject
             {
                 ["display"] = Str(c, "display", "icon"),
+                [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
                 ["mediaStyle"] = MediaStyle(c),
                 ["idleStyle"] = Str(c, "idleStyle", "player"),
                 ["accentPlay"] = Indicators(c).Play,

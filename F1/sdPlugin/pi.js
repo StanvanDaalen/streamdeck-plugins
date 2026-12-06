@@ -1,5 +1,5 @@
 // Settings panel (pi.html) of F1 Race Control: one page for every key and dial, showing only what applies to it.
-let ws, uuid, actionId = '', kind = '', hueToggled = false;
+let ws, uuid, actionId = '', kind = '', hueToggled = false, isDial = false, dialSettings = {};
 const STORE = 'f1Section-';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -120,10 +120,18 @@ function buildReset() {
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
-  try { actionId = JSON.parse(actionInfo).action; } catch {}
+  try {
+    const a = JSON.parse(actionInfo);
+    actionId = a.action;
+    isDial = a.payload?.controller === 'Encoder';
+    dialSettings = a.payload?.settings || {};
+  } catch {}
   kind = actionId.split('.').pop();
   $('help').innerHTML = HELP[kind] || '';
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
+  // Size is for the dial's screen only (Flags is a key too), and is this dial's own setting.
+  if (!isDial) { $('sizeRow').classList.add('hide'); if (kind !== 'back') $('secLook').classList.add('hide'); }
+  showSize();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   buildReset();
   // The first section that shows has no line above it. A key without Controls settings has no Controls section:
@@ -145,6 +153,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event === 'sendToPropertyInspector') apply(m.payload);
+    if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); }
   };
 }
 
@@ -209,6 +218,13 @@ document.addEventListener('change', e => {
   send({ [k]: el.type === 'checkbox' ? el.checked : el.value });
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
+// Look → Size: stored with this dial (Stream Deck's own per-action settings); Panel unless set to Full.
+function showSize() { $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (dialSettings.size === 'full' ? 'full' : 'panel'))); }
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSettings = { ...dialSettings, size: b.value };
+  showSize();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: dialSettings }));
+}));
 $('pair').addEventListener('click', () => send({ pair: true }));
 $('savePlaces').addEventListener('click', () => send({ SavePlaces: true }));
 $('saveLayout').addEventListener('click', () => send({ saveLayout: true }));

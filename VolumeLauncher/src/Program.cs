@@ -16,6 +16,7 @@ internal static class Program
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
+        PanelArt.Log = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }
         SettingsStore.Load();
         ChromeExtension.Sync();

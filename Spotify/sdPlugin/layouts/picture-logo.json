@@ -171,7 +171,6 @@
         200,
         100
       ],
-      "background": "black",
       "value": "imgs/notrunning.svg",
       "opacity": 1,
       "zOrder": 100

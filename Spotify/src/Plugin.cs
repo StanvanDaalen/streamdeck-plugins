@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Windows.Media;
+using GameVolume;
 
 namespace StanSpotify;
 
@@ -56,6 +57,8 @@ internal sealed class Plugin
         ["touch2"] = "like",
         ["touchHold"] = "showPlaylists",
         ["volumeOf"] = "spotify",
+        // Look → Size. Not in OldDefaults on purpose: every dial, old or new, fits the touch-strip panel.
+        ["size"] = "panel",
     };
 
     /// <summary>Settings version: dials set up before 1.4.1 ran on other defaults.</summary>
@@ -945,6 +948,21 @@ internal sealed class Plugin
         items[textKey + "Liked"] = new() { ["value"] = check ? text : "", ["opacity"] = check ? textOpacity : 0 };
     }
 
+    private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
+    private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+
+    /// <summary>
+    /// A picture for an item that reaches the screen's edge. Look → Size Panel cuts it to the touch-strip
+    /// background's rounded panel; Full leaves it whole. <paramref name="opaque"/>: black under it (the
+    /// "not running" cover), since the layout no longer paints a black background there.
+    /// </summary>
+    private static string? Fit(Ctx c, string image, System.Drawing.Rectangle item, bool opaque = false)
+    {
+        var fill = opaque ? System.Drawing.Color.Black : (System.Drawing.Color?)null;
+        if (PanelArt.IsPanel(Str(c, PanelArt.SettingKey))) return PanelArt.Cut(image, item, PluginDir, fill);
+        return opaque ? PanelArt.Flatten(image, item, PluginDir, System.Drawing.Color.Black) : image;
+    }
+
     private async Task RenderAsync(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
@@ -977,7 +995,7 @@ internal sealed class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
-            ["overlay"] = new() { ["value"] = Icons.Get("notRunning"), ["opacity"] = running ? 0 : 1 },
+            ["overlay"] = new() { ["value"] = Fit(c, Icons.Get("notRunning"), FullScreen, opaque: true), ["opacity"] = running ? 0 : 1 },
             ["time"] = new() { ["value"] = hasTrack ? Clock(position) : "", ["opacity"] = showVolume ? 0 : 1 },
             ["duration"] = new() { ["value"] = hasTrack ? Clock(s.Duration) : "", ["opacity"] = showVolume ? 0 : 1 },
             ["progress"] = new() { ["value"] = Math.Clamp(progress, 0, 100), ["bar_fill_c"] = show.Timeline ? SpotifyGreen : "#FFFFFF", ["opacity"] = showVolume ? 0 : (show.Timeline ? 1 : 0.8) },
@@ -1010,8 +1028,9 @@ internal sealed class Plugin
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
                 break;
             case "picture":
-                items["backdrop"] = new() { ["value"] = (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg" };
-                items["volumePanel"] = new() { ["opacity"] = showVolume ? 1 : 0 }; // calm, dark base under the volume
+                items["backdrop"] = new() { ["value"] = Fit(c, (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg", FullScreen) };
+                // Calm, dark base under the volume.
+                items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect), ["opacity"] = showVolume ? 1 : 0 };
                 items["title"] = new() { ["value"] = titleText };
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
                 break;
