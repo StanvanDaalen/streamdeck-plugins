@@ -8,6 +8,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+### Improved
+
+### Fixed
+
+## 1.1.87 (2026-12-07)
+
+### New
+
 - **Discord Control**: **Same look on** (was Same size on), next to Apply in the look editor: gives the size and the color ring to the dials of all your plugins on this page, in this profile or everywhere, and takes the look another plugin gives the same way (the ring in Discord's own color).
 
 - **Discord Control**: **Color ring** (in the look editor): a ring in Discord's color just inside the edge, so you see at a glance which dial is Discord. Just a 2 px line, no glow, right on the edge so nothing of a logo shows outside it. With two calls side by side each tile has its own ring, the one you are on at full strength, the other at 40% (it replaces the white edge); while Discord is not running it is at 40% too. Discord, Off, or a color of your own.
