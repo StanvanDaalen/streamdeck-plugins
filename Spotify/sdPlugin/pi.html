@@ -54,7 +54,10 @@
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
   .reset { min-width: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -121,7 +124,6 @@
   <div class="row"><label class="check"><input type="checkbox" id="duck">Lower Spotify while gaming</label></div>
   <div class="row hide" id="duckRow"><label for="duckPercent">Spotify volume</label>
     <select id="duckPercent"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option></select></div>
-    <div class="sectionReset"><button class="reset" data-what="gaming" title="Turns off lowering Spotify while gaming (all dials)">Reset gaming</button></div>
   </details>
 
   <div class="dialReset" id="secDefaults">
