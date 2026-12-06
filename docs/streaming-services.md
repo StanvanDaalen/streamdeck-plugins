@@ -58,9 +58,10 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 - **Seeking** on the dial only works within what the video has loaded (`video.seekable`, about a minute); Disney+
   loads a new part for a bigger jump.
 - **Works** (2026-12-06): *Bones* S3 E6 with title, still and timeline; with *Original episode titles* the English name (*Intern in the Incinerator*).
+- **Works** (2026-12-06): Fullscreen from the dial, with the window in front, behind another window or minimized.
 - **To do**: a picture and the original title for films (Disney+ gives neither; TVmaze only has series).
-- **To test**: a film (title, timeline, no LIVE), an episode (title, still), autoplay of the next episode, the dial's
-  Next (Skip intro / Volgende afspelen), Fullscreen, the App Key's logo.
+- **To test**: a film (title, timeline, no LIVE), autoplay of the next episode, the dial's Next (Skip intro /
+  Volgende afspelen), the App Key's logo.
 
 ### Paramount+ (`paramountplus.com`)
 - **Works**: Paramount+ tells Windows only the series ("FBI"); the plugin takes the tab title "Watch FBI Season 5
