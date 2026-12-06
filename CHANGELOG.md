@@ -22,7 +22,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
-- **Better Spotify Dial**: a heart set or removed in the Spotify app shows on the dial (Liked mark) within about 20 seconds; it was only checked once per song.
+- **Better Spotify Dial**: a heart set or removed in the Spotify app shows on the dial (Liked mark) within about 20 seconds; it was only checked once per song. When Spotify's servers do not say what plays, more releases of the song are looked at (also without "(feat. …)" in the title).
 
 ## 1.1.85 (2026-12-06)
 

@@ -346,14 +346,17 @@ internal sealed class SpotifyApi
     {
         var list = new List<string>();
         var firstArtist = artist.Split(new[] { ',', '&' }, StringSplitOptions.TrimEntries)[0];
-        var q = Uri.EscapeDataString($"track:{title} artist:{firstArtist}");
-        var n = await Get($"/search?type=track&limit=10&q={q}");
+        // "(feat. Pitbull)" or "- Remastered 2011" in the title makes Spotify's search miss releases that write it otherwise.
+        var bare = System.Text.RegularExpressions.Regex.Replace(title, @"\s*(\((feat|ft|with)\.?[^)]*\)|\[[^\]]*\]|\s-\s.*)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        if (bare.Length == 0) bare = title;
+        var q = Uri.EscapeDataString($"track:{bare} artist:{firstArtist}");
+        var n = await Get($"/search?type=track&limit=20&q={q}");
         if (n?["tracks"]?["items"] is not JsonArray items) return list;
         foreach (var t in items)
         {
             var name = (string?)t?["name"];
             var artists = (t?["artists"] as JsonArray)?.Select(x => (string?)x?["name"] ?? "").ToList() ?? new();
-            if ((string?)t?["uri"] is { } uri && Same(name, title) && artists.Any(x => Same(x, firstArtist)) && list.Count < 8)
+            if ((string?)t?["uri"] is { } uri && (Same(name, title) || Same(name, bare)) && artists.Any(x => Same(x, firstArtist)) && list.Count < 16)
                 list.Add(uri);
         }
         return list;

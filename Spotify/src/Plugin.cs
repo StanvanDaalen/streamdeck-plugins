@@ -235,6 +235,7 @@ internal sealed partial class Plugin
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
                     var (u, linked, name) = await _api.CurrentTrackFull();
                     if (_likedKey != key) return;
+                    Log.Write($"liked: playing on Spotify's servers: {name ?? "-"} {u ?? "-"} (linked {linked ?? "-"}, status {_api.LastStatus})");
                     if (u != null && SpotifyApi.Same(name, title))
                     {
                         uris.Add(u);
@@ -255,7 +256,9 @@ internal sealed partial class Plugin
                 await WithGate(async () =>
                 {
                     if (_likedKey != key) return; // the song changed meanwhile
-                    if (liked != _liked) Log.Write($"liked: {title} = {(liked?.ToString() ?? "unknown")} ({uris.Count} version(s), status {_api.LastStatus})");
+                    if (liked != _liked || resolve)
+                        Log.Write($"liked: {title} = {(liked?.ToString() ?? "unknown")} ({uris.Count} version(s), status {_api.LastStatus}): " +
+                            string.Join(", ", uris.Select((u, i) => u.Replace("spotify:track:", "") + "=" + (flags != null && i < flags.Length ? (flags[i] ? "yes" : "no") : "?"))));
                     _likedUris = uris; _likedFlags = flags ?? Array.Empty<bool>(); _liked = liked;
                     foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 });
