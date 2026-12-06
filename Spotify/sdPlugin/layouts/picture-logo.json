@@ -18,7 +18,7 @@
       "rect": [
         12,
         10,
-        132,
+        154,
         22
       ],
       "font": {
@@ -35,7 +35,7 @@
       "rect": [
         12,
         32,
-        132,
+        154,
         20
       ],
       "font": {
@@ -226,8 +226,8 @@
       "key": "liked",
       "type": "pixmap",
       "rect": [
-        148,
-        12,
+        170,
+        34,
         18,
         18
       ],
@@ -241,7 +241,7 @@
       "rect": [
         28,
         32,
-        116,
+        138,
         20
       ],
       "font": {
@@ -266,6 +266,32 @@
       "value": "imgs/liked-check.svg",
       "opacity": 0,
       "zOrder": 17
+    },
+    {
+      "key": "likedRing",
+      "type": "pixmap",
+      "rect": [
+        0,
+        0,
+        200,
+        100
+      ],
+      "value": "imgs/liked-frame-panel.svg",
+      "opacity": 0,
+      "zOrder": 5
+    },
+    {
+      "key": "likedDot",
+      "type": "pixmap",
+      "rect": [
+        174,
+        38,
+        10,
+        10
+      ],
+      "value": "imgs/liked-dot.svg",
+      "opacity": 0,
+      "zOrder": 18
     }
   ]
 }

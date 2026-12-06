@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Drawing.Imaging;
 using System.Net.WebSockets;
 using System.Text;
@@ -424,13 +424,12 @@ internal sealed partial class Plugin
         _ = Task.Delay(1500).ContinueWith(_ => WithGate(() => _contexts.ContainsKey(c.Id) ? RenderDial(c) : Task.CompletedTask));
     }
 
-    private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off" : Str(c, "mediaStyle", "player") switch
-    {
-        "background" => "background",
-        "compact" => "compact",
-        "off" => "off",
-        _ => "player",
-    };
+    /// <summary>
+    /// What a media dial shows while something plays: "player" or "background" (Picture); "off" only for a System dial
+    /// without "Show what's playing". The Compact and Off styles are gone: dials set to them show the player.
+    /// </summary>
+    private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off"
+        : Str(c, "mediaStyle", "player") == "background" ? "background" : "player";
 
     /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
     private static bool InPanel(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey, "panel"));
@@ -481,7 +480,7 @@ internal sealed partial class Plugin
         var position = seeking ? c.SeekTarget : m.Position;
         int progress = m.HasTimeline ? (int)Math.Round(100 * position.TotalSeconds / m.Duration.TotalSeconds) : m.Live ? 100 : 0;
         var behind = seeking && m.Live ? (m.Duration > position ? m.Duration - position : TimeSpan.Zero) : m.BehindLive;
-        double timeOpacity = timeline ? (style == "compact" ? 0.7 : 1) : 0;
+        double timeOpacity = timeline ? 1 : 0;
 
         string line = m.Title;
         if (c.Overlay != null)
@@ -572,11 +571,6 @@ internal sealed partial class Plugin
                     ["value"] = panel ? PanelArt.Cut(VolumePanelSvg, VolumePanelRect, PluginDir) : VolumePanelSvg,
                     ["opacity"] = showVolume ? 1 : 0,
                 };
-                break;
-            default:
-                items["title"] = new() { ["value"] = m.Service is { } service && service.Id != "youtube" ? service.Name : AppName(app, exe) };
-                items["track"] = lineText;
-                items["icon"] = new() { ["value"] = art.IconUrl };
                 break;
         }
 

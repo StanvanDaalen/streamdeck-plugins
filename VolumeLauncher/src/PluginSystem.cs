@@ -431,7 +431,7 @@ internal sealed partial class Plugin
             ["limit"] = resolved != null && G.DeviceLimits.TryGetValue(resolved, out var max) ? (int)Math.Round(max * 100) : null,
             ["presetLevel"] = Preset(c),
             ["switchDevices"] = Str(c, "switchDevices", ""),
-            ["mediaStyle"] = Str(c, "mediaStyle", "player") is "background" or "compact" ? Str(c, "mediaStyle", "player") : "player",
+            ["mediaStyle"] = Str(c, "mediaStyle", "player") == "background" ? "background" : "player",
             [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,

@@ -614,8 +614,8 @@ internal sealed class Plugin
         return (Flag("accentPlay", "play"), Flag("accentTimeline", "timeline"), Flag("accentLogo", "logo"));
     }
 
-    /// <summary>The screen while Spotify runs: player (like the official dial), picture or compact.</summary>
-    private static string Look(Ctx c) => Str(c, "look") switch { "picture" => "picture", "compact" => "compact", _ => "player" };
+    /// <summary>The screen while Spotify runs: player (like the official dial) or picture. Compact (gone) shows the player.</summary>
+    private static string Look(Ctx c) => Str(c, "look") == "picture" ? "picture" : "player";
 
     private static bool PreferVolume(Ctx c) =>
         c.Settings["preferVolume"] is not JsonValue v || !v.TryGetValue(out bool b) || b; // default: rotate = volume
@@ -915,26 +915,25 @@ internal sealed class Plugin
     private const string LikedGreen = "#1ED760";
 
     /// <summary>
-    /// How a liked song shows (Look → Liked mark): a green ring around the cover (default), a badge on its corner,
-    /// a small dot, a check before the artist, the artist in green, or nothing. Styles without a cover use the badge
-    /// in the top right for ring and dot.
+    /// How a liked song shows (Look → Liked mark), in both styles:
+    /// ring: Player a green ring around the cover, Picture a green frame around the picture (the panel's shape in
+    /// Size Panel, the screen's edge in Full); badge and dot: Player on the cover's top corner, Picture top right
+    /// (below the small Spotify logo when that is on, so the title keeps its width); check before the artist;
+    /// artist in green; or nothing.
     /// </summary>
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
     {
         var mark = Str(c, "likedMark");
         if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "off")) mark = "ring";
-        bool cover = look is "player" or "compact";
-        if (!cover && mark is "ring" or "dot") mark = "badge";
-        string textKey = look == "compact" ? "track" : "artist";
+        const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
         var text = items.TryGetValue(textKey, out var t) ? (string?)t["value"] ?? "" : "";
 
         items["liked"] = new() { ["value"] = "imgs/liked-badge.svg", ["opacity"] = liked && mark == "badge" ? 1 : 0 };
-        if (cover)
-        {
-            items["likedRing"] = new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
-            items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
-        }
+        items["likedRing"] = look == "picture"
+            ? new() { ["value"] = PanelArt.IsPanel(Str(c, PanelArt.SettingKey)) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
+            : new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
+        items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
         bool check = liked && mark == "check";
         bool green = liked && mark == "artist";
         items["likedCheck"] = new() { ["opacity"] = check ? 1 : 0 };
@@ -1005,9 +1004,7 @@ internal sealed class Plugin
             // Colour is for the timeline; the volume bar is always white (grey when muted), like App Volume.
             ["volumeBar"] = new() { ["value"] = volume ?? 0, ["bar_fill_c"] = muted ? "#555555" : "#FFFFFF", ["opacity"] = showVolume ? 1 : 0 },
         };
-        if (look is "player" or "picture")
-            items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
-        if (look is "player" or "picture")
+        items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
         {
             items["shuffleIcon"] = new() { ["value"] = Icons.Get(s.Shuffle == true ? "shuffleOn" : "shuffleOff") };
             items["autoRepeatIcon"] = new()
@@ -1033,11 +1030,6 @@ internal sealed class Plugin
                 items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect), ["opacity"] = showVolume ? 1 : 0 };
                 items["title"] = new() { ["value"] = titleText };
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
-                break;
-            default:
-                items["icon"] = new() { ["value"] = "imgs/logo.svg" };
-                items["title"] = new() { ["value"] = "Spotify" };
-                items["track"] = new() { ["value"] = titleText };
                 break;
         }
         AddLikedMark(c, items, look, ApiOn && hasTrack && _liked == true);
