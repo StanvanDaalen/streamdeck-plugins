@@ -1,0 +1,12 @@
+{
+  "id": "gv-app-picture",
+  "items": [
+    { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
+    { "key": "icon", "type": "pixmap", "rect": [152, 12, 36, 36], "zOrder": 5 },
+    { "key": "name", "type": "text", "rect": [12, 10, 134, 22], "font": { "size": 16, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
+    { "key": "status", "type": "text", "rect": [12, 32, 134, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "zOrder": 12 },
+    { "key": "volumeIcon", "type": "pixmap", "rect": [12, 57, 20, 20], "zOrder": 20 },
+    { "key": "percent", "type": "text", "rect": [134, 57, 50, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 21 },
+    { "key": "progress", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [12, 83, 176, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 30 }
+  ]
+}

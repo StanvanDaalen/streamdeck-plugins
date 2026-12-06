@@ -23,6 +23,7 @@
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
   .hide { display: none !important; }
+  .side { margin-left: 6px; flex: none; }
   select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
@@ -101,8 +102,10 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="encOnly">
-  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
-    <button value="player">Player</button><button value="classic">Classic</button></div></div>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Picture</span><span>A picture of the active output across the screen, a glow in its colour with its icon, like the Picture style of the media dials</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
+    <button value="player">Player</button><button value="picture">Picture</button><button value="classic">Classic</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the picture gets its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div><div><span>All dials</span><span>Sets Size on every dial of your plugins at once; you can still change one dial afterwards</span></div></span></span></span><div class="seg" data-group="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div><button id="sizeAll" class="side" title="Set this size on every dial of your plugins">All dials</button></div>
   <div id="classicTitle" class="hide">
     <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
       <button value="app">Device</button><button value="custom">Custom text</button></div></div>
@@ -137,7 +140,7 @@
   </details>
 
   <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, title, names and icons of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
+  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, size, title, names and icons of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
@@ -261,8 +264,9 @@ function apply(p) {
 
 document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  send({ [s.dataset.group]: b.value });
+  send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+$('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
 for (const k of ['speakersName', 'headphonesName'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value.trim() }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
@@ -286,7 +290,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: 'Reset pressing and touch to the suggested settings? The volume step goes back to 5% for all Scarlett dials.',
-  look: 'Reset the style, title, names and icons to the suggested settings?',
+  look: 'Reset the style, size, title, names and icons to the suggested settings?',
   all: 'Reset all settings to the suggested defaults? The volume step goes back to 5% for all Scarlett dials. The Focusrite settings stay.',
 };
 let resetWhat = null;

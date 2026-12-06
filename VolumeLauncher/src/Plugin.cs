@@ -323,10 +323,13 @@ internal sealed partial class Plugin
     /// <summary>
     /// App Volume while the app plays nothing, built like the media dials and the PS5 dial: logo, name and
     /// status on top, then "Volume" with the level and a volume bar. The Classic style keeps the old look.
+    /// With Not playing → Picture the dial keeps a picture while nothing plays: the app's colours as a soft wash behind
+    /// the text and its logo at the top right, so it does not jump back to the player look between songs.
     /// </summary>
     private async Task RenderIdle(Ctx c)
     {
-        const string layout = "layouts/app-player.json";
+        bool picture = IdleStyle(c) == "picture";
+        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
@@ -352,14 +355,15 @@ internal sealed partial class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
-            ["base"] = Base(c),
             ["icon"] = new() { ["value"] = art.IconUrl },
             ["name"] = new() { ["value"] = name },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
-            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
+            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
         };
+        if (picture) items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl };
+        else items["base"] = Base(c);
         var payload = new JsonObject();
         foreach (var (key, value) in items)
         {
@@ -432,6 +436,14 @@ internal sealed partial class Plugin
     /// </summary>
     private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off"
         : Str(c, "mediaStyle", "player") == "background" ? "background" : "player";
+
+    /// <summary>What an App Volume dial shows while its app plays nothing: "player", "picture" or "classic".
+    /// Without a choice it follows Playing: Picture there gives a picture here too.</summary>
+    private static string IdleStyle(Ctx c) => Str(c, "idleStyle", "") switch
+    {
+        var s when s is "player" or "picture" or "classic" => s,
+        _ => Str(c, "mediaStyle", "player") == "background" ? "picture" : "player",
+    };
 
     /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
     private static bool InPanel(Ctx c) => DialSize.IsPanel(c.Settings);
@@ -1338,7 +1350,7 @@ internal sealed partial class Plugin
         if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
-        if (c.Action == AppAction && Str(c, "idleStyle", "player") == "player" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
+        if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
         string title, value;
         int bar;
         string titleColor = Standard, barColor = Standard;
@@ -1575,7 +1587,7 @@ internal sealed partial class Plugin
                 ["display"] = Str(c, "display", "icon"),
                 [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
                 ["mediaStyle"] = MediaStyle(c),
-                ["idleStyle"] = Str(c, "idleStyle", "player"),
+                ["idleStyle"] = IdleStyle(c),
                 ["accentPlay"] = Indicators(c).Play,
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,
