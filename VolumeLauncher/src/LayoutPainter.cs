@@ -125,6 +125,9 @@ internal static class LayoutPainter
     private static void Bar(Graphics g, JsonObject it, RectangleF r, float opacity)
     {
         float h = (float)(Num(it["bar_h"]) ?? r.Height);
+        // Stream Deck draws the rounded bar (subtype 4, "groove") half as thick as bar_h, in the middle of its item:
+        // measured on the touch strip, an 8 px bar_h shows as about 4 px with room above and below.
+        if ((Num(it["subtype"]) ?? 0) == 4) h /= 2;
         var track = new RectangleF(r.X, r.Y + (r.Height - h) / 2, r.Width, h);
         double min = Num(it["range"]?["min"]) ?? 0, max = Num(it["range"]?["max"]) ?? 100;
         double value = Num(it["value"]) ?? 0;

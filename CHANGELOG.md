@@ -31,6 +31,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look window, the previews draw the bar (volume, timeline) as thin as Stream Deck does, with the same room above the edge, instead of a bar twice as thick that touched the color ring.
 - **Better Spotify Dial**: Look window, the Liked mark pictures: *Badge* is a check in a green circle (not a heart), the dot sits inside the cover, and the check before the artist is in a circle.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Color ring *Off* now takes the ring away; it stayed on the dial.
 

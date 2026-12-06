@@ -3,7 +3,7 @@
   "Name": "Console for OBS",
   "Author": "Stan",
   "Description": "Hear your console (PlayStation, Xbox, Switch or another one) through OBS and a capture card: control the volume from a dial and see whether the console is on.",
-  "Version": "1.4.5.0",
+  "Version": "1.4.6.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Console for OBS",
