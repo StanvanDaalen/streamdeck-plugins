@@ -23,11 +23,17 @@
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
   .hide { display: none !important; }
+  .side { margin-left: 6px; flex: none; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
-  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
-  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
-  .file input { display: none; }
-  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  /* Icon and logo: a small picture of what the dial shows, and a dropdown (devicepick.js). */
+  .slot { flex: 1; min-width: 0; display: flex; }
+  .pickimg { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .pickimg .thumb { flex: none; width: 24px; height: 24px; border-radius: 4px; background: #1a1a1a; box-shadow: 0 0 0 1px #4a4a4a; object-fit: contain; }
+  .pickimg .thumb:not([src]) { content: ''; }
+  .pickimg select { flex: 1; min-width: 0; }
+  .pickimg.bad select { color: #ffb020; }
   #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
   .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
@@ -61,10 +67,16 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -76,14 +88,14 @@
 <body>
   <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="encOnly">
-  <div class="grp">Turning <small>step: all dials</small></div>
+  <div class="grp">Turn the dial <small>step: all dials</small></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Windows volume</span>
     <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   </div>
   </div>
 
-  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info" tabindex="0">i<span class="tip"><div><span>Switch</span><span>Speakers ↔ headphones</span></div><div><span>Mute</span><span>The Windows volume</span></div><div><span>Double-click</span><span>Set to Nothing and a click switches at once</span></div></span></span></div>
+  <div class="grp"><span id="pressTitle">Press the dial</span><span class="info" tabindex="0">i<span class="tip"><div><span>Switch</span><span>Speakers ↔ headphones</span></div><div><span>Mute</span><span>The Windows volume</span></div><div><span>Double-click</span><span>Set to Nothing and a click switches at once</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="press1">Click</label><select id="press1" class="gesture"></select></div>
   <div class="row"><label for="press2">Double-click</label><select id="press2" class="gesture"></select></div>
@@ -91,58 +103,57 @@
   </div>
 
   <div class="encOnly">
-  <div class="grp">Touch screen</div>
+  <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
   </div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="controls" title="Pressing and touch of this dial or key, plus the volume step (all dials)">Reset controls</button></div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="encOnly">
-  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
-    <button value="player">Player</button><button value="classic">Classic</button></div></div>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>The active output across the screen: its icon or your logo, large at the right, in a glow</span></div><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
+    <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
+  <div class="row pictureOnly"><span class="lbl">Shows<span class="info" tabindex="0">i<span class="tip"><div><span>Active</span><span>Only the output in use</span></div><div><span>Side by side</span><span>Headphones left, speakers right; the one in use is bright. Tap a side to switch to it</span></div><div><span>Tiles</span><span>The two as large squares with their names. Turning the dial slides them up and shows the volume below. Tap a tile to switch to it</span></div></span></span></span><div class="seg" data-group="pictureLayout">
+    <button value="one">Active</button><button value="both">Side by side</button><button value="tiles">Tiles</button></div></div>
+  <div class="row pictureOnly"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow behind the icon or logo of the Picture style: none, white, Scarlett red or a color you pick.</span></span></span><div class="seg" data-group="glow">
+    <button value="off">Off</button><button value="white">White</button><button value="#E4002B">Red</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
+  <div class="row sub pictureOnly" id="glowLevelRow"><span class="lbl">Strength</span><div class="seg" data-group="glowLevel">
+    <button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the picture gets its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
   <div id="classicTitle" class="hide">
     <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
       <button value="app">Device</button><button value="custom">Custom text</button></div></div>
     <div class="row sub hide" id="customTitleRow"><label for="customTitle">Custom title</label><input type="text" id="customTitle" placeholder="e.g. Audio"></div>
   </div>
-  <div class="grp">Speakers</div>
+  </div>
+  <div class="grp">Speakers<span class="info" tabindex="0">i<span class="tip"><div><span>Name</span><span>Shown as the title, with Speakers below it; empty: Speakers</span></div><div><span>Icon</span><span>The default speakers, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo (Yamaha, Beyerdynamic, …) in white in the Picture style, instead of the large icon. PNG, SVG or WebP with a transparent background</span></div></span></span></div>
   <div class="grpbody">
-  <div class="row"><label for="speakersName">Name</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
-  <div class="row iconRow"><span class="lbl">Icon</span><div class="file">
-    <span id="iconSpeakersName">Default</span>
-    <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button>
-    <input type="file" id="iconSpeakersFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
+  <div class="row encOnly"><label for="speakersName">Name</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
+  <div class="row"><span class="lbl">Icon</span><span class="slot" data-pick="iconSpeakers" data-kind="icon" data-label="Speakers"></span></div>
+  <div class="row encOnly pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoSpeakers" data-kind="logo"></span></div>
   </div>
   <div class="grp">Headphones</div>
   <div class="grpbody">
-  <div class="row"><label for="headphonesName">Name</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
-  <div class="row iconRow"><span class="lbl">Icon</span><div class="file">
-    <span id="iconHeadphonesName">Default</span>
-    <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button>
-    <input type="file" id="iconHeadphonesFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
-  </div>
-  </div>
-  <div class="keyOnly">
-  <div class="row"><span class="lbl">Speakers icon</span><div class="file">
-    <span id="iconSpeakersName2">Default</span>
-    <button data-lib="iconSpeakers">Library</button><label class="btn" for="iconSpeakersFile">File</label><button data-clear="iconSpeakers">Clear</button></div></div>
-  <div class="row"><span class="lbl">Headphones icon</span><div class="file">
-    <span id="iconHeadphonesName2">Default</span>
-    <button data-lib="iconHeadphones">Library</button><label class="btn" for="iconHeadphonesFile">File</label><button data-clear="iconHeadphones">Clear</button></div></div>
+  <div class="row encOnly"><label for="headphonesName">Name</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
+  <div class="row"><span class="lbl">Icon</span><span class="slot" data-pick="iconHeadphones" data-kind="icon" data-label="Headphones"></span></div>
+  <div class="row encOnly pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoHeadphones" data-kind="logo"></span></div>
   </div>
   <div id="libPanel" class="hide"></div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="Style, size, title, names, icons and logos of this dial or key">Reset look</button></div>
   </details>
 
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing and touch of this dial or key, plus the volume step (all dials)</span></div><div><span>Look</span><span>Style, title, names and icons of this dial or key</span></div><div><span>All</span><span>Both; the Focusrite settings stay</span></div></span></span></div>
+  <div class="dialReset" id="secDefaults">
+  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>Both; the Focusrite settings stay</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
   <details class="section" id="secFocusrite"><summary><span class="sumTitle">Focusrite<span class="info up" tabindex="0">i<span class="tip"><div><span>Mixes</span><span>The Focusrite Control 2 mix routed to the speaker output and to the headphone output</span></div><div><span>Focusrite</span><span>What happens when Focusrite Control 2 is closed and you switch</span></div><div><span>All</span><span>These settings apply to every Scarlett dial and key</span></div></span></span></span><span class="sumState" id="focusriteSummary">· …</span></summary>
   <div class="row"><span class="lbl">Status</span><span id="status" class="status">Connecting…</span></div>
@@ -164,19 +175,14 @@
   </details>
   </details>
 
+<script src="iconlib.js"></script>
+<script src="devicepick.js"></script>
 <script>
 let ws, uuid, actionId = '', focusriteToggled = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
-const filePath = v => {
-  const raw = v.replace(/^C:\\fakepath\\/, '');
-  let decoded = raw;
-  try { decoded = decodeURIComponent(raw); } catch {}
-  return decoded.replace(/\//g, '\\');
-};
-const baseName = p => p.split('\\').pop();
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -186,39 +192,16 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
-    if (m.payload.iconLibrary) { packs = m.payload.iconLibrary; deliverLibrary(); } else apply(m.payload);
+    if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
   };
 }
 
-let packs = null, libTarget = '', libWindow = null, libSource = null, libTimer = 0;
-function deliverLibrary() {
-  if (libSource && packs)
-    libSource.postMessage({ type: 'packs', packs, label: libTarget === 'iconSpeakers' ? 'Speakers' : 'Headphones' }, '*');
-}
-function closeLibrary() {
-  clearTimeout(libTimer);
-  try { if (libWindow) libWindow.close(); } catch {}
-  libWindow = libSource = null;
-  $('libPanel').innerHTML = '';
-  $('libPanel').classList.add('hide');
-}
-function openLibrary(target) {
-  closeLibrary();
-  libTarget = target;
-  if (!packs) send({ iconLib: true });
-  try { libWindow = window.open('icons.html', 'scarlettIconLibrary', 'width=640,height=720'); } catch { libWindow = null; }
-  // No answer from a pop-up means it was blocked: show the same page inside the menu instead.
-  libTimer = setTimeout(() => {
-    if (libSource) return;
-    $('libPanel').innerHTML = '<iframe src="icons.html"></iframe>';
-    $('libPanel').classList.remove('hide');
-  }, 1500);
-}
-window.addEventListener('message', e => {
-  const d = e.data || {};
-  if (d.type === 'ready') { clearTimeout(libTimer); libSource = e.source; deliverLibrary(); }
-  else if (d.type === 'pick') { send({ [libTarget]: d.path }); closeLibrary(); }
-  else if (d.type === 'close') closeLibrary();
+// Icon and logo fields: a picture and a dropdown each.
+const PICKS = ['iconSpeakers', 'iconHeadphones', 'logoSpeakers', 'logoHeadphones'];
+document.querySelectorAll('.slot[data-pick]').forEach(slot => {
+  const key = slot.dataset.pick;
+  slot.innerHTML = DevicePick.html('pick-' + key, slot.dataset.kind);
+  DevicePick.wire('pick-' + key, slot.dataset.kind, path => send({ [key]: path }), send, slot.dataset.label);
 });
 
 const GESTURES = [['switch', 'Switch'], ['speakers', 'Speakers'], ['headphones', 'Headphones'], ['mute', 'Mute'], ['none', 'Nothing']];
@@ -232,8 +215,7 @@ function apply(p) {
   const sw = !!p.switchAction;
   for (const id of ['secControls', 'secLook', 'secDefaults']) $(id).classList.toggle('hide', !sw);
   document.querySelectorAll('.encOnly').forEach(el => el.classList.toggle('hide', !p.encoder));
-  document.querySelectorAll('.keyOnly').forEach(el => el.classList.toggle('hide', !!p.encoder));
-  $('pressTitle').textContent = p.encoder ? 'Pressing the dial' : 'Pressing';
+  $('pressTitle').textContent = p.encoder ? 'Press the dial' : 'Press the key';
   $('secControls').classList.toggle('first', sw);
   $('secFocusrite').classList.toggle('first', !sw);
   for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) $(k).value = p[k];
@@ -251,8 +233,12 @@ function apply(p) {
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['speakersName', 'headphonesName', 'customTitle'])
     if (document.activeElement !== $(k)) $(k).value = p[k] || '';
-  for (const k of ['iconSpeakers', 'iconHeadphones'])
-    $(k + 'Name').textContent = $(k + 'Name2').textContent = p[k] ? baseName(p[k]) : 'Default';
+  const ownGlow = p.glow && p.glow.startsWith('#') && p.glow.toUpperCase() !== '#E4002B';
+  $('glowColor').classList.toggle('on', !!ownGlow);
+  if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+  document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', !p.encoder || p.look !== 'picture'));
+  $('glowLevelRow').classList.toggle('hide', !p.encoder || p.look !== 'picture' || p.glow === 'off');
+  for (const k of PICKS) DevicePick.show('pick-' + k, p[k], p[k + 'Thumb']);
   for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
     if (document.activeElement !== $(k)) $(k).value = String(p[k]);
   if (document.activeElement !== $('midiPort')) $('midiPort').value = p.midiPort;
@@ -261,8 +247,10 @@ function apply(p) {
 
 document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  send({ [s.dataset.group]: b.value });
+  send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+$('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
+$('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 for (const k of ['speakersName', 'headphonesName'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value.trim() }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
@@ -270,10 +258,6 @@ for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
   $(k).addEventListener('change', () => send({ [k]: Number($(k).value) }));
 $('midiPort').addEventListener('change', () => send({ midiPort: $('midiPort').value }));
 $('reapply').addEventListener('click', () => send({ reapply: true }));
-document.querySelectorAll('[data-lib]').forEach(b => b.addEventListener('click', () => openLibrary(b.dataset.lib)));
-document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => send({ [b.dataset.clear]: '' })));
-for (const k of ['iconSpeakers', 'iconHeadphones'])
-  $(k + 'File').addEventListener('change', e => { if (e.target.value) send({ [k]: filePath(e.target.value) }); e.target.value = ''; });
 $('secFocusrite').querySelector('summary').addEventListener('click', () => { focusriteToggled = true; });
 
 // Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
@@ -286,7 +270,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: 'Reset pressing and touch to the suggested settings? The volume step goes back to 5% for all Scarlett dials.',
-  look: 'Reset the style, title, names and icons to the suggested settings?',
+  look: 'Reset the style, glow, size, title, names, icons and logos to the suggested settings?',
   all: 'Reset all settings to the suggested defaults? The volume step goes back to 5% for all Scarlett dials. The Focusrite settings stay.',
 };
 let resetWhat = null;
@@ -294,6 +278,8 @@ function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = RESET_QUESTIONS[what] ?? '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 for (const b of document.querySelectorAll('button.reset'))

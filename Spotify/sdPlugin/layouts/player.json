@@ -1,6 +1,7 @@
 {
   "id": "stan-spotify-player",
   "items": [
+    { "key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "imgs/black.svg", "opacity": 0, "zOrder": 0 },
     {
       "key": "artwork",
       "type": "pixmap",
@@ -203,7 +204,6 @@
         200,
         100
       ],
-      "background": "black",
       "value": "imgs/notrunning.svg",
       "opacity": 1,
       "zOrder": 100

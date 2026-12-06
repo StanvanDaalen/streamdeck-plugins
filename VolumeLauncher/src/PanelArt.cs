@@ -1,0 +1,216 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace GameVolume;
+
+/// <summary>
+/// "Size: Panel | Full" in a dial's Look settings. Panel keeps the dial inside the dark rounded panel each dial
+/// has on the touch-strip background (x 6–194, y 8–92 of the 200x100 screen, corners of 6 px): a picture that
+/// would fill the whole screen (album cover, app background, "not running" cover) is cut to that rounded panel,
+/// so the background's frame stays visible around it. Full uses the whole screen, as before.
+/// Shared by Volume &amp; Launcher, Better Spotify Dial and PlayStation 5 for OBS (linked into their projects).
+/// </summary>
+internal static class PanelArt
+{
+    public const string SettingKey = "size";
+    public const float X = 6, Y = 8, W = 188, H = 84, Radius = 6;
+
+    /// <summary>Panel unless the dial was set to Full.</summary>
+    public static bool IsPanel(string? size) => size != "full";
+
+    private static readonly Dictionary<string, string> Cache = new();
+
+    /// <summary>
+    /// The picture for a layout item at <paramref name="item"/> (in screen pixels), cut to the panel.
+    /// <paramref name="fill"/> paints under the picture first (black for a cover whose layout used a black
+    /// background). Accepts a data URL (PNG, JPEG, SVG) or a file path relative to <paramref name="baseDir"/>.
+    /// Returns the original value when it cannot be read.
+    /// </summary>
+    public static string? Cut(string? image, Rectangle item, string baseDir, Color? fill = null)
+    {
+        if (image == null && fill == null) return null;
+        var key = $"{item}|{fill?.ToArgb()}|{image}";
+        lock (Cache)
+            if (Cache.TryGetValue(key, out var hit)) return hit;
+        string? result;
+        try { result = Render(image, item, baseDir, fill); }
+        catch (Exception e) { Log($"panel art: {e.Message}"); result = image; }
+        lock (Cache)
+        {
+            if (Cache.Count > 48) Cache.Clear(); // covers change with every song: keep only recent ones
+            Cache[key] = result ?? "";
+        }
+        return result;
+    }
+
+    /// <summary>The same picture on the whole item, with <paramref name="fill"/> under it (Full size).</summary>
+    public static string? Flatten(string? image, Rectangle item, string baseDir, Color fill)
+    {
+        var key = $"flat|{item}|{fill.ToArgb()}|{image}";
+        lock (Cache)
+            if (Cache.TryGetValue(key, out var hit)) return hit;
+        string? result;
+        try { result = Render(image, item, baseDir, fill, cut: false); }
+        catch (Exception e) { Log($"panel art: {e.Message}"); result = image; }
+        lock (Cache) Cache[key] = result ?? "";
+        return result;
+    }
+
+    private static string? Render(string? image, Rectangle item, string baseDir, Color? fill, bool cut = true)
+    {
+        using var src = image == null ? null : Load(image, item, baseDir);
+        if (image != null && src == null) return image;
+        const int scale = 2; // a little sharper corners; Stream Deck scales it to the item
+        int w = item.Width * scale, h = item.Height * scale;
+        using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (fill is { } f) g.Clear(f);
+            if (src != null) g.DrawImage(src, new Rectangle(0, 0, w, h));
+        }
+        if (cut) Mask(bmp, item, scale);
+        using var ms = new MemoryStream();
+        bmp.Save(ms, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    /// <summary>Makes everything outside the rounded panel transparent (smooth edge).</summary>
+    private static void Mask(Bitmap bmp, Rectangle item, int scale)
+    {
+        int w = bmp.Width, h = bmp.Height;
+        using var mask = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(mask))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(Color.Transparent);
+            using var path = Rounded(new RectangleF((X - item.X) * scale, (Y - item.Y) * scale, W * scale, H * scale), Radius * scale);
+            g.FillPath(Brushes.White, path);
+        }
+        var rect = new Rectangle(0, 0, w, h);
+        var pd = bmp.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+        var md = mask.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var px = new int[w * h];
+            var mk = new int[w * h];
+            Marshal.Copy(pd.Scan0, px, 0, px.Length);
+            Marshal.Copy(md.Scan0, mk, 0, mk.Length);
+            for (int i = 0; i < px.Length; i++)
+            {
+                uint m = (uint)mk[i] >> 24;
+                if (m == 255) continue;
+                uint p = (uint)px[i];
+                uint a = (p >> 24) * m / 255;
+                px[i] = (int)((a << 24) | (p & 0xFFFFFF));
+            }
+            Marshal.Copy(px, 0, pd.Scan0, px.Length);
+        }
+        finally { bmp.UnlockBits(pd); mask.UnlockBits(md); }
+    }
+
+    public static GraphicsPath Rounded(RectangleF r, float radius)
+    {
+        var d = radius * 2;
+        var p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    private static Bitmap? Load(string image, Rectangle item, string baseDir)
+    {
+        int w = item.Width * 2, h = item.Height * 2;
+        if (image.StartsWith("data:", StringComparison.Ordinal))
+        {
+            int comma = image.IndexOf(',');
+            if (comma < 0) return null;
+            var head = image[..comma];
+            var body = image[(comma + 1)..];
+            if (head.Contains("svg", StringComparison.OrdinalIgnoreCase))
+            {
+                var text = head.EndsWith(";base64", StringComparison.OrdinalIgnoreCase)
+                    ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(body))
+                    : Uri.UnescapeDataString(body);
+                return Svg.SvgDocument.FromSvg<Svg.SvgDocument>(text).Draw(w, h);
+            }
+            using var ms = new MemoryStream(Convert.FromBase64String(body));
+            using var b = new Bitmap(ms);
+            return new Bitmap(b);
+        }
+        var path = Path.IsPathRooted(image) ? image : Path.Combine(baseDir, image);
+        if (!File.Exists(path)) return null;
+        if (path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+            return Svg.SvgDocument.Open<Svg.SvgDocument>(path).Draw(w, h);
+        using (var b = new Bitmap(path)) return new Bitmap(b);
+    }
+
+    private static readonly Dictionary<string, (DateTime At, Bitmap? Seam)> Seams = new();
+
+    /// <summary>
+    /// The piece of your touch strip background between the first two dials (x 188-212 of 800): the right edge of one
+    /// panel, the rim between the dials and the left edge of the next, 24x100. Drawn between two tiles on one dial, it
+    /// makes one panel look like two, as Discord Control does. Taken from the profile that holds an action whose UUID
+    /// starts with <paramref name="actionPrefix"/>; looked up again every minute; null without a background.
+    /// </summary>
+    public static Bitmap? Seam(string actionPrefix)
+    {
+        lock (Seams)
+        {
+            if (Seams.TryGetValue(actionPrefix, out var known) && DateTime.UtcNow - known.At < TimeSpan.FromMinutes(1)) return known.Seam;
+            Bitmap? seam = known.Seam;
+            try
+            {
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "ProfilesV3");
+                foreach (var profile in Directory.Exists(root) ? Directory.GetDirectories(root, "*.sdProfile") : Array.Empty<string>())
+                {
+                    var manifest = Path.Combine(profile, "manifest.json");
+                    if (!File.Exists(manifest)) continue;
+                    if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))?["Backgrounds"]?["Encoder"]?.GetValue<string>() is not { Length: > 0 } rel) continue;
+                    var pages = Path.Combine(profile, "Profiles");
+                    if (!Directory.Exists(pages) || !Directory.GetFiles(pages, "manifest.json", SearchOption.AllDirectories)
+                        .Any(f => File.ReadAllText(f).Contains(actionPrefix))) continue;
+                    var file = Path.Combine(profile, rel.Replace('/', Path.DirectorySeparatorChar));
+                    if (!File.Exists(file)) continue;
+                    using var original = new Bitmap(new MemoryStream(File.ReadAllBytes(file)));
+                    var piece = new Bitmap(24, 100, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(piece))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        float sx = original.Width / 800f, sy = original.Height / 100f;
+                        g.DrawImage(original, new Rectangle(0, 0, 24, 100), new RectangleF(188 * sx, 0, 24 * sx, 100 * sy), GraphicsUnit.Pixel);
+                    }
+                    seam = piece;
+                    break;
+                }
+            }
+            catch (Exception e) { Log("seam: " + e.Message); }
+            Seams[actionPrefix] = (DateTime.UtcNow, seam);
+            return seam;
+        }
+    }
+
+    /// <summary>Set by the plugin that links this file, so problems end up in its own log.</summary>
+    public static Action<string> Log { get; set; } = _ => { };
+
+    /// <summary>For checking without a Stream Deck: the dial on a copy of the touch-strip background.</summary>
+    public static Bitmap OnStrip(Bitmap dial, Bitmap? strip)
+    {
+        var sheet = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(sheet);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.Clear(Color.FromArgb(20, 20, 20));
+        if (strip != null) g.DrawImage(strip, new Rectangle(0, 0, 200, 100), new Rectangle(0, 0, 200, 100), GraphicsUnit.Pixel);
+        g.DrawImage(dial, new Rectangle(0, 0, 200, 100));
+        return sheet;
+    }
+}

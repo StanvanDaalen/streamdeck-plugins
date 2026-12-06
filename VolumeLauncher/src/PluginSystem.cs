@@ -96,6 +96,7 @@ internal sealed partial class Plugin
 
     private async Task RotateSystem(Ctx c, int ticks, bool pressed)
     {
+        if (TilesShown(c) && !(pressed && !Feature(c, "featureMic") && MediaFor(c) is { CanSeek: true })) RaiseTiles(c);
         if (pressed && Feature(c, "featureMic"))
         {
             var mic = SystemAudio.Microphone();
@@ -224,7 +225,6 @@ internal sealed partial class Plugin
         var level = SystemAudio.Level(DeviceId(c));
         int volume = (int)Math.Round((level?.Volume ?? 0f) * 100f);
         bool muted = level?.Muted ?? false;
-        var name = device?.Name ?? "No output";
         var deviceIcon = Icons.Get(device?.Headphones == true ? "headphones" : "speakers");
         string? overlay = null;
         if (c.Overlay != null)
@@ -240,35 +240,215 @@ internal sealed partial class Plugin
             return;
         }
 
-        const string layout = "layouts/system-player.json";
+        var style = SystemStyle(c);
+        bool split = style == "picture" && DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"));
+        bool tiles = style == "picture" && DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one"));
+        var layout = style switch
+        {
+            "classic" => "layouts/icon.json",
+            "picture" => tiles ? "layouts/device-tiles.json" : split ? "layouts/device-split.json" : "layouts/app-picture.json",
+            _ => "layouts/system-player.json",
+        };
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
-        var items = new Dictionary<string, JsonObject>
+
+        // The same device look as Scarlett Switch: your own name (with the kind below it), icon and logo.
+        var own = device == null ? null : G.DeviceNames.GetValueOrDefault(device.Id);
+        bool hp = device?.Headphones == true;
+        var (title, second) = DeviceTitle(device);
+        var status = overlay ?? (Feature(c, "showAdapter") ? second : "");
+        var percent = level == null ? "—" : muted ? "Mute" : $"{volume}%";
+        var mic = micShown ? SystemAudio.Microphone() : null;
+        int micLevel = mic == null ? 0 : (int)Math.Round(mic.Value.Volume * 100f);
+        string? micIcon = mic == null ? null : Icons.Get(mic.Value.Muted ? "micOff" : "mic");
+        var micStatus = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "";
+        var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), null);
+        var glowLevel = PictureArt.Level(Str(c, PictureArt.GlowLevelKey, "medium"));
+        Dictionary<string, JsonObject> items;
+
+        if (style == "classic")
         {
-            ["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = device == null ? 0.4 : 1 },
-            ["name"] = new() { ["value"] = name },
-            ["status"] = new() { ["value"] = overlay ?? (Feature(c, "showAdapter") ? device?.Adapter ?? "" : "") },
-            ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
-            ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
-            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
-        };
-        if (micShown && SystemAudio.Microphone() is { } mic)
+            items = new()
+            {
+                ["base"] = Base(c),
+                ["icon"] = new() { ["value"] = micIcon ?? DeviceLook.ClassicArt(_art, hp, device != null, own?.Icon).IconUrl },
+                ["title"] = new() { ["value"] = mic != null ? "Microphone" : overlay ?? title, ["color"] = device != null || mic != null ? Standard : Dim },
+                ["value"] = new() { ["value"] = mic is { } m0 ? (m0.Muted ? "Mute" : $"{micLevel}%") : percent, ["color"] = Standard },
+                ["indicator"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard },
+            };
+        }
+        else if (tiles)
         {
-            // Pressed turn: the same screen, for the microphone.
-            int micLevel = (int)Math.Round(mic.Volume * 100f);
-            var micIcon = Icons.Get(mic.Muted ? "micOff" : "mic");
-            items["icon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
-            items["name"] = new() { ["value"] = "Microphone" };
-            items["status"] = new() { ["value"] = Feature(c, "showAdapter") ? SystemAudio.MicrophoneDevice()?.Adapter ?? "" : "" };
-            items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
-            items["percent"] = new() { ["value"] = mic.Muted ? "Mute" : $"{micLevel}%", ["color"] = mic.Muted ? "#8C8C8C" : Standard };
-            items["progress"] = new() { ["value"] = micLevel, ["bar_fill_c"] = Standard, ["opacity"] = mic.Muted ? 0.3 : 0.8 };
+            // Like Scarlett Switch's Tiles: two tiles like Discord Control's, which slide up while the dial turns.
+            var activeId = SystemAudio.DefaultId();
+            var (left, right) = SplitDevices(c, activeId);
+            DeviceLook.SideInfo Side(OutputDevice? d, bool kind) => d == null ? new DeviceLook.SideInfo(kind, null, null)
+                : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
+            int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
+            // Your name (else Windows'), or on the active tile for a moment what just happened (→ device, Limit 60%).
+            string Name(OutputDevice? d, int i, bool kind) => i == active && overlay != null ? overlay : d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
+            var backdrop = DeviceLook.Tiles(_art, "system", Side(left, true), Side(right, false), Name(left, 0, true), Name(right, 1, false),
+                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? PanelArt.Seam("com.stan.gamevolume.") : null);
+            bool shown = c.Up >= 1;
+            items = new()
+            {
+                ["backdrop"] = new() { ["value"] = backdrop },
+                ["volumeIcon"] = new() { ["value"] = micIcon ?? Icons.Volume(volume, muted), ["opacity"] = !shown ? 0 : level == null && mic == null ? 0.4 : 1 },
+                ["volumeLevel"] = new() { ["value"] = mic is { } m2 ? (m2.Muted ? "Mute" : $"{micLevel}%") : percent, ["opacity"] = shown ? 1 : 0 },
+                ["volumeBar"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard, ["opacity"] = shown ? 1 : 0 },
+            };
+        }
+        else if (split)
+        {
+            // Headphones left, speakers right: the one in use bright, in the glow. Tapping a side switches to it.
+            var activeId = SystemAudio.DefaultId();
+            var (left, right) = SplitDevices(c, activeId);
+            DeviceLook.SideInfo? Side(OutputDevice? d) => d == null ? null
+                : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
+            int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
+            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel, !InPanel(c));
+            items = new() { ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop } };
+            foreach (var (side, d, i, kind) in new[] { ("left", left, 0, true), ("right", right, 1, false) })
+            {
+                // One line under the icon: your name (else Windows'), or for a moment what just happened (→ device, Limit 60%).
+                var n = d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
+                items[side + "Name"] = new() { ["value"] = i == active && overlay != null ? overlay : n, ["color"] = i == active ? Standard : "#8C8C8C" };
+            }
+            items["volumeIcon"] = new() { ["value"] = micIcon ?? Icons.Volume(volume, muted), ["opacity"] = level == null && mic == null ? 0.4 : 1 };
+            items["volumeLevel"] = new() { ["value"] = mic is { } m1 ? (m1.Muted ? "Mute" : $"{micLevel}%") : percent };
+            items["volumeBar"] = new() { ["value"] = mic != null ? micLevel : level == null ? 0 : volume, ["bar_fill_c"] = (mic?.Muted ?? muted) ? MutedBar : Standard };
+        }
+        else
+        {
+            bool picture = style == "picture";
+            items = new()
+            {
+                ["base"] = Base(c),
+                ["icon"] = new() { ["value"] = DeviceLook.Cover(_art, hp, device != null, own?.Icon) },
+                ["name"] = new() { ["value"] = title },
+                ["status"] = new() { ["value"] = status },
+                ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
+                ["percent"] = new() { ["value"] = percent, ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
+                ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
+            };
+            if (picture)
+            {
+                // Like Scarlett Switch's Picture: the device's icon large and faint at the right, or your logo, in the chosen glow.
+                var backdrop = DeviceLook.Picture(_art, "system", hp, own?.Icon, own?.Logo, glow, device == null, glowLevel);
+                items.Remove("base");
+                items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+                items["icon"] = new() { ["value"] = "", ["opacity"] = 0 };
+            }
+            if (mic is { } m)
+            {
+                // Pressed turn: the same screen, for the microphone.
+                items["icon"] = new() { ["value"] = micIcon, ["opacity"] = picture ? 0 : 1 };
+                items["name"] = new() { ["value"] = "Microphone" };
+                items["status"] = new() { ["value"] = micStatus };
+                items["volumeIcon"] = new() { ["value"] = micIcon, ["opacity"] = 1 };
+                items["percent"] = new() { ["value"] = m.Muted ? "Mute" : $"{micLevel}%", ["color"] = m.Muted ? "#8C8C8C" : Standard };
+                items["progress"] = new() { ["value"] = micLevel, ["bar_fill_c"] = Standard, ["opacity"] = m.Muted ? 0.3 : 0.8 };
+            }
         }
         await SendChanged(c, items);
     }
+
+    /// <summary>System Volume with Picture → Tiles, showing the devices (not something that plays).</summary>
+    private bool TilesShown(Ctx c) => c.Action == SystemAction && c.Encoder && c.Preview == null && SystemStyle(c) == "picture"
+        && DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one")) && MediaFor(c) == null;
+
+    private static readonly TimeSpan TilesUp = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>Turning: the tiles slide up (when not up already) and stay up until a moment after the last turn.</summary>
+    private void RaiseTiles(Ctx c)
+    {
+        c.UpUntil = DateTime.UtcNow + TilesUp;
+        if (c.UpTarget < 1) SlideTiles(c, 1);
+        var until = c.UpUntil;
+        _ = Task.Delay(TilesUp + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>
+        {
+            if (_contexts.ContainsKey(c.Id) && c.UpUntil == until) SlideTiles(c, 0);
+            return Task.CompletedTask;
+        }));
+    }
+
+    /// <summary>The slide itself: a few frames, each one a new picture.</summary>
+    private void SlideTiles(Ctx c, float target)
+    {
+        int seq = ++c.UpSeq;
+        c.UpTarget = target;
+        float from = c.Up;
+        const int Frames = 4;
+        _ = Task.Run(async () =>
+        {
+            for (int k = 1; k <= Frames; k++)
+            {
+                await Task.Delay(30);
+                bool stop = false;
+                await WithGate(async () =>
+                {
+                    if (c.UpSeq != seq || !_contexts.ContainsKey(c.Id)) { stop = true; return; }
+                    c.Up = from + (target - from) * k / Frames;
+                    if (TilesShown(c)) await RenderDial(c);
+                });
+                if (stop) return;
+            }
+        });
+    }
+
+    /// <summary>A device's title and second line, like Scarlett Switch: your own name with its kind below it, else Windows' name with the hardware below it.</summary>
+    private static (string Title, string Second) DeviceTitle(OutputDevice? d)
+    {
+        if (d == null) return ("No output", "");
+        var label = G.DeviceNames.GetValueOrDefault(d.Id)?.Label?.Trim() ?? "";
+        return label.Length > 0 ? (label, DeviceLook.Kind(d.Headphones)) : (d.Name, d.AutoAdapter);
+    }
+
+    /// <summary>The headphones and speakers that were used last, for the side-by-side Picture.</summary>
+    private static string? _lastHeadphones, _lastSpeakers;
+
+    /// <summary>
+    /// The devices of the side-by-side Picture: the headphones (left) and speakers (right) in use or used last, else the
+    /// first of each among the devices output switching goes through.
+    /// </summary>
+    private static (OutputDevice? Left, OutputDevice? Right) SplitDevices(Ctx c, string? activeId)
+    {
+        var all = SystemAudio.Outputs();
+        if (all.FirstOrDefault(d => d.Id == activeId) is { } now)
+        {
+            if (now.Headphones) _lastHeadphones = now.Id; else _lastSpeakers = now.Id;
+        }
+        var pool = Cycle(c, all);
+        OutputDevice? Pick(bool hp, string? last) =>
+            all.FirstOrDefault(d => d.Id == last && d.Headphones == hp) ?? pool.FirstOrDefault(d => d.Headphones == hp) ?? all.FirstOrDefault(d => d.Headphones == hp);
+        return (Pick(true, _lastHeadphones), Pick(false, _lastSpeakers));
+    }
+
+    /// <summary>Side by side: a tap on a side makes that device Windows' output device. False when this dial doesn't show it.</summary>
+    private async Task<bool> SystemSplitTap(Ctx c, JsonObject? payload)
+    {
+        if (c.Action != SystemAction || SystemStyle(c) != "picture" || !(DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) || DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one")))) return false;
+        if (MediaFor(c) != null || DateTime.UtcNow < c.MicUntil) return false;
+        if (payload?["tapPos"] is not JsonArray { Count: > 0 } pos) return false;
+        var current = SystemAudio.DefaultId();
+        var (left, right) = SplitDevices(c, current);
+        var target = pos[0]!.GetValue<int>() < 100 ? left : right;
+        if (target == null) { await Alert(c); return true; }
+        if (target.Id != current)
+        {
+            if (!SystemAudio.SetDefault(target.Id)) { await Alert(c); return true; }
+            _previousOutput = current;
+            SettingsStore.Log("output: " + target.Name);
+        }
+        await RenderSystemAll();
+        return true;
+    }
+
+    /// <summary>System Volume while nothing plays: "picture" (the default, like Scarlett Switch), "player" or "classic".</summary>
+    private static string SystemStyle(Ctx c) => DeviceLook.Style(Str(c, "systemStyle", "picture"));
 
     private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
     {
@@ -293,8 +473,10 @@ internal sealed partial class Plugin
         if (!show.Timeline) color = null;
         if (!show.Logo) badge = null;
         bool muted = SystemAudio.Level(DeviceId(c))?.Muted ?? false;
+        // Redrawn when the timeline or the time left (in whole seconds) changes.
         int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
-        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{m.Cover?.Length}|{color}|{badge}|{muted}";
+        var left = KeyMedia.TimeLeft(m);
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge}|{muted}";
         if (hash == c.KeyHash) return;
         c.KeyHash = hash;
         var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);
@@ -418,6 +600,13 @@ internal sealed partial class Plugin
             {
                 ["id"] = d.Id, ["name"] = d.Name, ["adapter"] = d.Adapter, ["autoName"] = d.AutoName, ["autoAdapter"] = d.AutoAdapter,
                 ["ownLabel"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Label ?? "",
+                // The Devices section: kind, icon and logo, with small pictures of what the dial shows.
+                ["kind"] = d.Headphones ? "headphones" : "speakers",
+                ["autoKind"] = d.AutoHeadphones ? "headphones" : "speakers",
+                ["icon"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Icon ?? "",
+                ["logo"] = G.DeviceNames.GetValueOrDefault(d.Id)?.Logo ?? "",
+                ["iconThumb"] = DeviceLook.Cover(_art, d.Headphones, true, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon),
+                ["logoThumb"] = DeviceLook.LogoThumb(G.DeviceNames.GetValueOrDefault(d.Id)?.Logo),
             });
         var resolved = DeviceId(c) ?? SystemAudio.DefaultId();
         var payload = new JsonObject
@@ -431,7 +620,12 @@ internal sealed partial class Plugin
             ["limit"] = resolved != null && G.DeviceLimits.TryGetValue(resolved, out var max) ? (int)Math.Round(max * 100) : null,
             ["presetLevel"] = Preset(c),
             ["switchDevices"] = Str(c, "switchDevices", ""),
-            ["mediaStyle"] = Str(c, "mediaStyle", "player") is "background" or "compact" ? Str(c, "mediaStyle", "player") : "player",
+            ["mediaStyle"] = Str(c, "mediaStyle", "player") == "background" ? "background" : "player",
+            ["systemStyle"] = SystemStyle(c),
+            ["glow"] = Str(c, PictureArt.GlowKey, "white"),
+            ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium") is var gl && gl is "low" or "high" ? gl : "medium",
+            ["pictureLayout"] = Str(c, DeviceLook.LayoutKey, "one") is "both" or "tiles" ? Str(c, DeviceLook.LayoutKey, "one") : "one",
+            [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,
             ["accentTimeline"] = Indicators(c).Timeline,
             ["accentLogo"] = Indicators(c).Logo,
@@ -451,13 +645,22 @@ internal sealed partial class Plugin
         });
     }
 
-    /// <summary>Your own name for an output device (the line below Speakers or Headphones); empty goes back to Windows' own.</summary>
-    private static void RenameDevice(string id, string label)
+    /// <summary>
+    /// Your own settings for an output device, from the Devices section: name ("deviceLabel"), kind ("deviceKind":
+    /// speakers / headphones), icon and logo files. Empty goes back to Windows' own name and kind, the default icon, no logo.
+    /// </summary>
+    private static void SetDevice(string id, string what, string value)
     {
-        if (label.Trim().Length == 0) { G.DeviceNames.Remove(id); return; }
+        value = value.Trim();
         if (!G.DeviceNames.TryGetValue(id, out var own)) G.DeviceNames[id] = own = new DeviceName();
-        own.Name = null;
-        own.Label = label.Trim();
+        switch (what)
+        {
+            case "deviceLabel": own.Name = null; own.Label = value.Length > 0 ? value : null; break;
+            case "deviceKind": own.Kind = value is "speakers" or "headphones" ? value : null; break;
+            case "deviceIcon": own.Icon = value.Length > 0 ? value : null; break;
+            case "deviceLogo": own.Logo = value.Length > 0 ? value : null; break;
+        }
+        if (own.IsEmpty) G.DeviceNames.Remove(id);
     }
 
     /// <summary>The volume limit typed in the settings, for the device the dial controls.</summary>

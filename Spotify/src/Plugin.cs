@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Windows.Media;
+using GameVolume;
 
 namespace StanSpotify;
 
@@ -34,9 +35,11 @@ internal sealed class Ctx
     public DateTime SeekUntil = DateTime.MinValue;
 
     public string? Layout;
+    /// <summary>The dial's place on the touch strip (0–3), for the Look window's previews on your own background.</summary>
+    public int Column;
 }
 
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private const string PlayerAction = "com.stan.spotify.player";
     private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(360);
@@ -56,10 +59,12 @@ internal sealed class Plugin
         ["touch2"] = "like",
         ["touchHold"] = "showPlaylists",
         ["volumeOf"] = "spotify",
+        ["look"] = "picture",
+        // Look → Size is not here: DialSize decides it (this dial's own choice or "All dials"), Panel by default.
     };
 
-    /// <summary>Settings version: dials set up before 1.4.1 ran on other defaults.</summary>
-    private const int DefaultsVersion = 2;
+    /// <summary>Settings version: dials set up before 1.4.1 ran on other defaults; before version 3 Player was the default style.</summary>
+    private const int DefaultsVersion = 3;
 
     /// <summary>The defaults before 1.4.1, for keys whose default changed.</summary>
     private static readonly Dictionary<string, string> OldDefaults = new()
@@ -78,8 +83,12 @@ internal sealed class Plugin
     /// </summary>
     private static bool PinDefaults(JsonObject s)
     {
-        if (s["defaults"] != null) return false;
-        if (s.Count > 0)
+        int version = s["defaults"] is JsonValue dv && dv.TryGetValue(out int n) ? n : 0;
+        if (version >= DefaultsVersion) return false;
+        // A dial that already existed keeps the Player style it showed; new dials start with Picture.
+        bool setUpBefore1_4_1 = version == 0 && s.Count > 0;
+        if ((version > 0 || s.Count > 0) && s["look"] == null) s["look"] = "player";
+        if (setUpBefore1_4_1)
         {
             foreach (var (key, value) in OldDefaults)
                 if (s[key] == null) s[key] = value;
@@ -113,6 +122,8 @@ internal sealed class Plugin
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
     private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
+    /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial.</summary>
+    private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -173,6 +184,13 @@ internal sealed class Plugin
                 foreach (var c in _contexts.Values)
                     if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil) { c.Browse = false; c.Seq++; }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+                // Size set for all dials (here or in another plugin): the open settings page shows it too.
+                DialSize.Refresh();
+                if (DialSize.Version != _dialSizeSeen)
+                {
+                    _dialSizeSeen = DialSize.Version;
+                    if (_piContext != null) await SendSizeAsync(_piContext);
+                }
             });
             await Task.Delay(500);
         }
@@ -184,7 +202,7 @@ internal sealed class Plugin
     private bool AccountOn => _global?["account"] is JsonValue v && v.TryGetValue(out bool b) && b;
     private bool ApiOn => AccountOn && _api.LoggedIn;
 
-    /// <summary>Looks up Liked Songs once per song; failed checks retry after a minute. Dial actions update the state directly.</summary>
+    /// <summary>Looks up Liked Songs for the song that plays, again every 20 s (a heart in the Spotify app); failed checks retry after a minute. Dial actions update the state directly.</summary>
     private void CheckLiked(bool force = false)
     {
         var s = _media.State;
@@ -198,7 +216,7 @@ internal sealed class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
-        if (_api.RateLimited || _likedBusy || (!force && (_liked != null || DateTime.UtcNow - _likedAt < LikedRetry))) return;
+        if (_api.RateLimited || _likedBusy || (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry))) return;
         var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
@@ -217,6 +235,7 @@ internal sealed class Plugin
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
                     var (u, linked, name) = await _api.CurrentTrackFull();
                     if (_likedKey != key) return;
+                    Log.Write($"liked: playing on Spotify's servers: {name ?? "-"} {u ?? "-"} (linked {linked ?? "-"}, status {_api.LastStatus})");
                     if (u != null && SpotifyApi.Same(name, title))
                     {
                         uris.Add(u);
@@ -237,7 +256,9 @@ internal sealed class Plugin
                 await WithGate(async () =>
                 {
                     if (_likedKey != key) return; // the song changed meanwhile
-                    if (liked != _liked) Log.Write($"liked: {title} = {(liked?.ToString() ?? "unknown")} ({uris.Count} version(s), status {_api.LastStatus})");
+                    if (liked != _liked || resolve)
+                        Log.Write($"liked: {title} = {(liked?.ToString() ?? "unknown")} ({uris.Count} version(s), status {_api.LastStatus}): " +
+                            string.Join(", ", uris.Select((u, i) => u.Replace("spotify:track:", "") + "=" + (flags != null && i < flags.Length ? (flags[i] ? "yes" : "no") : "?"))));
                     _likedUris = uris; _likedFlags = flags ?? Array.Empty<bool>(); _liked = liked;
                     foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 });
@@ -332,6 +353,19 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction, ["payload"] = payload });
     }
 
+    private int _dialSizeSeen;
+
+    /// <summary>The size this dial has now (its own choice or "All dials"), for the Size switch in the settings.</summary>
+    private async Task SendSizeAsync(string context)
+    {
+        if (!_contexts.TryGetValue(context, out var c)) return;
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+            ["payload"] = new JsonObject { ["dialSize"] = DialSize.Effective(c.Settings) },
+        });
+    }
+
     private async Task OnPropertyInspectorMessage(string context, JsonObject p)
     {
         try { await OnPropertyInspectorMessageCore(context, p); }
@@ -345,6 +379,20 @@ internal sealed class Plugin
         {
             case "status":
                 await SendAccountAsync(context, playlists: (bool?)p["playlists"] ?? false);
+                await SendSizeAsync(context);
+                break;
+            case "sizeAll":
+                DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], _contexts.TryGetValue(context, out var from) ? from.Settings : null);
+                await WithGate(async () => { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); });
+                await SendSizeAsync(context);
+                break;
+            case "lookPreview":
+                if (p["draft"] is not JsonObject draft || !_contexts.TryGetValue(context, out var dial)) break;
+                await SendAsync(new JsonObject
+                {
+                    ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+                    ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(dial, draft) },
+                });
                 break;
             case "login":
                 var clientId = (string?)p["clientId"] ?? "";
@@ -603,16 +651,17 @@ internal sealed class Plugin
     /// How the dial shows which app it is; any combination can be on. Older settings stored one choice in
     /// "accent" (play / timeline / logo / off): that choice is the starting point until a box is ticked.
     /// </summary>
-    private static (bool Play, bool Timeline, bool Logo) Indicators(Ctx c)
+    private static (bool Play, bool Timeline, bool Logo, bool LogoGreen) Indicators(Ctx c)
     {
         var old = c.Settings["accent"] is JsonValue a && a.TryGetValue(out string? s) && s != null ? s : null;
         bool Flag(string key, string choice) =>
             c.Settings[key] is JsonValue v && v.TryGetValue(out bool b) ? b : old == null || old == choice; // new dials: all on
-        return (Flag("accentPlay", "play"), Flag("accentTimeline", "timeline"), Flag("accentLogo", "logo"));
+        bool green = c.Settings["accentLogoColor"] is JsonValue g && g.TryGetValue(out bool gb) && gb; // off: a white logo, as before
+        return (Flag("accentPlay", "play"), Flag("accentTimeline", "timeline"), Flag("accentLogo", "logo"), green);
     }
 
-    /// <summary>The screen while Spotify runs: player (like the official dial), picture or compact.</summary>
-    private static string Look(Ctx c) => Str(c, "look") switch { "picture" => "picture", "compact" => "compact", _ => "player" };
+    /// <summary>The screen while Spotify runs: picture (the default) or player (like the official dial). Compact (gone) shows the player.</summary>
+    private static string Look(Ctx c) => Str(c, "look") == "picture" ? "picture" : "player";
 
     private static bool PreferVolume(Ctx c) =>
         c.Settings["preferVolume"] is not JsonValue v || !v.TryGetValue(out bool b) || b; // default: rotate = volume
@@ -661,9 +710,9 @@ internal sealed class Plugin
                 return;
             case "willAppear":
                 if ((string?)msg["action"] != PlayerAction) return;
-                var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new() };
+                var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
                 _contexts[context] = c;
-                if (PinDefaults(c.Settings))
+                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);
@@ -678,10 +727,11 @@ internal sealed class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
-                if (PinDefaults(ctx.Settings))
+                if (PinDefaults(ctx.Settings) | DialSize.EnsureId(ctx.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);
+                if (context == _piContext) await SendSizeAsync(context);
                 break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
             case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
@@ -884,6 +934,7 @@ internal sealed class Plugin
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
         var items = new Dictionary<string, JsonObject>
         {
+            ["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
             ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
             ["cover"] = new() { ["value"] = Cover(i) },
@@ -912,26 +963,25 @@ internal sealed class Plugin
     private const string LikedGreen = "#1ED760";
 
     /// <summary>
-    /// How a liked song shows (Look → Liked mark): a green ring around the cover (default), a badge on its corner,
-    /// a small dot, a check before the artist, the artist in green, or nothing. Styles without a cover use the badge
-    /// in the top right for ring and dot.
+    /// How a liked song shows (Look → Liked mark), in both styles:
+    /// ring: Player a green ring around the cover, Picture a green frame around the picture (the panel's shape in
+    /// Size Panel, the screen's edge in Full); badge and dot: Player on the cover's top corner, Picture after the
+    /// title (the small Spotify logo sits after the artist, the shorter line); check before the artist;
+    /// artist in green; or nothing.
     /// </summary>
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
     {
         var mark = Str(c, "likedMark");
         if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "off")) mark = "ring";
-        bool cover = look is "player" or "compact";
-        if (!cover && mark is "ring" or "dot") mark = "badge";
-        string textKey = look == "compact" ? "track" : "artist";
+        const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
         var text = items.TryGetValue(textKey, out var t) ? (string?)t["value"] ?? "" : "";
 
         items["liked"] = new() { ["value"] = "imgs/liked-badge.svg", ["opacity"] = liked && mark == "badge" ? 1 : 0 };
-        if (cover)
-        {
-            items["likedRing"] = new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
-            items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
-        }
+        items["likedRing"] = look == "picture"
+            ? new() { ["value"] = DialSize.IsPanel(c.Settings) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
+            : new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
+        items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
         bool check = liked && mark == "check";
         bool green = liked && mark == "artist";
         items["likedCheck"] = new() { ["opacity"] = check ? 1 : 0 };
@@ -945,9 +995,28 @@ internal sealed class Plugin
         items[textKey + "Liked"] = new() { ["value"] = check ? text : "", ["opacity"] = check ? textOpacity : 0 };
     }
 
+    private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
+    private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+
+    /// <summary>
+    /// A picture for an item that reaches the screen's edge. Look → Size Panel cuts it to the touch-strip
+    /// background's rounded panel; Full leaves it whole. <paramref name="opaque"/>: black under it (the
+    /// "not running" cover), since the layout no longer paints a black background there.
+    /// </summary>
+    private static string? Fit(Ctx c, string image, System.Drawing.Rectangle item, bool opaque = false)
+    {
+        var fill = opaque ? System.Drawing.Color.Black : (System.Drawing.Color?)null;
+        if (DialSize.IsPanel(c.Settings)) return PanelArt.Cut(image, item, PluginDir, fill);
+        return opaque ? PanelArt.Flatten(image, item, PluginDir, System.Drawing.Color.Black) : image;
+    }
+
+    /// <summary>What a dial shows: Spotify now, or made up for a preview in the Look window.</summary>
+    private sealed record View(bool Running, MediaState S, TimeSpan Position, bool ShowVolume, int? Volume, bool Muted, bool Liked);
+
     private async Task RenderAsync(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
+        if (c.Browse) { await RenderBrowse(c); return; }
         var s = _media.State;
         bool running = SpotifyMedia.IsRunning;
         bool showVolume = running && DateTime.UtcNow < c.VolumeUntil;
@@ -956,28 +1025,38 @@ internal sealed class Plugin
         int? volume = !showVolume ? null : appVolume ? _appVolume : SpotifyAudio.Volume();
         bool muted = showVolume && (appVolume ? _appVolume == 0 : SpotifyAudio.Muted());
         showVolume &= volume != null;
-        bool hasTrack = running && s.HasSession && s.Title.Length > 0;
         bool seeking = DateTime.UtcNow < c.SeekUntil;
         if (seeking) showVolume = false;
-        var position = seeking ? c.SeekTarget : s.Position;
-        int progress = s.Duration.TotalSeconds > 0 ? (int)Math.Round(100 * position.TotalSeconds / s.Duration.TotalSeconds) : 0;
-        string titleText = hasTrack ? s.Title : running ? "Nothing playing" : "";
+        var view = new View(running, s, seeking ? c.SeekTarget : s.Position, showVolume, volume, muted, ApiOn && _liked == true);
 
-        if (c.Browse) { await RenderBrowse(c); return; }
-
-        var look = Look(c);
-        var show = Indicators(c);
-        var layout = look == "picture" && show.Logo ? "layouts/picture-logo.json" : $"layouts/{look}.json";
+        var (layout, items) = Draw(c, view);
         if (c.Layout != layout)
         {
             c.Layout = layout;
             c.Sent.Clear();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
+        await SendChanged(c, items);
+    }
+
+    /// <summary>The layout and items for a dial with these settings showing <paramref name="v"/>.</summary>
+    private static (string Layout, Dictionary<string, JsonObject> Items) Draw(Ctx c, View v)
+    {
+        var s = v.S;
+        bool running = v.Running, showVolume = v.ShowVolume, muted = v.Muted;
+        int? volume = v.Volume;
+        bool hasTrack = running && s.HasSession && s.Title.Length > 0;
+        var position = v.Position;
+        int progress = s.Duration.TotalSeconds > 0 ? (int)Math.Round(100 * position.TotalSeconds / s.Duration.TotalSeconds) : 0;
+        string titleText = hasTrack ? s.Title : running ? "Nothing playing" : "";
+
+        var look = Look(c);
+        var show = Indicators(c);
+        var layout = look == "picture" && show.Logo ? "layouts/picture-logo.json" : $"layouts/{look}.json";
 
         var items = new Dictionary<string, JsonObject>
         {
-            ["overlay"] = new() { ["value"] = Icons.Get("notRunning"), ["opacity"] = running ? 0 : 1 },
+            ["overlay"] = new() { ["value"] = Fit(c, Icons.Get("notRunning"), FullScreen, opaque: true), ["opacity"] = running ? 0 : 1 },
             ["time"] = new() { ["value"] = hasTrack ? Clock(position) : "", ["opacity"] = showVolume ? 0 : 1 },
             ["duration"] = new() { ["value"] = hasTrack ? Clock(s.Duration) : "", ["opacity"] = showVolume ? 0 : 1 },
             ["progress"] = new() { ["value"] = Math.Clamp(progress, 0, 100), ["bar_fill_c"] = show.Timeline ? SpotifyGreen : "#FFFFFF", ["opacity"] = showVolume ? 0 : (show.Timeline ? 1 : 0.8) },
@@ -987,21 +1066,20 @@ internal sealed class Plugin
             // Colour is for the timeline; the volume bar is always white (grey when muted), like App Volume.
             ["volumeBar"] = new() { ["value"] = volume ?? 0, ["bar_fill_c"] = muted ? "#555555" : "#FFFFFF", ["opacity"] = showVolume ? 1 : 0 },
         };
-        if (look is "player" or "picture")
-            items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
-        if (look is "player" or "picture")
+        // The small logo: white like the other icons, or in Spotify green (App indicator → Logo in Spotify green).
+        items["badge"] = new() { ["value"] = show.LogoGreen ? "imgs/badge-spotify-green.svg" : "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
+        // Size Full: black under the player, so nothing of the touch-strip background shows through.
+        if (look == "player") items["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 };
+        items["shuffleIcon"] = new() { ["value"] = Icons.Get(s.Shuffle == true ? "shuffleOn" : "shuffleOff") };
+        items["autoRepeatIcon"] = new()
         {
-            items["shuffleIcon"] = new() { ["value"] = Icons.Get(s.Shuffle == true ? "shuffleOn" : "shuffleOff") };
-            items["autoRepeatIcon"] = new()
+            ["value"] = Icons.Get(s.Repeat switch
             {
-                ["value"] = Icons.Get(s.Repeat switch
-                {
-                    MediaPlaybackAutoRepeatMode.Track => "repeatOne",
-                    MediaPlaybackAutoRepeatMode.List => "repeatList",
-                    _ => "repeatOff",
-                })
-            };
-        }
+                MediaPlaybackAutoRepeatMode.Track => "repeatOne",
+                MediaPlaybackAutoRepeatMode.List => "repeatList",
+                _ => "repeatOff",
+            })
+        };
         switch (look)
         {
             case "player":
@@ -1010,28 +1088,14 @@ internal sealed class Plugin
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
                 break;
             case "picture":
-                items["backdrop"] = new() { ["value"] = (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg" };
-                items["volumePanel"] = new() { ["opacity"] = showVolume ? 1 : 0 }; // calm, dark base under the volume
+                items["backdrop"] = new() { ["value"] = Fit(c, (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg", FullScreen) };
+                // Calm, dark base under the volume.
+                items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect), ["opacity"] = showVolume ? 1 : 0 };
                 items["title"] = new() { ["value"] = titleText };
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
                 break;
-            default:
-                items["icon"] = new() { ["value"] = "imgs/logo.svg" };
-                items["title"] = new() { ["value"] = "Spotify" };
-                items["track"] = new() { ["value"] = titleText };
-                break;
         }
-        AddLikedMark(c, items, look, ApiOn && hasTrack && _liked == true);
-
-        var payload = new JsonObject();
-        foreach (var (key, value) in items)
-        {
-            var json = value.ToJsonString();
-            if (c.Sent.GetValueOrDefault(key) == json) continue;
-            c.Sent[key] = json;
-            payload[key] = value;
-        }
-        if (payload.Count > 0)
-            await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+        AddLikedMark(c, items, look, v.Liked && hasTrack);
+        return (layout, items);
     }
 }

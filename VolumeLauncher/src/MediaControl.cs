@@ -49,6 +49,9 @@ public sealed record MediaInfo(
     /// that runs over its slot be found after the guide moved on.
     /// </summary>
     public string? Guide { get; init; }
+
+    /// <summary>The media session's app id ("Chrome.UserData.Profile10"): which browser profile plays it.</summary>
+    public string? Source { get; init; }
 }
 
 /// <summary>
@@ -202,7 +205,7 @@ public static class MediaControl
             else position = TimeSpan.Zero;
 
             return new MediaInfo(title, artist, playing, position, duration, art.Cover, art.Backdrop, art.BackdropDim,
-                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled) { Guide = guide };
+                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled) { Guide = guide, Source = session.SourceAppUserModelId };
         }
         catch (Exception e) { SettingsStore.Log("media info: " + e.Message); return null; }
     }

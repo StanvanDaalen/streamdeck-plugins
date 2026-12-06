@@ -1,0 +1,11 @@
+{
+  "id": "gv-device-split",
+  "items": [
+    { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
+    { "key": "leftName", "type": "text", "rect": [13, 45, 81, 18], "font": { "size": 13, "weight": 600 }, "text-overflow": "fade", "alignment": "center", "zOrder": 11 },
+    { "key": "rightName", "type": "text", "rect": [106, 45, 81, 18], "font": { "size": 13, "weight": 600 }, "text-overflow": "fade", "alignment": "center", "zOrder": 12 },
+    { "key": "volumeIcon", "type": "pixmap", "rect": [12, 70, 20, 20], "zOrder": 20 },
+    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [40, 76, 104, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 21 },
+    { "key": "volumeLevel", "type": "text", "rect": [146, 70, 42, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 22 }
+  ]
+}

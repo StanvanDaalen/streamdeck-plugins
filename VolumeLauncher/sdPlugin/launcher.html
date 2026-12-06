@@ -64,7 +64,10 @@
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -95,7 +98,7 @@
   </details>
 
   <details class="section hide" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Pressing<span class="info" tabindex="0">i<span class="tip"><div><span>App closed</span><span>Any gesture opens it</span></div><div><span>Play / pause</span><span>Next and previous too: only this app, never another player</span></div><div><span>Double-click</span><span>Set to Nothing and a click acts at once</span></div></span></span></div>
+  <div class="grp">Press the key<span class="info" tabindex="0">i<span class="tip"><div><span>App closed</span><span>Any gesture opens it</span></div><div><span>Play / pause</span><span>Next and previous too: only this app, never another player</span></div><div><span>Double-click</span><span>Set to Nothing and a click acts at once</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
   <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
@@ -193,7 +196,7 @@ function apply(p) {
 }
 
 const GESTURES = [['window', 'Minimize / open'], ['playpause', 'Play / pause'], ['next', 'Next'], ['previous', 'Previous'],
-  ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
+  ['fullscreen', 'Fullscreen on / off'], ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
 document.querySelectorAll('.gesture').forEach(s => {
   s.innerHTML = GESTURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   s.addEventListener('change', () => send({ [s.id]: s.value }));

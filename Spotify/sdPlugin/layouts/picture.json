@@ -171,7 +171,6 @@
         200,
         100
       ],
-      "background": "black",
       "value": "imgs/notrunning.svg",
       "opacity": 1,
       "zOrder": 100
@@ -255,6 +254,32 @@
       "value": "imgs/liked-check.svg",
       "opacity": 0,
       "zOrder": 17
+    },
+    {
+      "key": "likedRing",
+      "type": "pixmap",
+      "rect": [
+        0,
+        0,
+        200,
+        100
+      ],
+      "value": "imgs/liked-frame-panel.svg",
+      "opacity": 0,
+      "zOrder": 64
+    },
+    {
+      "key": "likedDot",
+      "type": "pixmap",
+      "rect": [
+        174,
+        16,
+        10,
+        10
+      ],
+      "value": "imgs/liked-dot.svg",
+      "opacity": 0,
+      "zOrder": 18
     }
   ]
 }

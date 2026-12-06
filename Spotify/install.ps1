@@ -1,5 +1,5 @@
 # Builds the Better Spotify Dial plugin, installs it into Stream Deck and publishes the update to GitHub.
-param([string]$Message = 'Better Spotify Dial updated')
+param([string]$Message = 'Better Spotify Dial updated', [switch]$NoPublish)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $target = "$env:APPDATA\Elgato\StreamDeck\Plugins\com.stan.spotify.sdPlugin"
@@ -19,4 +19,4 @@ Copy-Item "$root\out\*" "$target\bin" -Recurse -Force
 
 Start-Process explorer.exe -ArgumentList "`"$exe`""
 Write-Output 'Stream Deck restarted.'
-& "$root\..\publish.ps1" -Message $Message
+if (-not $NoPublish) { & "$root\..\publish.ps1" -Message $Message }

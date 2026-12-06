@@ -42,6 +42,8 @@ internal static class Program
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Arg("--assets") is { } assets) { Art.WriteAssets(assets); return 0; }
         if (Arg("--mark") is { } mark) { Art.MarkPreview(mark); return 0; }
+        GameVolume.PanelArt.Log = Log.Write;
+        GameVolume.DialSize.Logger = Log.Write;
         if (Arg("--preview") is { } preview) { Art.Preview(preview, File.Exists(DefaultIcon) ? DefaultIcon : null); return 0; }
         Log.Reset();
         if (Arg("--probe") is { } probe) { await Probe(probe); return 0; }
@@ -178,6 +180,8 @@ internal static class Program
         {
             var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             Contexts[id] = added;
+            if (GameVolume.DialSize.EnsureId(added.Settings))
+                await Send(new JsonObject { ["event"] = "setSettings", ["context"] = id, ["payload"] = added.Settings.DeepClone() });
             Sound.Refresh();
             await Render(added);
             return;
@@ -195,6 +199,8 @@ internal static class Program
                 break;
             case "didReceiveSettings":
                 c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (GameVolume.DialSize.EnsureId(c.Settings))
+                    await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
                 Ps5.Reset();
                 c.LastImage = null;
                 await Render(c);
@@ -394,6 +400,8 @@ internal static class Program
 
         var payload = new JsonObject
         {
+            // Size Full: black under everything, so nothing of the touch-strip background shows through.
+            ["base"] = new JsonObject { ["opacity"] = GameVolume.DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["artwork"] = Art.Tile(icon, on),
             ["name"] = new JsonObject { ["value"] = name, ["color"] = on ? "#FFFFFF" : "#8C8C8C" },
             ["status"] = new JsonObject { ["value"] = status },
@@ -404,7 +412,14 @@ internal static class Program
             ["percent"] = new JsonObject { ["value"] = volume == null ? "—" : $"{volume}%", ["color"] = on && !muted ? "#FFFFFF" : "#8C8C8C" },
             // PlayStation blue, like Spotify green / YouTube red on the media dials; grey when off or muted.
             ["progress"] = new JsonObject { ["value"] = volume ?? 0, ["bar_fill_c"] = on && !muted && Bool(c, "accentBar", true) && !discordShown ? "#0070D1" : "#FFFFFF", ["opacity"] = muted ? 0.3 : on ? 1 : 0.4 },
-            ["overlay"] = new JsonObject { ["value"] = Art.ObsClosed(icon), ["opacity"] = closed && c.Overlay == null ? 1 : 0 },
+            // Look → Size: Panel (default) cuts the cover to the touch-strip background's rounded panel.
+            ["overlay"] = new JsonObject
+            {
+                ["value"] = GameVolume.DialSize.IsPanel(c.Settings)
+                    ? GameVolume.PanelArt.Cut(Art.ObsClosed(icon), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
+                    : Art.ObsClosed(icon),
+                ["opacity"] = closed && c.Overlay == null ? 1 : 0,
+            },
         };
         var json = payload.ToJsonString();
         if (json == c.LastImage) return;
@@ -424,17 +439,23 @@ internal static class Program
             return;
         }
         bool changed = false;
+        // All dials: every dial of the user's plugins takes this size (the slow loop re-renders the others).
+        if ((string?)p[GameVolume.DialSize.AllKey] is { } all)
+        {
+            GameVolume.DialSize.SetAll(all, (string?)p[GameVolume.DialSize.ScopeKey], c.Settings);
+            await RenderAll();
+        }
         // Reset to defaults: clear the keys of that part, so the fallbacks below (the defaults) apply again.
         // The OBS sources are shared by all dials and never reset.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
-            string[] look = { "title", "icon", "accentBar", "accentLogo" };
+            string[] look = { "title", "icon", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -473,6 +494,7 @@ internal static class Program
                 ["defaultVolume"] = Int(c, "defaultVolume", 70),
                 ["accentBar"] = Bool(c, "accentBar", true),
                 ["accentLogo"] = Bool(c, "accentLogo", true),
+                [GameVolume.DialSize.Key] = GameVolume.DialSize.Effective(c.Settings),
                 ["pressedTurn"] = Str(c, "pressedTurn", "discord") == "fine" ? "fine" : "discord",
                 ["discordStep"] = Int(c, "discordStep", 5).ToString(),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),

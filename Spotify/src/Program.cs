@@ -8,6 +8,8 @@ internal static class Program
         // inherits that working folder and keeps it locked for as long as it runs, so Stream Deck can then
         // neither remove nor update the plugin. Work from the user folder instead (all our files use full paths).
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+        GameVolume.PanelArt.Log = Log.Write;
+        GameVolume.DialSize.Logger = Log.Write;
         string? Arg(string name)
         {
             int i = Array.IndexOf(args, name);

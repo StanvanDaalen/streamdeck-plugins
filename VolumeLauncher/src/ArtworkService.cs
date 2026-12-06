@@ -21,13 +21,17 @@ public sealed class ArtworkService
     private readonly GameLibrary _lib;
     public Art NoGame { get; }
 
+    /// <summary>The controller of "No game" in white, as bright as the icons of the other dials (Picture backdrop).</summary>
+    public Bitmap ControllerWhite { get; } = Glyphs.Controller(96, Color.White);
+
     public ArtworkService(GameLibrary lib)
     {
         _lib = lib;
+        // Keys keep the grey controller for "No game"; the dial shows it white like its other icons.
         using var glyph = Glyphs.Controller(96, Color.FromArgb(0x70, 0x70, 0x70));
         NoGame = new Art
         {
-            Id = "none", IconUrl = DataUrl(glyph), BackgroundUrl = DataUrl(Solid(200, 100, Color.Black)),
+            Id = "none", IconUrl = DataUrl(ControllerWhite), BackgroundUrl = DataUrl(Solid(200, 100, Color.Black)),
             Accent = "#FFFFFF", KeyIcon = new Bitmap(glyph),
         };
     }
@@ -75,10 +79,37 @@ public sealed class ArtworkService
         catch (Exception e) { SettingsStore.Log("icon file: " + e.Message); return null; }
     }
 
-    private static Bitmap LoadImageFile(string path) =>
-        Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-            ? Svg.SvgDocument.Open(path).Draw(288, 288)
-            : new Bitmap(path);
+    /// <summary>An image file: SVG, the formats GDI+ reads (PNG, JPEG, …), and through Windows' own decoders also WebP and HEIC.</summary>
+    internal static Bitmap LoadImageFile(string path)
+    {
+        if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)) return Svg.SvgDocument.Open(path).Draw(288, 288);
+        try { return new Bitmap(path); }
+        catch (ArgumentException) { return DecodeWithWindows(path) ?? throw new ArgumentException("This image can't be read: " + Path.GetFileName(path)); }
+    }
+
+    private static Bitmap? DecodeWithWindows(string path)
+    {
+        try
+        {
+            return Task.Run(async () =>
+            {
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath(path));
+                using var stream = await file.OpenReadAsync();
+                var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+                var pixels = await decoder.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Straight,
+                    new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.RespectExifOrientation,
+                    Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
+                var bytes = pixels.DetachPixelData();
+                int w = (int)decoder.OrientedPixelWidth, h = (int)decoder.OrientedPixelHeight;
+                var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                for (int y = 0; y < h; y++) Marshal.Copy(bytes, y * w * 4, data.Scan0 + y * data.Stride, w * 4);
+                bmp.UnlockBits(data);
+                return bmp;
+            }).GetAwaiter().GetResult();
+        }
+        catch (Exception e) { SettingsStore.Log("image (" + Path.GetFileName(path) + "): " + e.Message); return null; }
+    }
 
     /// <summary>Icon packs installed in Stream Deck, as shown in its own icon library.</summary>
     public static System.Text.Json.Nodes.JsonArray IconLibrary()

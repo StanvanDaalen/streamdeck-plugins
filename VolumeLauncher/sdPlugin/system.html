@@ -61,10 +61,16 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -77,6 +83,22 @@
   .devs .dim { color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; }
   .row.top { align-items: flex-start; }
   .row input.num { flex: 0 0 64px; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .lookrow button.reset { margin-left: auto; font-size: 11px; padding: 2px 8px; }
+  .lookrow img { flex: none; width: 140px; height: 70px; border-radius: 4px; background: #1a1a1a; cursor: pointer; }
+  .lookrow img:not([src]) { visibility: hidden; }
+  /* The System Volume dial sets its look in the Look window; the keys keep the rows. */
+  body.dialLook .lookOpt { display: none !important; }
+  .side { margin-left: 6px; flex: none; }
+  /* Icon and logo: a small picture of what the dial shows, and a dropdown (devicepick.js). */
+  .slot { flex: 1; min-width: 0; display: flex; }
+  .pickimg { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .pickimg .thumb { flex: none; width: 24px; height: 24px; border-radius: 4px; background: #1a1a1a; box-shadow: 0 0 0 1px #4a4a4a; object-fit: contain; }
+  .pickimg select { flex: 1; min-width: 0; }
+  .pickimg.bad select { color: #ffb020; }
 </style>
 </head>
 <body>
@@ -88,7 +110,7 @@
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="only dial">
-  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Microphone</span><span>Press and turn sets the microphone level</span></div><div><span>Seek</span><span>Press and turn seeks in what plays (with Show what's playing under Look)</span></div></span></span></div>
+  <div class="grp">Turn the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Microphone</span><span>Press and turn sets the microphone level</span></div><div><span>Seek</span><span>Press and turn seeks in what plays (with Show what's playing under Look)</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -97,7 +119,7 @@
   </div>
   </div>
 
-  <div class="grp"><span id="pressTitle">Pressing the dial</span><span class="info only mic" tabindex="0">i<span class="tip">Mute microphone mutes the default microphone, and the one for calls when that is another one.</span></span></div>
+  <div class="grp"><span id="pressTitle">Press the dial</span><span class="info only mic" tabindex="0">i<span class="tip">Mute microphone mutes the default microphone, and the one for calls when that is another one.</span></span></div>
   <div class="grpbody">
   <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
   <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
@@ -106,7 +128,7 @@
   </div>
 
   <div class="only dial">
-  <div class="grp">Touch screen</div>
+  <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
@@ -124,15 +146,24 @@
   <div class="row sub" id="presetOpts"><label for="presetLevel">Level</label><input type="number" class="num" id="presetLevel" min="0" max="100"><span class="unit">%</span></div>
   </div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="controls" title="Turning, pressing, touch and the Volume extras of this dial or key">Reset controls</button></div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row only dial"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
-  <div class="only vol">
+  <div class="lookrow only dial"><button id="editLook">Open look editor…</button></div>
+  <div class="row only dial lookOpt"><span class="lbl">Device name<span class="info" tabindex="0">i<span class="tip">The device's name below Speakers or Headphones.</span></span></span><label class="check"><input type="checkbox" id="showAdapter">Show</label></div>
+  <div class="row only dial lookOpt"><span class="lbl">Not playing<span class="info" tabindex="0">i<span class="tip"><div><span>Picture</span><span>Like the Scarlett Switch dial: the device's icon or your logo large at the right, in a glow</span></div><div><span>Player</span><span>The device's icon, name and volume</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="systemStyle">
+    <button value="picture">Picture</button><button value="player">Player</button><button value="classic">Classic</button></div></div>
+  <div class="row only dial lookOpt" id="glowRow"><span class="lbl">Glow<span class="info" tabindex="0">i<span class="tip">A soft glow at the right of the Picture style: none, white, or a color you pick.</span></span></span><div class="seg" data-group="glow">
+    <button value="off">Off</button><button value="white">White</button></div><input type="color" id="glowColor" class="pick" title="Pick your own color"></div>
+  <div class="only vol lookOptDial">
   <div class="row"><span class="lbl">Playing</span><label class="check"><input type="checkbox" id="featureMedia">Show what's playing</label></div>
   <div id="mediaOpts">
-    <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div><div><span>Compact</span><span>A small picture next to the title</span></div></span></span></span><div class="seg" data-group="mediaStyle">
-      <button value="player">Player</button><button value="background">Picture</button><button value="compact">Compact</button></div></div>
+    <div class="row only dial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Picture, title and a timeline, like the media dials</span></div><div><span>Picture</span><span>The picture across the whole screen</span></div></span></span></span><div class="seg" data-group="mediaStyle">
+      <button value="player">Player</button><button value="background">Picture</button></div></div>
+    <div class="row only dial"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
+      <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row only dial"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
     <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Shows which app or service plays: its color (YouTube red, Spotify green, …) and its small logo.</span></span></span><label class="check"><input type="checkbox" id="accentPlay">Play button in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
     <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
@@ -145,21 +176,31 @@
   <div class="row only syskey out"><span class="lbl">Name<span class="info" tabindex="0">i<span class="tip"><div><span>Device</span><span>Its own name, such as AirPods</span></div><div><span>Type</span><span>Speakers or Headphones</span></div></span></span></span><div class="seg" data-group="keyName">
     <button value="device">Device</button><button value="type">Type</button></div></div>
   </div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="What this dial or key shows">Reset look</button></div>
   </details>
 
-  <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Device names<span class="info" tabindex="0">i<span class="tip">Your own name for a device, such as AirPods instead of Realtek USB Audio. Shown on every System dial and key; empty: the name Windows uses.</span></span></span><span class="sumState">· all dials</span></summary>
+  <details class="section only vol out" id="secNames"><summary><span class="sumTitle">Devices<span class="info" tabindex="0">i<span class="tip"><div><span>Type</span><span>Speakers or headphones: its icon, and its side in the side-by-side Picture. You can have more than one of each</span></div><div><span>Name</span><span>Your own name, such as Yamaha HS5: the title, with the type below it. Empty: the name Windows uses</span></div><div><span>Icon</span><span>The default speakers or headphones, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo in white in the Picture style, instead of the large icon. PNG, SVG or WebP with a transparent background</span></div><div><span>All dials</span><span>Shown on every System dial and key</span></div></span></span></span><span class="sumState">· all dials</span></summary>
   <div class="row"><label for="renameId">Device</label><select id="renameId"></select></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Type</span><div class="seg" id="devKind"><button value="speakers">Speakers</button><button value="headphones">Headphones</button></div></div>
   <div class="row"><label for="deviceLabel">Name</label><input type="text" id="deviceLabel"></div>
+  <div class="row"><span class="lbl">Icon</span><span class="slot" id="devIconSlot"></span></div>
+  <div class="row"><span class="lbl">Logo</span><span class="slot" id="devLogoSlot"></span></div>
+  </div>
+  <div id="libPanel" class="hide"></div>
   </details>
 
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Turning, pressing, touch and the Volume extras of this dial or key</span></div><div><span>Look</span><span>What this dial or key shows</span></div><div><span>All</span><span>Both; the device, device names and volume limits stay</span></div></span></span></div>
+  <div class="dialReset" id="secDefaults">
+  <div class="resetRow"><button class="reset" data-what="all">Reset whole dial</button><span class="info" tabindex="0">i<span class="tip"><div><span>Reset whole dial</span><span>Both; the device, Devices and volume limits stay</span></div><div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div></span></span></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
+<script src="lookwindow.js"></script>
+<script src="iconlib.js"></script>
+<script src="devicepick.js"></script>
 <script>
 let ws, uuid, actionId = '', kind = 'dial', outs = [], renameSel = null, last = {};
 const STORE = 'vlSystem-';
@@ -171,9 +212,28 @@ const label = d => d.name + (d.adapter ? ' \u2013 ' + d.adapter : '');
 const options = (list, first) => (first ? `<option value="">${first}</option>` : '') + list.map(d => `<option value="${esc(d.id)}">${esc(label(d))}</option>`).join('');
 const RESET_QUESTIONS = {
   controls: 'Reset turning, pressing, touch and the Volume extras to the suggested settings?',
-  look: 'Reset what this dial or key shows to the suggested settings?',
-  all: 'Reset all settings to the suggested defaults? The device, device names and volume limits stay.',
+  look: 'Reset what this dial or key shows to the suggested settings? Devices stay as they are.',
+  all: 'Reset all settings to the suggested defaults? The device, Devices and volume limits stay.',
 };
+
+// The System Volume Look window: what it shows (see look.html).
+const SYSTEM_LOOK_KEYS = ['showAdapter', 'systemStyle', 'pictureLayout', 'glow', 'glowLevel', 'featureMedia', 'mediaStyle', 'accentPlay', 'accentTimeline', 'accentLogo', 'size'];
+const SYSTEM_LOOK = [
+  { title: 'Not playing', tip: "Picture: like the Scarlett Switch dial, the device's icon or logo large at the right in a glow (none, white or a color you pick); Side by side shows your headphones left and speakers right, tap a side to switch; Tiles shows them as two tiles like Discord Control's, which slide up to show the volume while you turn. Player: the device's icon, name and volume. Classic: an icon, a title and a volume bar. Names, icons and logos: under Devices in the settings.", rows: [
+    { key: 'systemStyle', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player'], ['classic', 'Classic']] },
+    { key: 'pictureLayout', label: 'Shows', type: 'seg', options: [['one', 'Active device'], ['both', 'Side by side'], ['tiles', 'Tiles']], show: d => d.systemStyle === 'picture' },
+    { key: 'glow', label: 'Glow', type: 'color', options: [['off', 'Off'], ['white', 'White']], show: d => d.systemStyle === 'picture' },
+    { key: 'glowLevel', label: 'Strength', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], show: d => d.systemStyle === 'picture' && d.glow !== 'off' },
+    { key: 'showAdapter', label: 'Device name', type: 'check', text: 'Show below Speakers or Headphones' } ] },
+  { title: 'Playing', tip: 'What plays in Windows (Spotify, YouTube, …). Player: picture, title and a timeline. Picture: the picture across the whole screen. App indicator: the color and small logo of the app or service that plays.', rows: [
+    { key: 'featureMedia', label: 'Playing', type: 'check', text: "Show what's playing" },
+    { key: 'mediaStyle', label: 'Style', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']], show: d => d.featureMedia },
+    { key: 'accentPlay', label: 'App indicator', type: 'check', text: 'Play button in app color', show: d => d.featureMedia },
+    { key: 'accentTimeline', type: 'check', text: 'Timeline in app color', show: d => d.featureMedia },
+    { key: 'accentLogo', type: 'check', text: 'Small app logo', show: d => d.featureMedia } ] },
+  { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
+    { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
+];
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
@@ -181,18 +241,33 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   kind = actionId.endsWith('.system') ? 'dial' : actionId.endsWith('.systemkey') ? 'syskey' : actionId.endsWith('.outputkey') ? 'out' : 'mic';
   const show = { vol: kind === 'dial' || kind === 'syskey', dial: kind === 'dial', syskey: kind === 'syskey', out: kind === 'out', mic: kind === 'mic' };
   document.querySelectorAll('.only').forEach(el => el.classList.toggle('hide', ![...el.classList].some(c => show[c])));
-  $('pressTitle').textContent = kind === 'dial' ? 'Pressing the dial' : 'Pressing';
+  document.body.classList.toggle('dialLook', kind === 'dial');
+  document.querySelectorAll('.lookOptDial').forEach(el => el.classList.toggle('lookOpt', kind === 'dial'));
+  if (kind === 'dial') LookWindow.setup({ send, button: $('editLook'), keys: SYSTEM_LOOK_KEYS, schema: SYSTEM_LOOK });
+  tidyLookRow();
+  $('pressTitle').textContent = kind === 'dial' ? 'Press the dial' : 'Press the key';
   // The first section that shows has no line above it.
   const first = [...document.querySelectorAll('details.section')].find(d => !d.classList.contains('hide'));
   if (first) first.classList.add('first');
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event !== 'sendToPropertyInspector') return;
+    if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    if (m.payload.iconLibrary) { IconLib.packs(m.payload.iconLibrary); return; }
+    apply(m.payload);
+  };
 }
 
 function apply(p) {
   last = p;
+  if (kind === 'dial') LookWindow.settings(p);
   outs = p.outputs || [];
+  const ownGlow = p.glow && p.glow.startsWith('#');
+  $('glowColor').classList.toggle('on', !!ownGlow);
+  if (ownGlow && document.activeElement !== $('glowColor')) $('glowColor').value = p.glow.toLowerCase();
+  $('glowRow').classList.toggle('hide', kind !== 'dial' || p.systemStyle !== 'picture');
   document.querySelectorAll('.seg[data-group]').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
@@ -224,7 +299,7 @@ function apply(p) {
 
   // Device names: the device in use is selected first; the choice stays while you type.
   if (!renameSel || !outs.some(d => d.id === renameSel)) renameSel = p.target || p.device || p.defaultId || (outs[0] && outs[0].id);
-  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.name)} \u2013 ${esc(d.adapter || 'no name')}</option>`).join('');
+  $('renameId').innerHTML = outs.map(d => `<option value="${esc(d.id)}">${esc(d.ownLabel || d.autoAdapter || d.name)} \u2013 ${esc(d.ownLabel ? d.autoAdapter || d.name : d.name)}</option>`).join('');
   $('renameId').value = renameSel || '';
   showRename();
 }
@@ -233,8 +308,23 @@ function showRename() {
   const d = outs.find(x => x.id === renameSel);
   if (!d) return;
   if (document.activeElement !== $('deviceLabel')) $('deviceLabel').value = d.ownLabel || '';
-  $('deviceLabel').placeholder = d.autoAdapter || 'None';
+  $('deviceLabel').placeholder = d.name;
+  $('devKind').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === d.kind));
+  DevicePick.show('devIcon', d.icon, d.iconThumb);
+  DevicePick.show('devLogo', d.logo, d.logoThumb);
 }
+
+// Type, icon and logo of the device chosen under Devices (for every System dial and key).
+const sendDevice = (key, value) => renameSel && send({ renameId: renameSel, [key]: value });
+$('devIconSlot').innerHTML = DevicePick.html('devIcon', 'icon');
+$('devLogoSlot').innerHTML = DevicePick.html('devLogo', 'logo');
+DevicePick.wire('devIcon', 'icon', path => sendDevice('deviceIcon', path), send, 'Device');
+DevicePick.wire('devLogo', 'logo', path => sendDevice('deviceLogo', path), send);
+$('devKind').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  const d = outs.find(x => x.id === renameSel);
+  // Choosing what Windows reports clears your own choice.
+  sendDevice('deviceKind', d && b.value === d.autoKind ? '' : b.value);
+}));
 
 // Only the gestures that apply: the extras that are off are left out.
 function fillGestures(p) {
@@ -259,8 +349,11 @@ function fillGestures(p) {
 
 document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  send({ [s.dataset.group]: b.value });
+  send(s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
 })));
+// All dials: every dial of your plugins takes the size shown here.
+$('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
+$('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
 $('pressTurn').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ featureMic: b.value === 'mic' })));
 for (const k of ['featureMedia', 'featureSwitch', 'featureLimit', 'featurePreset', 'showAdapter', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
@@ -282,11 +375,19 @@ document.addEventListener('click', e => {
 });
 
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
+// Look with only the editor: Reset look goes on the same row as the button.
+function tidyLookRow() {
+  const row = document.querySelector('.lookrow'), r = document.querySelector('.sectionReset button.reset[data-what="look"]');
+  if (row && r) { const box = r.parentElement; row.append(r); box.remove(); }
+}
+
 let resetWhat = null;
 function askReset(what) {
   resetWhat = what;
   document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
   $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
+  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
+  if (at) at.parentElement.after($('resetConfirm'));
   $('resetConfirm').classList.toggle('hide', !what);
 }
 for (const b of document.querySelectorAll('button.reset'))

@@ -62,10 +62,16 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
+  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -94,6 +100,7 @@
   .pagetip code { font-size: 11px; word-break: break-all; color: #9a9a9a; }
   .row input.num { flex: 0 0 64px; }
   .grpbody .row.sub > label.check { padding-left: 12px; }
+  .side { margin-left: 6px; flex: none; }
 </style>
 </head>
 <body>
@@ -166,7 +173,7 @@
     </div>
   </div>
   <div class="box" data-for="volume latency">
-    <div class="grp">Turning</div>
+    <div class="grp">Turn the dial</div>
     <div class="grpbody">
     <div class="row box" data-for="volume"><span class="lbl">Turn</span><span class="fixed">Volume</span>
       <select data-key="VolumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -175,23 +182,23 @@
     </div>
   </div>
   <div class="box" data-for="latency">
-    <div class="grp">Pressing the dial</div>
+    <div class="grp">Press the dial</div>
     <div class="grpbody">
     <div class="row"><span class="lbl">Click</span><div class="seg" id="latencyPush"><button value="live">Go live</button><button value="pause">Pause / play</button></div></div>
     </div>
-    <div class="grp">Touch screen</div>
+    <div class="grp">Touch the screen</div>
     <div class="grpbody">
     <div class="row"><span class="lbl">Tap</span><span class="fixed" id="latencyTouch">Pause / play</span></div>
     </div>
   </div>
   <div class="box" data-for="live">
-    <div class="grp">Pressing</div>
+    <div class="grp">Press the key</div>
     <div class="grpbody">
     <div class="row"><label class="check"><input type="checkbox" data-key="LiveSyncAll">Bring all other players along</label><span class="info left" tabindex="0">i<span class="tip">The onboards and extra feeds jump with the main screen.</span></span></div>
     </div>
   </div>
   <div class="box" data-for="pause">
-    <div class="grp">Pressing</div>
+    <div class="grp">Press the key</div>
     <div class="grpbody">
     <div class="row"><label class="check"><input type="checkbox" data-key="PauseAll">Pause all players</label><span class="info left" tabindex="0">i<span class="tip">Off: only the main screen pauses.</span></span></div>
     </div>
@@ -202,11 +209,15 @@
   </div>
   </details>
 
-  <details class="section box" data-for="back" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="pagetip"><img src="images/key-page.svg" alt=""><span><b>Pages in one profile instead?</b> Stream Deck lets only its own
+  <details class="section box" data-for="back flags zone volume latency" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <!-- Per dial (this dial's own settings), not shared like the rest of this page. -->
+  <div class="row box" data-for="flags zone volume latency" id="sizeRow"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the colored line on top moves into the panel</span></div><div><span>Full</span><span>The whole screen, with the line along the top edge</span></div></span></span></span><div class="seg" id="size">
+    <button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row box" data-for="flags zone volume latency" id="sizeScopeRow"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
+  <div class="box" data-for="back"><div class="pagetip"><img src="images/key-page.svg" alt=""><span><b>Pages in one profile instead?</b> Stream Deck lets only its own
     <b>Navigation → Go to Page</b> key open a page of your profile; a plugin can’t. Give that key this image:
     <b>Set from file</b>, then <code>%APPDATA%\Elgato\StreamDeck\Plugins\com.stan.f1.sdPlugin\images\key-page.svg</code>.
-    Its title (such as PAGE 1) you show or hide with Stream Deck’s own T button.</span></div>
+    Its title (such as PAGE 1) you show or hide with Stream Deck’s own T button.</span></div></div>
   </details>
 
   <details class="section box" data-for="mode" id="secPlaces"><summary><span class="sumTitle">Window positions<span class="info" tabindex="0">i<span class="tip">Put both main windows where you want them, then click Save. Apps F1 Mode starts open there; apps already open stay where they are.</span></span></span></summary>
@@ -216,13 +227,13 @@
   <p class="muted hide" id="placesStatus"></p>
   </details>
 
-  <details class="section box" data-for="mode latency flags race quali" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span><span class="sumState">· all F1 keys</span></summary>
+  <div class="dialReset box" data-for="mode latency flags race quali" id="secDefaults">
   <div class="resetRow" id="resetRow"></div>
   <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
     <p id="resetQuestion"></p>
     <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
-  </details>
+  </div>
 
   <details class="section box" data-for="flags zone" id="secHue"><summary><span class="sumTitle">Philips Hue</span><span class="sumState" id="hueSummary">· …</span></summary>
   <div class="row"><span class="lbl">Bridge</span><span id="bridge" class="status">–</span></div>

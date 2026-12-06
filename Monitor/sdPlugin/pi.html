@@ -64,7 +64,10 @@
   .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
   .resetRow button { margin: 0; }
   .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  .reset.on { background: #e6e6e6; color: #1e1e1e; }
+  /* Reset buttons in red, so they stand apart from the settings. */
+  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
+  button.reset:hover { color: #ff9b91; background: #3a2421; }
+  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
   .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
   .confirmBox div { display: flex; gap: 6px; }
@@ -84,17 +87,18 @@
 
   <div id="details" class="hide">
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Pressing<span class="info" tabindex="0">i<span class="tip"><div><span>Switch to this PC</span><span>The input set to PC under Edit input (or PC input under Windows)</span></div><div><span>Second device</span><span>Any input with a device other than PC: a console, handheld, laptop or media player</span></div><div><span>Double-click</span><span>Set to Nothing and a click acts at once</span></div></span></span></div>
+  <div class="grp">Press the key<span class="info" tabindex="0">i<span class="tip"><div><span>Switch to this PC</span><span>The input set to PC under Edit input (or PC input under Windows)</span></div><div><span>Second device</span><span>Any input with a device other than PC: a console, handheld, laptop or media player</span></div><div><span>Double-click</span><span>Set to Nothing and a click acts at once</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="click">Click</label><select id="click" class="gesture"></select></div>
   <div class="row"><label for="doubleClick">Double-click</label><select id="doubleClick" class="gesture"></select></div>
   <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
   </div>
 
-  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div></span></span></div>
+  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div><div><span>Move windows</span><span>App windows on this monitor (Steam, Spotify…) move along to the new main display, and go back to their old spot when you switch back to the PC</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake</label></div>
   <div class="row"><label for="primaryOnPs5">Main display</label><select id="primaryOnPs5"></select></div>
+  <div class="row sub" id="moveRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="moveWindows">Move windows to the new main display</label></div>
   </div>
 
   <div class="grp">Windows <small>this PC only</small><span class="info" tabindex="0">i<span class="tip">When the monitor is on another input, Windows removes it from the display layout, so the mouse goes straight to the next display. Switching back to this PC restores everything.</span></span></div>
@@ -186,6 +190,8 @@ function apply(p) {
   $('primaryOnPs5').innerHTML = '<option value="">Keep current</option>' +
     p.monitors.filter(m => m.key !== p.monitor).map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('');
   $('primaryOnPs5').value = p.primaryOnPs5 || '';
+  $('moveWindows').checked = p.moveWindows !== false;
+  $('moveRow').classList.toggle('hide', !p.primaryOnPs5);
   $('showTextRow').classList.toggle('hide', p.style !== 'basic');
 
   $('inputs').innerHTML = p.inputs.map(i => `<div class="row"><label class="check">
@@ -246,7 +252,8 @@ $('style').querySelectorAll('button').forEach(b => b.addEventListener('click', (
 }));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));
 $('keepAwake').addEventListener('change', () => send({ keepAwake: $('keepAwake').checked }));
-$('primaryOnPs5').addEventListener('change', () => send({ primaryOnPs5: $('primaryOnPs5').value }));
+$('primaryOnPs5').addEventListener('change', () => { $('moveRow').classList.toggle('hide', !$('primaryOnPs5').value); send({ primaryOnPs5: $('primaryOnPs5').value }); });
+$('moveWindows').addEventListener('change', () => send({ moveWindows: $('moveWindows').checked }));
 $('inputs').addEventListener('change', () => {
   send({ enabled: [...document.querySelectorAll('#inputs input:checked')].map(c => Number(c.dataset.code)) });
 });

@@ -246,7 +246,7 @@ internal sealed class LauncherKeys
                 Close(k);
                 await _send(new JsonObject { ["event"] = "showOk", ["context"] = k.Id });
                 break;
-            default: await _appAction(app, action); break; // playpause, next, previous, mute
+            default: await _appAction(app, action); break; // playpause, next, previous, mute, fullscreen
         }
     }
 
@@ -417,15 +417,24 @@ internal sealed class LauncherKeys
             // F2 and F3 on F1 TV: their own colour and logo.
             var series = StreamingServices.Series(s, m);
             color = StreamingServices.SeriesColor(s, m) ?? s.Color;
-            badge = series != null ? $"images/media/badge-{series}.svg" : s.Badge;
+            // The service's real logo, like on the dial; the plugin's own drawing until it is ready.
+            var online = SettingsStore.Current.EpisodeArt;
+            badge = series != null ? ServiceLogos.TryGet(series, online) ?? $"images/media/badge-{series}.svg"
+                : ServiceLogos.TryGet(s.Id, online) ?? s.Badge;
         }
-        else if (app.Equals("spotify", StringComparison.OrdinalIgnoreCase)) { color = "#1ED760"; badge = "images/media/badge-spotify.svg"; }
+        else if (app.Equals("spotify", StringComparison.OrdinalIgnoreCase))
+        {
+            color = "#1ED760";
+            badge = ServiceLogos.TryGet("spotify", SettingsStore.Current.EpisodeArt) ?? "images/media/badge-spotify.svg";
+        }
         if (!Bool(k, "accentTimeline", true)) color = null;
         if (!Bool(k, "accentLogo", true)) badge = null;
         bool muted = _muted(app);
         // The timeline moves in tenths of a percent, so the key is redrawn at most about once a second.
+        // Redrawn when the timeline or the time left (in whole seconds) changes.
         int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
-        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{m.Cover?.Length}|{color}|{badge}|{muted}";
+        var left = KeyMedia.TimeLeft(m);
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge?.GetHashCode()}|{muted}";
         if (hash == k.Hash) return;
         k.Hash = hash;
         var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);

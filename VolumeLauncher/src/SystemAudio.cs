@@ -7,7 +7,7 @@ namespace GameVolume;
 /// A Windows output device: its id, its name and the line below it (your own, or Windows': "Speakers" on
 /// "Focusrite USB Audio"), Windows' own name and line, and whether it is worn (headphones, headset).
 /// </summary>
-public sealed record OutputDevice(string Id, string Name, string Adapter, bool Headphones, string AutoName, string AutoAdapter);
+public sealed record OutputDevice(string Id, string Name, string Adapter, bool Headphones, string AutoName, string AutoAdapter, bool AutoHeadphones = false);
 
 /// <summary>
 /// The Windows volume itself: the volume and mute of an output device (the default one, or one you choose),
@@ -107,10 +107,13 @@ public static class SystemAudio
         if (!worn) worn = System.Text.RegularExpressions.Regex.IsMatch(full, "headphone|headset|koptelefoon|hoofdtelefoon|earbud|buds", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         name = English(name.Trim()); adapter = adapter.Trim();
         var own = SettingsStore.Current.DeviceNames.GetValueOrDefault(d.ID);
+        // You can say yourself whether a device is headphones or speakers (any number of each).
+        bool reported = worn;
+        if (own?.Kind is "headphones" or "speakers") worn = own.Kind == "headphones";
         return new OutputDevice(d.ID,
             name,
             string.IsNullOrWhiteSpace(own?.Label) ? adapter : own.Label.Trim(),
-            worn, name, adapter);
+            worn, name, adapter, reported);
     }
 
     // Windows names devices in its own language; the plugin is in English.

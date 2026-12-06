@@ -21,8 +21,18 @@ internal sealed class Ctx
     public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
     public int Clicks;
+    /// <summary>Game Volume with My games: which game of the list the dial offers while none of them runs.</summary>
+    public int GamePick;
+    /// <summary>Which dial this is (0 = left), for the Look previews on that part of the touch strip background.</summary>
+    public int Column;
+    /// <summary>Only for a Look preview: the situation it shows (what plays, or that the app is closed).</summary>
+    public LookSituation? Preview;
     public TimeSpan SeekTarget;
     public bool SeekSending, SeekPending;
+    /// <summary>System Volume, Tiles: how far the tiles have slid up (0 at rest, 1 while turning), where to, until when, and which slide is the latest.</summary>
+    public float Up, UpTarget;
+    public DateTime UpUntil = DateTime.MinValue;
+    public int UpSeq;
 }
 
 internal sealed partial class Plugin
@@ -54,6 +64,7 @@ internal sealed partial class Plugin
     private static readonly TimeSpan VolumeShown = TimeSpan.FromMilliseconds(1500);
 
     private string? _piContext;
+    private int _dialSizeSeen;
 
     private static GlobalSettings G => SettingsStore.Current;
 
@@ -142,6 +153,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (Captured(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -263,14 +275,16 @@ internal sealed partial class Plugin
     /// key showing only its icon. A dial or key set up before keeps how it worked: its missing values get the old
     /// defaults, written once. Keep the defaults in step with GestureDefault, Feature and KeyStyle (PluginSystem.cs);
     /// the settings pages show what SendPi reports, so they hold no copy.
+    /// Version 4 made Picture the System Volume dial's default style (SystemStyle); a System dial set up before keeps the
+    /// style it had (Player, or Picture when Playing was Picture).
     /// </summary>
-    private const int SettingsVersion = 3;
+    private const int SettingsVersion = 4;
 
     private static bool UpgradeSettings(Ctx c)
     {
         int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
         if (version >= SettingsVersion) return false;
-        if (c.Settings.Count > 0)
+        if (c.Settings.Count > 0 && version < 3)
         {
             if (version < 2)
             {
@@ -288,6 +302,8 @@ internal sealed partial class Plugin
                     c.Settings[key] ??= true;
             if (c.Action == SystemKeyAction) c.Settings["keyStyle"] ??= "full";
         }
+        if (c.Settings.Count > 0 && version < 4 && c.Action == SystemAction && c.Settings["systemStyle"] == null)
+            c.Settings["systemStyle"] = Str(c, "mediaStyle", "player") == "background" ? "picture" : "player";
         c.Settings["v"] = SettingsVersion;
         return true;
     }
@@ -296,8 +312,8 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "accent", "accentPlay", "accentTimeline",
-        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName" };
+    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
+        "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
     {
@@ -322,10 +338,13 @@ internal sealed partial class Plugin
     /// <summary>
     /// App Volume while the app plays nothing, built like the media dials and the PS5 dial: logo, name and
     /// status on top, then "Volume" with the level and a volume bar. The Classic style keeps the old look.
+    /// With Not playing → Picture the dial keeps a picture while nothing plays: the app's colours as a soft wash behind
+    /// the text and its logo at the top right, so it does not jump back to the player look between songs.
     /// </summary>
     private async Task RenderIdle(Ctx c)
     {
-        const string layout = "layouts/app-player.json";
+        bool picture = IdleStyle(c) == "picture";
+        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
@@ -356,8 +375,10 @@ internal sealed partial class Plugin
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = level == null ? 0.4 : 1 },
             ["percent"] = new() { ["value"] = level == null ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = level != null && !muted ? Standard : "#8C8C8C" },
-            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : 0.8 },
+            ["progress"] = new() { ["value"] = level == null ? 0 : volume, ["bar_fill_c"] = Standard, ["opacity"] = muted ? 0.3 : level == null ? 0.4 : picture ? 1 : 0.8 },
         };
+        if (picture) items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl };
+        else items["base"] = Base(c);
         var payload = new JsonObject();
         foreach (var (key, value) in items)
         {
@@ -367,6 +388,89 @@ internal sealed partial class Plugin
             payload[key] = value;
         }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>What a Game Volume dial looks like: "picture" (default), "player" or "classic" (the old look).</summary>
+    private static string GameStyle(Ctx c) => Str(c, "gameStyle", "picture") switch { var s when s is "player" or "classic" => s, _ => "picture" };
+
+    /// <summary>
+    /// Game Volume in the Player and Picture looks, built like App Volume while nothing plays: the game's icon, its
+    /// name and a status on top, the volume below. Picture puts the game's artwork (Steam header) across the screen.
+    /// Without a game it shows a controller and "No game".
+    /// </summary>
+    private async Task RenderGame(Ctx c)
+    {
+        bool picture = GameStyle(c) == "picture";
+        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
+        if (c.Layout != layout)
+        {
+            c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+        }
+        var game = DialGame(c);
+        var fixedGame = game == null ? FixedEntry(c) : null;
+        Art art;
+        string name, status;
+        if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = "Playing"; }
+        else if (fixedGame != null)
+        {
+            art = _art.ForGame(new RunningGame
+            {
+                Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
+            });
+            name = DisplayName(fixedGame); status = "Not running";
+            // My games: which one of the list the dial offers, e.g. "Not running · 2/3".
+            if (GameList(c) is { Count: > 1 } list) status += $" · {list.IndexOf(fixedGame) + 1}/{list.Count}";
+        }
+        else { art = _art.NoGame; name = "No game"; status = "Start a game"; }
+        if (game != null || fixedGame != null)
+            if (Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
+        if (c.Overlay != null)
+        {
+            if (DateTime.UtcNow < c.OverlayUntil) status = c.Overlay; else c.Overlay = null;
+        }
+
+        var sessions = game != null ? SessionsFor(c) : new List<Session>();
+        bool audio = sessions.Count > 0;
+        int volume = audio ? (int)Math.Round((AudioSessions.Volume(sessions) ?? 0f) * 100f) : 0;
+        bool muted = audio && AudioSessions.Muted(sessions);
+        bool themed = Str(c, "theme", "standard") == "game";
+        var barColor = muted ? MutedBar : themed && game != null ? art.Accent : Standard;
+
+        var items = new Dictionary<string, JsonObject>
+        {
+            // The controller of "No game" is as bright as the icons of the other dials; a chosen game that is not running stays faint.
+            ["icon"] = new() { ["value"] = art.IconUrl, ["opacity"] = picture ? 0 : game != null || fixedGame == null ? 1 : 0.6 },
+            ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
+            ["status"] = new() { ["value"] = status },
+            ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
+            ["percent"] = new() { ["value"] = !audio ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
+            ["progress"] = new() { ["value"] = volume, ["bar_fill_c"] = barColor, ["opacity"] = !audio ? 0.4 : muted ? 0.3 : picture ? 1 : 0.8 },
+        };
+        if (picture)
+        {
+            // Like Scarlett Switch's Picture: the game's icon large and faint at the right, in the chosen glow.
+            var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), game != null || fixedGame != null ? HtmlColor(art.Accent) : null);
+            var backdrop = game == null && fixedGame == null
+                ? PictureArt.Backdrop("game|none", _art.ControllerWhite, null, glow, false)
+                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
+            items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+        }
+        else items["base"] = Base(c);
+        var payload = new JsonObject();
+        foreach (var (key, value) in items)
+        {
+            var json = value.ToJsonString();
+            if (c.MediaSent.GetValueOrDefault(key) == json) continue;
+            c.MediaSent[key] = json;
+            payload[key] = value;
+        }
+        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private static System.Drawing.Color? HtmlColor(string? html)
+    {
+        try { return string.IsNullOrEmpty(html) ? null : System.Drawing.ColorTranslator.FromHtml(html); } catch { return null; }
     }
 
     /// <summary>
@@ -388,6 +492,7 @@ internal sealed partial class Plugin
     /// <summary>An App Volume dial whose app is not running at all.</summary>
     private static bool AppClosed(Ctx c)
     {
+        if (c.Preview is { } look) return look.Closed;
         if (c.Action != AppAction) return false;
         var app = Str(c, "app", "");
         if (app.Length == 0) return false;
@@ -408,6 +513,7 @@ internal sealed partial class Plugin
         var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app);
         var art = _art.ForExe("app:" + app.ToLowerInvariant(), exe) ?? _art.NoGame;
         var cover = _art.ClosedCover(art, AppName(app, exe));
+        if (InPanel(c)) cover = PanelArt.Cut(cover, FullScreen, PluginDir) ?? cover;
         if (c.LastJson == cover) return;
         c.LastJson = cover;
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["cover"] = cover } });
@@ -423,15 +529,34 @@ internal sealed partial class Plugin
         _ = Task.Delay(1500).ContinueWith(_ => WithGate(() => _contexts.ContainsKey(c.Id) ? RenderDial(c) : Task.CompletedTask));
     }
 
-    private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off" : Str(c, "mediaStyle", "player") switch
+    /// <summary>
+    /// What a media dial shows while something plays: "player" or "background" (Picture); "off" only for a System dial
+    /// without "Show what's playing". The Compact and Off styles are gone: dials set to them show the player.
+    /// </summary>
+    private static string MediaStyle(Ctx c) => IsSystem(c) && (!IsVolumeSystem(c) || !Feature(c, "featureMedia")) ? "off"
+        : Str(c, "mediaStyle", "player") == "background" ? "background" : "player";
+
+    /// <summary>What an App Volume dial shows while its app plays nothing: "player", "picture" or "classic".
+    /// Without a choice it follows Playing: Picture there gives a picture here too.</summary>
+    private static string IdleStyle(Ctx c) => Str(c, "idleStyle", "") switch
     {
-        "background" => "background",
-        "compact" => "compact",
-        "off" => "off",
-        _ => "player",
+        var s when s is "player" or "picture" or "classic" => s,
+        _ => Str(c, "mediaStyle", "player") == "background" ? "picture" : "player",
     };
 
-    private MediaInfo? MediaFor(Ctx c) =>
+    /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
+    private static bool InPanel(Ctx c) => DialSize.IsPanel(c.Settings);
+
+    /// <summary>The black layer under a dial without a full-screen picture: shown in Size Full, so nothing of the
+    /// touch-strip background shows through; hidden in Panel, which keeps the real background.</summary>
+    private static JsonObject Base(Ctx c) => new() { ["opacity"] = InPanel(c) ? 0 : 1 };
+
+    private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
+    private const string VolumePanelSvg = "images/media/panel.svg";
+    /// <summary>The plugin folder (the exe runs from its bin folder); layout images are relative to it.</summary>
+    private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+
+    private MediaInfo? MediaFor(Ctx c) => c.Preview is { } look ? (MediaStyle(c) != "off" ? look.Media : null) :
         IsMediaDial(c) && MediaStyle(c) != "off" && DialApp(c) is { Length: > 0 } app ? _media.GetValueOrDefault(app) : null;
 
     private void ShowVolumeBriefly(Ctx c)
@@ -472,7 +597,7 @@ internal sealed partial class Plugin
         var position = seeking ? c.SeekTarget : m.Position;
         int progress = m.HasTimeline ? (int)Math.Round(100 * position.TotalSeconds / m.Duration.TotalSeconds) : m.Live ? 100 : 0;
         var behind = seeking && m.Live ? (m.Duration > position ? m.Duration - position : TimeSpan.Zero) : m.BehindLive;
-        double timeOpacity = timeline ? (style == "compact" ? 0.7 : 1) : 0;
+        double timeOpacity = timeline ? 1 : 0;
 
         string line = m.Title;
         if (c.Overlay != null)
@@ -513,6 +638,7 @@ internal sealed partial class Plugin
             ["volumeLevel"] = new() { ["value"] = muted ? "Mute" : $"{volume}%", ["opacity"] = showVolume ? 1 : 0 },
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
+        if (style == "player") items["base"] = Base(c);
         if (style is "player" or "background")
             items["service"] = new() { ["value"] = liveMatch ? m.Service!.Name : "", ["color"] = appColor ?? TimeWhite, ["opacity"] = liveMatch ? timeOpacity : 0 };
         if (style is "player" or "background")
@@ -554,13 +680,15 @@ internal sealed partial class Plugin
             case "background":
                 items["title"] = lineText;
                 items["artist"] = new() { ["value"] = m.Artist };
-                items["backdrop"] = new() { ["value"] = (showVolume ? m.BackdropDim : m.Backdrop) ?? art.BackgroundUrl };
-                items["volumePanel"] = new() { ["opacity"] = showVolume ? 1 : 0 }; // calm, dark base under the volume
-                break;
-            default:
-                items["title"] = new() { ["value"] = m.Service is { } service && service.Id != "youtube" ? service.Name : AppName(app, exe) };
-                items["track"] = lineText;
-                items["icon"] = new() { ["value"] = art.IconUrl };
+                var backdrop = (showVolume ? m.BackdropDim : m.Backdrop) ?? art.BackgroundUrl;
+                bool panel = InPanel(c);
+                items["backdrop"] = new() { ["value"] = panel ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
+                // Calm, dark base under the volume; with Size Panel cut to the panel's rounded bottom corners.
+                items["volumePanel"] = new()
+                {
+                    ["value"] = panel ? PanelArt.Cut(VolumePanelSvg, VolumePanelRect, PluginDir) : VolumePanelSvg,
+                    ["opacity"] = showVolume ? 1 : 0,
+                };
                 break;
         }
 
@@ -630,6 +758,13 @@ internal sealed partial class Plugin
             _art.Clear();
             foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
             await _launcher.Redraw();
+        }
+        // Size set for all dials (here or in another plugin): the open settings page shows it too.
+        DialSize.Refresh();
+        if (DialSize.Version != _dialSizeSeen)
+        {
+            _dialSizeSeen = DialSize.Version;
+            if (_piContext != null && _contexts.TryGetValue(_piContext, out var shown)) await SendPi(shown);
         }
         await RenderAllAsync();
         await _launcher.Tick(_game, gameChanged);
@@ -726,8 +861,9 @@ internal sealed partial class Plugin
         "window" => ToggleWindow(c),
         "close" => CloseTarget(c),
         "favorite" => GoToFavorite(c),
+        "nextgame" => NextGame(c),
         "playpause" or "next" or "previous" => RunMedia(c, action),
-        "fullscreen" => ToggleFullscreen(c),
+        "fullscreen" => ToggleFullscreen(Str(c, "app", "")),
         _ => Task.CompletedTask,
     };
 
@@ -753,9 +889,8 @@ internal sealed partial class Plugin
     }
 
     /// <summary>Fullscreen on/off for what the app plays: the window (browser tab) showing it, otherwise the app's window.</summary>
-    private async Task ToggleFullscreen(Ctx c)
+    private async Task ToggleFullscreen(string app)
     {
-        var app = Str(c, "app", "");
         if (app.Length == 0) return;
         var playing = _media.GetValueOrDefault(app);
         var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
@@ -765,25 +900,70 @@ internal sealed partial class Plugin
             WindowControl.Activate(tab.Window);
             tab.Select();
             await Task.Delay(250);
-            await WindowControl.ToggleFullscreen(tab.Window, refocus: true);
+            await WindowControl.ToggleFullscreen(tab.Window, refocus: true, browser: true);
             return;
         }
         // The tab's title carries what the service reported (before tidying), e.g. "FBI" in "Watch FBI Season 5 …".
         var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.RawTitle ?? playing?.Title ?? "");
-        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd);
+        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd, browser: StreamingServices.IsBrowser(app));
     }
 
     // ---------- the game a Game Volume dial controls: its chosen game, or the game in front ----------
 
-    private string FixedId(Ctx c) => c.Action == GameAction ? Str(c, "gameId", "") : "";
+    /// <summary>The Game choice "My games": the dial uses its own list of games, in the user's order (setting gameList).</summary>
+    private const string ListChoice = "@list";
 
-    private GameEntry? FixedEntry(Ctx c) => FixedId(c) is { Length: > 0 } id ? _library.Entries.FirstOrDefault(e => e.Id == id) : null;
+    private string FixedId(Ctx c) => c.Action == GameAction && Str(c, "gameId", "") is var id && id != ListChoice ? id : "";
 
+    /// <summary>The games of this dial's own list, in the user's order; empty when Game is not "My games".</summary>
+    private List<GameEntry> GameList(Ctx c)
+    {
+        if (c.Action != GameAction || Str(c, "gameId", "") != ListChoice) return new();
+        return Str(c, "gameList", "").Split('|', StringSplitOptions.RemoveEmptyEntries).Distinct()
+            .Select(id => _library.Entries.FirstOrDefault(e => e.Id == id)).OfType<GameEntry>().ToList();
+    }
+
+    /// <summary>
+    /// The game the dial shows while it does not run: the chosen game, or with My games the one of the list the dial
+    /// offers now (Next game in my list steps through them).
+    /// </summary>
+    private GameEntry? FixedEntry(Ctx c)
+    {
+        if (FixedId(c) is { Length: > 0 } id) return _library.Entries.FirstOrDefault(e => e.Id == id);
+        var list = GameList(c);
+        return list.Count == 0 ? null : list[Math.Abs(c.GamePick) % list.Count];
+    }
+
+    /// <summary>
+    /// The running game the dial controls: the chosen game, the first game of My games that runs (in the user's order),
+    /// or the game in front. My games without any game in it works like Current game.
+    /// </summary>
     private RunningGame? DialGame(Ctx c)
     {
         var id = FixedId(c);
-        if (id.Length == 0) return _game;
-        return _game?.Entry.Id == id ? _game : _detector.FindById(id);
+        if (id.Length > 0) return _game?.Entry.Id == id ? _game : _detector.FindById(id);
+        var list = GameList(c);
+        if (list.Count == 0) return _game;
+        Dictionary<string, RunningGame>? running = null;
+        foreach (var e in list)
+        {
+            if (_game?.Entry.Id == e.Id) return _game;
+            running ??= _detector.FindAll();
+            if (running.TryGetValue(e.Id, out var g)) return g;
+        }
+        return null;
+    }
+
+    /// <summary>My games: offer the next game of the list while none of them runs.</summary>
+    private async Task NextGame(Ctx c)
+    {
+        var list = GameList(c);
+        if (list.Count < 2) { await ShowOverlay(c, list.Count == 0 ? "No games in list" : "Only one game"); return; }
+        if (DialGame(c) != null) { await ShowOverlay(c, "Game running"); return; }
+        if (FixedEntry(c) is { } now) c.GamePick = list.IndexOf(now);
+        c.GamePick = (c.GamePick + 1) % list.Count;
+        c.LastJson = null;
+        await RenderDial(c);
     }
 
     private void RememberVolume(Ctx c, float volume)
@@ -817,6 +997,7 @@ internal sealed partial class Plugin
         lock (_timelines)
         {
             if (_liveTitles.TryGetValue(app, out var liveTitle) && liveTitle != info.Title) _liveTitles.Remove(app);
+            if (service is { NeverLive: true }) { _liveTitles.Remove(app); _timelines.Remove(app); return false; }
             if (info.Duration < TimeSpan.Zero) { _liveTitles[app] = info.Title; _timelines.Remove(app); return true; }
             bool known = _liveTitles.ContainsKey(app);
             // A race service playing without any timeline (F1 TV live reports none while it plays) is live.
@@ -884,7 +1065,7 @@ internal sealed partial class Plugin
     {
         var info = await MediaControl.GetAsync(app);
         // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
-        if (StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
+        if (G.MutedRaces && StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
         var key = info.Title + "|" + info.Artist;
@@ -906,10 +1087,17 @@ internal sealed partial class Plugin
         }
         info = info with { Live = IsLive(app, info, service) };
         if (service == null) return info;
-        // A browser that reports only the service's name ("Netflix") is a sign the Chrome extension is not loaded.
-        if (StreamingServices.IsBrowser(app) && service != StreamingServices.YouTube)
-            ChromeExtension.NeedsLoading = info.Artist.Length == 0 && service.TitleNames.Any(n => n.Equals(info.Title.Trim(), StringComparison.OrdinalIgnoreCase));
+        // A browser that reports only the service's name ("Netflix", "(3) Disney+") is a sign the Chrome extension is
+        // not loaded in that browser profile; anything else playing clears the sign.
+        if (StreamingServices.IsBrowser(app))
+            ChromeExtension.Report(service != StreamingServices.YouTube && !service.Motorsport && info.Artist.Length == 0
+                && service.TitleNames.Any(n => n.Equals(StreamingServices.WithoutCount(info.Title), StringComparison.OrdinalIgnoreCase)), info.Source);
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
+        // The episode's original name instead of the service's translation (Disney+ in Dutch: "Stagiaire in de
+        // verbrandingsoven" -> "Intern in the Incinerator").
+        if (G.OriginalTitles && G.EpisodeArt && info is { Season: { } sn, Episode: { } en } && info.Artist.Length > 0
+            && EpisodeArt.OriginalName(info.Artist, sn, en) is { } original)
+            info = info with { Title = original };
         // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
         // the score below the clubs ("1-0", or the kick-off time before it starts).
         bool sport = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null;
@@ -966,7 +1154,7 @@ internal sealed partial class Plugin
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim, MatchArt = true };
         // Motorsport: the flag of the race weekend's country.
-        else if (service.Motorsport && G.EpisodeArt && info.Country is { } country && Flags.TryGet(country) is { } flag)
+        else if (service.Motorsport && G.EpisodeArt && G.RaceFlag && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
         // No picture from the service (Paramount+, …): the episode's still from TVmaze.
         else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && service != StreamingServices.YouTube
@@ -975,9 +1163,10 @@ internal sealed partial class Plugin
         return info;
     }
 
-    /// <summary>An App Key's gesture: play/pause, next, previous or mute for its app. Its dials follow at once.</summary>
+    /// <summary>An App Key's gesture: play/pause, next, previous, mute or fullscreen for its app. Its dials follow at once.</summary>
     private async Task KeyAppAction(string app, string action)
     {
+        if (action == "fullscreen") { await ToggleFullscreen(app); return; }
         if (action == "mute")
         {
             var sessions = _audio.ForProcess(app).ToList();
@@ -1069,7 +1258,7 @@ internal sealed partial class Plugin
 
     private string? FavoriteKey(Ctx c)
     {
-        if (c.Action == GameAction) return FixedId(c) is { Length: > 0 } id ? id : _game?.Entry.Id;
+        if (c.Action == GameAction) return FixedId(c) is { Length: > 0 } id ? id : GameList(c).Count > 0 ? DialGame(c)?.Entry.Id ?? FixedEntry(c)?.Id : _game?.Entry.Id;
         var app = Str(c, "app", "");
         return app.Length > 0 ? "app:" + app.ToLowerInvariant() : null;
     }
@@ -1124,9 +1313,10 @@ internal sealed partial class Plugin
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
+                Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
-            if (UpgradeSettings(c))
+            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings))
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             await RenderAsync(c);
             return;
@@ -1139,7 +1329,7 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
-                if (UpgradeSettings(ctx))
+                if (UpgradeSettings(ctx) | DialSize.EnsureId(ctx.Settings))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctx.Id, ["payload"] = ctx.Settings.DeepClone() });
                 await RenderAsync(ctx);
                 break;
@@ -1162,6 +1352,7 @@ internal sealed partial class Plugin
                 // The screen has its own gestures, or ("dial", the default) does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                else if (await SystemSplitTap(ctx, payload)) { }
                 else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
                 break;
@@ -1310,11 +1501,12 @@ internal sealed partial class Plugin
 
     private async Task RenderDial(Ctx c)
     {
-        if (!_contexts.ContainsKey(c.Id)) return;
+        if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         if (IsSystem(c)) { await RenderSystem(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
-        if (c.Action == AppAction && Str(c, "idleStyle", "player") == "player" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
+        if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
+        if (c.Action == GameAction && GameStyle(c) != "classic") { await RenderGame(c); return; }
         string title, value;
         int bar;
         string titleColor = Standard, barColor = Standard;
@@ -1387,14 +1579,16 @@ internal sealed partial class Plugin
             ["value"] = new JsonObject { ["value"] = value, ["color"] = Standard },
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = barColor },
         };
-        var state = payload.ToJsonString() + art.Id;
+        bool panelArt = InPanel(c);
+        var artId = art.Id + (panelArt ? "|panel" : "");
+        var state = payload.ToJsonString() + artId;
         if (state == c.LastJson) return;
         c.LastJson = state;
-        if (c.ArtId != art.Id)
+        if (c.ArtId != artId)
         {
-            c.ArtId = art.Id;
-            if (background) payload["background"] = art.BackgroundUrl;
-            else payload["icon"] = art.IconUrl;
+            c.ArtId = artId;
+            if (background) payload["background"] = panelArt ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl;
+            else { payload["icon"] = art.IconUrl; payload["base"] = Base(c); }
         }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
@@ -1427,6 +1621,15 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
+        if (p["lookPreview"] is JsonObject draft)
+        {
+            await SendAsync(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
+                ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(c, draft) },
+            });
+            return;
+        }
         if (p["iconLib"] != null)
         {
             await SendAsync(new JsonObject
@@ -1444,17 +1647,19 @@ internal sealed partial class Plugin
             switch (key)
             {
                 case "reset": break;
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "mediaStyle" or "idleStyle" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings); break;
+                case DialSize.ScopeKey: break; // every dial re-renders on the next tick
+                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices":
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
                 case "piLog": SettingsStore.Log("pi file: " + v); break;
                 case "limit": SetLimit(c, v.ToString()); break;
-                case "deviceLabel" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
-                    RenameDevice(labelId, v.GetValue<string>());
-                    foreach (var x in _contexts.Values) x.KeyHash = null;
+                case "deviceLabel" or "deviceKind" or "deviceIcon" or "deviceLogo" when p["renameId"]?.GetValue<string>() is { Length: > 0 } labelId:
+                    SetDevice(labelId, key, v.GetValue<string>());
+                    foreach (var x in _contexts.Values) { x.KeyHash = null; x.MediaSent.Clear(); }
                     break;
                 case "startFavorite": G.StartOnFavorite = v.GetValue<bool>(); break;
                 case "favorite":
@@ -1470,9 +1675,13 @@ internal sealed partial class Plugin
                 case "rememberVolume": G.RememberVolume = v.GetValue<bool>(); break;
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
+                case "originalTitles": G.OriginalTitles = v.GetValue<bool>(); break;
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
                 case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
                 case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
+                case "raceFlag": G.RaceFlag = v.GetValue<bool>(); break;
+                case "seriesColors": G.SeriesColors = v.GetValue<bool>(); break;
+                case "mutedRaces": G.MutedRaces = v.GetValue<bool>(); break;
                 case "customName" when editId != null:
                     Override(editId).Name = v.GetValue<string>();
                     break;
@@ -1503,6 +1712,10 @@ internal sealed partial class Plugin
             }
         }
 
+        // Choosing My games: a tap on the screen steps through the list, unless the touch screen or a press already does something else.
+        if (p["gameId"]?.GetValue<string>() == ListChoice && Gesture(c, "tapAction") == "dial"
+            && !new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "touchHoldAction" }.Any(g => Gesture(c, g) == "nextgame"))
+            c.Settings["tapAction"] = "nextgame";
         if (library) ReloadLibrary();
         if (p.Count > 0) SettingsStore.MarkDirty();
         if (perAction)
@@ -1546,8 +1759,11 @@ internal sealed partial class Plugin
             ["payload"] = new JsonObject
             {
                 ["display"] = Str(c, "display", "icon"),
+                [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
                 ["mediaStyle"] = MediaStyle(c),
-                ["idleStyle"] = Str(c, "idleStyle", "player"),
+                ["idleStyle"] = IdleStyle(c),
+                ["gameStyle"] = GameStyle(c),
+                ["glow"] = Str(c, PictureArt.GlowKey, "white"),
                 ["accentPlay"] = Indicators(c).Play,
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,
@@ -1563,16 +1779,21 @@ internal sealed partial class Plugin
                 ["startFavorite"] = G.StartOnFavorite,
                 ["favorite"] = FavoriteKey(c) is { } fav && G.Favorites.TryGetValue(fav, out var favValue) ? (int)Math.Round(favValue * 100) : null,
                 ["gameId"] = Str(c, "gameId", ""),
-                ["favoriteFor"] = c.Action == GameAction ? (FixedEntry(c) is { } fixedGame ? DisplayName(fixedGame) : _game != null ? DisplayName(_game) : null) : (Str(c, "app", "") is { Length: > 0 } dialApp ? AppName(dialApp, _knownAppExe.GetValueOrDefault(dialApp) ?? G.AppExes.GetValueOrDefault(dialApp)) : null),
+                ["gameList"] = Str(c, "gameList", ""),
+                ["favoriteFor"] = c.Action == GameAction ? (DialGame(c) is { } dialGame ? DisplayName(dialGame) : FixedEntry(c) is { } fixedGame ? DisplayName(fixedGame) : null) : (Str(c, "app", "") is { Length: > 0 } dialApp ? AppName(dialApp, _knownAppExe.GetValueOrDefault(dialApp) ?? G.AppExes.GetValueOrDefault(dialApp)) : null),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["app"] = Str(c, "app", ""),
                 ["rememberVolume"] = G.RememberVolume,
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
+                ["originalTitles"] = G.OriginalTitles,
                 ["showScore"] = G.ShowScore,
                 ["scoreColor"] = G.ScoreColor,
                 ["teamColors"] = G.TeamColors,
+                ["raceFlag"] = G.RaceFlag,
+                ["seriesColors"] = G.SeriesColors,
+                ["mutedRaces"] = G.MutedRaces,
                 ["extensionFolder"] = ChromeExtension.Folder,
                 ["extensionNeeded"] = ChromeExtension.NeedsLoading,
                 ["currentId"] = _game?.Entry.Id,

@@ -16,6 +16,8 @@ internal static class Program
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
+        PanelArt.Log = SettingsStore.Log;
+        DialSize.Logger = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }
         SettingsStore.Load();
         ChromeExtension.Sync();
@@ -28,6 +30,16 @@ internal static class Program
             var a = art.ForExe("app:" + app, exe) ?? art.NoGame;
             var url = art.ClosedCover(a, Arg("--name") ?? "Chrome");
             File.WriteAllBytes(closedPng, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+        if (Arg("--system-look") is { } lookDir)
+        {
+            // Diagnostic: the System Volume dial's Look previews, with the settings given as JSON (--settings).
+            Directory.CreateDirectory(lookDir);
+            var settings = System.Text.Json.Nodes.JsonNode.Parse(Arg("--settings") ?? "{}")!.AsObject();
+            int n = 0;
+            foreach (var (title, image) in await new Plugin(0, "", "").SystemLookTest(settings))
+                File.WriteAllBytes(Path.Combine(lookDir, $"{++n} {title}.png"), Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]));
             return 0;
         }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
@@ -65,7 +77,7 @@ internal static class Program
                 var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray())
                     ?? Matches.NationalMatch(tidy?.Title, tidy?.Artist, m.Title);
                 var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
-                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
+                lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} src={m?.Source} ext={ChromeExtension.InstalledFor(m?.Source)} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
                 await Task.Delay(1000);
             }
             File.WriteAllLines(nowOut, lines);
@@ -144,6 +156,17 @@ internal static class Program
             var found = WindowControl.FindApp(closeName);
             SettingsStore.Log($"close-test {closeName}: window={(found != null)} pids={(found == null ? "" : string.Join(',', found.Pids))}");
             if (found != null) WindowControl.CloseWindows(found.Pids);
+            return 0;
+        }
+        if (Arg("--key-test") is { } keyOut)
+        {
+            // Diagnostic: the App Key while something plays (SVG), for a title and series with this much left.
+            var left = TimeSpan.FromSeconds(double.Parse(Arg("--left") ?? "208", System.Globalization.CultureInfo.InvariantCulture));
+            var total = TimeSpan.FromSeconds(2662);
+            var m = new MediaInfo(Arg("--title") ?? "Intern in the Incinerator", Arg("--series") ?? "Bones", Arg("--paused") == null, total - left, total,
+                null, null, null, true, true, true) { Live = Arg("--live") != null };
+            var url = KeyMedia.Render(m, null, "", "#1F80E0", null, false);
+            File.WriteAllBytes(keyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
         if (Arg("--icon-test") is { } testOut)

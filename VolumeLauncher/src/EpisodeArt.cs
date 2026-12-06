@@ -33,11 +33,38 @@ public static class EpisodeArt
         return task.IsCompletedSuccessfully ? task.Result : null;
     }
 
+    /// <summary>
+    /// The episode's original name as TVmaze lists it (in the series' own language), when the series is known and its
+    /// answer is in; otherwise starts looking it up and returns null for now. Services such as Disney+ and Netflix
+    /// show episode names in the language of the account ("Stagiaire in de verbrandingsoven").
+    /// </summary>
+    public static string? OriginalName(string series, int season, int episode)
+    {
+        if (series.Length == 0) return null;
+        var task = Shows.GetOrAdd(series, FindShowSafe);
+        if (!task.IsCompletedSuccessfully || task.Result is not { } show) return null;
+        if (!show.TryGetProperty("_embedded", out var embedded) || !embedded.TryGetProperty("episodes", out var episodes)) return null;
+        var match = episodes.EnumerateArray().FirstOrDefault(e => Int(e, "season") == season && Int(e, "number") == episode);
+        return match.ValueKind == JsonValueKind.Object && Text(match, "name") is { Length: > 0 } name ? name : null;
+    }
+
+    // FindShow for a lookup that nobody awaits: a failed one is forgotten after a minute, so it is asked again.
+    private static async Task<JsonElement?> FindShowSafe(string series)
+    {
+        try { return await FindShow(series); }
+        catch (Exception e)
+        {
+            SettingsStore.Log("episode name: " + e.Message);
+            _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => Shows.TryRemove(series, out var _));
+            return null;
+        }
+    }
+
     private static async Task<Art?> Load(string series, int? season, int? episode, string title)
     {
         try
         {
-            if (await Shows.GetOrAdd(series, FindShow) is not { } show) return null;
+            if (await Shows.GetOrAdd(series, FindShowSafe) is not { } show) return null;
             string? url = null;
             if (show.TryGetProperty("_embedded", out var embedded) && embedded.TryGetProperty("episodes", out var episodes))
             {

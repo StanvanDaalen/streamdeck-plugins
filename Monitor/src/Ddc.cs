@@ -103,7 +103,7 @@ public static class Ddc
     }
 
     // The device interface path stays the same across reboots and tells two identical models apart.
-    private static (string Key, int Display) Identify(IntPtr hmon)
+    internal static (string Key, int Display) Identify(IntPtr hmon)
     {
         var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
         GetMonitorInfo(hmon, ref info);
