@@ -12,7 +12,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
-- **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits top right, below the small Spotify logo when that is on, so the title keeps its full width.
+- **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits after the title.
+- **Better Spotify Dial**, **Volume & Launcher**: in the Picture style the small app logo (Spotify, YouTube, …) sits after the artist or channel instead of after the title, which is nearly always the longer line. On App Volume the title gets the whole width.
 - **Better Spotify Dial**, **Volume & Launcher**: only the **Player** and **Picture** styles are left; dials set to Compact (or Off on App Volume) now show the Player.
 
 ### Fixed

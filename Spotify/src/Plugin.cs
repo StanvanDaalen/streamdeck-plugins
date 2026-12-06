@@ -917,8 +917,8 @@ internal sealed class Plugin
     /// <summary>
     /// How a liked song shows (Look → Liked mark), in both styles:
     /// ring: Player a green ring around the cover, Picture a green frame around the picture (the panel's shape in
-    /// Size Panel, the screen's edge in Full); badge and dot: Player on the cover's top corner, Picture top right
-    /// (below the small Spotify logo when that is on, so the title keeps its width); check before the artist;
+    /// Size Panel, the screen's edge in Full); badge and dot: Player on the cover's top corner, Picture after the
+    /// title (the small Spotify logo sits after the artist, the shorter line); check before the artist;
     /// artist in green; or nothing.
     /// </summary>
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
