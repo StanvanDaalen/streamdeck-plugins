@@ -18,6 +18,8 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
   .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
@@ -118,6 +120,8 @@
   <div id="gameRows">
   <div class="row" id="namePlayingRow"><span class="lbl">While playing</span><label class="check"><input type="checkbox" id="showNamePlaying">Show name</label></div>
   <div class="row" id="timeRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showPlaytime">Show playtime</label></div>
+  <div class="row" id="ringRow"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A thin line around the key in the game's own color or white, so you see at a glance which key is which; faint while the game is closed. Off, or a color of your own.</span></span></span><div class="seg" id="ringSeg">
+    <button value="game">Game color</button><button value="white">White</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
   </div>
   <div id="mediaSection" class="hide">
     <div class="row"><span class="lbl">Playing<span class="info" tabindex="0">i<span class="tip">When the app plays something, the key shows the picture, the title with the series or artist below it, and a timeline, like the App Volume dial.</span></span></span><label class="check"><input type="checkbox" id="showMedia">Show what's playing</label></div>
@@ -192,6 +196,10 @@ function apply(p) {
   setApps(apps, p.app);
   for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo']) $(k).checked = p[k];
   for (const r of ['indRow1', 'indRow2']) $(r).classList.toggle('hide', !p.showMedia);
+  const ring = p.ring || 'game', ownRing = ring.startsWith('#');
+  $('ringSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === ring));
+  $('ringColor').classList.toggle('on', ownRing);
+  if (ownRing && document.activeElement !== $('ringColor')) $('ringColor').value = ring.toLowerCase();
   for (const k of ['singleAction', 'doubleAction', 'holdAction']) if (p[k]) $(k).value = p[k];
 }
 
@@ -247,6 +255,12 @@ $('logoFile').addEventListener('change', e => {
     send({ customImage: path.replace(/\//g, '\\') });
   }
   e.target.value = '';
+});
+$('ringSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  $('ringSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('ringColor').classList.remove('on'); send({ ring: b.value });
+}));
+$('ringColor').addEventListener('change', () => {
+  $('ringSeg').querySelectorAll('button').forEach(x => x.classList.remove('on')); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() });
 });
 for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));

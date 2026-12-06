@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace GameVolume;
 
@@ -167,6 +167,14 @@ internal static class Program
                 null, null, null, true, true, true) { Live = Arg("--live") != null };
             var url = KeyMedia.Render(m, null, "", "#1F80E0", null, false);
             File.WriteAllBytes(keyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+        if (Arg("--gamekey-test") is { } gameKeyOut)
+        {
+            // Diagnostic: the Game Key with a color ring (--ring "#RRGGBB"), the game running unless --closed 1.
+            using var icon = new System.Drawing.Bitmap(Arg("--icon")!);
+            var url = LauncherKeys.KeyImage(icon, Arg("--name") ?? "Fortnite", Arg("--closed") == null ? "1h 12m" : "", Arg("--closed") == null, Arg("--ring"), Arg("--closed") == null ? 1f : 0.4f);
+            File.WriteAllBytes(gameKeyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
         if (Arg("--icon-test") is { } testOut)

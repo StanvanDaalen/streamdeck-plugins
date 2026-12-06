@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Volume & Launcher** (Game, App and System Volume), **Scarlett Switch**, **Better Spotify Dial**: Look → **Color ring**: a thin line in the app's color right on the edge of the panel (Size Panel) or the screen (Full): *App color* (Spotify green, Focusrite red, the app's or game's own color, white for System Volume when nothing plays), *Off*, or a color of your own. At 40% while the app is closed. On Tiles and Side by side each tile has its own ring, full on the one in use and 40% on the other. Better Spotify Dial: the ring is a choice under App indicator (*Ring around the dial in Spotify green*); ticking it moves a Liked mark set to Ring over to Badge, and Ring is greyed out for Liked while it is on.
 
+- **Volume & Launcher**: Game Key → Look → **Color ring**: a thin line around the key in the game's own color (the default), *White*, *Off* or a color of your own; faint while the game is closed.
+
 ### Improved
 
 - **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.
