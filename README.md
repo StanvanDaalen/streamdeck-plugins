@@ -152,7 +152,7 @@ Options:
 - **Monitor**: which monitor the key controls, with your own name.
 - **Edit input**: per input your own name, the device connected to it (automatic, PC, PlayStation 5 Pro, Xbox, Switch, Steam Deck / handheld, laptop, Google TV, media player, other device or none, each with its own drawing and color) and your own icon from a file or the Library.
 - **Style**: **Basic**, **Tile** (bright while the display is connected; the default for a new key) or **Icon only**, and whether text is shown on the key.
-- **Second device**: keep the PC and the other displays awake while a second device (any input with a device other than PC) is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile.
+- **Second device**: keep the PC and the other displays awake while a second device (any input with a device other than PC) is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile. With **Move windows to the new main display** (on by default) the app windows on this monitor (Steam, Spotify, …) move along to that display, and go back to their old spot when you switch back to the PC.
 - **Disconnect while not on this PC**: see below.
 
 LG monitors ignore the standard input command. On a PC with an NVIDIA graphics card the plugin therefore sends LG's own command through the graphics card. An LG monitor does not report which input is active; the key shows the input it last switched to itself. Other brands, such as Alienware, work as usual. The model name comes from the monitor's EDID, because some monitors (including LG) report a wrong model name over DDC/CI.

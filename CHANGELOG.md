@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: Look → **Same size on** *This page*, *This profile* or *Everywhere* (was the *All dials* button): gives the dials of your own plugins there the Size picked above, with *Apply*. In the Look editor: *Same size on* This dial only, all dials on this page, in this profile or everywhere. A dial finds its page and profile through a `dialId` of its own that Stream Deck keeps in the profile.
+- **Monitor**: Second device → **Move windows to the new main display** (on by default, shown once a Main display is chosen). When the monitor switches to a console and another display becomes the main one, the app windows on it (Steam, Spotify, …) move along to that display, at the same spot scaled to its size, maximized windows maximized and minimized ones minimized; switching back to the PC puts them back where they were, unless you moved them yourself meanwhile.
 
 ### Improved
 
