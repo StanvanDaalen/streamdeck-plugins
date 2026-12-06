@@ -158,6 +158,17 @@ internal static class Program
             if (found != null) WindowControl.CloseWindows(found.Pids);
             return 0;
         }
+        if (Arg("--key-test") is { } keyOut)
+        {
+            // Diagnostic: the App Key while something plays (SVG), for a title and series with this much left.
+            var left = TimeSpan.FromSeconds(double.Parse(Arg("--left") ?? "208", System.Globalization.CultureInfo.InvariantCulture));
+            var total = TimeSpan.FromSeconds(2662);
+            var m = new MediaInfo(Arg("--title") ?? "Intern in the Incinerator", Arg("--series") ?? "Bones", true, total - left, total,
+                null, null, null, true, true, true) { Live = Arg("--live") != null };
+            var url = KeyMedia.Render(m, null, "", "#1F80E0", null, false);
+            File.WriteAllBytes(keyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
         if (Arg("--icon-test") is { } testOut)
         {
             var packs = ArtworkService.IconLibrary();

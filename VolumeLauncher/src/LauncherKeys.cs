@@ -431,8 +431,10 @@ internal sealed class LauncherKeys
         if (!Bool(k, "accentLogo", true)) badge = null;
         bool muted = _muted(app);
         // The timeline moves in tenths of a percent, so the key is redrawn at most about once a second.
+        // Redrawn when the timeline or the time left (in whole seconds) changes.
         int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
-        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{m.Cover?.Length}|{color}|{badge?.GetHashCode()}|{muted}";
+        var left = KeyMedia.TimeLeft(m);
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge?.GetHashCode()}|{muted}";
         if (hash == k.Hash) return;
         k.Hash = hash;
         var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);

@@ -407,8 +407,10 @@ internal sealed partial class Plugin
         if (!show.Timeline) color = null;
         if (!show.Logo) badge = null;
         bool muted = SystemAudio.Level(DeviceId(c))?.Muted ?? false;
+        // Redrawn when the timeline or the time left (in whole seconds) changes.
         int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
-        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{m.Cover?.Length}|{color}|{badge}|{muted}";
+        var left = KeyMedia.TimeLeft(m);
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge}|{muted}";
         if (hash == c.KeyHash) return;
         c.KeyHash = hash;
         var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);

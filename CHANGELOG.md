@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 
+- **Volume & Launcher**: the App Key shows the time left (-3:28) beside the series or artist while something plays, and LIVE in red for a live stream; its timeline is a bit thicker.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: each section has its own **Reset** button at its bottom (Reset controls, Reset look, …), and **Reset whole dial** sits at the very bottom instead of a folded *Reset to defaults* section. The Reset / Cancel question shows right below the button you pressed. Reset buttons are red (also on Monitor and the Game/App Key), so they stand apart from the settings.
 - **Volume & Launcher**, **Better Spotify Dial**: where Look is only *Open look editor…*, *Reset look* sits on the same row, at the right.
 - **Volume & Launcher**, **Scarlett Switch**, **PlayStation 5 for OBS**, **F1 Race Control**, **Monitor**: the Controls groups have the same names everywhere: **Turn the dial**, **Press the dial** (on a key: **Press the key**) and **Touch the screen**.

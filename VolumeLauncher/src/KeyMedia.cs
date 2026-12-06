@@ -7,7 +7,7 @@ namespace GameVolume;
 
 /// <summary>
 /// The App Key while its app plays something, built like the dial's Picture style: the picture across the key,
-/// the title with the series or artist below it in grey, a timeline, and the small logo of the service.
+/// the title with the series or artist below it in grey, the time left beside it, a timeline, and the small logo of the service.
 /// Drawn as SVG, so the small logos (SVG files) and the text stay sharp.
 /// </summary>
 public static class KeyMedia
@@ -20,7 +20,8 @@ public static class KeyMedia
     public static string Render(MediaInfo m, string? picture, string icon, string? color, string? badge, bool muted)
     {
         bool timeline = m.HasTimeline;
-        int titleY = timeline ? 103 : 111, artistY = titleY + 19;
+        int titleY = timeline ? 99 : 111, artistY = titleY + 18;
+        var left = TimeLeft(m);
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\">");
         sb.Append("<rect width=\"144\" height=\"144\" fill=\"#000\"/>");
@@ -51,15 +52,23 @@ public static class KeyMedia
         }
 
         sb.Append(Text(Fit(m.Title, 17, true), 8, titleY, 17, "#FFFFFF", 600));
-        if (m.Artist.Length > 0) sb.Append(Text(Fit(m.Artist, 14, false), 8, artistY, 14, "#B3B3B3", 400));
+        // The time left at the right of the series line; the series gets what room is left.
+        int room = 126;
+        if (left != null)
+        {
+            bool live = left == "LIVE";
+            sb.Append($"<text x=\"136\" y=\"{artistY}\" text-anchor=\"end\" font-family=\"Segoe UI\" font-size=\"14\" font-weight=\"600\" fill=\"{(live ? "#FF4D4D" : "#FFFFFF")}\">{left}</text>");
+            room -= (int)Math.Ceiling(Width(left, 14, true)) + 8;
+        }
+        if (m.Artist.Length > 0) sb.Append(Text(Fit(m.Artist, 14, false, room), 8, artistY, 14, "#B3B3B3", 400));
 
         if (timeline)
         {
             double part = Math.Clamp(m.Position.TotalSeconds / m.Duration.TotalSeconds, 0, 1);
-            sb.Append("<rect x=\"8\" y=\"131\" width=\"128\" height=\"5\" rx=\"2.5\" fill=\"#4D4D4D\"/>");
+            sb.Append("<rect x=\"8\" y=\"128\" width=\"128\" height=\"7\" rx=\"3.5\" fill=\"#4D4D4D\"/>");
             // Invariant: a Dutch Windows would write "46,5", which SVG does not read.
-            var width = Math.Max(5, 128 * part).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-            if (part > 0) sb.Append($"<rect x=\"8\" y=\"131\" width=\"{width}\" height=\"5\" rx=\"2.5\" fill=\"{color ?? "#FFFFFF"}\"/>");
+            var width = Math.Max(7, 128 * part).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            if (part > 0) sb.Append($"<rect x=\"8\" y=\"128\" width=\"{width}\" height=\"7\" rx=\"3.5\" fill=\"{color ?? "#FFFFFF"}\"/>");
         }
         sb.Append("</svg>");
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
@@ -68,15 +77,33 @@ public static class KeyMedia
     private static string Text(string value, int x, int y, int size, string fill, int weight) =>
         $"<text x=\"{x}\" y=\"{y}\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
 
-    /// <summary>Shortens text with "…" so it fits the key (128 px wide), measured with the same font.</summary>
-    internal static string Fit(string text, int size, bool bold)
+    /// <summary>"-3:28" (or "-1:02:15") for what is left, "LIVE" for a live stream, null without a timeline.</summary>
+    internal static string? TimeLeft(MediaInfo m)
+    {
+        if (m.Live) return "LIVE";
+        if (!m.HasTimeline) return null;
+        var t = m.Duration - m.Position;
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        return t.TotalHours >= 1 ? $"-{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"-{t.Minutes}:{t.Seconds:00}";
+    }
+
+    private static float Width(string text, int size, bool bold)
+    {
+        using var bmp = new Bitmap(1, 1);
+        using var g = Graphics.FromImage(bmp);
+        using var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        return g.MeasureString(text, font, int.MaxValue, StringFormat.GenericTypographic).Width;
+    }
+
+    /// <summary>Shortens text with "…" so it fits the key (128 px wide, or <paramref name="room"/>), measured with the same font.</summary>
+    internal static string Fit(string text, int size, bool bold, int room = 126)
     {
         text = text.Trim();
         using var bmp = new Bitmap(1, 1);
         using var g = Graphics.FromImage(bmp);
         using var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var fmt = StringFormat.GenericTypographic;
-        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= 126;
+        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= room;
         if (Fits(text)) return text;
         for (int n = text.Length - 1; n > 0; n--)
             if (Fits(text[..n].TrimEnd() + "…")) return text[..n].TrimEnd() + "…";
