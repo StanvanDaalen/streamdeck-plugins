@@ -232,6 +232,8 @@ public static class Primary
         public string Original { get; set; } = "";
         public string Applied { get; set; } = "";
         public Dictionary<string, int[]> Icons { get; set; } = new();   // name -> x1,y1,x2,y2,...
+        public string Source { get; set; } = "";                          // the monitor that switched away; its windows moved
+        public List<WindowMover.Saved> Windows { get; set; } = new();
     }
 
     public static State Load()

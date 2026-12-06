@@ -91,10 +91,11 @@
   <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
   </div>
 
-  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div></span></span></div>
+  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div><div><span>Move windows</span><span>App windows on this monitor (Steam, Spotify…) move along to the new main display, and go back to their old spot when you switch back to the PC</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake</label></div>
   <div class="row"><label for="primaryOnPs5">Main display</label><select id="primaryOnPs5"></select></div>
+  <div class="row sub" id="moveRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="moveWindows">Move windows to the new main display</label></div>
   </div>
 
   <div class="grp">Windows <small>this PC only</small><span class="info" tabindex="0">i<span class="tip">When the monitor is on another input, Windows removes it from the display layout, so the mouse goes straight to the next display. Switching back to this PC restores everything.</span></span></div>
@@ -186,6 +187,8 @@ function apply(p) {
   $('primaryOnPs5').innerHTML = '<option value="">Keep current</option>' +
     p.monitors.filter(m => m.key !== p.monitor).map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('');
   $('primaryOnPs5').value = p.primaryOnPs5 || '';
+  $('moveWindows').checked = p.moveWindows !== false;
+  $('moveRow').classList.toggle('hide', !p.primaryOnPs5);
   $('showTextRow').classList.toggle('hide', p.style !== 'basic');
 
   $('inputs').innerHTML = p.inputs.map(i => `<div class="row"><label class="check">
@@ -246,7 +249,8 @@ $('style').querySelectorAll('button').forEach(b => b.addEventListener('click', (
 }));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));
 $('keepAwake').addEventListener('change', () => send({ keepAwake: $('keepAwake').checked }));
-$('primaryOnPs5').addEventListener('change', () => send({ primaryOnPs5: $('primaryOnPs5').value }));
+$('primaryOnPs5').addEventListener('change', () => { $('moveRow').classList.toggle('hide', !$('primaryOnPs5').value); send({ primaryOnPs5: $('primaryOnPs5').value }); });
+$('moveWindows').addEventListener('change', () => send({ moveWindows: $('moveWindows').checked }));
 $('inputs').addEventListener('change', () => {
   send({ enabled: [...document.querySelectorAll('#inputs input:checked')].map(c => Number(c.dataset.code)) });
 });

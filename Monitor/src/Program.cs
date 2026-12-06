@@ -57,6 +57,16 @@ internal static class Program
                 string.Join("\n", (icons ?? new()).Take(8).Select(k => $"  {k.Key} @ {string.Join(" ", k.Value.Select(p => $"{p.X},{p.Y}"))}")));
             return 0;
         }
+        if (Arg("--windows-info") is { } winfo)   // read-only: which windows would move off each monitor
+        {
+            var keys = Ddc.WithMonitors(l => l.Select(m => m.Key).ToList());
+            File.WriteAllText(winfo, string.Join("\n", keys.Select(k =>
+            {
+                var w = WindowMover.Capture(k);
+                return $"{k}\n  {w.Count} windows: " + string.Join(" | ", w.Select(x => $"{WindowMover.Title(x)} @ {x.X},{x.Y} {x.W}x{x.H}"));
+            })));
+            return 0;
+        }
         Log.Reset();
         Ddc.LoadCache();
         LoadDetached();
@@ -224,9 +234,11 @@ internal static class Program
         var readings = Remembered.Values
             .Where(c => Str(c, "primaryOnPs5", "").Length > 0 && Str(c, "monitor", "") is { Length: > 0 } key &&
                         _connected.Contains(key) && Current.TryGetValue(key, out _))
-            .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: IsSecondDevice(c, Current[Str(c, "monitor", "")])))
+            .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: IsSecondDevice(c, Current[Str(c, "monitor", "")]),
+                          Monitor: Str(c, "monitor", ""), Move: Bool(c, "moveWindows", true)))
             .ToList();
-        string want = readings.FirstOrDefault(r => r.Ps5).Target ?? "";
+        var switched = readings.FirstOrDefault(r => r.Ps5);
+        string want = switched.Target ?? "";
         bool backOnPc = readings.Count > 0 && readings.All(r => !r.Ps5);
         var s = _primary;
 
@@ -241,11 +253,20 @@ internal static class Program
                 if (original.Length == 0 || string.Equals(original, want, StringComparison.OrdinalIgnoreCase)) return;
                 s.Original = original;
                 s.Icons = Primary.Pack(Primary.SaveIcons());
+                // Windows on the monitor that now shows the other device would be out of sight: note them, to move them over.
+                bool move = switched.Move && switched.Monitor.Length > 0;
+                s.Source = move ? switched.Monitor : "";
+                s.Windows = move ? WindowMover.Capture(switched.Monitor) : new();
             }
+            bool first = s.Applied.Length == 0;
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (Primary.MakeMain(want)) RestoreIconsSoon(s.Icons);    // on failure Applied stays set, so PC still restores
+            if (Primary.MakeMain(want))                                // on failure Applied stays set, so PC still restores
+            {
+                RestoreIconsSoon(s.Icons);
+                if (first) MoveWindowsSoon(s.Windows, s.Source, want, back: false);
+            }
         }
         else if (backOnPc && s.Applied.Length > 0)
         {
@@ -253,9 +274,26 @@ internal static class Program
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
             if (s.Original.Length > 0 && !Primary.MakeMain(s.Original)) return;
             var icons = s.Icons;
-            s.Applied = ""; s.Original = ""; s.Icons = new();
-            if (Primary.Save(s)) RestoreIconsSoon(icons);
+            var (windows, source, applied) = (s.Windows, s.Source, s.Applied);
+            s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
+            if (Primary.Save(s))
+            {
+                RestoreIconsSoon(icons);
+                // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
+                if (source.Length > 0) MoveWindowsSoon(windows, applied, source, back: true);
+            }
         }
+    }
+
+    // A moment after the main display changes, once Windows has settled the new layout.
+    private static void MoveWindowsSoon(List<WindowMover.Saved> windows, string from, string to, bool back)
+    {
+        if (windows.Count == 0 || from.Length == 0 || to.Length == 0) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1200);
+            try { WindowMover.Move(windows, from, to, back); } catch (Exception e) { Log.Write("windows: " + e.Message); }
+        });
     }
 
     // Explorer re-lays the desktop a moment after the main display changes; put the icons back twice.
@@ -593,13 +631,13 @@ internal static class Program
         // so no old default is written back. The monitor and its inputs (enabled, names, icons, devices) stay.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "detach", "pcInput" };
+            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "detach", "pcInput" };
             string[] look = { "style", "showText" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             c.Settings["defaults"] = PinDefaults;
         }
-        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5" })
+        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
 
@@ -670,6 +708,7 @@ internal static class Program
                 ["style"] = Str(c, "style", DefaultStyle),
                 ["keepAwake"] = Bool(c, "keepAwake", true),
                 ["primaryOnPs5"] = Str(c, "primaryOnPs5", ""),
+                ["moveWindows"] = Bool(c, "moveWindows", true),
                 ["monitorName"] = MonitorName(c, key),
                 ["model"] = Ddc.Known.GetValueOrDefault(key)?.Model ?? "",
             },
