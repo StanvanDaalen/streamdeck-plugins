@@ -143,6 +143,99 @@ internal static class PictureArt
         return url;
     }
 
+    /// <summary>
+    /// The Tiles picture (Scarlett Switch): two large rounded squares side by side, like the server tiles of Discord
+    /// Control, headphones left and speakers right, each with its icon or logo and its name below. <paramref name="up"/>
+    /// 0 is at rest; 1 is while the dial turns: the tiles are smaller and higher, the names gone, and the volume row (a
+    /// layout item) shows below them. In between are the frames of the slide. The active tile is lighter, with the glow
+    /// and a frame in the glow's colour; the other one is dark and its icon dim.
+    /// </summary>
+    public static string Tiles(string key, Side left, Side right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up)
+    {
+        up = Math.Clamp(up, 0f, 1f);
+        var id = $"tiles|{key}|{left.LogoFile}|{right.LogoFile}|{leftName}|{rightName}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{up:0.00}";
+        lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
+        // In dial pixels, always inside the touch strip's panel (y 8 to 92). At rest two 82 px squares fill the height;
+        // turning, they become 88 x 50 cards at the top, with room for the volume row below.
+        float ease = up * up * (3 - 2 * up);
+        float w = 82 + 6 * ease, h = 82 - 32 * ease, top = 9, gap = 6;
+        using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+        using (var g = ArtworkService.HighQuality(bmp))
+        {
+            g.Clear(full ? Color.Black : Color.Transparent);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            for (int i = 0; i < 2; i++)
+            {
+                var side = i == 0 ? left : right;
+                bool on = i == active;
+                float x = i == 0 ? 100 - gap / 2 - w : 100 + gap / 2;
+                var tile = new RectangleF(x * 2, top * 2, w * 2, h * 2);
+                using var shape = PanelArt.Rounded(tile, 20);
+                using (var fill = new SolidBrush(on ? Color.FromArgb(0x2A, 0x2A, 0x2A) : Color.FromArgb(0x16, 0x16, 0x16)))
+                    g.FillPath(fill, shape);
+                float cx = tile.X + tile.Width / 2;
+                var state = g.Save();
+                g.SetClip(shape);
+                if (on && glow is { } color) DrawGlow(g, color, new PointF(cx, tile.Y + tile.Height * 0.4f), tile.Width * 0.85f, dim, level);
+                g.Restore(state);
+
+                // The name inside the tile, bottom left, in bold like Discord Control's server tiles: two lines at
+                // rest, one while turning.
+                var name = i == 0 ? leftName : rightName;
+                float pad = 14, textW = tile.Width - pad * 2;
+                int maxLines = h > 66 ? 2 : 1;
+                Font font = null!;
+                SizeF size = default;
+                // The largest size (from 23 down to 18) where no word is cut in two and the lines fit.
+                var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                for (float fs = 23; fs >= 18; fs -= 1)
+                {
+                    font?.Dispose();
+                    font = new Font("Segoe UI", fs, FontStyle.Bold, GraphicsUnit.Pixel);
+                    size = g.MeasureString(name, font, (int)textW);
+                    var f = font;
+                    bool wordsFit = words.All(wd => g.MeasureString(wd, f).Width <= textW);
+                    if (wordsFit && size.Height <= font.Height * maxLines + 2) break;
+                }
+                using var _ = font;
+                float textH = Math.Min(size.Height, font.Height * maxLines + 2);
+                var textBox = new RectangleF(tile.X + pad, tile.Bottom - pad + 2 - textH, textW, textH);
+                var textColor = on && !dim ? Color.White : Color.FromArgb(0x8C, 0x8C, 0x8C);
+                using (var brush = new SolidBrush(textColor))
+                using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisWord })
+                {
+                    if (maxLines == 1) fmt.FormatFlags = StringFormatFlags.NoWrap;
+                    g.DrawString(name, font, brush, textBox, fmt);
+                }
+
+                // The icon or logo, as large as fits above the name.
+                float alpha = (dim ? 0.5f : 1f) * (on ? 1f : 0.4f);
+                float boxTop = tile.Y + 12, boxH = textBox.Y - 6 - boxTop;
+                float boxW = Math.Min(tile.Width - 28, side.LogoFile != null ? tile.Width - 28 : boxH);
+                var box = new RectangleF(cx - boxW / 2, boxTop, boxW, Math.Max(boxH, 10));
+                bool logo = side.LogoFile != null && DrawLogo(g, side.LogoFile, box, alpha, center: true);
+                if (!logo && side.Icon is { } icon)
+                {
+                    float sq = Math.Min(box.Width, box.Height);
+                    using var attrs = new ImageAttributes();
+                    attrs.SetColorMatrix(new ColorMatrix { Matrix33 = alpha });
+                    g.DrawImage(icon, Rectangle.Round(new RectangleF(cx - sq / 2, box.Y + (box.Height - sq) / 2, sq, sq)), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+                }
+
+                var edge = on && glow is { } gc && !dim ? Color.FromArgb(230, gc) : on ? Color.FromArgb(dim ? 60 : 200, 255, 255, 255) : Color.FromArgb(40, 255, 255, 255);
+                using var frame = new Pen(edge, on ? 3f : 2f);
+                g.DrawPath(frame, shape);
+            }
+        }
+        var url = ArtworkService.DataUrl(bmp);
+        lock (Cache)
+        {
+            if (Cache.Count > 64) Cache.Clear();
+            Cache[id] = url;
+        }
+        return url;
+    }
+
     /// <summary>A small picture of a logo for the settings: in white on the dark tile, as the dial shows it; null when the file can't be read.</summary>
     public static string? LogoThumb(string file)
     {

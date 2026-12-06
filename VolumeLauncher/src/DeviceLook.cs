@@ -12,13 +12,16 @@ namespace GameVolume;
 /// </summary>
 internal static class DeviceLook
 {
-    /// <summary>"one" (the active device, the default) or "both" (headphones left, speakers right; tap a side to switch).</summary>
+    /// <summary>"one" (the active device, the default), "both" (headphones left, speakers right; tap a side to switch) or
+    /// "tiles" (Scarlett Switch: the two as large squares that slide up while the dial turns).</summary>
     public const string LayoutKey = "pictureLayout";
 
     /// <summary>The dial's style setting: "picture", "player" or "classic"; anything else gives <paramref name="fallback"/>.</summary>
     public static string Style(string? setting, string fallback = "picture") => setting is "picture" or "player" or "classic" ? setting : fallback;
 
     public static bool Both(string? layout) => layout == "both";
+
+    public static bool Tiles(string? layout) => layout == "tiles";
 
     public static string Kind(bool headphones) => headphones ? "Headphones" : "Speakers";
 
@@ -97,5 +100,13 @@ internal static class DeviceLook
         PictureArt.Side Side(SideInfo? s, bool headphones) => s == null ? new PictureArt.Side(Glyph(headphones), null) : new PictureArt.Side(Icon(art, s.Headphones, s.IconFile), Existing(s.LogoFile));
         var id = $"{key}|{Existing(left?.IconFile)}|{Existing(right?.IconFile)}|{left != null}|{right != null}";
         return PictureArt.Split(id, Side(left, true), Side(right, false), active, glow, dim, level, full);
+    }
+
+    /// <summary>The Tiles picture: headphones left, speakers right, with their names; <paramref name="up"/> 0 at rest, 1 while turning.</summary>
+    public static string Tiles(ArtworkService art, string key, SideInfo left, SideInfo right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up)
+    {
+        var id = $"{key}|{Existing(left.IconFile)}|{Existing(right.IconFile)}";
+        return PictureArt.Tiles(id, new PictureArt.Side(Icon(art, left.Headphones, left.IconFile), Existing(left.LogoFile)),
+            new PictureArt.Side(Icon(art, right.Headphones, right.IconFile), Existing(right.LogoFile)), leftName, rightName, active, glow, dim, level, full, up);
     }
 }

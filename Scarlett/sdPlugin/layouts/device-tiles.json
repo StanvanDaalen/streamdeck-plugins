@@ -1,0 +1,9 @@
+{
+  "id": "gv-device-tiles",
+  "items": [
+    { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
+    { "key": "volumeIcon", "type": "pixmap", "rect": [12, 66, 20, 20], "zOrder": 20 },
+    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [40, 72, 104, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 21 },
+    { "key": "volumeLevel", "type": "text", "rect": [146, 66, 42, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 22 }
+  ]
+}

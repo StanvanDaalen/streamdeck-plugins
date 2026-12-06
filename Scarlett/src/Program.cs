@@ -30,6 +30,15 @@ internal static class Program
             return 0;
         }
 
+        if (Arg("--tiles-test") is { } tiles)
+        {
+            // Diagnostic: the Tiles picture at rest (--up 0) or turning (--up 1), headphones active (--speakers for speakers).
+            var url = new Plugin(0, "", "").TilesTest(!args.Contains("--speakers"), Arg("--logo"), Arg("--glow"),
+                float.Parse(Arg("--up") ?? "0", System.Globalization.CultureInfo.InvariantCulture));
+            File.WriteAllBytes(tiles, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+
         if (Arg("--split-test") is { } split)
         {
             // Diagnostic: the side-by-side Picture, headphones active (--speakers for speakers), with an optional --logo for the headphones.
@@ -77,6 +86,11 @@ internal sealed class Ctx
     public bool Pressed, HoldFired;
     public int Count, Seq;
     public DateTime LastUp = DateTime.MinValue;
+
+    // Tiles: how far the tiles have slid up (0 at rest, 1 while turning), where they are going, and until when they stay up.
+    public float Up, UpTarget;
+    public DateTime UpUntil = DateTime.MinValue;
+    public int UpSeq;
 }
 
 /// <summary>
@@ -228,6 +242,7 @@ internal sealed class Plugin
                 break;
             case "dialRotate":
                 _masterVolume.Adjust(payload!["ticks"]!.GetValue<int>() * _scarlett.VolumeStep);
+                if (ctx.Encoder && TilesShown(ctx)) RaiseTiles(ctx);
                 await RenderAsync(ctx);
                 break;
             case "keyDown":
@@ -241,7 +256,7 @@ internal sealed class Plugin
             case "touchTap":
                 bool held = payload?["hold"]?.GetValue<bool>() == true;
                 // Side by side: tapping a side makes that output the active one.
-                if (!held && ctx.Encoder && SplitShown(ctx) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
+                if (!held && ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
                 {
                     _outputs.Set(pos[0]!.GetValue<int>() < 100 ? Output.Headphones : Output.Speakers);
                     if (_outputs.Status != LinkStatus.Ready) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = ctx.Id });
@@ -287,6 +302,8 @@ internal sealed class Plugin
 
     /// <summary>Picture with both outputs side by side.</summary>
     private static bool SplitShown(Ctx c) => Look(c) == "picture" && DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one"));
+
+    private static bool TilesShown(Ctx c) => Look(c) == "picture" && DeviceLook.Tiles(Str(c, DeviceLook.LayoutKey, "one"));
 
     // ---------- gestures (Scarlett Switch key and dial) ----------
 
@@ -395,7 +412,7 @@ internal sealed class Plugin
 
     private Task RenderAsync(Ctx c) => !c.Encoder ? RenderKey(c) : Look(c) switch
     {
-        "picture" => SplitShown(c) ? RenderSplit(c) : RenderPicture(c),
+        "picture" => TilesShown(c) ? RenderTiles(c) : SplitShown(c) ? RenderSplit(c) : RenderPicture(c),
         "classic" => RenderClassic(c),
         _ => RenderPlayer(c),
     };
@@ -589,6 +606,82 @@ internal sealed class Plugin
         return DeviceLook.Picture(_art, "scarlett", headphones, iconFile, logoFile, color, !ready, strength);
     }
 
+    /// <summary>
+    /// Tiles: headphones and speakers as two large squares with their names. Turning the dial slides them up and shows
+    /// the volume row below; a moment after the last turn they slide back. Tapping a tile switches to it.
+    /// </summary>
+    private async Task RenderTiles(Ctx c)
+    {
+        await SetLayout(c, "layouts/device-tiles.json");
+        bool ready = _outputs.Status == LinkStatus.Ready;
+        bool hp = _outputs.Output == Output.Headphones;
+        var (glow, level) = GlowOf(c, ready);
+        string Name(bool headphones) => OwnName(c, headphones) is { Length: > 0 } n ? n : DeviceLook.Kind(headphones);
+        var backdrop = DeviceLook.Tiles(_art, "scarlett",
+            new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
+            new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
+            Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up);
+        var items = new Dictionary<string, JsonObject>
+        {
+            ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
+        };
+        bool shown = c.Up >= 1;
+        foreach (var (k, v) in VolumeRow(ready, hp))
+            if (k is "volumeIcon" or "volumeLevel" or "volumeBar")
+            {
+                // The volume row only while the tiles are up (the speaker icon stays hidden without a volume).
+                if (!shown) v["opacity"] = 0; else v["opacity"] ??= 1;
+                items[k] = v;
+            }
+        await SendChanged(c, items);
+    }
+
+    private static readonly TimeSpan TilesUp = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>Turning: the tiles slide up (when not up already) and stay up until a moment after the last turn.</summary>
+    private void RaiseTiles(Ctx c)
+    {
+        c.UpUntil = DateTime.UtcNow + TilesUp;
+        if (c.UpTarget < 1) SlideTiles(c, 1);
+        var until = c.UpUntil;
+        _ = Task.Delay(TilesUp + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>
+        {
+            if (_contexts.ContainsKey(c.Id) && c.UpUntil == until && TilesShown(c)) SlideTiles(c, 0);
+            return Task.CompletedTask;
+        }));
+    }
+
+    /// <summary>The slide itself: a few frames, each one a new picture.</summary>
+    private void SlideTiles(Ctx c, float target)
+    {
+        int seq = ++c.UpSeq;
+        c.UpTarget = target;
+        float from = c.Up;
+        const int Frames = 4;
+        _ = Task.Run(async () =>
+        {
+            for (int k = 1; k <= Frames; k++)
+            {
+                await Task.Delay(30);
+                bool stop = false;
+                await WithGate(async () =>
+                {
+                    if (c.UpSeq != seq || !_contexts.ContainsKey(c.Id) || !TilesShown(c)) { stop = true; return; }
+                    c.Up = from + (target - from) * k / Frames;
+                    await RenderTiles(c);
+                });
+                if (stop) return;
+            }
+        });
+    }
+
+    internal string TilesTest(bool headphones, string? logo, string? glow, float up)
+    {
+        var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", null);
+        return DeviceLook.Tiles(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null),
+            "Headphones", "Speakers", headphones ? 0 : 1, color, false, strength, true, up);
+    }
+
     internal string SplitTest(bool headphones, string? logo, string? glow, string? level)
     {
         var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", level);
@@ -680,7 +773,7 @@ internal sealed class Plugin
             {
                 ["encoder"] = c.Encoder,
                 ["look"] = Look(c),
-                ["pictureLayout"] = DeviceLook.Both(Str(c, DeviceLook.LayoutKey, "one")) ? "both" : "one",
+                ["pictureLayout"] = Str(c, DeviceLook.LayoutKey, "one") is "both" or "tiles" ? Str(c, DeviceLook.LayoutKey, "one") : "one",
                 ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium"),
                 ["size"] = DialSize.Effective(c.Settings),
                 ["speakersName"] = Str(c, "speakersName", ""),
