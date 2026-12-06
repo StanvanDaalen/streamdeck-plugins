@@ -278,7 +278,7 @@
       ],
       "value": "imgs/liked-frame-panel.svg",
       "opacity": 0,
-      "zOrder": 5
+      "zOrder": 64
     },
     {
       "key": "likedDot",

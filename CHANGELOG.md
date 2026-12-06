@@ -29,6 +29,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: the App Key shows the service's real logo (Disney+, Netflix, …), like the dial, instead of the plugin's own drawing.
 - **Volume & Launcher**: the hint "Chrome only reports the service's name: load the extension." only shows when it applies: the Chrome profile that plays has no extension (checked in that profile), and only for a few minutes after the name alone was reported. A tab title with a count, "(3) Disney+", counts as the name alone.
 - **Volume & Launcher**: every site with special handling is described in `docs/streaming-services.md`: what works, what is still to do and what to test.
+- **Better Spotify Dial**: a **Look editor** window, like App Volume's: *Open look editor…* under Look opens every look option (Style, Spotify green, Liked mark, Size) with previews of the dial while playing, with a liked song, while turning the volume and with Spotify closed, on your own touch strip background (Panel) or on black (Full). Apply puts them on the dial, Cancel leaves it as it is. The settings panel itself only shows the button.
+- **Better Spotify Dial**: new option **Logo in Spotify green**: the small Spotify logo in Spotify green (with a black symbol) instead of white, like the play button and the timeline.
+- **Better Spotify Dial**: **Picture** is the default style for new dials, then Player; dials you already have keep the style they show.
+- **Better Spotify Dial**: the Controls groups are named **Turn the dial**, **Press the dial** and **Touch the screen** (were Turning, Pressing the dial, Touch screen).
 - **Better Spotify Dial**: the liked mark works in both styles. In Picture, *Green ring* is a green frame around the whole picture (the panel's shape with Size Panel), and the badge or dot sits after the title.
 - **Better Spotify Dial**, **Volume & Launcher**: in the Picture style the small app logo (Spotify, YouTube, …) sits after the artist or channel instead of after the title, which is nearly always the longer line. On App Volume the title gets the whole width.
 - **Better Spotify Dial**, **Volume & Launcher**: only the **Player** and **Picture** styles are left; dials set to Compact (or Off on App Volume) now show the Player.
@@ -39,6 +43,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Scarlett Switch**, **Volume & Launcher**: logos and icons in WebP (and other formats Windows can open) now show; a WebP logo used to be left out.
 - **Volume & Launcher**: Disney+ works like Paramount+ and Netflix: the series and episode (*Bones* / *Stagiaire in de verbrandingsoven*, with the episode still from TVmaze) or the film, and the real timeline. It showed only "Disney+" with LIVE, because Disney+'s player hides its title in its own components and plays every video with an endless length. Seeking on the dial jumps within what Disney+ has loaded. "S3: Afl. 6" in a title is read as season 3, episode 6.
+- **Better Spotify Dial**: in Picture with Size Panel, the green liked ring no longer runs over the timeline and volume bar: it now runs just around the rounded panel, so the bar keeps the same height as on the other dials, and the ring stays visible above the dark base while you turn the volume.
 
 ## 1.1.84 (2026-12-05)
 
