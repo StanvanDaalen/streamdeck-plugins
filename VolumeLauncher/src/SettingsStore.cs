@@ -37,12 +37,20 @@ public sealed class GlobalSettings
     public bool Balance { get; set; } = true;
     /// <summary>Look up episode pictures on TVmaze for series whose service shows none.</summary>
     public bool EpisodeArt { get; set; } = true;
+    /// <summary>Episode names as the series itself has them (TVmaze), instead of the service's translation.</summary>
+    public bool OriginalTitles { get; set; } = true;
     /// <summary>Football matches: the score below the clubs (from ESPN, a minute late).</summary>
     public bool ShowScore { get; set; } = true;
     /// <summary>Football: the goals in the service's colour (Prime blue, …) instead of white.</summary>
     public bool ScoreColor { get; set; } = true;
     /// <summary>Football: each club's name in its own colour (taken from its badge) instead of white.</summary>
     public bool TeamColors { get; set; } = true;
+    /// <summary>Racing: the race weekend's country flag as the picture (F1 TV, MotoGP, WEC).</summary>
+    public bool RaceFlag { get; set; } = true;
+    /// <summary>Racing: F2 and F3 on F1 TV in their own colour and with their own logo instead of F1 TV's.</summary>
+    public bool SeriesColors { get; set; } = true;
+    /// <summary>Racing: a race stream that plays muted (F1 TV, MotoGP start that way) is still shown, read from its tab.</summary>
+    public bool MutedRaces { get; set; } = true;
     public Dictionary<string, float> GameVolumes { get; set; } = new();
     /// <summary>Highest volume (0-1) per output device id, for System Volume dials and keys with the limit on.</summary>
     public Dictionary<string, float> DeviceLimits { get; set; } = new();

@@ -194,12 +194,19 @@
   <div class="grp">General</div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges and colours (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="originalTitles">Original episode titles</label><span class="info left" tabindex="0">i<span class="tip">Episode names as the series itself has them (from TVmaze), instead of the service's translation (Disney+ and Netflix use your account's language). Needs Look up pictures online.</span></span></div>
   </div>
   <div class="grp">Football</div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="showScore">Score</label><span class="info left" tabindex="0">i<span class="tip">A small scoreboard with both clubs and their goals (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
   <div class="row" id="scoreColorRow"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
   <div class="row" id="teamColorsRow"><label class="check"><input type="checkbox" id="teamColors">Team colours</label><span class="info left" tabindex="0">i<span class="tip">Each club's name in its own colour (its official club colour, made lighter when it is too dark to read on black).</span></span></div>
+  </div>
+  <div class="grp">Racing</div>
+  <div class="grpbody">
+  <div class="row"><label class="check"><input type="checkbox" id="raceFlag">Country flag</label><span class="info left" tabindex="0">i<span class="tip">F1 TV, MotoGP and WEC: the flag of the race weekend's country as the picture (needs Look up pictures online).</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="seriesColors">F2 and F3 colours</label><span class="info left" tabindex="0">i<span class="tip">F2 and F3 on F1 TV in their own colour (blue, orange) and with their own logo, instead of F1 TV red.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="mutedRaces">Muted streams</label><span class="info left" tabindex="0">i<span class="tip">F1 TV and MotoGP start their streams muted, which Chrome does not report. With this on, the dial still shows the race, read from the tab, and Mute on the dial puts the sound on.</span></span></div>
   </div>
   <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
   <details class="sub" id="extensionFold"><summary>Chrome extension</summary>
@@ -292,7 +299,7 @@ function apply(p) {
   if (window.isAppDial) LookWindow.settings(p);
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
-  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors']) $(k).checked = !!p[k];
+  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
   scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
@@ -365,7 +372,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
 // All dials: every dial of your plugins takes the size shown here.
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel' }));
-for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'showScore', 'scoreColor', 'teamColors'])
+for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])
   $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
 function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));

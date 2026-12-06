@@ -153,6 +153,59 @@
     return ziggoSeen && ziggoSeen.page === location.href ? ziggoSeen.info : null;
   }
 
+  // ---------- Disney+: its player is built from web components (shadow DOM) and only holds its title bar and
+  // timeline while the controls show. The video itself has an endless length (so Chrome would report it as live) and
+  // its own clock, so the timeline's "18:53 of 44:21" is remembered as an offset to the video's clock. ----------
+  let disneySeen = null;   // { page, title, artist, offset, length }
+  let disneyRevealAt = 0;
+
+  // Every element matching, also inside open shadow roots. "title-bug >>> span": a span inside a title-bug's own shadow
+  // root (a plain "title-bug span" never crosses into it).
+  function deepAll(selector, root = document, out = []) {
+    const [host, ...rest] = selector.split(' >>> ');
+    if (rest.length) {
+      for (const el of deepAll(host, root)) deepAll(rest.join(' >>> '), el.shadowRoot || el, out);
+      return out;
+    }
+    out.push(...root.querySelectorAll(selector));
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) deepAll(selector, el.shadowRoot, out);
+    return out;
+  }
+
+  function disney(video) {
+    if (!/\/(play|video)\//.test(location.pathname)) return null;
+    if (!disneySeen || disneySeen.page !== location.pathname) disneySeen = { page: location.pathname };
+    // Title bar: "Bones" and "S3: Afl. 6 Stagiaire in de verbrandingsoven"; a film has one line.
+    // Only the title bar's own spans: its back button's tooltip ("TERUG") sits in a shadow root of its own.
+    const lines = deepAll('title-bug').flatMap(h => [...(h.shadowRoot || h).querySelectorAll('span')])
+      .map(e => clean(e.textContent)).filter(Boolean);
+    if (lines.length) {
+      disneySeen.artist = lines.length > 1 ? lines[0] : '';
+      disneySeen.title = lines.length > 1 ? lines.slice(1).join(' ') : lines[0];
+    }
+    const bar = [...deepAll('.progress-bar__seekable-range'), ...deepAll('progress-bar >>> [aria-valuemax]')]
+      .find(e => Number(e.getAttribute('aria-valuemax')) > 0);
+    if (bar && video) {
+      const now = Number(bar.getAttribute('aria-valuenow')), length = Number(bar.getAttribute('aria-valuemax'));
+      if (isFinite(now) && length > 0) { disneySeen.offset = now - video.currentTime; disneySeen.length = length; }
+    }
+    // No timeline yet: bring the controls up for a moment (now and then, never in a hidden tab).
+    if (disneySeen.offset == null && video && !document.hidden && Date.now() - disneyRevealAt > 20000) {
+      disneyRevealAt = Date.now();
+      revealControls(video);
+    }
+    // The title bar only comes with real use of the mouse (or a pause); until then the page title names the series
+    // or film ("Bones | Disney+"), which still gets the timeline right.
+    const title = disneySeen.title || usable(document.title);
+    if (!title) return null;
+    const info = { title, artist: disneySeen.title ? disneySeen.artist || '' : '', picture: null };
+    if (disneySeen.offset != null && video) {
+      info.length = disneySeen.length;
+      info.position = Math.min(Math.max(video.currentTime + disneySeen.offset, 0), disneySeen.length);
+    }
+    return info;
+  }
+
   // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
   const MOTOGP_SESSIONS = {
     SPR: 'Sprint', RAC: 'Race', Q1: 'Qualifying 1', Q2: 'Qualifying 2', Q: 'Qualifying', WUP: 'Warm Up',
@@ -211,6 +264,7 @@
     if (host.endsWith('motogp.com')) { const feed = motogp(); if (feed) return feed; }
     if (host.endsWith('ziggogo.tv')) { const live = ziggo(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
+    if (host.endsWith('disneyplus.com')) { const seen = disney(video); if (seen) return seen; }
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
     if (host === 'f1tv.formula1.com') {
@@ -234,7 +288,8 @@
     if (!video) { shown = ''; return; }
     // Other sites keep their own report when it is good enough; motorsport is always combined (see below).
     // Ziggo GO reports only its own name ("Ziggo GO"), with its logo: never enough.
-    if (!MOTORSPORT && !host.endsWith('ziggogo.tv') && siteReportsEnough()) return;
+    // Disney+ reports "Bones | Disney+" with a video of endless length: never enough either.
+    if (!MOTORSPORT && !host.endsWith('ziggogo.tv') && !host.endsWith('disneyplus.com') && siteReportsEnough()) return;
     const info = await describe(video);
     if (!info) return;
     if (MOTORSPORT && !info.exact) {
@@ -245,6 +300,11 @@
       info.artist = '';
       info.album = '';
     }
+    // The real timeline, where the video's own has no end (Disney+): Chrome passes it on to Windows instead.
+    if (info.length > 0) {
+      try { navigator.mediaSession.setPositionState({ duration: info.length, position: info.position, playbackRate: video.playbackRate || 1 }); } catch {}
+    }
+    delete info.length; delete info.position;
     const key = JSON.stringify(info);
     if (key === shown && navigator.mediaSession.metadata === ours) return;
     shown = key;
@@ -265,14 +325,14 @@
     '[data-uia="player-skip-intro"]', '[data-uia="player-skip-recap"]', '[data-uia="player-skip-preplay"]', // Netflix
     '.atvwebplayersdk-skipelement-button',                                                                 // Prime Video
     '[data-testid="player-ux-skip-button"]',                                                               // HBO Max
-    '.skip__button', '[data-testid="skip-intro-button"]',                                                  // Disney+
+    '.skip__button', '[data-testid="skip-intro-button"]', 'skip-overlay >>> button',                           // Disney+
     '.skip-button',                                                                                        // Paramount+ and others
   ];
   const NEXT_SELECTORS = [
     '[data-uia="next-episode-seamless-button"]', '[data-uia="next-episode-seamless-button-draining"]', '[data-uia="control-next"]', // Netflix
     '.atvwebplayersdk-nextupcard-button', '.atvwebplayersdk-nexttitle-button',                             // Prime Video
     '[data-testid="player-ux-up-next-button"]', '[data-testid="player-ux-next-episode-button"]',           // HBO Max
-    '[data-testid="up-next-play-button"]', '[data-testid="next-episode-button"]',                          // Disney+
+    '[data-testid="up-next-play-button"]', '[data-testid="next-episode-button"]', 'play-next >>> button',      // Disney+
     '.controls-bottom-btn.btn-next',                                                                       // Paramount+
   ];
   const SKIP_TEXT = /skip|overslaan|überspringen|passer/i;
@@ -292,19 +352,24 @@
 
   function findButton(selectors, text, not) {
     for (const s of selectors) {
-      const el = [...document.querySelectorAll(s)].find(visible);
+      const el = deepAll(s).find(visible);
       if (el) return el;
     }
-    return [...document.querySelectorAll('button, [role="button"]')]
+    return deepAll('button, [role="button"]')
       .find(el => visible(el) && text.test(label(el)) && !(not && not.test(label(el)))) || null;
   }
 
   // Player controls only exist while the mouse moves over the video; a fake move brings them up.
   function revealControls(video) {
     const r = video.getBoundingClientRect();
-    const init = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-    for (let el = video; el && el !== document.body; el = el.parentElement)
-      for (const type of ['pointermove', 'mousemove']) el.dispatchEvent(new MouseEvent(type, init));
+    const init = { bubbles: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    const targets = [];
+    for (let el = video; el && el !== document.body; el = el.parentElement) targets.push(el);
+    targets.push(...deepAll('pointer-actions')); // Disney+ listens there
+    for (const el of targets) {
+      el.dispatchEvent(new PointerEvent('pointermove', init));
+      el.dispatchEvent(new MouseEvent('mousemove', init));
+    }
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -412,6 +477,75 @@
   const mainVideo = () => playing() || [...document.querySelectorAll('video')]
     .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
 
+  // ---------- Fullscreen (Ctrl+Alt+Shift+F) ----------
+  // Sites differ in their fullscreen key (F, double click, only a button), so the dial's Fullscreen presses this key and
+  // the site's own fullscreen button is pressed here: the site then shows its full player (titles, controls). Without
+  // such a button, the video's player box goes fullscreen itself. Buttons in a player's shadow DOM (Disney+) count too.
+  const FULLSCREEN_SELECTORS = [
+    '.ytp-fullscreen-button',                                     // YouTube
+    '[data-uia="control-fullscreen-enter"]',                      // Netflix
+    '.atvwebplayersdk-fullscreen-button',                         // Prime Video
+    '[data-testid="player-ux-fullscreen-button"]',                // HBO Max
+    'toggle-fullscreen >>> button', '.fullscreen-icon',               // Disney+
+    '.controls-fullscreen-btn', '.btn-fullscreen',                // Paramount+ and others
+    '.vjs-fullscreen-control',                                    // Video.js (MotoGP, WEC, …)
+    '.bmpui-ui-fullscreentogglebutton',                           // Bitmovin (F1 TV, Viaplay, …)
+  ];
+  const FULLSCREEN_TEXT = /^(enter )?full\s?-?screen|^volledig scherm|^schermvullend|^vollbild|^plein [ée]cran|^pantalla completa/i;
+  const NOT_FULLSCREEN = /exit|leave|sluit|verlaat|afsluiten|beenden|quitter|salir/i;
+
+  // A known player's button also counts while its controls are faded out (still in the page, just see-through).
+  const present = el => el.isConnected && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+
+  function fullscreenButton() {
+    for (const s of FULLSCREEN_SELECTORS) {
+      const el = deepAll(s).find(present);
+      if (el) return el;
+    }
+    return deepAll('button, [role="button"]')
+      .find(el => visible(el) && FULLSCREEN_TEXT.test(label(el)) && !NOT_FULLSCREEN.test(label(el))) || null;
+  }
+
+  // The video's player: the largest box around the video that is still about the video's size.
+  function playerBox(video) {
+    const r = video.getBoundingClientRect();
+    let box = video;
+    for (let el = video.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const b = el.getBoundingClientRect();
+      if (b.width > r.width * 1.15 + 40 || b.height > r.height * 1.15 + 40) break;
+      box = el;
+    }
+    return box;
+  }
+
+  async function toggleFullscreen() {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    const video = mainVideo();
+    let el = fullscreenButton();
+    // Players that remove their controls while hidden (Disney+): bring them up and take the button as soon as it is there.
+    if (!el && video) {
+      revealControls(video);
+      for (let i = 0; i < 8 && !el; i++) { await sleep(50); el = fullscreenButton(); }
+    }
+    if (el) {
+      const entered = new Promise(resolve => {
+        document.addEventListener('fullscreenchange', resolve, { once: true });
+        setTimeout(resolve, 400);
+      });
+      el.click();
+      await entered;
+      if (document.fullscreenElement) return;
+    }
+    if (video) playerBox(video).requestFullscreen().catch(() => {});
+  }
+
+  window.addEventListener('keydown', e => {
+    if (!(e.ctrlKey && e.altKey && e.shiftKey) || e.code !== 'KeyF' || window !== window.top) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toggleFullscreen().catch(() => {});
+  }, true);
+
   window.addEventListener('keydown', e => {
     if (!(e.ctrlKey && e.altKey && e.shiftKey) || (e.code !== 'KeyM' && e.code !== 'KeyK')) return;
     const video = mainVideo();
@@ -432,6 +566,16 @@
     try {
       navigator.mediaSession.setActionHandler('nexttrack', () => { returnSoon(); next().catch(() => {}); });
       navigator.mediaSession.setActionHandler('previoustrack', () => { returnSoon(); previous(); });
+      // Disney+: a jump on the dial's timeline is in the episode's time, the video counts its own. The video only holds
+      // the part around where you are (Disney+ loads a new part for a bigger jump), so a jump outside it is left out.
+      if (host.endsWith('disneyplus.com'))
+        navigator.mediaSession.setActionHandler('seekto', d => {
+          const video = mainVideo();
+          if (!video || disneySeen?.offset == null || disneySeen.page !== location.pathname) return;
+          const to = d.seekTime - disneySeen.offset;
+          for (let i = 0; i < video.seekable.length; i++)
+            if (to >= video.seekable.start(i) && to <= video.seekable.end(i)) { video.currentTime = to; return; }
+        });
     } catch {}
   }
 
@@ -445,5 +589,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.4.6'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.5.2'; // to check which version runs in a tab
 })();

@@ -337,19 +337,51 @@ public static class WindowControl
     }
 
     /// <summary>
-    /// Fullscreen on or off for the video in this window, the way the video sites do it: F toggles fullscreen,
-    /// Esc leaves it. The window comes to the front first, since the keys go to the window in front.
+    /// Fullscreen on or off for the video in this window. Esc leaves it everywhere. To go fullscreen, a browser gets
+    /// the Now Playing extension's own key (Ctrl+Alt+Shift+F), which presses the site's fullscreen button, whatever the
+    /// site; without the extension, or in an app, F (what most video players use), and in an app that ignores F, F11.
+    /// Each next try only when the window did not go fullscreen. The window comes to the front first, since the keys
+    /// go to the window in front.
     /// </summary>
-    public static async Task ToggleFullscreen(IntPtr hwnd, bool refocus = false)
+    public static async Task ToggleFullscreen(IntPtr hwnd, bool refocus = false, bool browser = false)
     {
-        bool full = Native.FillsMonitor(hwnd) && !Native.IsIconic(hwnd);
+        bool Full() => Native.FillsMonitor(hwnd) && !Native.IsIconic(hwnd);
+        bool full = Full();
+        bool minimized = Native.IsIconic(hwnd);
         bool wasFront = Native.GetForegroundWindow() == hwnd && !refocus; // refocus: the caller just switched tabs
-        if (!wasFront) { Activate(hwnd); await Task.Delay(120); }
-        if (Native.GetForegroundWindow() != hwnd) return; // never send keys to another window
-        if (full) { Native.Tap(0x1B); return; }           // Esc
+        if (!wasFront)
+        {
+            Activate(hwnd);
+            // A minimized window takes a moment to come back; wait until it is in front (at most a second).
+            for (int i = 0; i < 20 && (Native.GetForegroundWindow() != hwnd || Native.IsIconic(hwnd)); i++) await Task.Delay(50);
+            if (minimized) await Task.Delay(150); // its restore animation
+            await Task.Delay(60);
+            // Brought back already fullscreen (it was minimized while fullscreen): in front is all that was asked.
+            if (!wasFront && !refocus && Full()) return;
+        }
+        if (Native.GetForegroundWindow() != hwnd)
+        {
+            SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not come to the front");
+            return; // never send keys to another window
+        }
+        if (full && wasFront) { Native.Tap(0x1B); return; } // Esc
         // Activating may have tapped Alt, which puts Chrome's focus on its menu button; Esc puts it back on the page.
         if (!wasFront) { Native.Tap(0x1B); await Task.Delay(40); }
-        Native.Tap(0x46);                                   // F
+        var tries = browser
+            ? new Action[] { () => Native.Chord(0x11, 0x12, 0x10, 0x46), () => Native.Tap(0x46) } // Ctrl+Alt+Shift+F, F
+            : new Action[] { () => Native.Tap(0x46), () => Native.Tap(0x7A) };                    // F, F11
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int t = 0; t < tries.Length; t++)
+        {
+            if (Native.GetForegroundWindow() != hwnd) return;
+            tries[t]();
+            for (int i = 0; i < 12; i++)
+            {
+                await Task.Delay(100);
+                if (Full()) { SettingsStore.Log($"fullscreen: on with try {t + 1} after {watch.ElapsedMilliseconds} ms (was {(minimized ? "minimized" : wasFront ? "in front" : "behind")})"); return; }
+            }
+        }
+        SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not go fullscreen");
     }
 
     public static void Activate(IntPtr hwnd)
