@@ -351,6 +351,7 @@ internal sealed partial class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
+            [PanelArt.LayerKey] = PanelLayer(c),
             ["icon"] = new() { ["value"] = art.IconUrl },
             ["name"] = new() { ["value"] = name },
             ["status"] = new() { ["value"] = status },
@@ -434,6 +435,11 @@ internal sealed partial class Plugin
 
     /// <summary>Look → Size: Panel (default) keeps full-screen pictures inside the touch-strip background's panel.</summary>
     private static bool InPanel(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey, "panel"));
+
+    /// <summary>The panel layer under a dial whose own items stay inside the panel: shown in Panel size only.</summary>
+    private static JsonObject PanelLayer(Ctx c) => InPanel(c)
+        ? new() { ["value"] = PanelArt.Layer(), ["opacity"] = 1 }
+        : new() { ["opacity"] = 0 };
 
     private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
     private const string VolumePanelSvg = "images/media/panel.svg";
@@ -522,6 +528,7 @@ internal sealed partial class Plugin
             ["volumeLevel"] = new() { ["value"] = muted ? "Mute" : $"{volume}%", ["opacity"] = showVolume ? 1 : 0 },
             ["volumeBar"] = new() { ["value"] = volume, ["bar_fill_c"] = muted ? MutedBar : Standard, ["opacity"] = showVolume ? 1 : 0 },
         };
+        if (style is "player" or "compact") items[PanelArt.LayerKey] = PanelLayer(c);
         if (style is "player" or "background")
             items["service"] = new() { ["value"] = liveMatch ? m.Service!.Name : "", ["color"] = appColor ?? TimeWhite, ["opacity"] = liveMatch ? timeOpacity : 0 };
         if (style is "player" or "background")
@@ -569,7 +576,7 @@ internal sealed partial class Plugin
                 // Calm, dark base under the volume; with Size Panel cut to the panel's rounded bottom corners.
                 items["volumePanel"] = new()
                 {
-                    ["value"] = panel ? PanelArt.Cut(VolumePanelSvg, VolumePanelRect, PluginDir) : VolumePanelSvg,
+                    ["value"] = panel ? PanelArt.Cut(VolumePanelSvg, VolumePanelRect, PluginDir, onPanel: false) : VolumePanelSvg,
                     ["opacity"] = showVolume ? 1 : 0,
                 };
                 break;
@@ -1403,7 +1410,7 @@ internal sealed partial class Plugin
             ["value"] = new JsonObject { ["value"] = value, ["color"] = Standard },
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = barColor },
         };
-        bool panelArt = background && InPanel(c);
+        bool panelArt = InPanel(c);
         var artId = art.Id + (panelArt ? "|panel" : "");
         var state = payload.ToJsonString() + artId;
         if (state == c.LastJson) return;
@@ -1412,7 +1419,7 @@ internal sealed partial class Plugin
         {
             c.ArtId = artId;
             if (background) payload["background"] = panelArt ? PanelArt.Cut(art.BackgroundUrl, FullScreen, PluginDir) : art.BackgroundUrl;
-            else payload["icon"] = art.IconUrl;
+            else { payload["icon"] = art.IconUrl; payload[PanelArt.LayerKey] = PanelLayer(c); }
         }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }

@@ -248,6 +248,7 @@ internal sealed partial class Plugin
         }
         var items = new Dictionary<string, JsonObject>
         {
+            [PanelArt.LayerKey] = PanelLayer(c),
             ["icon"] = new() { ["value"] = deviceIcon, ["opacity"] = device == null ? 0.4 : 1 },
             ["name"] = new() { ["value"] = name },
             ["status"] = new() { ["value"] = overlay ?? (Feature(c, "showAdapter") ? device?.Adapter ?? "" : "") },

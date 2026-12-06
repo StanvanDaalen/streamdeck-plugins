@@ -1505,13 +1505,13 @@ internal sealed class Plugin
     // ------------------------------------------------------------ rendering
 
     /// <summary>
-    /// The coloured line on top of a dial. Full: along the screen's top edge. Panel: the top of the rounded panel
-    /// each dial has on the touch-strip background (x 6–194 from y 8, corners of 6 px), so nothing sits on its frame.
+    /// The coloured line on top of a dial. Full: along the screen's top edge. Panel: the top of the dial's own rounded
+    /// panel (images/panel.png: x 6–194, y 8–92, corners of 10 px, the same as the other plugins' PanelArt).
     /// </summary>
     private static string AccentLine(string color, bool panel)
     {
         var shape = panel
-            ? $"<path d=\"M6.8 11A6 6 0 0 1 12 8H188A6 6 0 0 1 193.2 11Z\" fill=\"{color}\"/>"
+            ? $"<path d=\"M8.86 11A10 10 0 0 1 16 8H184A10 10 0 0 1 191.14 11Z\" fill=\"{color}\"/>"
             : $"<rect width=\"200\" height=\"5\" fill=\"{color}\"/>";
         var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\" viewBox=\"0 0 200 100\">{shape}</svg>";
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
@@ -1776,6 +1776,8 @@ internal sealed class Plugin
 
         var payload = new JsonObject
         {
+            // Look → Size: Panel draws the dial's own rounded panel under everything (the image is made by PanelArt.Layer).
+            ["panel"] = c.Panel ? new JsonObject { ["value"] = "images/panel.png", ["opacity"] = 1 } : new JsonObject { ["opacity"] = 0 },
             ["accent"] = AccentLine(accent, c.Panel),
             ["icon"] = Art.Png(Art.Icon(icon), 72),
             ["title"] = title,

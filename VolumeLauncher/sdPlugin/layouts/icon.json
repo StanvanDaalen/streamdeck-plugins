@@ -1,6 +1,7 @@
 {
   "id": "gv-icon",
   "items": [
+    { "key": "panel", "type": "pixmap", "rect": [0, 0, 200, 100], "opacity": 0, "zOrder": 0 },
     { "key": "icon", "type": "pixmap", "rect": [12, 18, 64, 64], "zOrder": 1 },
     { "key": "title", "type": "text", "rect": [86, 14, 106, 24], "font": { "size": 16, "weight": 600 }, "alignment": "left", "text-overflow": "ellipsis", "zOrder": 2 },
     { "key": "value", "type": "text", "rect": [86, 38, 106, 28], "font": { "size": 20, "weight": 600 }, "alignment": "left", "zOrder": 3 },

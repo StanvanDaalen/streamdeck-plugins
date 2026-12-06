@@ -1,6 +1,7 @@
 {
   "id": "ps5-player",
   "items": [
+    { "key": "panel", "type": "pixmap", "rect": [0, 0, 200, 100], "opacity": 0, "zOrder": 0 },
     { "key": "artwork", "type": "pixmap", "rect": [12, 12, 40, 40], "zOrder": 10 },
     { "key": "name", "type": "text", "rect": [60, 12, 128, 20], "font": { "size": 16, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "value": "", "zOrder": 11 },
     { "key": "status", "type": "text", "rect": [60, 32, 128, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "value": "", "opacity": 0.7, "zOrder": 12 },
