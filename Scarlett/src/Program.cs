@@ -572,9 +572,7 @@ internal sealed class Plugin
             bool on = ready && hp == headphones;
             string name = OwnName(c, headphones);
             items[side + "Name"] = Text(name.Length > 0 ? name : DeviceLook.Kind(headphones), on);
-            items[side + "Kind"] = Text(name.Length > 0 ? DeviceLook.Kind(headphones) : "", on);
         }
-        if (!ready) items["leftKind"] = Text("Scarlett offline", false);
         foreach (var (k, v) in VolumeRow(ready, hp))
             if (k is "volumeIcon" or "volumeLevel" or "volumeBar") items[k] = v;
         await SendChanged(c, items);

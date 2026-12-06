@@ -290,10 +290,9 @@ internal sealed partial class Plugin
             items = new() { ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop } };
             foreach (var (side, d, i, kind) in new[] { ("left", left, 0, true), ("right", right, 1, false) })
             {
-                var (n, s) = d == null ? (DeviceLook.Kind(kind), "Not connected") : DeviceTitle(d);
-                var color = i == active ? Standard : "#8C8C8C";
-                items[side + "Name"] = new() { ["value"] = n, ["color"] = color };
-                items[side + "Kind"] = new() { ["value"] = i == active && overlay != null ? overlay : d == null || Feature(c, "showAdapter") ? s : "", ["color"] = color };
+                // One line under the icon: your name (else Windows'), or for a moment what just happened (→ device, Limit 60%).
+                var n = d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
+                items[side + "Name"] = new() { ["value"] = i == active && overlay != null ? overlay : n, ["color"] = i == active ? Standard : "#8C8C8C" };
             }
             items["volumeIcon"] = new() { ["value"] = micIcon ?? Icons.Volume(volume, muted), ["opacity"] = level == null && mic == null ? 0.4 : 1 };
             items["volumeLevel"] = new() { ["value"] = mic is { } m1 ? (m1.Muted ? "Mute" : $"{micLevel}%") : percent };

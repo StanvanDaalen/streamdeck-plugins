@@ -88,18 +88,18 @@ internal static class PictureArt
     public sealed record Side(Bitmap? Icon, string? LogoFile);
 
     /// <summary>The two cards of the side-by-side picture, in dial pixels (the picture is twice that).</summary>
-    public static readonly RectangleF LeftCard = new(9, 11, 89, 52), RightCard = new(102, 11, 89, 52);
+    public static readonly RectangleF LeftCard = new(9, 10, 89, 56), RightCard = new(102, 10, 89, 56);
 
     /// <summary>
     /// The side-by-side Picture, like the separate tiles of Discord Control: two rounded cards with a gap between them,
-    /// headphones left and speakers right, each with its icon (large and faint) or logo. The active card is lighter, with
-    /// the glow and a thin frame; the other one is dark. The volume row goes below the cards, on the background:
-    /// transparent (the touch strip background shows, Size Panel) or black (<paramref name="full"/>).
-    /// <paramref name="active"/>: 0 left, 1 right, -1 neither.
+    /// headphones left and speakers right, each with its icon or logo centred at the top (the name goes below it, as
+    /// text). The active card is lighter, with the glow and a thin frame; the other one is dark and its icon dim. The
+    /// volume row goes below the cards, on the background: transparent (the touch strip background shows, Size Panel)
+    /// or black (<paramref name="full"/>). <paramref name="active"/>: 0 left, 1 right, -1 neither.
     /// </summary>
     public static string Split(string key, Side left, Side right, int active, Color? glow, bool dim, float level = 1f, bool full = false)
     {
-        var id = $"split|{key}|{left.LogoFile}|{right.LogoFile}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}";
+        var id = $"split2|{key}|{left.LogoFile}|{right.LogoFile}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}";
         lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
         using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
@@ -112,24 +112,25 @@ internal static class PictureArt
                 var r = i == 0 ? LeftCard : RightCard;
                 var card = new RectangleF(r.X * 2, r.Y * 2, r.Width * 2, r.Height * 2);
                 using var shape = PanelArt.Rounded(card, 12);
-                using (var fill = new SolidBrush(on ? Color.FromArgb(0x1E, 0x1E, 0x1E) : Color.FromArgb(0x14, 0x14, 0x14)))
+                using (var fill = new SolidBrush(on ? Color.FromArgb(0x22, 0x22, 0x22) : Color.FromArgb(0x14, 0x14, 0x14)))
                     g.FillPath(fill, shape);
+                float cx = card.X + card.Width / 2;
                 var state = g.Save();
                 g.SetClip(shape);
-                if (on && glow is { } color) DrawGlow(g, color, new PointF(card.Right - 40, card.Y + 60), 130, dim, level);
-                bool logo = side.LogoFile != null && DrawLogo(g, side.LogoFile, new RectangleF(card.X + 50, card.Y + 50, card.Width - 64, card.Height - 58),
-                    (dim ? 0.5f : 1f) * (on ? 0.8f : 0.3f));
+                if (on && glow is { } color) DrawGlow(g, color, new PointF(cx, card.Y + 40), 110, dim, level);
+                g.Restore(state);
+                float alpha = (dim ? 0.5f : 1f) * (on ? 1f : 0.4f);
+                // The picture's box: centred, above the name (the name sits at y 42–58 of the dial).
+                var box = new RectangleF(card.X + 20, card.Y + 14, card.Width - 40, 50);
+                bool logo = side.LogoFile != null && DrawLogo(g, side.LogoFile, box, alpha, center: true);
                 if (!logo && side.Icon is { } icon)
                 {
                     using var attrs = new ImageAttributes();
-                    attrs.SetColorMatrix(new ColorMatrix { Matrix33 = (dim ? 0.5f : 1f) * (on ? 0.35f : 0.12f) });
-                    g.DrawImage(icon, new Rectangle((int)card.Right - 92, (int)card.Y + 18, 110, 110), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+                    attrs.SetColorMatrix(new ColorMatrix { Matrix33 = alpha });
+                    float s = box.Height;
+                    g.DrawImage(icon, new Rectangle((int)(cx - s / 2), (int)box.Y, (int)s, (int)s), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
                 }
-                // Darker behind the names at the top left.
-                using (var shade = new LinearGradientBrush(new RectangleF(card.X, card.Y, card.Width, card.Height), Color.FromArgb(170, 0x12, 0x12, 0x12), Color.FromArgb(0, 0x12, 0x12, 0x12), 20f))
-                    g.FillRectangle(shade, card);
-                g.Restore(state);
-                using var frame = new Pen(on ? Color.FromArgb(dim ? 50 : 110, 255, 255, 255) : Color.FromArgb(35, 255, 255, 255), 2f);
+                using var frame = new Pen(on ? Color.FromArgb(dim ? 50 : 120, 255, 255, 255) : Color.FromArgb(30, 255, 255, 255), 2f);
                 g.DrawPath(frame, shape);
             }
         }
