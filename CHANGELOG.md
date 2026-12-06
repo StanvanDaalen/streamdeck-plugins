@@ -27,7 +27,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
-- **Better Spotify Dial**: in Picture with Size Panel, the green liked ring no longer runs over the timeline and volume bar: the bar and the buttons sit a little higher, with the same margin to the ring as at the sides, and the ring stays visible above the dark base while you turn the volume.
+- **Better Spotify Dial**: in Picture with Size Panel, the green liked ring no longer runs over the timeline and volume bar: it now runs just around the rounded panel, so the bar keeps the same height as on the other dials, and the ring stays visible above the dark base while you turn the volume.
 
 ## 1.1.84 (2026-12-05)
 
