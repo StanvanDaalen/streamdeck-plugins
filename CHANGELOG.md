@@ -26,6 +26,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Color ring *Off* now takes the ring away; it stayed on the dial.
 
+- **Better Spotify Dial**: a song you liked showed as not liked when Spotify played another release of it (an anniversary edition, a compilation, a remaster), such as Ozzy Osbourne's *Crazy Train*. The dial now reads your Liked Songs once and keeps it up to date (only new songs, one request per check), and finds the liked release by the recording (ISRC) or by title and artist, however many releases a song has. Searching for releases, which saw only the first few, is now only used until that list is read.
+
 ## 1.1.86 (2026-12-06)
 
 ### New

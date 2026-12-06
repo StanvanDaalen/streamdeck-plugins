@@ -315,7 +315,27 @@ internal sealed class SpotifyApi
     public async Task<(string? Uri, string? LinkedFrom, string? Name)> CurrentTrackFull()
     {
         var n = await Get("/me/player/currently-playing?market=from_token");
+        PlayingIsrc = (string?)n?["item"]?["external_ids"]?["isrc"];
         return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
+    }
+
+    /// <summary>ISRC (the recording, the same on every release of it) of what <see cref="CurrentTrackFull"/> found last.</summary>
+    public string? PlayingIsrc { get; private set; }
+
+    /// <summary>One page of Liked Songs (newest first) and how many there are; null when Spotify did not answer.</summary>
+    public async Task<(int Total, List<SavedTrack> Items)?> SavedTracks(int offset)
+    {
+        var n = await Get($"/me/tracks?limit=50&offset={offset}"); // no market: the release you liked, not the one played in your country
+        if (n?["items"] is not JsonArray items) return null;
+        var list = new List<SavedTrack>();
+        foreach (var i in items)
+        {
+            var t = i?["track"];
+            if ((string?)t?["uri"] is not { } uri) continue;
+            var artists = (t["artists"] as JsonArray)?.Select(x => (string?)x?["name"] ?? "").ToArray() ?? Array.Empty<string>();
+            list.Add(new SavedTrack(uri, (string?)t["name"] ?? "", artists, (string?)t["external_ids"]?["isrc"]));
+        }
+        return ((int?)n["total"] ?? list.Count, list);
     }
 
     /// <summary>Volume of Spotify's own slider on the active device (0-100), or null without an active device.</summary>

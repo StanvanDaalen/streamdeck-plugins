@@ -114,6 +114,7 @@ internal sealed partial class Plugin
 
     // Spotify account (optional, "Spotify account" switch in the settings)
     private readonly SpotifyApi _api = new();
+    private readonly LikedIndex _index = new();
     private string? _piContext;
     private string _likedKey = "";
     /// <summary>The current song on Spotify's servers; several versions when it was found by searching.</summary>
@@ -122,6 +123,7 @@ internal sealed partial class Plugin
     private bool? _liked;
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
+    private int _likedIndexVersion;
     private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
     /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial.</summary>
     private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
@@ -224,7 +226,16 @@ internal sealed partial class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
-        if (_api.RateLimited || _likedBusy || (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry))) return;
+        if (_api.RateLimited || _likedBusy) return;
+        if (_index.Version != _likedIndexVersion && _likedUris.Count > 0)
+        {
+            // Liked Songs was (re)read since this song was looked up: look it up again, now with that list.
+            _likedIndexVersion = _index.Version;
+            _likedUris = new();
+            force = true;
+        }
+        if (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry)) return;
+        _likedIndexVersion = _index.Version;
         var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
@@ -238,6 +249,7 @@ internal sealed partial class Plugin
                 // The one that plays comes first: liking saves that one.
                 var uris = knownUris;
                 bool resolve = uris.Count == 0;
+                string? isrc = null;
                 for (int attempt = 0; resolve && attempt < 2; attempt++)
                 {
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
@@ -248,15 +260,23 @@ internal sealed partial class Plugin
                     {
                         uris.Add(u);
                         if (linked != null && linked != u) uris.Add(linked);
+                        isrc = _api.PlayingIsrc;
                         break;
                     }
                     if (_api.LastStatus is 0 or 204 or 401 or 403 or 429 || _api.LastStatus >= 500) break; // nothing on the servers (paused a while, private session)
                 }
                 if (_api.RateLimited) return;
-                if (resolve && artist.Length > 0)
+                if (resolve)
                 {
-                    foreach (var u in await _api.FindTracks(title, artist))
+                    // Liked Songs read ahead of time finds the liked release however many releases there are;
+                    // only while that list is not read yet, searching finds the first few releases.
+                    await _index.SyncAsync(_api);
+                    foreach (var u in _index.Matches(title, artist, isrc))
                         if (!uris.Contains(u)) uris.Add(u);
+                    if (!_index.Complete && artist.Length > 0)
+                        foreach (var u in await _api.FindTracks(title, artist))
+                            if (!uris.Contains(u)) uris.Add(u);
+                    if (uris.Count > 40) uris = uris.GetRange(0, 40); // the most Spotify checks in one request
                     if (_likedKey != key) return;
                 }
                 var flags = uris.Count > 0 ? await _api.AreSaved(uris) : null;
@@ -292,13 +312,23 @@ internal sealed partial class Plugin
         {
             ok = true;
             for (int i = 0; i < _likedUris.Count; i++)
-                if (i < _likedFlags.Length && _likedFlags[i]) ok &= await _api.SetSaved(_likedUris[i], false);
+                if (i < _likedFlags.Length && _likedFlags[i])
+                {
+                    bool removed = await _api.SetSaved(_likedUris[i], false);
+                    if (removed) _index.Removed(_likedUris[i]);
+                    ok &= removed;
+                }
             if (ok) _likedFlags = new bool[_likedUris.Count];
         }
         else
         {
             ok = await _api.SetSaved(_likedUris[0], true);
-            if (ok) { _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true; }
+            if (ok)
+            {
+                _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true;
+                var parts = _likedKey.Split('\n');
+                _index.Added(_likedUris[0], parts[0], parts.Length > 1 ? parts[1] : "");
+            }
         }
         if (!ok)
         {
@@ -419,6 +449,7 @@ internal sealed partial class Plugin
                 break;
             case "logout":
                 _api.Logout();
+                _index.Clear(); // another account may log in
                 await SendAccountAsync(context);
                 await WithGate(async () =>
                 {
