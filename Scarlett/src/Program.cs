@@ -21,6 +21,13 @@ internal static class Program
         PanelArt.Log = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Plugin.WriteAssets(dir); return 0; }
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
+        if (Arg("--picture-test") is { } pic)
+        {
+            // Diagnostic: the Picture look's background for headphones (--speakers for speakers, --icon for an own icon).
+            var url = new Plugin(0, "", "").Backdrop(!args.Contains("--speakers"), !args.Contains("--offline"), Arg("--icon"));
+            File.WriteAllBytes(pic, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
 
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
@@ -510,35 +517,48 @@ internal sealed class Plugin
     }
 
     /// <summary>
-    /// The Picture look's picture (400x200, drawn at twice the screen size): dark on the left for the text, a soft
-    /// glow in the output's colour on the right (Scarlett red, or the colour of an own icon), the icon on top of it.
+    /// The Picture look's picture (400x200, drawn at twice the screen size), like an album cover behind the text:
+    /// the output's icon very large and faint, running off the right edge, in a glow of its colour (Scarlett red,
+    /// or the colour of an own icon when it has one), dark on the left for the name and darker at the bottom for the
+    /// volume row. Nothing sharp sits under the text, so the name, percentage and bar stay easy to read.
     /// </summary>
-    private string Backdrop(bool headphones, bool ready, string? iconFile)
+    internal string Backdrop(bool headphones, bool ready, string? iconFile)
     {
         var key = $"backdrop|{headphones}|{ready}|{iconFile}";
         if (_covers.TryGetValue(key, out var url)) return url;
         var own = iconFile != null ? _art.ForFile(iconFile) : null;
-        var icon = own?.KeyIcon ?? DeviceArt(headphones, ready).KeyIcon;
-        var color = !ready ? Color.FromArgb(0x55, 0x55, 0x55) : ColorTranslator.FromHtml(own != null ? own.Accent : ScarlettRed);
+        var icon = own?.KeyIcon ?? DeviceArt(headphones, true).KeyIcon;
+        var color = ColorTranslator.FromHtml(ScarlettRed);
+        // An own icon in plain white or grey has no colour to take: keep Scarlett red then.
+        if (own != null && ColorTranslator.FromHtml(own.Accent) is var a && a.GetSaturation() > 0.3f && a.GetBrightness() > 0.2f) color = a;
+        if (!ready) color = Color.FromArgb(0x60, 0x60, 0x60);
         using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
         {
-            g.Clear(Color.FromArgb(0x12, 0x12, 0x12));
+            g.Clear(Color.FromArgb(0x10, 0x10, 0x10));
             using (var glow = new System.Drawing.Drawing2D.GraphicsPath())
             {
-                glow.AddEllipse(150, -150, 400, 400);
+                glow.AddEllipse(110, -170, 460, 460);
                 using var brush = new System.Drawing.Drawing2D.PathGradientBrush(glow)
                 {
-                    CenterColor = Color.FromArgb(ready ? 200 : 120, color),
+                    CenterColor = Color.FromArgb(ready ? 230 : 140, color),
                     SurroundColors = new[] { Color.FromArgb(0, color) },
-                    CenterPoint = new PointF(340, 50),
+                    CenterPoint = new PointF(330, 60),
                 };
                 g.FillPath(brush, glow);
             }
-            // The icon at the top right, clear of the title (left) and of the volume row (bottom).
-            using var attrs = new ImageAttributes();
-            attrs.SetColorMatrix(new ColorMatrix { Matrix33 = ready ? 1f : 0.6f });
-            g.DrawImage(icon, new Rectangle(300, 20, 76, 76), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+            // The icon as a large, faint picture, partly off the right edge.
+            using (var attrs = new ImageAttributes())
+            {
+                attrs.SetColorMatrix(new ColorMatrix { Matrix33 = ready ? 0.30f : 0.15f });
+                g.DrawImage(icon, new Rectangle(232, -18, 236, 236), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+            }
+            using (var left = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 260, 200),
+                       Color.FromArgb(200, 0x10, 0x10, 0x10), Color.FromArgb(0, 0x10, 0x10, 0x10), 0f))
+                g.FillRectangle(left, 0, 0, 260, 200);
+            using (var bottom = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 96, 400, 104),
+                       Color.FromArgb(0, 0, 0, 0), Color.FromArgb(170, 0, 0, 0), 90f))
+                g.FillRectangle(bottom, 0, 97, 400, 103);
         }
         return _covers[key] = ArtworkService.DataUrl(bmp);
     }
