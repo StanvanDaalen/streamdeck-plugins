@@ -13,7 +13,7 @@ namespace GameVolume;
 ///   on which page and in which profile it is (Stream Deck itself never tells a plugin).
 /// - A dial's size: the newest entry that is about this dial and newer than the dial's own choice; otherwise its
 ///   own; Panel by default.
-/// Linked into Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5 for OBS and F1 Race Control.
+/// Linked into Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console for OBS and F1 Race Control.
 /// </summary>
 internal static class DialSize
 {

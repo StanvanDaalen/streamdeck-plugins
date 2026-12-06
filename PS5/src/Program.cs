@@ -9,7 +9,7 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public JsonObject Settings { get; set; } = new();
     public string? LastImage;
-    public bool LayoutSet;
+    public string? LayoutSet; // the layout last sent
     public CancellationTokenSource? Hold;
     public bool HoldFired, RotatedWhileDown;
     public int Clicks;
@@ -45,6 +45,25 @@ internal static class Program
         GameVolume.PanelArt.Log = Log.Write;
         GameVolume.DialSize.Logger = Log.Write;
         if (Arg("--preview") is { } preview) { Art.Preview(preview, File.Exists(DefaultIcon) ? DefaultIcon : null); return 0; }
+        if (Arg("--picture-test") is { } pictureOut)
+        {
+            // Diagnostic: the Picture backdrop with the color ring of each console (on), and the PlayStation one off; Full size.
+            using var sheet = new System.Drawing.Bitmap(400, 1000);
+            using (var g = System.Drawing.Graphics.FromImage(sheet))
+            {
+                var icon = File.Exists(DefaultIcon) ? DefaultIcon : null;
+                var rows = ConsoleKind.All.Select(x => (k: x, on: true)).Append((k: ConsoleKind.All[0], on: false)).ToList();
+                for (int i = 0; i < rows.Count; i++)
+                    foreach (var url in new[] { Art.Picture(icon, rows[i].on, rows[i].k), GameVolume.PanelArt.Ring(rows[i].k.Color, false, rows[i].on ? 1f : 0.4f) })
+                    {
+                        using var pic = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+                        using var b = new System.Drawing.Bitmap(pic);
+                        g.DrawImage(b, 0, i * 200, 400, 200);
+                    }
+            }
+            sheet.Save(pictureOut);
+            return 0;
+        }
         Log.Reset();
         if (Arg("--probe") is { } probe) { await Probe(probe); return 0; }
 
@@ -370,12 +389,17 @@ internal static class Program
     private static async Task Render(Ctx c)
     {
         if (c.Overlay != null && DateTime.UtcNow >= c.OverlayUntil) c.Overlay = null;
-        if (!c.LayoutSet)
+        // Look → Style: Player (cover top left, like the Spotify player) or Picture (the console's color and icon across the screen).
+        bool picture = Str(c, "look", "player") == "picture";
+        var layout = picture ? "layouts/ps5-picture.json" : "layouts/ps5.json";
+        if (c.LayoutSet != layout)
         {
-            c.LayoutSet = true;
+            c.LayoutSet = layout;
             c.LastImage = null;
-            await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/ps5.json" } });
+            await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
+        var kind = ConsoleKind.Of(Str(c, "console", "ps5"));
+        bool panel = GameVolume.DialSize.IsPanel(c.Settings);
         var state = Ps5.State;
         bool on = state == Ps5State.On;
         bool closed = state == Ps5State.ObsClosed;
@@ -384,7 +408,7 @@ internal static class Program
             : Sound.HasSessions && Sound.Volume is { } v ? (int)Math.Round(v * 100f) : null;
         bool muted = !discordShown && Sound.HasSessions && Sound.Muted;
         // The title typed in Stream Deck wins, then the one in our own settings.
-        var name = c.SdTitle.Length > 0 ? c.SdTitle : Str(c, "title", "PlayStation 5");
+        var name = c.SdTitle.Length > 0 ? c.SdTitle : Str(c, "title", kind.Name);
         var iconPath = Str(c, "icon", File.Exists(DefaultIcon) ? DefaultIcon : "");
         string? icon = iconPath.Length > 0 ? iconPath : null;
 
@@ -401,17 +425,17 @@ internal static class Program
         var payload = new JsonObject
         {
             // Size Full: black under everything, so nothing of the touch-strip background shows through.
-            ["base"] = new JsonObject { ["opacity"] = GameVolume.DialSize.IsPanel(c.Settings) ? 0 : 1 },
-            ["artwork"] = Art.Tile(icon, on),
+            ["base"] = new JsonObject { ["opacity"] = panel ? 0 : 1 },
             ["name"] = new JsonObject { ["value"] = name, ["color"] = on ? "#FFFFFF" : "#8C8C8C" },
             ["status"] = new JsonObject { ["value"] = status },
             // Loudspeaker, with a cross when muted.
             // Small PlayStation badge on the cover corner, like the YouTube and Spotify logos on the media dials.
-            ["badge"] = new JsonObject { ["value"] = Art.Badge(), ["opacity"] = Bool(c, "accentLogo", true) ? (on ? 1 : 0.5) : 0 },
             ["speaker"] = new JsonObject { ["value"] = Art.Loudspeaker(muted), ["opacity"] = on ? 1 : 0.5 },
             ["percent"] = new JsonObject { ["value"] = volume == null ? "—" : $"{volume}%", ["color"] = on && !muted ? "#FFFFFF" : "#8C8C8C" },
             // PlayStation blue, like Spotify green / YouTube red on the media dials; grey when off or muted.
-            ["progress"] = new JsonObject { ["value"] = volume ?? 0, ["bar_fill_c"] = on && !muted && Bool(c, "accentBar", true) && !discordShown ? "#0070D1" : "#FFFFFF", ["opacity"] = muted ? 0.3 : on ? 1 : 0.4 },
+            ["progress"] = new JsonObject { ["value"] = volume ?? 0, ["bar_fill_c"] = on && !muted && Bool(c, "accentBar", true) && !discordShown ? kind.Color : "#FFFFFF", ["opacity"] = muted ? 0.3 : on ? 1 : 0.4 },
+            // Look → Color ring: a line in the console's color on the edge of the panel or screen; faint while the console is off.
+            ["ring"] = new JsonObject { ["value"] = GameVolume.PanelArt.Ring(GameVolume.PanelArt.RingColor(Str(c, "ring", "app"), kind.Color), panel, on ? 1f : 0.4f) },
             // Look → Size: Panel (default) cuts the cover to the touch-strip background's rounded panel.
             ["overlay"] = new JsonObject
             {
@@ -421,6 +445,16 @@ internal static class Program
                 ["opacity"] = closed && c.Overlay == null ? 1 : 0,
             },
         };
+        if (picture)
+            payload["backdrop"] = panel
+                ? GameVolume.PanelArt.Cut(Art.Picture(icon, on, kind), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
+                : Art.Picture(icon, on, kind);
+        else
+        {
+            payload["artwork"] = Art.Tile(icon, on, kind);
+            // Small PlayStation mark on the cover corner, like the YouTube and Spotify logos on the media dials (PlayStation only).
+            payload["badge"] = new JsonObject { ["value"] = Art.Badge(), ["opacity"] = kind.Mark && Bool(c, "accentLogo", true) ? (on ? 1 : 0.5) : 0 };
+        }
         var json = payload.ToJsonString();
         if (json == c.LastImage) return;
         c.LastImage = json;
@@ -450,12 +484,12 @@ internal static class Program
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
-            string[] look = { "title", "icon", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
+            string[] look = { "title", "icon", "look", "ring", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -488,7 +522,11 @@ internal static class Program
             ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
             ["payload"] = new JsonObject
             {
-                ["title"] = Str(c, "title", "PlayStation 5"),
+                ["title"] = Str(c, "title", ""),
+                ["console"] = ConsoleKind.Of(Str(c, "console", "ps5")).Id,
+                ["consoleName"] = ConsoleKind.Of(Str(c, "console", "ps5")).Name,
+                ["look"] = Str(c, "look", "player") == "picture" ? "picture" : "player",
+                ["ring"] = Str(c, "ring", "app"),
                 ["icon"] = Str(c, "icon", File.Exists(DefaultIcon) ? DefaultIcon : ""),
                 ["step"] = Int(c, "step", 5).ToString(),
                 ["defaultVolume"] = Int(c, "defaultVolume", 70),

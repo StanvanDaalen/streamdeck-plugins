@@ -11,7 +11,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
 | [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
-| [PlayStation 5 for OBS](#playstation-5-for-obs) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a PS5 you hear through OBS and a capture card |
+| [Console for OBS](#console-for-obs) (was PlayStation 5 for OBS) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
 | [F1 Race Control](#f1-race-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 
 What is new or improved in each version is listed in [CHANGELOG.md](CHANGELOG.md) and with every [release](https://github.com/StanvanDaalen/streamdeck-plugins/releases).
@@ -28,7 +28,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
-**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). PlayStation 5 for OBS keeps everything in its own plugin folder.
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console for OBS keeps everything in its own plugin folder.
 
 If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
 
@@ -187,13 +187,15 @@ Controls Discord itself, through Discord's own link (the one Discord's official 
 - **Discord keys**: **Mute** (hold: deafen), **Deafen**, **Call** (joins the voice channel you choose and leaves it when you are in it; hold: leave), **Person** (their picture and volume; click mutes them for you, hold puts them back at 100%), **Voice Option** (noise suppression; or echo cancellation, automatic gain, push to talk) and **Text Channel** (opens the channel you choose; hold: show or hide Discord). A key shows what its click does: bright while on, dim while off. Every gesture of every key can be changed.
 - **Everything a gesture can do**: mute or deafen yourself, join or leave a call, leave any call, mute a person for you, put a person back at 100%, next person in the call, noise suppression, echo cancellation, automatic gain, push to talk or voice activity, open a text channel, show or hide Discord, or nothing.
 
-## PlayStation 5 for OBS
+## Console for OBS
 
-For anyone who hears a PlayStation 5 in OBS through a capture card with pass-through.
+Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) in OBS through a capture card with pass-through.
 
-- **PS5 Volume** (dial): turn to set how loud you hear the PlayStation. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% PlayStation steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
-- The dial looks like the Spotify dial: the name with **On** or **Off** below it, a speaker icon bottom left (crossed out when muted), the percentage bottom right and a PlayStation-blue bar. A small PlayStation logo sits in the corner of the tile. While the PlayStation is off, everything turns grey.
-- In the settings you turn the blue bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
+- **Console Volume** (dial): turn to set how loud you hear the console. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% console steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
+- **Console**: PlayStation 5, Xbox, Nintendo Switch or Other. It gives the dial its name and color: PlayStation blue, Xbox green, Switch red, white for another console.
+- **Style Player** looks like the Spotify dial: the name with **On** or **Off** below it, a speaker icon bottom left (crossed out when muted), the percentage bottom right and a bar in the console's color. With a PlayStation a small PlayStation logo sits in the corner of the tile. **Style Picture**: the console's color and its icon, large and faint, across the whole screen, with the same rows over it. While the console is off, everything turns grey.
+- **Color ring**: a thin line on the edge of the dial in the console's color (faint while it is off), as on your other dials; off, or a color of your own.
+- In the settings you turn the colored bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
 - The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognizes the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.
 
 The volume is OBS in the Windows volume mixer: it only changes what you hear, not your stream or recording. The sources are called "PS5 beeld" and "PS5 geluid" by default; choose other names in the dial's settings. The audio source is also found when it is not in the active OBS scene collection.

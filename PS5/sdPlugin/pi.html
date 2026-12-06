@@ -78,16 +78,18 @@
   #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
   #resetYes:hover { background: #a3372f; }
   .side { margin-left: 6px; flex: none; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
 </style>
 </head>
 <body>
   <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turn the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Discord</span><span>Press and turn sets Discord's volume; the dial shows Discord's level meanwhile</span></div><div><span>PS5 1%</span><span>Press and turn sets the PS5 volume in steps of 1%</span></div></span></span></div>
+  <div class="grp">Turn the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Discord</span><span>Press and turn sets Discord's volume; the dial shows Discord's level meanwhile</span></div><div><span>1%</span><span>Press and turn sets the console's volume in steps of 1%</span></div></span></span></div>
   <div class="grpbody">
-  <div class="row"><span class="lbl">Turn</span><span class="fixed">PS5 volume</span>
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Console volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   <div class="row"><span class="lbl">Press and turn</span><div class="seg" id="pressedTurn">
-    <button value="discord">Discord</button><button value="fine">PS5 1%</button></div>
+    <button value="discord">Discord</button><button value="fine">1%</button></div>
     <select id="discordStep" class="step" title="Discord volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   </div>
 
@@ -108,18 +110,23 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row"><label for="title">Title<span class="info" tabindex="0">i<span class="tip">A title typed in Stream Deck itself wins over this one.</span></span></label><input type="text" id="title" placeholder="PlayStation 5"></div>
+  <div class="row"><span class="lbl">Console<span class="info" tabindex="0">i<span class="tip">The console on your capture card: its name and color on the dial (PlayStation blue, Xbox green, Switch red; white for another one).</span></span></span><select id="console"><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Nintendo Switch</option><option value="other">Other</option></select></div>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the Spotify player dial: the icon on a small cover at the top left</span></div><div><span>Picture</span><span>The console's color and its icon, large, across the whole screen</span></div></span></span></span><div class="seg" id="look">
+    <button value="player">Player</button><button value="picture">Picture</button></div></div>
+  <div class="row"><label for="title">Title<span class="info" tabindex="0">i<span class="tip">Empty: the console's name. A title typed in Stream Deck itself wins over this one.</span></span></label><input type="text" id="title" placeholder="PlayStation 5"></div>
   <div class="row"><span class="lbl">Icon</span><div class="file">
     <span id="iconName">Default</span>
     <button id="iconLib">Library</button><label class="btn" for="iconFile">File</label><button id="iconClear">Clear</button>
     <input type="file" id="iconFile" accept="image/png,image/jpeg,image/svg+xml"></div></div>
   <div id="libPanel" class="hide"></div>
-  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Tells this dial apart from your other volume dials.</span></span></span><label class="check"><input type="checkbox" id="accentBar">Bar in PlayStation blue</label></div>
-  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small PlayStation logo</label></div>
+  <div class="row"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">Tells this dial apart from your other volume dials.</span></span></span><label class="check"><input type="checkbox" id="accentBar">Bar in the console's color</label></div>
+  <div class="row" id="logoRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small PlayStation logo</label></div>
+  <div class="row"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A thin line on the edge of the dial in the console's color, so you see at a glance which dial is which (as on your other dials); faint while the console is off. Off, or a color of your own.</span></span></span><div class="seg" id="ring">
+    <button value="app">Console color</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
   <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size">
     <button value="panel">Panel</button><button value="full">Full</button></div></div>
-  <div class="row"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
-    <div class="sectionReset"><button class="reset" data-what="look" title="Title, icon, app indicator and size of this dial">Reset look</button></div>
+  <div class="row"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console for OBS, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
+    <div class="sectionReset"><button class="reset" data-what="look" title="Console, style, title, icon, app indicator, color ring and size of this dial">Reset look</button></div>
   </details>
 
   <div class="dialReset" id="secDefaults">
@@ -132,7 +139,7 @@
 
   <details class="section" id="secObs"><summary><span class="sumTitle">OBS<span class="info up" tabindex="0">i<span class="tip"><div><span>On or off</span><span>Read from the picture and sound of these sources; without the OBS WebSocket only the sound counts</span></div><div><span>What you hear</span><span>The dial changes OBS and Discord in the Windows volume mixer, not your stream or recording</span></div></span></span></span><span class="sumState" id="obsSummary">· …</span></summary>
   <div class="row"><span class="lbl">OBS</span><span id="obsStatus" class="status">…</span></div>
-  <div class="row"><span class="lbl">PlayStation</span><span id="ps5Status" class="status">…</span></div>
+  <div class="row"><span class="lbl">Console</span><span id="ps5Status" class="status">…</span></div>
   <div class="row"><span class="lbl">Discord</span><span id="discordStatus" class="status">…</span></div>
   <div class="row"><label for="videoSource">Video source</label><select id="videoSource"></select></div>
   <div class="row"><label for="audioSource">Audio source</label><select id="audioSource"></select></div>
@@ -175,6 +182,14 @@ function apply(p) {
   // Opens by itself only while OBS is running but not connected: something to fix.
   if (!obsToggled) $('secObs').open = !!p.obsRunning && !p.obsOk;
   if (!focused($('title'))) $('title').value = p.title;
+  $('title').placeholder = p.consoleName || 'PlayStation 5';
+  if (!focused($('console'))) $('console').value = p.console;
+  $('logoRow').classList.toggle('hide', p.console !== 'ps5');
+  for (const b of $('look').children) b.classList.toggle('on', b.value === p.look);
+  const ownRing = (p.ring || '').startsWith('#');
+  for (const b of $('ring').children) b.classList.toggle('on', b.value === p.ring);
+  $('ringColor').classList.toggle('on', ownRing);
+  if (ownRing && !focused($('ringColor'))) $('ringColor').value = p.ring.toLowerCase();
   if (!focused($('defaultVolume'))) $('defaultVolume').value = p.defaultVolume;
   $('accentBar').checked = !!p.accentBar;
   $('accentLogo').checked = !!p.accentLogo;
@@ -199,7 +214,11 @@ for (const k of GESTURES) $(k).addEventListener('change', () => {
   $('defaultRow').classList.toggle('hide', !GESTURES.some(g => $(g).value === 'default'));
   send({ [k]: $(k).value });
 });
-$('title').addEventListener('change', e => send({ title: e.target.value }));
+$('title').addEventListener('change', e => send({ title: e.target.value.trim() || ' ' }));
+$('console').addEventListener('change', e => send({ console: e.target.value }));
+for (const b of $('look').children) b.addEventListener('click', () => { for (const x of $('look').children) x.classList.toggle('on', x === b); send({ look: b.value }); });
+for (const b of $('ring').children) b.addEventListener('click', () => { for (const x of $('ring').children) x.classList.toggle('on', x === b); $('ringColor').classList.remove('on'); send({ ring: b.value }); });
+$('ringColor').addEventListener('change', () => { for (const x of $('ring').children) x.classList.remove('on'); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('discordStep').addEventListener('change', e => send({ discordStep: e.target.value }));
 $('step').addEventListener('change', e => send({ step: e.target.value }));
 $('accentBar').addEventListener('change', e => send({ accentBar: e.target.checked }));
@@ -210,7 +229,7 @@ $('defaultVolume').addEventListener('change', e => send({ defaultVolume: Math.ma
 $('videoSource').addEventListener('change', e => send({ videoSource: e.target.value }));
 $('audioSource').addEventListener('change', e => send({ audioSource: e.target.value }));
 $('iconFile').addEventListener('change', e => { if (e.target.value) send({ icon: filePath(e.target.value) }); e.target.value = ''; });
-$('iconLib').addEventListener('click', () => IconLib.open(send, 'PlayStation 5', path => send({ icon: path })));
+$('iconLib').addEventListener('click', () => IconLib.open(send, $('title').placeholder, path => send({ icon: path })));
 $('iconClear').addEventListener('click', () => send({ icon: ' ' }));
 $('secObs').querySelector('summary').addEventListener('click', () => { obsToggled = true; });
 
@@ -224,7 +243,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: "Reset this dial's turning, pressing, touch and default volume to the suggested settings?",
-  look: "Reset this dial's title, icon, app indicator and size to the suggested settings?",
+  look: "Reset this dial's style, title, icon, app indicator, color ring and size to the suggested settings? The console stays.",
   all: 'Reset all settings of this dial to the suggested defaults? The OBS sources stay.',
 };
 let resetWhat = null;

@@ -184,17 +184,17 @@ public static class Art
     }
 
     /// <summary>
-    /// The "artwork" square, like an album cover on the Spotify dial: PlayStation blue with a white icon
-    /// when on; the empty Spotify cover (grey with a thin white edge) and a faded icon when off.
+    /// The "artwork" square, like an album cover on the Spotify dial: the console's color (PlayStation blue) with a
+    /// white icon when on; the empty Spotify cover (grey with a thin white edge) and a faded icon when off.
     /// </summary>
-    public static string Tile(string? path, bool on)
+    public static string Tile(string? path, bool on, ConsoleKind kind)
     {
         var stamp = path != null && File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
-        return Cached($"tile|{path}|{stamp}|{on}", () => Canvas(144, 144, g =>
+        return Cached($"tile|{path}|{stamp}|{on}|{kind.Id}", () => Canvas(144, 144, g =>
         {
             if (on)
             {
-                using var bg = new LinearGradientBrush(new Rectangle(0, 0, 144, 144), ColorTranslator.FromHtml("#0A6CD6"), ColorTranslator.FromHtml("#00439C"), LinearGradientMode.ForwardDiagonal);
+                using var bg = new LinearGradientBrush(new Rectangle(0, 0, 144, 144), ColorTranslator.FromHtml(kind.Light), ColorTranslator.FromHtml(kind.Dark), LinearGradientMode.ForwardDiagonal);
                 g.FillRectangle(bg, 0, 0, 144, 144);
             }
             else
@@ -205,6 +205,33 @@ public static class Art
                 g.DrawRectangle(pen, 0.75f, 0.75f, 142.5f, 142.5f);
             }
             DrawIcon(g, path, new RectangleF(30, 30, 84, 84), on);
+        }));
+    }
+
+    /// <summary>
+    /// The Picture style's backdrop (400x200, twice the screen), like the Picture of the Game Volume dial: the console's
+    /// color glowing from the right, the icon very large and faint running off the right edge, darker at the bottom for
+    /// the volume row. Grey and dimmer while the console is off.
+    /// </summary>
+    public static string Picture(string? path, bool on, ConsoleKind kind)
+    {
+        var stamp = path != null && File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
+        return Cached($"picture|{path}|{stamp}|{on}|{kind.Id}", () => Canvas(400, 200, g =>
+        {
+            g.Clear(Color.Black);
+            var c = on ? ColorTranslator.FromHtml(kind.Light) : Color.FromArgb(0x55, 0x55, 0x55);
+            using (var glow = new GraphicsPath())
+            {
+                glow.AddEllipse(150, -150, 420, 420);
+                using var br = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(on ? 200 : 110, c), SurroundColors = new[] { Color.FromArgb(0, c) } };
+                g.FillPath(br, glow);
+            }
+            var icon = LoadIcon(path);
+            using var own = icon == null ? new Bitmap(128, 128, PixelFormat.Format32bppArgb) : null;
+            if (own != null) using (var tg = Quality(own)) Controller(tg, new RectangleF(0, 0, 128, 128), Color.White);
+            DrawFaded(g, icon ?? own!, new RectangleF(222, 14, 172, 172), on ? 0.55f : 0.22f, on);
+            using var fade = new LinearGradientBrush(new RectangleF(0, 90, 400, 110), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(215, 0, 0, 0), 90f);
+            g.FillRectangle(fade, 0, 90.5f, 400, 110);
         }));
     }
 
@@ -372,7 +399,7 @@ public static class Art
             g.Clear(Color.Black);
             void Img(string url, float x, float y, float w, float h) { using var b = FromUrl(url); g.DrawImage(b, x, y, w, h); }
             if (r.closed) { Img(ObsClosed(icon), 0, 0, 200, 100); g.Restore(st); continue; }
-            Img(Tile(icon, r.on), 12, 12, 40, 40);
+            Img(Tile(icon, r.on, ConsoleKind.All[0]), 12, 12, 40, 40);
             Img(Badge(), 38, 38, 18, 18);
             Text(g, "PlayStation 5", 16, FontStyle.Bold, r.on ? Color.White : grey, new RectangleF(60, 12, 128, 20));
             Text(g, r.on ? "On" : "Off", 16, FontStyle.Regular, Color.FromArgb(178, 255, 255, 255), new RectangleF(60, 32, 128, 20));

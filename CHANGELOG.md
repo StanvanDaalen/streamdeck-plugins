@@ -12,6 +12,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Volume & Launcher**: Game Key → Look → **Color ring**: a thin line around the key in the game's own color (the default), *White*, *Off* or a color of your own; faint while the game is closed. And **Style** *Logo only*: the game's logo fills the whole key, without the name.
 
+- **Console for OBS** (was PlayStation 5 for OBS; the dial is now **Console Volume**): Look → **Console**: PlayStation 5, Xbox, Nintendo Switch or Other, for the name and color of the dial (PlayStation blue, Xbox green, Switch red, white). Look → **Style** *Picture*: the console's color and icon across the screen. Look → **Color ring** in the console's color, off or your own. Your dials stay as they are: the plugin keeps its id.
+
 ### Improved
 
 - **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.

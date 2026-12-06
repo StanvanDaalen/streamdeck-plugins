@@ -10,7 +10,7 @@ namespace GameVolume;
 /// has on the touch-strip background (x 6–194, y 8–92 of the 200x100 screen, corners of 6 px): a picture that
 /// would fill the whole screen (album cover, app background, "not running" cover) is cut to that rounded panel,
 /// so the background's frame stays visible around it. Full uses the whole screen, as before.
-/// Shared by Volume &amp; Launcher, Better Spotify Dial and PlayStation 5 for OBS (linked into their projects).
+/// Shared by Volume &amp; Launcher, Better Spotify Dial and Console for OBS (linked into their projects).
 /// </summary>
 internal static class PanelArt
 {
