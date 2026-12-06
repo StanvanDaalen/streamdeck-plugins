@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Matching background</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 12px 16px 8px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; line-height: 1.45; }
+  main { flex: 1; min-height: 0; padding: 4px 16px 12px; overflow-y: auto; }
+  h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .strip { width: 100%; aspect-ratio: 8 / 1; background: #1a1a1a; border: 1px solid #3f3f3f; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #8a8a8a; font-size: 11px; overflow: hidden; }
+  .strip img { width: 100%; height: 100%; display: block; }
+  ol { margin: 0; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.6; }
+  ol b { color: #e6e6e6; font-weight: 600; }
+  .note { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 8px 0 0; }
+  .saved { color: #23A55A; font-size: 11px; margin-left: 10px; overflow-wrap: anywhere; }
+  .saved.bad { color: #ffb020; }
+  .row { display: flex; align-items: center; margin-top: 10px; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 5px 12px; font: inherit; cursor: pointer; flex: none; }
+  button:hover { background: #474747; }
+  button.main { background: #e6e6e6; color: #1e1e1e; border: 0; font-weight: 600; }
+  footer { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Matching background</h1>
+    <p>With Look → Size on Panel, the dial draws inside a dark panel. This touch strip background has the same panels under all four dials, so the dial fits it exactly. It replaces the background of one page.</p>
+  </header>
+  <main>
+    <div class="strip" id="strip">Loading…</div>
+    <div class="row"><button class="main" id="save">Save background</button><span class="saved" id="saved"></span></div>
+    <h2>Set it in Stream Deck</h2>
+    <ol>
+      <li>Click <b>Save background</b>. It goes to <b>Pictures › Stream Deck</b>, and Explorer shows it.</li>
+      <li>In the Stream Deck app, open the page with your dials.</li>
+      <li>Drag the picture from Explorer onto the touch strip of that page (the wide bar under the dials).</li>
+      <li>Set <b>Size</b> to <b>Panel</b> on each dial that should match.</li>
+    </ol>
+    <p class="note">Nothing changes in your profile by itself: you choose where the background goes. Drag your old picture back to undo it.</p>
+  </main>
+  <footer><button id="done">Done</button></footer>
+<script>
+// The settings panel that opened this window does the talking with the plugin (see bgApi in pi.html).
+const api = window.opener && window.opener.bgApi;
+const $ = id => document.getElementById(id);
+function render() {
+  if (!api) { $('strip').textContent = 'Open this from the Discord dial\'s settings.'; return; }
+  const s = api.state();
+  if (s.background) $('strip').innerHTML = `<img src="${s.background}" alt="">`;
+  const saved = $('saved');
+  saved.classList.toggle('bad', s.backgroundSaved === '');
+  saved.textContent = s.backgroundSaved === undefined ? '' : s.backgroundSaved ? 'Saved: ' + s.backgroundSaved : 'Could not save it';
+}
+window.refresh = render;
+$('save').addEventListener('click', () => { if (api) { api.save(); $('saved').textContent = 'Saving…'; } });
+$('done').addEventListener('click', () => window.close());
+if (api) api.load();
+render();
+</script>
+</body>
+</html>

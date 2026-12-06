@@ -8,9 +8,30 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
+- **Discord Control**: **Same look on** (was Same size on), next to Apply in the look editor: gives the size and the color ring to the dials of all your plugins on this page, in this profile or everywhere, and takes the look another plugin gives the same way (the ring in Discord's own color).
+
+- **Discord Control**: **Color ring** (in the look editor): a ring in Discord's color just inside the edge, so you see at a glance which dial is Discord. Just a 2 px line, no glow, right on the edge so nothing of a logo shows outside it. With two calls side by side each tile has its own ring, the one you are on at full strength, the other at 40% (it replaces the white edge); while Discord is not running it is at 40% too. Discord, Off, or a color of your own.
+
+- **Discord Control**: while Discord is not running, the dial shows Discord's logo, **Open Discord** and **Discord not running**, like Better Spotify Dial and the App Volume dial; click or tap the dial to start Discord.
+
+- **Discord Control**: **Look → Size**: **Panel** (the default) keeps the dial inside the panel of your touch strip background (rounded like it, see-through around it), so your own background stays as it is; only with two calls side by side does the dial put the piece between them, copied from your own background (between its first two dials), so one panel looks like two. **Same size on** (in the Look editor) sets it for this dial only, or for the dials of all your plugins on this page, in this profile or everywhere; one dial can still be changed afterwards. **Full** uses the whole screen, black wherever the dial draws nothing. **Matching background…** opens a window with a background of four panels, a **Save background** button (to Pictures › Stream Deck) and the steps to set it in Stream Deck; nothing in your profile changes by itself.
+- **Discord Control**: **Controls → Recommended** (new dials) sets the dial up for you and lists what everything does: tap a person to select them, tap again to mute them (yourself: mute), double tap yourself to deafen or someone else to put them back to 100%, long touch or hold to leave the call, turn for the selected person's volume (yourself: your mic), press and turn for Discord's volume, click to mute and double-click to deafen. **Custom** keeps every gesture your own; a dial whose gestures you had changed starts on Custom.
+- **Discord Control**: Choose calls has a **Whole server** box per server: all its calls, also ones made later.
+
+- **Discord Control**: **Open look editor** opens a Look window that reads from top to bottom: **In a call** (a sharp picture of your call as the dial would show it, with someone talking so the speaking color shows, then Server logo and Speaking color), **Not in a call** (a picture of exactly what your dial shows then with your own calls, then Style) and **Size** (Panel or Full, and Same size on; Matching background sits behind its (i)). **Apply** puts it on the dial, **Cancel** leaves it as it was. In the settings panel, Look is that one button. The Names list gives each Discord name more room before it is cut off.
+
+- **Discord Control**: red **Reset controls** and **Reset look** buttons at the bottom of their sections and **Reset whole dial** (or key) at the very bottom, as in the other plugins; click twice to reset. The Controls groups are now called **Turn the dial**, **Press the dial** and **Touch the screen**.
+
 ### Improved
 
+- **Discord Control**: settings are simpler. **Calls** (was General) shows the calls you chose in a short list with **Choose calls…**; with none chosen the dial turns through all your servers. "Everyone in call / One person" is gone (the dial is always everyone in the call; the Person key is for one person), and so is "Join: Any server / One server / Selected calls". Hold and long touch now leave the call by default instead of switching calls, so you can be in no call. The Call key uses the same Choose calls window: with one call it joins or leaves it, with more it goes to the next. **Look → Server logo** is now called **In a call**, next to **Not in a call**.
+- **Discord Control**: in no call, the dial has no "Join a call" header any more and stays inside the same margins as the other plugins' dials. With one or two calls, each call is a tile you tap to join (or turn to and click): the server's logo, the call's name, how many are in it and their pictures, followed by an empty dashed seat with a plus because you are not in it yet; one call fills the screen, two sit side by side. Long names run over up to three lines instead of being cut off early. Choose how they look under **Look → Not in a call**: **Details** (the server's logo small beside the name, who is in it below), **Big logo** (the logo large with the name below) or **Cover** (the logo fills the tile with the name over it; with one call the logo is round, as in Discord, on a soft blur of its own colors, so its square corners no longer show). Server logos in these lists are round, as in Discord. With more calls, a short list sits as one block in the middle, and a longer one turns like a wheel: the chosen call shows its server's logo and who is in it below its name (pictures and names, or with many people the pictures and how many), an empty call gets a narrow band, and "empty" is gone. Long call names get a little smaller before they are cut off, and never run into the scroll bar.
+
 ### Fixed
+
+- **Discord Control**: with two calls in the Cover style, the people count sits straight and lines up with your seat, the darkening behind the name starts just above it (whatever its length), and the call you are not on is greyed out instead of under a muddy black veil.
+
+- **Discord Control**: while Discord starts (not connected yet), the dial no longer turns bright blue in Size Panel.
 
 ## 1.1.84 (2026-12-05)
 

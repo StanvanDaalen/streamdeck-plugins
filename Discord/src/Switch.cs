@@ -14,19 +14,36 @@ internal static partial class Program
 {
     internal sealed record SelCall(string Guild, string GuildName, string Id, string Name);
 
-    /// <summary>The calls chosen in the settings, in their order; an older dial with one linked call keeps that call.</summary>
-    private static List<SelCall> SelectedCalls(Ctx c)
+    /// <summary>Stands for every call of a server, also calls made later ("Whole server" in Choose calls).</summary>
+    private const string WholeServer = "*";
+
+    /// <summary>The calls and whole servers chosen in the settings, in their order; an older dial or key with one linked call keeps that call.</summary>
+    private static List<SelCall> ChosenCalls(Ctx c)
     {
         var list = new List<SelCall>();
         if (c.Settings["calls"] is JsonArray calls)
             foreach (var x in calls.OfType<JsonObject>())
             {
                 string Get(string k) => x[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
-                if (Get("id").Length > 0 && list.All(y => y.Id != Get("id")))
-                    list.Add(new SelCall(Get("guild"), Get("guildName"), Get("id"), Get("name")));
+                string id = Get("id"), guild = Get("guild");
+                if (id.Length > 0 && list.All(y => y.Id != id || y.Guild != guild))
+                    list.Add(new SelCall(guild, Get("guildName"), id, Get("name")));
             }
         if (list.Count == 0 && c.Settings["calls"] == null && Str(c, "voiceChannelId", "") is { Length: > 0 } linked)
             list.Add(new SelCall(Str(c, "guildId", ""), "", linked, Str(c, "voiceChannelName", "Call")));
+        return list;
+    }
+
+    /// <summary>The calls to switch between, in order: a whole server stands for its calls as Discord has them now.</summary>
+    private static List<SelCall> SelectedCalls(Ctx c)
+    {
+        var list = new List<SelCall>();
+        foreach (var x in ChosenCalls(c))
+        {
+            if (x.Id != WholeServer) { if (list.All(y => y.Id != x.Id)) list.Add(x); continue; }
+            foreach (var call in CallsOf(x.Guild) ?? new())
+                if (list.All(y => y.Id != call.Id)) list.Add(new SelCall(x.Guild, x.GuildName, call.Id, call.Name));
+        }
         return list;
     }
 
@@ -113,13 +130,26 @@ internal static partial class Program
 
     // ---------- drawing ----------
 
-    /// <summary>A server's logo in a rounded square, or its first letter when it has none (or it is still coming in).</summary>
+    /// <summary>An image in a circle with a smooth edge (a clip would leave it jagged and undo the clip of the tile around it).</summary>
+    private static void RoundLogo(Graphics g, Image logo, RectangleF box)
+    {
+        using var brush = new TextureBrush(logo, WrapMode.Clamp);
+        brush.TranslateTransform(box.X, box.Y);
+        brush.ScaleTransform(box.Width / logo.Width, box.Height / logo.Height);
+        var smoothing = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.FillEllipse(brush, box);
+        g.SmoothingMode = smoothing;
+    }
+
+    /// <summary>A server's logo in a circle, as Discord shows it, or its first letter when it has none (or it is still coming in).</summary>
     private static void ServerTile(Graphics g, string guild, string name, RectangleF box)
     {
         var server = ServerOf(guild);
         var logo = server != null ? ServerLogos.Get(server.Id, server.Icon) : null;
-        using var clip = RoundRect(box.X, box.Y, box.Width, box.Height, box.Width * 0.3f);
-        if (logo != null) { g.SetClip(clip); g.DrawImage(logo, box); g.ResetClip(); return; }
+        using var clip = new GraphicsPath();
+        clip.AddEllipse(box);
+        if (logo != null) { RoundLogo(g, logo, box); return; }
         using var fill = new SolidBrush(Color.FromArgb(0x3A, 0x3C, 0x42));
         g.FillPath(fill, clip);
         var n = server?.Name ?? name;
@@ -183,18 +213,18 @@ internal static partial class Program
     private static void DrawSelected(Graphics g, Ctx c, string? overlay)
     {
         var calls = SelectedCalls(c);
-        using var grey = new SolidBrush(Dim);
-        LobbyHeader(g, null, (x, y) => Phone(g, x, y, 12, grey), overlay ?? "Join a call", true, $"{calls.Count} calls");
         c.BrowseAt = Math.Clamp(c.BrowseAt, 0, Math.Max(0, calls.Count - 1));
-        Wheel(g, calls.Count, c.BrowseAt, (r, i, big) => SelRow(g, r, big, calls[i], false), "Choose calls in the settings");
+        var rows = calls.Select(s => new ListRow(CallName(s), box => ServerTile(g, s.Guild, s.GuildName, box), PeopleIn(s), Server: CleanName(ServerOf(s.Guild)?.Name ?? s.GuildName), Picture: LogoOf(s.Guild))).ToList();
+        CallList(g, c, rows, c.BrowseAt, overlay, ChosenCalls(c).Count > 0 ? "No calls in these servers" : "Choose calls in the settings", tiles: true);
     }
 
     /// <summary>In a call, after the switch gesture: the selected calls and "Leave call".</summary>
     private static string PickerCanvas(Ctx c, string? overlay)
     {
-        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using var bmp = new Bitmap(200 * CanvasScale, 100 * CanvasScale, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.ScaleTransform(CanvasScale, CanvasScale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -215,8 +245,6 @@ internal static partial class Program
                 g.DrawString("Leave call", f, red, r.X + s + 10, r.Y + (r.Height - (big ? 20 : 15)) / 2);
             }, "");
         }
-        using var output = new MemoryStream();
-        bmp.Save(output, ImageFormat.Png);
-        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+        return Png(c, bmp);
     }
 }

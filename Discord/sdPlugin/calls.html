@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Selected calls</title>
+<title>Choose calls</title>
 <style>
   html, body { height: 100%; }
   body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
@@ -26,6 +26,9 @@
   .calls label:hover { color: #fff; }
   .calls input { margin: 0; }
   .calls .dim { color: #8a8a8a; font-size: 11px; padding: 3px 0; }
+  .calls label.whole { color: #e6e6e6; border-bottom: 1px solid #333; margin-bottom: 2px; padding-bottom: 5px; }
+  .calls label.whole small { color: #8a8a8a; font-size: 11px; }
+  .calls label.off { opacity: .45; cursor: default; }
   .pick { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border-bottom: 1px solid #333; }
   .pick .num { flex: 0 0 14px; color: #7a7a7a; font-size: 11px; }
   .pick .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
@@ -40,8 +43,8 @@
 </head>
 <body>
   <header>
-    <h1>Selected calls</h1>
-    <p>Tick the calls to switch between, from any server. Their order is the order on the dial and for Switch call.</p>
+    <h1>Choose calls</h1>
+    <p>Tick calls from any server, or a whole server (also its new calls). Their order is the order on the dial and for Switch call.</p>
   </header>
   <main>
     <section>
@@ -71,11 +74,14 @@ function render() {
   $('servers').innerHTML = !s.connected ? '<div class="empty">Log in to Discord first (Discord login in the settings).</div>'
     : !(s.guilds || []).length ? '<div class="empty">Loading your servers…</div>'
     : (s.guilds || []).filter(g => !q || g.name.toLowerCase().includes(q)).map(g => {
+      const whole = calls.some(c => c.guild === g.id && c.id === '*');
       const n = calls.filter(c => c.guild === g.id).length;
       const ch = s.channels[g.id];
-      const list = ch === undefined ? '<div class="dim">Loading…</div>' : !ch.length ? '<div class="dim">No calls</div>'
-        : ch.map(c => `<label><input type="checkbox" data-g="${esc(g.id)}" data-gn="${esc(g.name)}" data-id="${esc(c.id)}" data-name="${esc(c.name)}"${calls.some(x => x.id === c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('');
-      return `<div class="server${open.has(g.id) ? ' open' : ''}"><button data-open="${esc(g.id)}">${esc(g.name)}${n ? `<span class="n">${n} selected</span>` : ''}</button><div class="calls">${list}</div></div>`;
+      // A whole server ticks all its calls (they cannot be ticked one by one then).
+      const list = `<label class="whole"><input type="checkbox" data-whole="1" data-g="${esc(g.id)}" data-gn="${esc(g.name)}"${whole ? ' checked' : ''}>Whole server <small>also new calls</small></label>` +
+        (ch === undefined ? '<div class="dim">Loading…</div>' : !ch.length ? '<div class="dim">No calls</div>'
+        : ch.map(c => `<label${whole ? ' class="off"' : ''}><input type="checkbox" data-g="${esc(g.id)}" data-gn="${esc(g.name)}" data-id="${esc(c.id)}" data-name="${esc(c.name)}"${whole || calls.some(x => x.id === c.id) ? ' checked' : ''}${whole ? ' disabled' : ''}>${esc(c.name)}</label>`).join(''));
+      return `<div class="server${open.has(g.id) ? ' open' : ''}"><button data-open="${esc(g.id)}">${esc(g.name)}${whole ? '<span class="n">whole server</span>' : n ? `<span class="n">${n} selected</span>` : ''}</button><div class="calls">${list}</div></div>`;
     }).join('') || '<div class="empty">No servers found.</div>';
   $('servers').querySelectorAll('button[data-open]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.open;
@@ -84,16 +90,25 @@ function render() {
   }));
   $('servers').querySelectorAll('input[type=checkbox]').forEach(i => i.addEventListener('change', () => {
     const now = api.state().calls || [];
+    if (i.dataset.whole) {
+      // The whole server takes the place of its first ticked call; unticking it takes it away.
+      const g = i.dataset.g, at = now.findIndex(x => x.guild === g);
+      const rest = now.filter(x => x.guild !== g);
+      if (i.checked) rest.splice(at < 0 ? rest.length : now.slice(0, at).filter(x => x.guild !== g).length, 0, { guild: g, guildName: i.dataset.gn, id: '*', name: '' });
+      api.set(rest);
+      return;
+    }
     api.set(i.checked ? now.concat([{ guild: i.dataset.g, guildName: i.dataset.gn, id: i.dataset.id, name: i.dataset.name }]) : now.filter(x => x.id !== i.dataset.id));
   }));
 
   $('count').textContent = calls.length ? `· ${calls.length}` : '';
   $('picked').innerHTML = calls.length ? calls.map((c, i) =>
-    `<div class="pick"><span class="num">${i + 1}</span><span class="name" title="${esc(c.name)} · ${esc(c.guildName)}">${esc(c.name)}${c.guildName ? ` <small>· ${esc(c.guildName)}</small>` : ''}</span>` +
+    `<div class="pick"><span class="num">${i + 1}</span>${c.id === '*' ? `<span class="name">${esc(c.guildName || 'Server')} <small>· whole server</small></span>`
+      : `<span class="name" title="${esc(c.name)} · ${esc(c.guildName)}">${esc(c.name)}${c.guildName ? ` <small>· ${esc(c.guildName)}</small>` : ''}</span>`}` +
     `<button class="icon" data-move="${i}" data-by="-1" title="Move up"${i ? '' : ' disabled'}>↑</button>` +
     `<button class="icon" data-move="${i}" data-by="1" title="Move down"${i < calls.length - 1 ? '' : ' disabled'}>↓</button>` +
     `<button class="icon" data-del="${i}" title="Remove">✕</button></div>`).join('')
-    : '<div class="empty">Nothing selected yet. Open a server on the left and tick its calls.</div>';
+    : '<div class="empty">Nothing chosen yet: the dial turns through all your servers. Open a server on the left and tick its calls, or the whole server.</div>';
   $('picked').querySelectorAll('button[data-move]').forEach(b => b.addEventListener('click', () => {
     const l = calls.slice(), i = +b.dataset.move, j = i + +b.dataset.by;
     [l[i], l[j]] = [l[j], l[i]];

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Look</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 12px 16px 4px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  main { flex: 1; min-height: 0; padding: 4px 16px 12px; overflow-y: auto; }
+  /* A group: its heading, the dial as it would look, then the options that change it. */
+  .grp { margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; color: #e6e6e6; font-size: 12px; font-weight: 600; }
+  .grp:first-child { margin-top: 4px; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .shot { margin: 0 0 8px; }
+  .shot img { display: block; width: 100%; max-width: 400px; aspect-ratio: 2 / 1; border-radius: 6px; background: #000; }
+  .shot .wait { max-width: 400px; aspect-ratio: 4 / 1; display: flex; align-items: center; justify-content: center; border: 1px dashed #4a4a4a; border-radius: 6px; color: #8a8a8a; font-size: 11px; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .lbl { flex: 0 0 96px; color: #9a9a9a; white-space: nowrap; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  select { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .wheel { position: relative; flex: none; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; cursor: pointer;
+           background: conic-gradient(#ff4d4d, #ffd24d, #5dff4d, #4dfff0, #4d6bff, #e04dff, #ff4d4d); box-shadow: 0 0 0 1px #4a4a4a; }
+  .wheel.on { box-shadow: 0 0 0 2px #2d2d2d, 0 0 0 4px #e6e6e6; }
+  .wheel span { position: absolute; inset: 5px; border-radius: 50%; border: 2px solid #2d2d2d; background: var(--c); display: none; }
+  .wheel.on span { display: block; }
+  .wheel input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; border: 1px solid #7a7a7a; border-radius: 50%;
+          color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 15px; width: 250px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px;
+               color: #b8b8b8; font: 400 11px/1.45 "Segoe UI", sans-serif; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+  .info:hover .tip, .info:focus-within .tip { display: block; }
+  .tip button { margin-top: 6px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 8px; font: inherit; cursor: pointer; }
+  footer .scope { color: #9a9a9a; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+  footer select { flex: 0 1 auto; }
+  footer .grow { flex: 1; }
+  .info .tip.up { top: auto; bottom: 15px; }
+  footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px 12px; border-top: 1px solid #3a3a3a; }
+  footer button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 5px 16px; font: 12px "Segoe UI", sans-serif; cursor: pointer; }
+  footer button.main { background: #e6e6e6; color: #1e1e1e; border: 0; font-weight: 600; }
+</style>
+</head>
+<body>
+  <header><h1>Look</h1></header>
+  <main>
+    <div class="grp">In a call<span class="info" tabindex="0">i<span class="tip">The server's logo while you are in a call: small at the top, as a backdrop, both, or off. The speaking color glows around who talks; in the preview someone talks so you can see it.</span></span></div>
+    <div class="shot" id="shot-call"></div>
+    <div class="row"><span class="lbl">Server logo</span><div class="seg" data-k="serverLogo">
+      <button value="both">Both</button><button value="logo">Logo</button><button value="backdrop">Backdrop</button><button value="off">Off</button></div></div>
+    <div class="row"><span class="lbl">Speaking color</span><div class="seg" id="talkSeg">
+      <button value="#23A55A">Green</button><button value="#5865F2">Blurple</button><button value="#FFFFFF">White</button></div>
+      <label class="wheel" id="wheel" title="Pick your own color"><span></span><input type="color" id="talkColor"></label></div>
+
+    <div class="grp">Not in a call<span class="info" tabindex="0">i<span class="tip">Your calls while you are in none. With one or two: Details (the logo small, the name and who is in it), Big logo (the logo large, the name below) or Cover (the logo fills the tile). Three or more show as a list.</span></span></div>
+    <div class="shot" id="shot-lobby"></div>
+    <div class="row"><span class="lbl">Style</span><div class="seg" data-k="lobbyStyle">
+      <button value="details">Details</button><button value="logo">Big logo</button><button value="backdrop">Cover</button></div></div>
+
+    <div class="grp">Color ring<span class="info" tabindex="0">i<span class="tip">A ring in Discord's color just inside the edge, so you see at a glance which dial is Discord; the other plugins have one in their own color. With two calls side by side each gets its own ring: the one you are on bright, the other faint. Pick your own color with the wheel.</span></span></div>
+    <div class="row"><span class="lbl">Ring</span><div class="seg" id="ringSeg">
+      <button value="app">Discord</button><button value="off">Off</button></div>
+      <label class="wheel" id="ringWheel" title="Pick your own color"><span></span><input type="color" id="ringColor"></label></div>
+
+    <div class="grp">Size<span class="info" tabindex="0">i<span class="tip">Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.<br><button id="matchBg">Matching background…</button></span></span></div>
+    <div class="row"><div class="seg" data-k="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </main>
+  <footer><span class="scope">Same look on <span class="info" tabindex="0">i<span class="tip up">Apply also gives this look to the dials of all your plugins on this page, in this profile or everywhere: the size and the color ring (each in its own app's color). One dial can still be changed afterwards.</span></span></span>
+    <select id="sizeScope"><option value="dial">This dial only</option><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select>
+    <span class="grow"></span><button id="cancel">Cancel</button><button class="main" id="apply">Apply</button></footer>
+<script>
+// The settings panel that opened this window talks with the plugin (see lookApi in pi.html).
+const api = window.opener && window.opener.lookApi;
+const $ = id => document.getElementById(id);
+const presets = ['#23A55A', '#5865F2', '#FFFFFF'];
+// What is being tried: starts as the dial has it now.
+const draft = api ? Object.assign({}, api.state().settings) : {};
+let timer;
+
+function render() {
+  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === draft[s.dataset.k])));
+  const color = (draft.talkColor || '#23A55A').toUpperCase(), own = !presets.includes(color);
+  $('talkSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', !own && b.value === color));
+  $('wheel').classList.toggle('on', own);
+  $('wheel').style.setProperty('--c', color);
+  if (document.activeElement !== $('talkColor')) $('talkColor').value = color.toLowerCase();
+  // The ring: Discord's color, off, or one of your own (the wheel).
+  const ring = draft.ring || 'app', ownRing = ring.startsWith('#');
+  $('ringSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === ring));
+  $('ringWheel').classList.toggle('on', ownRing);
+  $('ringWheel').style.setProperty('--c', ownRing ? ring : '#5865F2');
+  if (document.activeElement !== $('ringColor')) $('ringColor').value = (ownRing ? ring : '#5865F2').toLowerCase();
+}
+// Each picture goes in its own group, right above the options that change it.
+function shots() {
+  const list = api ? api.state().previews : null;
+  const show = (group, empty) => {
+    const x = list && list.find(p => p.group === group);
+    $('shot-' + group).innerHTML = x ? `<img src="${x.image}" alt="" title="${x.title.replace(/"/g, '&quot;')}">` : `<div class="wait">${list ? empty : 'Loading…'}</div>`;
+  };
+  show('call', 'Join a call to see it here');
+  show('lobby', 'No preview');
+}
+// Ask the plugin for new pictures, a moment after the last change.
+function changed() { render(); clearTimeout(timer); timer = setTimeout(() => api && api.preview(draft), 120); }
+
+document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(); })));
+$('talkSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft.talkColor = b.value; changed(); }));
+$('talkColor').addEventListener('input', () => { draft.talkColor = $('talkColor').value.toUpperCase(); changed(); });
+$('ringSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft.ring = b.value; changed(); }));
+$('ringColor').addEventListener('input', () => { draft.ring = $('ringColor').value.toUpperCase(); changed(); });
+$('matchBg').addEventListener('click', () => api && api.openBackground());
+$('cancel').addEventListener('click', () => window.close());
+$('apply').addEventListener('click', () => { if (api) api.apply(draft, $('sizeScope').value); window.close(); });
+window.refresh = shots;
+// Stream Deck opens pop-ups small: make room for the pictures.
+try { if (window.outerWidth < 500 || window.outerHeight < 760) window.resizeTo(Math.max(window.outerWidth, 520), Math.max(window.outerHeight, 820)); } catch {}
+render();
+if (api) api.preview(draft); else document.querySelectorAll('.shot').forEach(x => x.innerHTML = '<div class="wait">Open this from the Discord dial\'s settings.</div>');
+shots();
+</script>
+</body>
+</html>

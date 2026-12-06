@@ -22,6 +22,17 @@ internal static partial class Program
         {
             if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
         }
+        if (Closed(c))
+        {
+            // Discord is not running: the same "Open Discord" cover as the Spotify and App Volume dials.
+            await SetLayout(c, "layouts/discord-call.json");
+            var cover = new JsonObject { ["value"] = ClosedCanvas(c) };
+            var coverJson = cover.ToJsonString();
+            if (c.Sent.GetValueOrDefault("canvas") == coverJson) return;
+            c.Sent["canvas"] = coverJson;
+            await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["canvas"] = cover } });
+            return;
+        }
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected;
         bool focus = c.Focus != null && DateTime.UtcNow < c.FocusUntil && connected && !keys;
         if (!focus) c.Focus = null;
@@ -95,6 +106,7 @@ internal static partial class Program
 
         var items = new Dictionary<string, JsonObject>
         {
+            ["bg"] = new() { ["value"] = LayoutBackground(c) },
             ["icon"] = new() { ["value"] = icon, ["opacity"] = iconOpacity },
             ["name"] = new() { ["value"] = name, ["color"] = speaking ? TalkColor(c) : White },
             ["status"] = new() { ["value"] = status },
@@ -184,9 +196,10 @@ internal static partial class Program
         // The header: the call's name; while you pick someone, briefly their name.
         string top = overlay ?? CleanName(DiscordRpc.ChannelName ?? "Call");
 
-        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using var bmp = new Bitmap(200 * CanvasScale, 100 * CanvasScale, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.ScaleTransform(CanvasScale, CanvasScale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -241,7 +254,7 @@ internal static partial class Program
                 bool deaf = isMe ? DiscordRpc.SelfDeaf : m?.SelfDeaf == true;
                 bool muted = isMe ? DiscordRpc.SelfMute : m?.SelfMute == true;
                 bool mutedByMe = !isMe && m?.Muted == true;
-                bool talking = DiscordRpc.Speaking(id) && !mutedByMe;
+                bool talking = (DiscordRpc.Speaking(id) || id == _previewTalker) && !mutedByMe;
 
                 if (talking)
                     for (int k = 3; k >= 1; k--)
@@ -289,9 +302,7 @@ internal static partial class Program
                 }
             }
         }
-        using var output = new MemoryStream();
-        bmp.Save(output, ImageFormat.Png);
-        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+        return Png(c, bmp);
     }
 
     /// <summary>The server's logo, very blurred and faint behind everything, darker towards the bottom.</summary>
@@ -375,9 +386,10 @@ internal static partial class Program
         }
         name = CleanName(name);
 
-        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using var bmp = new Bitmap(200 * CanvasScale, 100 * CanvasScale, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.ScaleTransform(CanvasScale, CanvasScale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -447,9 +459,7 @@ internal static partial class Program
                 g.DrawString(caption, font, brush, new RectangleF(textLeft, 70, 200 - textLeft - 4, 18), fmt);
             }
         }
-        using var output = new MemoryStream();
-        bmp.Save(output, ImageFormat.Png);
-        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+        return Png(c, bmp);
     }
 
     /// <summary>A small microphone: a capsule, the stand around it and its foot.</summary>
@@ -560,7 +570,7 @@ internal static partial class Program
     /// <summary>"Double-click to join", after the gesture that joins the linked call.</summary>
     private static string JoinHint(Ctx c)
     {
-        if (Str(c, "voiceChannelId", "").Length == 0) return "Link a call in the settings";
+        if (ChosenCalls(c).Count == 0) return "Not in a call";
         var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("touchHoldAction", "Long touch") };
         foreach (var (g, label) in names)
             if (Gesture(c, g) == "join") return label + " to join";
@@ -635,12 +645,15 @@ internal static partial class Program
                 value = person == null || DiscordRpc.Member(person.Id) == null ? "" : person.Muted ? "Muted" : $"{person.Volume}%";
                 break;
             case "join":
-                var target = Str(c, "voiceChannelId", "");
-                bool inIt = target.Length > 0 && DiscordRpc.ChannelId == target;
-                name = Str(c, "voiceChannelName", "Choose a call");
-                icon = inIt ? "callEnd" : "call";
+                // The call you are in (of your chosen calls), or the first one.
+                var chosen = SelectedCalls(c);
+                var inOne = chosen.FirstOrDefault(x => x.Id == DiscordRpc.ChannelId);
+                bool inIt = inOne != null;
+                var shown = inOne ?? chosen.FirstOrDefault();
+                name = shown != null ? CallName(shown) : ChosenCalls(c).Count > 0 ? "No calls" : "Choose calls";
+                icon = inIt && chosen.Count == 1 ? "callEnd" : "call";
                 bright = inIt;
-                value = target.Length == 0 ? "" : inIt ? "Leave" : "Join";
+                value = chosen.Count == 0 ? "" : !inIt ? "Join" : chosen.Count == 1 ? "Leave" : "Next";
                 break;
             case "leave":
                 name = DiscordRpc.ChannelName ?? "Not in a call";

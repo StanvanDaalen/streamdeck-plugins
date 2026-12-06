@@ -20,12 +20,8 @@ internal static partial class Program
     private static DateTime _serversAt;
     private static readonly ConcurrentDictionary<string, (List<LobbyCall> Calls, DateTime At)> CallsByGuild = new();
 
-    /// <summary>"any" (all your servers), "server" (one server's calls) or "selected" (the calls you chose; one linked call before).</summary>
-    private static string JoinMode(Ctx c)
-    {
-        var fallback = Str(c, "voiceChannelId", "").Length > 0 ? "selected" : "any";
-        return Str(c, "join", fallback) switch { "any" => "any", "server" => "server", "selected" or "call" => "selected", _ => fallback };
-    }
+    /// <summary>"selected" (the calls and whole servers you chose) or, with nothing chosen, "any" (all your servers, then their calls).</summary>
+    private static string JoinMode(Ctx c) => ChosenCalls(c).Count > 0 ? "selected" : "any";
 
     /// <summary>In no call, with the dial on everyone in the call: the screen helps you into one.</summary>
     private static bool Lobby(Ctx c) => Everyone(c) && !UsesKeybinds && DiscordRpc.Connected && DiscordRpc.ChannelId == null;
@@ -34,7 +30,6 @@ internal static partial class Program
     private static string Level(Ctx c) => JoinMode(c) switch
     {
         "any" => c.BrowseGuild == null ? "servers" : "calls",
-        "server" => "calls",
         _ => SelectedCalls(c).Count > 1 ? "selected" : "call",
     };
 
@@ -59,6 +54,8 @@ internal static partial class Program
     /// <summary>In the lobby the dial and the screen open, join and go back; outside it the gestures do what is set.</summary>
     private static string Act(Ctx c, string gesture)
     {
+        // Discord is not running: a click or tap starts it, nothing else.
+        if (Closed(c)) return gesture is "singleAction" or "tapAction" ? "launch" : "none";
         // The switch list is open: click or tap chooses, hold or long touch closes it.
         if (Picking(c))
             return gesture switch
@@ -129,7 +126,9 @@ internal static partial class Program
         if (!Lobby(c)) return false;
         if (Level(c) == "call") { await LobbyOpen(c); return true; }
         int count = ListCount(c);
-        int target = y < 47 ? c.BrowseAt - 1 : y > 77 ? c.BrowseAt + 1 : c.BrowseAt;
+        int target = TapTarget(c, x, y, c.BrowseAt);
+        // Two calls side by side: a tap joins the call you tap.
+        if (c.TileSplit && target >= 0 && target < count) { c.BrowseAt = target; await LobbyOpen(c); return true; }
         if (target == c.BrowseAt) await LobbyOpen(c);
         else if (target >= 0 && target < count) { c.BrowseAt = target; await Render(c); }
         return true;
@@ -167,8 +166,10 @@ internal static partial class Program
                     bool lobby = Lobby(c), picking = Picking(c);
                     if (lobby) wanted.Add((Level(c), LobbyGuild(c)));
                     // Your selected calls, each with who is in it.
-                    if (picking || lobby && JoinMode(c) == "selected")
-                        foreach (var s in SelectedCalls(c).Where(s => s.Guild.Length > 0)) wanted.Add(("selected", s.Guild));
+                    // (a whole server also for a key, which needs its calls to join the next one).
+                    var chosen = ChosenCalls(c);
+                    if (picking || lobby && chosen.Count > 0 || chosen.Any(s => s.Id == WholeServer))
+                        foreach (var s in chosen.Where(s => s.Guild.Length > 0)) wanted.Add(("selected", s.Guild));
                 }
                 return Task.CompletedTask;
             });
@@ -194,9 +195,10 @@ internal static partial class Program
 
     private static string LobbyCanvas(Ctx c, string? overlay)
     {
-        using var bmp = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using var bmp = new Bitmap(200 * CanvasScale, 100 * CanvasScale, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.ScaleTransform(CanvasScale, CanvasScale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -225,9 +227,7 @@ internal static partial class Program
                     break;
             }
         }
-        using var output = new MemoryStream();
-        bmp.Save(output, ImageFormat.Png);
-        return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+        return Png(c, bmp);
     }
 
     private static readonly Color Light = Color.FromArgb(0xEE, 0xEE, 0xEE), Dim = Color.FromArgb(0x9A, 0x9A, 0x9A), Faint = Color.FromArgb(0x80, 0x80, 0x80);
@@ -288,126 +288,34 @@ internal static partial class Program
     private static void DrawServers(Graphics g, Ctx c, string? overlay)
     {
         var servers = _servers;
-        using var grey = new SolidBrush(Dim);
-        LobbyHeader(g, null, (x, y) => Phone(g, x, y, 12, grey), overlay ?? "Join a call", true,
-            servers == null ? null : servers.Count == 1 ? "1 server" : $"{servers.Count} servers");
-        if (servers == null) { Wheel(g, 0, 0, (_, _, _) => { }, "Loading your servers…"); return; }
+        if (servers == null) { CallList(g, c, new(), 0, overlay, "Loading your servers…"); return; }
         c.BrowseAt = Math.Clamp(c.BrowseAt, 0, Math.Max(0, servers.Count - 1));
-        Wheel(g, servers.Count, c.BrowseAt, (r, i, big) =>
+        var rows = servers.Select(server =>
         {
-            var server = servers[i];
-            float s = big ? 24 : 13, y = r.Y + (r.Height - s) / 2;
-            var logo = ServerLogos.Get(server.Id, server.Icon);
-            using (var clip = RoundRect(r.X, y, s, s, s * 0.3f))
-            {
-                if (logo != null) { g.SetClip(clip); g.DrawImage(logo, r.X, y, s, s); g.ResetClip(); }
-                else
-                {
-                    using var fill = new SolidBrush(Color.FromArgb(0x3A, 0x3C, 0x42));
-                    g.FillPath(fill, clip);
-                    DrawCentered(g, server.Name.Length > 0 ? server.Name[..1].ToUpperInvariant() : "?", Rectangle.Round(new RectangleF(r.X, y, s, s)), s * 0.5f, Color.White);
-                }
-            }
             int people = CallsOf(server.Id)?.Sum(x => x.People.Count) ?? 0;
-            float rightWidth = 0;
-            using var sf = new Font("Segoe UI", big ? 11 : 10, FontStyle.Regular, GraphicsUnit.Pixel);
-            if (people > 0)
-            {
-                var t = $"{people} in calls";
-                rightWidth = g.MeasureString(t, sf).Width + 10;
-                using var b = new SolidBrush(big ? Color.FromArgb(0x23, 0xA5, 0x5A) : Color.FromArgb(0x5A, 0x5A, 0x5A));
-                g.FillEllipse(b, r.Right - rightWidth - 1, r.Y + r.Height / 2 - 3, 6, 6);
-                g.DrawString(t, sf, b, r.Right - rightWidth + 8, r.Y + (r.Height - 14) / 2);
-            }
-            using var f = new Font("Segoe UI Semibold", big ? 15 : 11, FontStyle.Regular, GraphicsUnit.Pixel);
-            using var nb = new SolidBrush(big ? Color.White : Faint);
-            using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            float nx = r.X + s + 7;
-            g.DrawString(CleanName(server.Name), f, nb, new RectangleF(nx, r.Y + (r.Height - (big ? 20 : 15)) / 2, r.Right - nx - rightWidth - 4, big ? 22 : 16), fmt);
-        }, "No servers");
+            return new ListRow(CleanName(server.Name), box => ServerTile(g, server.Id, server.Name, box), null, people > 0 ? $"{people} in calls" : null);
+        }).ToList();
+        CallList(g, c, rows, c.BrowseAt, overlay, "No servers");
     }
 
     private static void DrawCalls(Graphics g, Ctx c, LobbyServer? server, Image? logo, string? overlay)
     {
         var guild = LobbyGuild(c);
-        using var grey = new SolidBrush(Dim);
-        LobbyHeader(g, logo, null, overlay ?? (server != null ? CleanName(server.Name) : guild == null ? "Choose a server" : "Server"), logo != null,
-            JoinMode(c) == "any" ? "‹ hold" : null);
-        if (guild == null) { Wheel(g, 0, 0, (_, _, _) => { }, "Choose a server in the settings"); return; }
+        if (guild == null) { CallList(g, c, new(), 0, overlay, "Choose a server in the settings"); return; }
         var calls = CallsOf(guild);
-        if (calls == null) { Wheel(g, 0, 0, (_, _, _) => { }, "Loading the calls…"); return; }
+        if (calls == null) { CallList(g, c, new(), 0, overlay, "Loading the calls…"); return; }
         c.BrowseAt = Math.Clamp(c.BrowseAt, 0, Math.Max(0, calls.Count - 1));
-        Wheel(g, calls.Count, c.BrowseAt, (r, i, big) =>
-        {
-            var call = calls[i];
-            using var b = new SolidBrush(big ? Color.White : Faint);
-            float sp = big ? 13 : 10;
-            Speaker(g, r.X + 1, r.Y + (r.Height - sp) / 2, sp, b);
-            float right = PeopleRight(g, r, big, call.People);
-            using var f = new Font("Segoe UI Semibold", big ? 15 : 11, FontStyle.Regular, GraphicsUnit.Pixel);
-            using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            float nx = r.X + (big ? 19 : 15);
-            g.DrawString(CleanName(call.Name), f, b, new RectangleF(nx, r.Y + (r.Height - (big ? 20 : 15)) / 2, r.Right - nx - right - 4, big ? 22 : 16), fmt);
-        }, "No calls in this server");
+        var rows = calls.Select(call => new ListRow(CleanName(call.Name), box => ServerTile(g, guild, server?.Name ?? "", box), call.People, Server: server != null ? CleanName(server.Name) : null, Picture: LogoOf(guild))).ToList();
+        CallList(g, c, rows, c.BrowseAt, overlay, "No calls in this server", tiles: true);
     }
 
-    /// <summary>The one selected call, which you are not in yet: the server, the call's name, who is in it and an empty dashed seat for you.</summary>
+    /// <summary>The one selected call, which you are not in yet: one tile with the server's logo, the call's name, who is in it and your empty seat.</summary>
     private static void DrawOneCall(Graphics g, Ctx c, LobbyServer? server, Image? logo, string? overlay)
     {
-        using var dim = new SolidBrush(Dim);
-        using var white = new SolidBrush(Light);
         var one = SelectedCalls(c).FirstOrDefault();
-        var linked = one?.Id ?? "";
-        LobbyHeader(g, logo, null, overlay ?? (server != null ? CleanName(server.Name) : one?.GuildName is { Length: > 0 } gn ? CleanName(gn) : "Discord"), logo != null, null);
-        if (linked.Length == 0)
-        {
-            using var f0 = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-            using var fmt0 = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("Choose calls in the settings", f0, dim, new RectangleF(0, HeaderBottom, 200, 96 - HeaderBottom), fmt0);
-            return;
-        }
-        var call = CallsOf(LobbyGuild(c))?.FirstOrDefault(x => x.Id == linked);
-        var people = call?.People ?? new List<DiscordMember>();
-        var name = CleanName(call?.Name ?? one!.Name);
-
-        Speaker(g, 13, 40, 12, dim);
-        using (var f = new Font("Segoe UI Semibold", 16, FontStyle.Regular, GraphicsUnit.Pixel))
-        using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            g.DrawString(name, f, white, new RectangleF(29, 35, 159, 22), fmt);
-
-        float s = people.Count is 1 or 2 ? 28 : 22, x = 12, y = s == 28 ? 62 : 65, gap = s == 28 ? 5 : 4;
-        using var sf = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
-        var hint = call == null ? "Click to join" : people.Count == 0 ? "Nobody here yet · click to join" : "Click to join";
-        float hintWidth = g.MeasureString(hint, sf).Width;
-        // Fewer pictures (and a +N) until the hint fits next to your seat.
-        int shown = Math.Min(people.Count, 3);
-        float Width(int n) => 12 + n * (s + gap) + (people.Count > n ? 30 : 0) + s + 7 + hintWidth;
-        while (shown > 1 && Width(shown) > 190) shown--;
-        for (int k = 0; k < shown; k++)
-        {
-            var m = people[k];
-            DrawAvatar(g, m.Id, m.Avatar, m.Name, Rectangle.Round(new RectangleF(x, y, s, s)));
-            x += s + gap;
-        }
-        if (people.Count > shown)
-        {
-            var more = $"+{people.Count - shown}";
-            float mw = g.MeasureString(more, sf).Width + 8;
-            using (var chip = new SolidBrush(Color.FromArgb(60, 255, 255, 255)))
-            using (var path = Pill(x, y + s / 2 - 9, mw, 18)) g.FillPath(chip, path);
-            g.DrawString(more, sf, white, x + 4, y + s / 2 - 7);
-            x += mw + 5;
-        }
-        // Your seat: a dashed ring with a plus.
-        using (var dash = new Pen(Dim, 1.6f) { DashPattern = new[] { 2.5f, 2f } })
-            g.DrawEllipse(dash, x + 1, y + 1, s - 2, s - 2);
-        using (var plus = new Pen(Color.FromArgb(0xC8, 0xC8, 0xC8), 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-        {
-            float q = s * 0.32f;
-            g.DrawLine(plus, x + s / 2, y + q, x + s / 2, y + s - q);
-            g.DrawLine(plus, x + q, y + s / 2, x + s - q, y + s / 2);
-        }
-        g.DrawString(hint, sf, dim, x + s + 7, y + s / 2 - 7);
+        var rows = one == null ? new List<ListRow>()
+            : new List<ListRow> { new(CallName(one), box => ServerTile(g, one.Guild, one.GuildName, box), PeopleIn(one), Server: CleanName(ServerOf(one.Guild)?.Name ?? one.GuildName), Picture: LogoOf(one.Guild)) };
+        CallList(g, c, rows, 0, overlay, ChosenCalls(c).Count > 0 ? "Loading the calls…" : "Choose calls in the settings", tiles: true);
     }
 
     /// <summary>The server's logo blurred and almost without color: you are outside the call (inside it, the backdrop has color).</summary>

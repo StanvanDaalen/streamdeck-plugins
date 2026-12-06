@@ -18,9 +18,19 @@ internal sealed class Ctx
     /// <summary>In a call: the switch list is open, on this row (the last row is "Leave call").</summary>
     public bool Picking;
     public int PickAt;
+    /// <summary>Where the chosen row's band is on the screen, for taps above and below it.</summary>
+    public float BandTop, BandBottom;
+    public bool TileSplit;
+    /// <summary>The canvas being drawn already has its own panels (two tiles); see Png().</summary>
+    public bool DrewPanel;
+    /// <summary>Two tiles side by side: a ring per tile (the chosen one bright) instead of one around the dial; see Png().</summary>
+    public List<(System.Drawing.RectangleF Rect, bool Chosen)>? Rings;
     public DateTime PickUntil;
     public DateTime OverlayUntil, MicUntil, FocusUntil;
-    public CancellationTokenSource? HoldTimer, ClickTimer;
+    public CancellationTokenSource? HoldTimer, ClickTimer, TapTimer;
+    /// <summary>The last picture tapped and when, for a double-tap.</summary>
+    public string? LastTapId;
+    public DateTime LastTapAt;
     public int Clicks;
     public readonly Dictionary<string, string> Sent = new();
 }
@@ -39,6 +49,7 @@ internal static partial class Program
         // neither remove nor update the plugin. Work from the user folder instead (all our files use full paths).
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        if (Arg("--preview") is { } preview) return Preview(preview);
         Store.ResetLog();
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var reg = Arg("-registerEvent");
         if (port == null || uuid == null || reg == null) return 1;
@@ -49,6 +60,8 @@ internal static partial class Program
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         _ = Task.Run(ConnectLoop);
         _ = Task.Run(LobbyLoop);
+        _ = Task.Run(ClosedLoop);
+        _ = Task.Run(SharedSizeLoop);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -111,6 +124,7 @@ internal static partial class Program
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
             };
             Contexts[id] = c;
+            await KeepDialId(c);
             await Render(c);
             return;
         }
@@ -121,6 +135,7 @@ internal static partial class Program
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                await KeepDialId(ctx);
                 ctx.KeyHash = null;
                 await Render(ctx);
                 break;
@@ -134,6 +149,9 @@ internal static partial class Program
                 break;
             case "dialUp" or "keyUp":
                 await OnUp(ctx);
+                break;
+            case "touchTap" when Closed(ctx):
+                OpenDiscord();
                 break;
             case "touchTap":
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.
@@ -153,6 +171,29 @@ internal static partial class Program
                 await OnPi(ctx, payload ?? new());
                 break;
         }
+    }
+
+    /// <summary>A dial gets its own id in its settings, so "Same look on this page / profile" can find where it is; and it
+    /// takes a look given with "Same look on" by any of your plugins that it has not taken yet.</summary>
+    private static async Task KeepDialId(Ctx c)
+    {
+        if (!c.Encoder) return;
+        bool changed = DialSize.EnsureId(c.Settings);
+        changed |= TakeSharedLook(c);
+        if (changed)
+            await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+    }
+
+    /// <summary>The shared look in Discord's own settings: the color ring ("app" is Discord's color). Discord has no
+    /// Picture/Player style, glow or accents, so those are left to the other plugins. True when the settings changed.</summary>
+    private static bool TakeSharedLook(Ctx c)
+    {
+        var look = DialSize.TakeLook(c.Settings);
+        if (look == null) return false;
+        if (DialSize.Text(look, "ring") is { } ring && (ring is "app" or "off" || System.Text.RegularExpressions.Regex.IsMatch(ring, "^#[0-9A-Fa-f]{6}$")))
+            c.Settings["ring"] = ring.ToUpperInvariant() is var u && u.StartsWith('#') ? u : ring;
+        c.Sent.Clear();
+        return true;
     }
 
     internal static string Str(Ctx c, string key, string fallback) =>

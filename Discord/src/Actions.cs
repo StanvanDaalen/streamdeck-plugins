@@ -37,9 +37,8 @@ internal static partial class Program
             {
                 "singleAction" => "mute",
                 "doubleAction" => "deafen",
-                "holdAction" => "personmute",
-                "tapAction" => "nextperson",
-                "touchHoldAction" => JoinMode(c) == "selected" ? "switch" : "join",
+                "holdAction" => "leave",
+                "touchHoldAction" => "leave",
                 _ => "none",
             };
         return gesture switch
@@ -51,7 +50,7 @@ internal static partial class Program
         };
     }
 
-    private static string Gesture(Ctx c, string gesture) => Str(c, gesture, GestureDefault(c, gesture));
+    private static string Gesture(Ctx c, string gesture) => Recommended(c) ? GestureDefault(c, gesture) : Str(c, gesture, GestureDefault(c, gesture));
 
     private static int Step(Ctx c) => int.TryParse(Str(c, "step", "5"), out var s) && s > 0 ? s : 5;
 
@@ -59,10 +58,23 @@ internal static partial class Program
     private static string Turn(Ctx c) => c.Encoder ? (Everyone(c) ? "call" : "person") : Str(c, "turn", c.Action == PersonKey ? "person" : "call");
 
     /// <summary>What a pressed turn (hold and turn) does: "output" (Discord's volume, the default), "choose" (next person), "input" (your mic) or "none".</summary>
-    private static string PressTurn(Ctx c) => Str(c, "pressTurn", "output");
+    private static string PressTurn(Ctx c) => Recommended(c) ? "output" : Str(c, "pressTurn", "output");
 
-    /// <summary>The dial controls everyone in the call (the default) or one person.</summary>
-    private static bool Everyone(Ctx c) => c.Encoder && Str(c, "show", "call") == "call";
+    /// <summary>The dial is about everyone in the call (the Person key is for one person).</summary>
+    private static bool Everyone(Ctx c) => c.Encoder;
+
+    /// <summary>Controls → Recommended (the default) or Custom (every gesture your own).</summary>
+    private static bool Recommended(Ctx c) => c.Encoder && ControlsMode(c) == "recommended";
+
+    /// <summary>"recommended" or "custom". A dial from before this choice whose gestures were changed keeps them (Custom).</summary>
+    private static string ControlsMode(Ctx c)
+    {
+        var mode = Str(c, "controls", "");
+        if (mode is "recommended" or "custom") return mode;
+        bool changed = new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" }
+            .Any(g => Str(c, g, "") is { Length: > 0 } v && v != GestureDefault(c, g)) || Str(c, "pressTurn", "output") != "output";
+        return changed ? "custom" : "recommended";
+    }
 
     // ---------- who a dial or key is about ----------
 
@@ -146,21 +158,42 @@ internal static partial class Program
         return order.Count > 1 ? order[1] : order[0];
     }
 
-    /// <summary>A tap on a picture selects that person (or you); a tap on who is selected mutes them for you, or mutes you.</summary>
+    private static readonly TimeSpan DoubleTap = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>A tap on a picture selects that person (or you); a tap on who is selected mutes them for you, or mutes you;
+    /// a double-tap deafens you (on your own picture) or puts someone back to 100%.</summary>
     private static async Task<bool> TapPerson(Ctx c, int x, int y)
     {
         if (!CallView(c)) return false;
         var id = HitPerson(x, y);
         if (id == null) return false;
-        bool ok = true;
-        // The first tap selects (you too, so turning sets your microphone); a tap on who is selected mutes them, or you.
-        bool select = id != Selected(c);
-        if (select) ChosenPerson[c.Id] = id;
-        else if (IsMe(id)) ok = await DiscordRpc.ToggleMute();
-        else ok = await DiscordRpc.ToggleUserMute(id);
-        if (!ok) { await Failed(c); return true; }
-        if (select) await ShowOverlay(c, SelectedLabel(c));
-        else await Render(c);
+        var now = DateTime.UtcNow;
+        if (c.LastTapId == id && now - c.LastTapAt < DoubleTap)
+        {
+            c.TapTimer?.Cancel();
+            c.TapTimer = null;
+            c.LastTapId = null;
+            ChosenPerson[c.Id] = id;
+            bool done = IsMe(id) ? await DiscordRpc.ToggleDeafen() : await DiscordRpc.SetUserVolume(id, 100);
+            if (!done) await Failed(c);
+            else if (IsMe(id)) await Render(c);
+            else await ShowFocus(c, id);
+            return true;
+        }
+        c.LastTapId = id;
+        c.LastTapAt = now;
+        // The first tap selects (you too, so turning sets your microphone) at once.
+        if (id != Selected(c)) { ChosenPerson[c.Id] = id; await ShowOverlay(c, SelectedLabel(c)); return true; }
+        // A tap on who is selected mutes them (or you), unless a second tap follows.
+        c.TapTimer?.Cancel();
+        var cts = c.TapTimer = new CancellationTokenSource();
+        Schedule(c, cts, (int)DoubleTap.TotalMilliseconds, async () =>
+        {
+            c.TapTimer = null;
+            if (!CallView(c)) return;
+            bool ok = IsMe(id) ? await DiscordRpc.ToggleMute() : await DiscordRpc.ToggleUserMute(id);
+            if (!ok) await Failed(c); else await Render(c);
+        });
         return true;
     }
 
@@ -188,6 +221,7 @@ internal static partial class Program
 
     private static async Task Rotate(Ctx c, int ticks, bool pressed)
     {
+        if (Closed(c)) return;
         if (UsesKeybinds) { await ShowOverlay(c, "Log in to use this"); return; }
         var turn = Turn(c);
         if (pressed)
@@ -256,6 +290,7 @@ internal static partial class Program
     {
         if (action is "none" or "dial") return;
         if (action == "window") { ToggleWindow(); return; }
+        if (action == "launch") { OpenDiscord(); return; }
         if (action == "nextperson") { await NextPerson(c, 1); return; }
         if (action == "open") { await LobbyOpen(c); return; }
         if (action == "back") { await LobbyBack(c); return; }
@@ -284,13 +319,20 @@ internal static partial class Program
         var voiceChannel = Str(c, "voiceChannelId", "");
         var textChannel = Str(c, "textChannelId", "");
         if (action is "personmute" or "personreset" && person == null) { await Say(c, Turn(c) == "call" ? "Nobody in your call" : "Choose a person"); return; }
-        if (action == "join" && voiceChannel.Length == 0)
+        if (action == "join" && c.Encoder)
         {
-            // A dial with your servers or selected calls: leave the call you are in, or join the call on the screen.
-            if (!Everyone(c)) { await Say(c, "Choose a channel"); return; }
+            // The dial: leave the call you are in, or join the call on the screen.
             if (DiscordRpc.ChannelId == null) await LobbyOpen(c);
             else if (!await DiscordRpc.SelectVoiceChannel(null)) await Failed(c);
             return;
+        }
+        if (action == "join")
+        {
+            // A key: one chosen call is joined or left; with more it goes to the next one.
+            var chosen = SelectedCalls(c);
+            if (chosen.Count == 0) { await Say(c, "Choose calls"); return; }
+            if (chosen.Count > 1) { await SwitchCall(c); await RenderAll(); return; }
+            voiceChannel = chosen[0].Id;
         }
         if (action == "text" && textChannel.Length == 0) { await Say(c, "Choose a channel"); return; }
         bool ok = action switch
@@ -373,7 +415,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "serverLogo", "join", "volumeVia", "calls",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "ring", "serverLogo", "lobbyStyle", "size", "sizeAt", "controls", "volumeVia", "calls",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
     };
 
@@ -410,12 +452,14 @@ internal static partial class Program
             ["pressTurn"] = PressTurn(c),
             ["step"] = Step(c).ToString(),
             ["keyStyle"] = KeyStyle(c),
-            ["show"] = Everyone(c) ? "call" : "person",
+            ["size"] = PanelSize(c) ? "panel" : "full",
+            ["controls"] = ControlsMode(c),
             ["talkColor"] = TalkColor(c),
+            ["ring"] = Str(c, "ring", "app"),
             ["serverLogo"] = ServerLogo(c),
-            ["join"] = JoinMode(c),
+            ["lobbyStyle"] = LobbyStyle(c),
             ["volumeVia"] = ViaMixer(c) ? "mixer" : "discord",
-            ["calls"] = new JsonArray(SelectedCalls(c).Select(x => (JsonNode)new JsonObject
+            ["calls"] = new JsonArray(ChosenCalls(c).Select(x => (JsonNode)new JsonObject
             {
                 ["guild"] = x.Guild, ["guildName"] = x.GuildName.Length > 0 ? x.GuildName : _guilds.FirstOrDefault(g => g.Id == x.Guild).Name ?? "",
                 ["id"] = x.Id, ["name"] = x.Name,
@@ -492,6 +536,66 @@ internal static partial class Program
             await SendPi(c);
             return;
         }
+        // The Matching background window: the picture, and saving it.
+        if (p["backgroundPreview"] != null)
+        {
+            await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["background"] = BackgroundPreview() } });
+            return;
+        }
+        if (p["saveBackground"] != null)
+        {
+            var saved = SaveBackground();
+            await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["backgroundSaved"] = saved ?? "" } });
+            return;
+        }
+        // The Look window: how the dial would look with the settings being tried there.
+        if (p["lookPreview"] is JsonObject draft)
+        {
+            // Your servers (for their logos) and the calls you chose, when the dial has not loaded them yet.
+            if (DiscordRpc.Connected && _servers == null && await DiscordRpc.ServerList() is { } servers)
+            {
+                _servers = servers.Select(s => new LobbyServer(s.Id, s.Name, s.Icon)).ToList();
+                _serversAt = DateTime.UtcNow;
+            }
+            if (DiscordRpc.Connected)
+                foreach (var guild in ChosenCalls(c).Select(x => x.Guild).Where(g => g.Length > 0).Distinct().Take(4))
+                    if (!CallsByGuild.ContainsKey(guild) && await DiscordRpc.VoiceCalls(guild) is { } found)
+                        CallsByGuild[guild] = (found.Select(x => new LobbyCall(x.Id, x.Name, x.People)).ToList(), DateTime.UtcNow);
+            await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["lookPreviews"] = LookPreviews(c, draft) } });
+            return;
+        }
+        // "Same look on": this page, this profile or everywhere, for the dials of all your plugins: the size and the color ring.
+        if (p[DialSize.AllKey]?.GetValue<string>() is "panel" or "full")
+        {
+            var look = new JsonObject { ["ring"] = Str(c, "ring", "app") };
+            if (!DialSize.SetAll(p[DialSize.AllKey]!.GetValue<string>(), p[DialSize.ScopeKey]?.GetValue<string>(), c.Settings, look))
+                await ShowOverlay(c, "Page not found yet, try again");
+            // This dial has the look already ("lookSyncAt").
+            await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+            foreach (var x in Contexts.Values) x.Sent.Clear();
+            await RenderAll();
+            await SendPi(c);
+            return;
+        }
+        // Reset: one section, or the whole dial (its id stays, and so does which shared look it took, so a reset does not bring that back).
+        if (p["reset"]?.GetValue<string>() is { } part)
+        {
+            string[] keys = part switch
+            {
+                "controls" => new[] { "controls", "step", "pressTurn", "volumeVia", "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" },
+                "look" => new[] { "serverLogo", "lobbyStyle", "size", "sizeAt", "talkColor", "ring", "keyStyle" },
+                _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
+            };
+            foreach (var k in keys) c.Settings.Remove(k);
+            // A reset dial starts on Recommended controls, also when it had changed gestures before.
+            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "recommended";
+            await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+            ChosenPerson.Remove(c.Id);
+            c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; c.KeyHash = null; c.Sent.Clear();
+            await Render(c);
+            await SendPi(c);
+            return;
+        }
         if (p["discordRefresh"] != null) { await SendPi(c, refreshLists: true); return; }
         // The Selected calls window opened (your servers) or opened a server (its calls).
         if (p["loadCalls"]?.GetValue<string>() is { } loadGuild)
@@ -508,7 +612,7 @@ internal static partial class Program
         if (!changed) { await SendPi(c); return; }
         await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
         if (p["turn"] != null) ChosenPerson.Remove(c.Id);
-        if (p["join"] != null || p["guildId"] != null || p["calls"] != null) { c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; }
+        if (p["guildId"] != null || p["calls"] != null) { c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; }
         c.KeyHash = null;
         await Render(c);
         await SendPi(c, refreshLists: p["guildId"] != null || p["textGuildId"] != null);
