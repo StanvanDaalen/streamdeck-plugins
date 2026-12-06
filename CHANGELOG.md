@@ -16,8 +16,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Volume & Launcher** (Game Volume), **Scarlett Switch**, **Console for OBS**: Look → **Open look editor…**, the Look window the App Volume, System Volume and Spotify dials already had: the options on the left, previews of the dial on the right (game running / no game; headphones, speakers, offline and, for Tiles, turning the volume; console on, off and OBS closed), and nothing changes until Apply. The settings show only the button and a line with what the dial shows now (e.g. *Picture · Panel · Color ring: Game color*). Names, icons, logos and the console stay in the settings.
 
+- **Better Spotify Dial**: Look → **Liked mark** *Logo*: with the small logo in white as app indicator, a liked song turns that logo green.
+
 ### Improved
 
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: the Look window fits without scrolling: smaller previews, a one-line header, and the window grows when a setting needs more room.
 - **Volume & Launcher**, **Better Spotify Dial**, **Console for OBS**: Look window → **App indicator** is a row of small buttons, each a picture of what it adds to the dial (the play button, the timeline or bar, the small logo; on Spotify the logo in white or in green), instead of a list of checkboxes. Spotify's **Liked mark** choices are pictures too.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: the Look button is **Edit look**, with a pencil, and nothing next to it.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**, **F1 Race Control**, **Monitor**: no more Reset buttons in the settings; to start over, remove the dial or key and place it again.
@@ -28,6 +31,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **Better Spotify Dial**: Look window, the Liked mark pictures: *Badge* is a check in a green circle (not a heart), the dot sits inside the cover, and the check before the artist is in a circle.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Color ring *Off* now takes the ring away; it stayed on the dial.
 
 - **Better Spotify Dial**: a song you liked showed as not liked when Spotify played another release of it (an anniversary edition, a compilation, a remaster), such as Ozzy Osbourne's *Crazy Train*. The dial now reads your Liked Songs once and keeps it up to date (only new songs, one request per check), and finds the liked release by the recording (ISRC) or by title and artist, however many releases a song has. Searching for releases, which saw only the first few, is now only used until that list is read.

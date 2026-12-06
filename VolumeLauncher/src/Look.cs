@@ -87,10 +87,10 @@ internal sealed partial class Plugin
         return list;
     }
 
-    /// <summary>Diagnostic (--system-look): the System Volume dial's Look previews for these settings, as PNG data URLs.</summary>
-    internal async Task<List<(string Title, string Image)>> SystemLookTest(JsonObject settings)
+    /// <summary>Diagnostic (--system-look, --app-look): a dial's Look previews for these settings, as PNG data URLs.</summary>
+    internal async Task<List<(string Title, string Image)>> SystemLookTest(JsonObject settings, bool app = false)
     {
-        var c = new Ctx { Id = "test", Action = SystemAction, Encoder = true, Settings = settings };
+        var c = new Ctx { Id = "test", Action = app ? AppAction : SystemAction, Encoder = true, Settings = settings };
         await _gate.WaitAsync();
         try
         {

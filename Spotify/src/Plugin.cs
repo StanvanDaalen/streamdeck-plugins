@@ -1042,8 +1042,8 @@ internal sealed partial class Plugin
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
     {
         var mark = Str(c, "likedMark");
-        if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "off")) mark = "ring";
-        // With the color ring on, a ring says "this is Spotify", not "liked": the liked song gets the badge (a green heart) then.
+        if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "logo" or "off")) mark = "ring";
+        // With the color ring on, a ring says "this is Spotify", not "liked": the liked song gets the badge (a green check) then.
         if (mark == "ring" && RingColor(c) != null) mark = "badge";
         const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
@@ -1054,6 +1054,8 @@ internal sealed partial class Plugin
             ? new() { ["value"] = DialSize.IsPanel(c.Settings) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
             : new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
         items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
+        // Logo: the small white Spotify logo (App indicator) turns green for a liked song.
+        if (liked && mark == "logo" && items.TryGetValue("badge", out var logo)) logo["value"] = "imgs/badge-spotify-green.svg";
         bool check = liked && mark == "check";
         bool green = liked && mark == "artist";
         items["likedCheck"] = new() { ["opacity"] = check ? 1 : 0 };

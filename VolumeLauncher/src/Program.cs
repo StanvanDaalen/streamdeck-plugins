@@ -32,13 +32,13 @@ internal static class Program
             File.WriteAllBytes(closedPng, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
-        if (Arg("--system-look") is { } lookDir)
+        if ((Arg("--system-look") ?? Arg("--app-look")) is { } lookDir)
         {
             // Diagnostic: the System Volume dial's Look previews, with the settings given as JSON (--settings).
             Directory.CreateDirectory(lookDir);
             var settings = System.Text.Json.Nodes.JsonNode.Parse(Arg("--settings") ?? "{}")!.AsObject();
             int n = 0;
-            foreach (var (title, image) in await new Plugin(0, "", "").SystemLookTest(settings))
+            foreach (var (title, image) in await new Plugin(0, "", "").SystemLookTest(settings, Arg("--app-look") != null))
                 File.WriteAllBytes(Path.Combine(lookDir, $"{++n} {title}.png"), Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]));
             return 0;
         }
