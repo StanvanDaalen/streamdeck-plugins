@@ -118,6 +118,8 @@
   </div>
   <div class="row hide" id="nameRow"><span class="lbl">Name</span><label class="check"><input type="checkbox" id="showName"><span id="nameLabel">Show name</span></label></div>
   <div id="gameRows">
+  <div class="row" id="styleRow"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip">Name and logo: the game's name at the top, its logo below. Logo only: the logo fills the whole key, no name.</span></span></span><div class="seg" id="styleSeg">
+    <button value="name">Name and logo</button><button value="logo">Logo only</button></div></div>
   <div class="row" id="namePlayingRow"><span class="lbl">While playing</span><label class="check"><input type="checkbox" id="showNamePlaying">Show name</label></div>
   <div class="row" id="timeRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showPlaytime">Show playtime</label></div>
   <div class="row" id="ringRow"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A thin line around the key in the game's own color or white, so you see at a glance which key is which; faint while the game is closed. Off, or a color of your own.</span></span></span><div class="seg" id="ringSeg">
@@ -196,6 +198,10 @@ function apply(p) {
   setApps(apps, p.app);
   for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo']) $(k).checked = p[k];
   for (const r of ['indRow1', 'indRow2']) $(r).classList.toggle('hide', !p.showMedia);
+  const keyStyle = p.keyStyle || 'name';
+  $('styleSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === keyStyle));
+  $('namePlayingRow').classList.toggle('hide', keyStyle === 'logo');
+  if (keyStyle === 'logo') $('nameRow').classList.add('hide');
   const ring = p.ring || 'game', ownRing = ring.startsWith('#');
   $('ringSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === ring));
   $('ringColor').classList.toggle('on', ownRing);
@@ -256,6 +262,9 @@ $('logoFile').addEventListener('change', e => {
   }
   e.target.value = '';
 });
+$('styleSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  $('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); send({ keyStyle: b.value });
+}));
 $('ringSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   $('ringSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('ringColor').classList.remove('on'); send({ ring: b.value });
 }));

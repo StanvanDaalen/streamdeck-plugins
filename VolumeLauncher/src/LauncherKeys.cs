@@ -332,13 +332,15 @@ internal sealed class LauncherKeys
 
     private async Task SetImage(Key k, string hash, Bitmap icon, string name, string time, bool active, string? ring = null)
     {
-        hash += "|" + ring;
+        bool logoOnly = k.Action == GameKey && Str(k, "keyStyle", "name") == "logo";
+        if (logoOnly) name = "";
+        hash += "|" + ring + "|" + logoOnly;
         if (hash == k.Hash) return;
         k.Hash = hash;
         await _send(new JsonObject
         {
             ["event"] = "setImage", ["context"] = k.Id,
-            ["payload"] = new JsonObject { ["image"] = KeyImage(icon, name, time, active, ring, active ? 1f : 0.4f), ["target"] = 0 },
+            ["payload"] = new JsonObject { ["image"] = KeyImage(icon, name, time, active, ring, active ? 1f : 0.4f, logoOnly), ["target"] = 0 },
         });
     }
 
@@ -455,8 +457,9 @@ internal sealed class LauncherKeys
     private const float LargestName = 19f, SmallestName = 15f;
 
     /// <summary>Key layout: optional name on top, optional large playtime at the bottom, and the logo fills whatever is left;
-    /// optionally a color ring on the edge (at <paramref name="ringOpacity"/>, 40% while the game is closed).</summary>
-    public static string KeyImage(Bitmap icon, string name, string subtitle, bool active, string? ring = null, float ringOpacity = 1f)
+    /// optionally a color ring on the edge (at <paramref name="ringOpacity"/>, 40% while the game is closed).
+    /// <paramref name="logoOnly"/>: the logo fills the whole key, no name; the playtime (if any) over a dark fade at the bottom.</summary>
+    public static string KeyImage(Bitmap icon, string name, string subtitle, bool active, string? ring = null, float ringOpacity = 1f, bool logoOnly = false)
     {
         using var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
@@ -466,13 +469,32 @@ internal sealed class LauncherKeys
             using var subFont = new Font("Segoe UI Semibold", 31f, GraphicsUnit.Pixel);
             using var main = new SolidBrush(active ? Color.White : ColorTranslator.FromHtml(Dim));
 
-            int top = 6;
-            if (name.Length > 0) top = DrawName(g, name, main, fmt) + 3;
             bool timed = subtitle.Length > 0;
-            int bottom = timed ? 98 : 138;
-            int size = Math.Min(bottom - top, 128);
-            g.DrawImage(icon, (144 - size) / 2, top + (bottom - top - size) / 2, size, size);
-            if (timed) g.DrawString(subtitle, subFont, Brushes.White, new RectangleF(2, 100, 140, 40), fmt);
+            if (logoOnly)
+            {
+                using (var shape = PanelArt.Rounded(new RectangleF(0, 0, 144, 144), 18))
+                {
+                    var state = g.Save();
+                    g.SetClip(shape);
+                    using var attrs = new ImageAttributes();
+                    attrs.SetColorMatrix(new ColorMatrix { Matrix33 = active ? 1f : 0.55f });
+                    g.DrawImage(icon, new Rectangle(0, 0, 144, 144), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
+                    if (timed)
+                        using (var fade = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 80, 144, 64), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(220, 0, 0, 0), 90f))
+                            g.FillRectangle(fade, 0, 80.5f, 144, 64);
+                    g.Restore(state);
+                }
+                if (timed) g.DrawString(subtitle, subFont, Brushes.White, new RectangleF(2, 100, 140, 40), fmt);
+            }
+            else
+            {
+                int top = 6;
+                if (name.Length > 0) top = DrawName(g, name, main, fmt) + 3;
+                int bottom = timed ? 98 : 138;
+                int size = Math.Min(bottom - top, 128);
+                g.DrawImage(icon, (144 - size) / 2, top + (bottom - top - size) / 2, size, size);
+                if (timed) g.DrawString(subtitle, subFont, Brushes.White, new RectangleF(2, 100, 140, 40), fmt);
+            }
             if (ring != null)
             {
                 // One line, no glow, on the edge of the key; drawn over the logo, so nothing shows outside it.
@@ -518,11 +540,11 @@ internal sealed class LauncherKeys
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "singleAction", "doubleAction", "holdAction" };
-            string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "ring" };
+            string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "ring", "keyStyle" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= k.Settings.Remove(key);
         }
-        foreach (var field in new[] { "app", "gameId", "ring", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
+        foreach (var field in new[] { "app", "gameId", "ring", "keyStyle", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
             await _send(new JsonObject { ["event"] = "setSettings", ["context"] = k.Id, ["payload"] = k.Settings.DeepClone() });
@@ -568,6 +590,7 @@ internal sealed class LauncherKeys
                 ["customImage"] = target != null ? G.Overrides.GetValueOrDefault(target)?.Image ?? "" : "",
                 ["showPlaytime"] = Bool(k, "showPlaytime", true),
                 ["ring"] = Str(k, "ring", "game"),
+                ["keyStyle"] = Str(k, "keyStyle", "name"),
                 ["showName"] = Bool(k, "showName", true),
                 ["showNamePlaying"] = Bool(k, "showNamePlaying", true),
                 ["showMedia"] = Bool(k, "showMedia", true),

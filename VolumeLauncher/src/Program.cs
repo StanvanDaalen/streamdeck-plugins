@@ -173,7 +173,7 @@ internal static class Program
         {
             // Diagnostic: the Game Key with a color ring (--ring "#RRGGBB"), the game running unless --closed 1.
             using var icon = new System.Drawing.Bitmap(Arg("--icon")!);
-            var url = LauncherKeys.KeyImage(icon, Arg("--name") ?? "Fortnite", Arg("--closed") == null ? "1h 12m" : "", Arg("--closed") == null, Arg("--ring"), Arg("--closed") == null ? 1f : 0.4f);
+            var url = LauncherKeys.KeyImage(icon, Arg("--name") ?? "Fortnite", Arg("--closed") == null ? "1h 12m" : "", Arg("--closed") == null, Arg("--ring"), Arg("--closed") == null ? 1f : 0.4f, Arg("--logo-only") != null);
             File.WriteAllBytes(gameKeyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
