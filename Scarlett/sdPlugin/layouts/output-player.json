@@ -1,7 +1,6 @@
 {
   "id": "gv-output-player",
   "items": [
-    { "key": "panel", "type": "pixmap", "rect": [0, 0, 200, 100], "opacity": 0, "zOrder": 0 },
     { "key": "cover", "type": "pixmap", "rect": [12, 12, 40, 40], "zOrder": 10 },
     { "key": "title", "type": "text", "rect": [60, 12, 134, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
     { "key": "artist", "type": "text", "rect": [60, 32, 134, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.7, "zOrder": 12 },

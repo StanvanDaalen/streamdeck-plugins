@@ -8,7 +8,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
-- **Better Spotify Dial**, **Volume & Launcher**, **PlayStation 5 for OBS**, **Scarlett Switch**, **F1 Race Control**: Look → **Size: Panel | Full** on every dial, the same as in Discord Control. *Panel* (the default) draws the dial's own dark, recessed, rounded panel (x 6–194, y 8–92 of each dial, corners of 10 px, inside a near-black rim) and keeps everything inside it, so all dials look alike on any touch-strip background: pictures that fill the screen (the *Picture* style, the Classic *Background* logo, the "Open Spotify", "Open <app>" and "Open OBS" covers) are cut to the panel, and F1's colored line moves from the top edge into the panel. *Full* uses the whole screen over your own background, as before.
+- **Better Spotify Dial**, **Volume & Launcher**, **PlayStation 5 for OBS**, **F1 Race Control**: Look → **Size: Panel | Full** on every dial. *Panel* (the default) keeps the dial inside the dark rounded panel of a touch-strip background (x 6–194, y 8–92 of each dial, corners of 6 px): pictures that fill the screen (the Spotify and App Volume *Picture* style, the Classic *Background* logo, the "Open Spotify", "Open <app>" and "Open OBS" covers) get the panel's rounded corners and leave its frame visible, and F1's colored line moves from the top edge into the panel. *Full* uses the whole screen, as before. Scarlett Switch needs no choice: nothing on its dial reaches outside the panel.
 
 ### Improved
 

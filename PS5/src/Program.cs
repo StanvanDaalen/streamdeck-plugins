@@ -393,13 +393,8 @@ internal static class Program
         };
         if (c.Overlay != null) status = c.Overlay; // short messages such as "Default 70%"
 
-        bool panel = GameVolume.PanelArt.IsPanel(Str(c, GameVolume.PanelArt.SettingKey, "panel"));
         var payload = new JsonObject
         {
-            // Look → Size: Panel (default) draws the dial's own rounded panel under everything.
-            [GameVolume.PanelArt.LayerKey] = panel
-                ? new JsonObject { ["value"] = GameVolume.PanelArt.Layer(), ["opacity"] = 1 }
-                : new JsonObject { ["opacity"] = 0 },
             ["artwork"] = Art.Tile(icon, on),
             ["name"] = new JsonObject { ["value"] = name, ["color"] = on ? "#FFFFFF" : "#8C8C8C" },
             ["status"] = new JsonObject { ["value"] = status },
@@ -410,10 +405,10 @@ internal static class Program
             ["percent"] = new JsonObject { ["value"] = volume == null ? "—" : $"{volume}%", ["color"] = on && !muted ? "#FFFFFF" : "#8C8C8C" },
             // PlayStation blue, like Spotify green / YouTube red on the media dials; grey when off or muted.
             ["progress"] = new JsonObject { ["value"] = volume ?? 0, ["bar_fill_c"] = on && !muted && Bool(c, "accentBar", true) && !discordShown ? "#0070D1" : "#FFFFFF", ["opacity"] = muted ? 0.3 : on ? 1 : 0.4 },
-            // In Panel size the cover is cut to the panel.
+            // Look → Size: Panel (default) cuts the cover to the touch-strip background's rounded panel.
             ["overlay"] = new JsonObject
             {
-                ["value"] = panel
+                ["value"] = GameVolume.PanelArt.IsPanel(Str(c, GameVolume.PanelArt.SettingKey, "panel"))
                     ? GameVolume.PanelArt.Cut(Art.ObsClosed(icon), new System.Drawing.Rectangle(0, 0, 200, 100), AppContext.BaseDirectory)
                     : Art.ObsClosed(icon),
                 ["opacity"] = closed && c.Overlay == null ? 1 : 0,

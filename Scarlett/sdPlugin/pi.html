@@ -103,8 +103,6 @@
   <div class="encOnly">
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Player</span><span>Like the media and Spotify dials, with the device name as title</span></div><div><span>Classic</span><span>An icon, a title and a volume bar</span></div></span></span></span><div class="seg" data-group="look">
     <button value="player">Player</button><button value="classic">Classic</button></div></div>
-  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>The dial draws its own dark, rounded panel and stays inside it, the same on every dial and on any touch-strip background; pictures that fill the screen are cut to it</span></div><div><span>Full</span><span>The whole screen, over your touch-strip background</span></div></span></span></span><div class="seg" data-group="size">
-    <button value="panel">Panel</button><button value="full">Full</button></div></div>
   <div id="classicTitle" class="hide">
     <div class="row"><span class="lbl">Title</span><div class="seg" data-group="titleMode">
       <button value="app">Device</button><button value="custom">Custom text</button></div></div>
@@ -288,7 +286,7 @@ document.addEventListener('click', e => {
 // Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
 const RESET_QUESTIONS = {
   controls: 'Reset pressing and touch to the suggested settings? The volume step goes back to 5% for all Scarlett dials.',
-  look: 'Reset the style, size, title, names and icons to the suggested settings?',
+  look: 'Reset the style, title, names and icons to the suggested settings?',
   all: 'Reset all settings to the suggested defaults? The volume step goes back to 5% for all Scarlett dials. The Focusrite settings stay.',
 };
 let resetWhat = null;

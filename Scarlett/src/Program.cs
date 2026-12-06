@@ -406,7 +406,6 @@ internal sealed class Plugin
 
         var items = new Dictionary<string, JsonObject>
         {
-            [PanelArt.LayerKey] = PanelLayer(c),
             ["cover"] = new() { ["value"] = Cover(hp, ready, ready ? IconFile(c, hp) : null) },
             ["title"] = new() { ["value"] = title, ["color"] = ready ? Standard : Dim },
             ["artist"] = new() { ["value"] = artist },
@@ -427,11 +426,6 @@ internal sealed class Plugin
         }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
-
-    /// <summary>Look → Size: Panel (default) draws the dial's own rounded panel under everything; Full shows nothing there.</summary>
-    private static JsonObject PanelLayer(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey, "panel"))
-        ? new() { ["value"] = PanelArt.Layer(), ["opacity"] = 1 }
-        : new() { ["opacity"] = 0 };
 
     /// <summary>Classic look: icon, title, percentage and a volume bar.</summary>
     private async Task RenderClassic(Ctx c)
@@ -455,7 +449,7 @@ internal sealed class Plugin
         var state = payload.ToJsonString() + art.Id;
         if (state == c.LastJson) return;
         c.LastJson = state;
-        if (c.ArtId != art.Id) { c.ArtId = art.Id; payload["icon"] = art.IconUrl; payload[PanelArt.LayerKey] = PanelLayer(c); }
+        if (c.ArtId != art.Id) { c.ArtId = art.Id; payload["icon"] = art.IconUrl; }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
@@ -481,12 +475,12 @@ internal sealed class Plugin
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
-            string[] look = { "look", PanelArt.SettingKey, "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle" };
+            string[] look = { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
-        foreach (var key in new[] { "look", PanelArt.SettingKey, "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "titleMode", "customTitle", "press1", "press2", "hold", "tap", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -517,7 +511,6 @@ internal sealed class Plugin
             {
                 ["encoder"] = c.Encoder,
                 ["look"] = Str(c, "look", "player"),
-                [PanelArt.SettingKey] = Str(c, PanelArt.SettingKey, "panel") == "full" ? "full" : "panel",
                 ["speakersName"] = Str(c, "speakersName", ""),
                 ["headphonesName"] = Str(c, "headphonesName", ""),
                 ["iconSpeakers"] = Str(c, "iconSpeakers", ""),

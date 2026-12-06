@@ -887,7 +887,6 @@ internal sealed class Plugin
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
         var items = new Dictionary<string, JsonObject>
         {
-            [PanelArt.LayerKey] = PanelLayer(c),
             ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
             ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
             ["cover"] = new() { ["value"] = Cover(i) },
@@ -949,26 +948,18 @@ internal sealed class Plugin
         items[textKey + "Liked"] = new() { ["value"] = check ? text : "", ["opacity"] = check ? textOpacity : 0 };
     }
 
-    private static bool InPanel(Ctx c) => PanelArt.IsPanel(Str(c, PanelArt.SettingKey));
-
-    /// <summary>The panel layer under a dial whose own items stay inside the panel: shown in Panel size only.</summary>
-    private static JsonObject PanelLayer(Ctx c) => InPanel(c)
-        ? new() { ["value"] = PanelArt.Layer(), ["opacity"] = 1 }
-        : new() { ["opacity"] = 0 };
-
     private static readonly System.Drawing.Rectangle FullScreen = new(0, 0, 200, 100), VolumePanelRect = new(0, 52, 200, 48);
     private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
 
     /// <summary>
-    /// A picture for an item that reaches the screen's edge. Look → Size Panel cuts it to the dial's own rounded
-    /// panel (drawn under it, unless <paramref name="layer"/>: a layer above that stays see-through outside the
-    /// panel); Full leaves it whole. <paramref name="opaque"/>: black under it (the "not running" cover), since the
-    /// layout no longer paints a black background there.
+    /// A picture for an item that reaches the screen's edge. Look → Size Panel cuts it to the touch-strip
+    /// background's rounded panel; Full leaves it whole. <paramref name="opaque"/>: black under it (the
+    /// "not running" cover), since the layout no longer paints a black background there.
     /// </summary>
-    private static string? Fit(Ctx c, string image, System.Drawing.Rectangle item, bool opaque = false, bool layer = false)
+    private static string? Fit(Ctx c, string image, System.Drawing.Rectangle item, bool opaque = false)
     {
         var fill = opaque ? System.Drawing.Color.Black : (System.Drawing.Color?)null;
-        if (InPanel(c)) return PanelArt.Cut(image, item, PluginDir, fill, onPanel: !layer);
+        if (PanelArt.IsPanel(Str(c, PanelArt.SettingKey))) return PanelArt.Cut(image, item, PluginDir, fill);
         return opaque ? PanelArt.Flatten(image, item, PluginDir, System.Drawing.Color.Black) : image;
     }
 
@@ -1014,7 +1005,6 @@ internal sealed class Plugin
             // Colour is for the timeline; the volume bar is always white (grey when muted), like App Volume.
             ["volumeBar"] = new() { ["value"] = volume ?? 0, ["bar_fill_c"] = muted ? "#555555" : "#FFFFFF", ["opacity"] = showVolume ? 1 : 0 },
         };
-        if (look != "picture") items[PanelArt.LayerKey] = PanelLayer(c);
         if (look is "player" or "picture")
             items["badge"] = new() { ["value"] = "imgs/badge-spotify.svg", ["opacity"] = show.Logo && hasTrack ? 1 : 0 };
         if (look is "player" or "picture")
@@ -1040,7 +1030,7 @@ internal sealed class Plugin
             case "picture":
                 items["backdrop"] = new() { ["value"] = Fit(c, (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg", FullScreen) };
                 // Calm, dark base under the volume.
-                items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect, layer: true), ["opacity"] = showVolume ? 1 : 0 };
+                items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect), ["opacity"] = showVolume ? 1 : 0 };
                 items["title"] = new() { ["value"] = titleText };
                 items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
                 break;

@@ -1,7 +1,6 @@
 {
   "id": "gv-media-player",
   "items": [
-    { "key": "panel", "type": "pixmap", "rect": [0, 0, 200, 100], "opacity": 0, "zOrder": 0 },
     {
       "key": "cover",
       "type": "pixmap",
