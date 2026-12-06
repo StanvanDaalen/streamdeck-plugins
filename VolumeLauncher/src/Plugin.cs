@@ -859,7 +859,7 @@ internal sealed partial class Plugin
         "favorite" => GoToFavorite(c),
         "nextgame" => NextGame(c),
         "playpause" or "next" or "previous" => RunMedia(c, action),
-        "fullscreen" => ToggleFullscreen(c),
+        "fullscreen" => ToggleFullscreen(Str(c, "app", "")),
         _ => Task.CompletedTask,
     };
 
@@ -885,9 +885,8 @@ internal sealed partial class Plugin
     }
 
     /// <summary>Fullscreen on/off for what the app plays: the window (browser tab) showing it, otherwise the app's window.</summary>
-    private async Task ToggleFullscreen(Ctx c)
+    private async Task ToggleFullscreen(string app)
     {
-        var app = Str(c, "app", "");
         if (app.Length == 0) return;
         var playing = _media.GetValueOrDefault(app);
         var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
@@ -1160,9 +1159,10 @@ internal sealed partial class Plugin
         return info;
     }
 
-    /// <summary>An App Key's gesture: play/pause, next, previous or mute for its app. Its dials follow at once.</summary>
+    /// <summary>An App Key's gesture: play/pause, next, previous, mute or fullscreen for its app. Its dials follow at once.</summary>
     private async Task KeyAppAction(string app, string action)
     {
+        if (action == "fullscreen") { await ToggleFullscreen(app); return; }
         if (action == "mute")
         {
             var sessions = _audio.ForProcess(app).ToList();

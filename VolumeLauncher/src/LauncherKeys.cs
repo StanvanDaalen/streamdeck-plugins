@@ -246,7 +246,7 @@ internal sealed class LauncherKeys
                 Close(k);
                 await _send(new JsonObject { ["event"] = "showOk", ["context"] = k.Id });
                 break;
-            default: await _appAction(app, action); break; // playpause, next, previous, mute
+            default: await _appAction(app, action); break; // playpause, next, previous, mute, fullscreen
         }
     }
 

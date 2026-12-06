@@ -196,7 +196,7 @@ function apply(p) {
 }
 
 const GESTURES = [['window', 'Minimize / open'], ['playpause', 'Play / pause'], ['next', 'Next'], ['previous', 'Previous'],
-  ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
+  ['fullscreen', 'Fullscreen on / off'], ['mute', 'Mute'], ['micmute', 'Mute microphone'], ['close', 'Close'], ['none', 'Nothing']];
 document.querySelectorAll('.gesture').forEach(s => {
   s.innerHTML = GESTURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   s.addEventListener('change', () => send({ [s.id]: s.value }));

@@ -10,10 +10,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: Look → **Same size on** *This page*, *This profile* or *Everywhere* (was the *All dials* button): gives the dials of your own plugins there the Size picked above, with *Apply*. In the Look editor: *Same size on* This dial only, all dials on this page, in this profile or everywhere. A dial finds its page and profile through a `dialId` of its own that Stream Deck keeps in the profile.
 - **Monitor**: Second device → **Move windows to the new main display** (on by default, shown once a Main display is chosen). When the monitor switches to a console and another display becomes the main one, the app windows on it (Steam, Spotify, …) move along to that display, at the same spot scaled to its size, maximized windows maximized and minimized ones minimized; switching back to the PC puts them back where they were, unless you moved them yourself meanwhile.
+- **Volume & Launcher**: **Fullscreen on / off** is a choice for the App Key's Click, Double-click and Hold, like on the App Volume dial.
 
 ### Improved
 
-- **Volume & Launcher**: the App Key shows the time left (-3:28) beside the series or artist while something plays, and LIVE in red for a live stream; its timeline is a bit thicker.
+- **Volume & Launcher**: the App Key shows the time left (-3:28) beside the series or artist while something plays, and LIVE in red for a live stream; its timeline is a bit thicker. While paused it says **Paused** at the top right instead of a pause sign.
 - **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **PlayStation 5 for OBS**, **F1 Race Control**: each section has its own **Reset** button at its bottom (Reset controls, Reset look, …), and **Reset whole dial** sits at the very bottom instead of a folded *Reset to defaults* section. The Reset / Cancel question shows right below the button you pressed. Reset buttons are red (also on Monitor and the Game/App Key), so they stand apart from the settings.
 - **Volume & Launcher**, **Better Spotify Dial**: where Look is only *Open look editor…*, *Reset look* sits on the same row, at the right.
 - **Volume & Launcher**, **Scarlett Switch**, **PlayStation 5 for OBS**, **F1 Race Control**, **Monitor**: the Controls groups have the same names everywhere: **Turn the dial**, **Press the dial** (on a key: **Press the key**) and **Touch the screen**.

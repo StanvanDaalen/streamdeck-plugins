@@ -43,12 +43,16 @@ public static class KeyMedia
             sb.Append($"<g transform=\"translate(7,7) scale(1.25)\">{inner}</g>");
         if (muted || !m.Playing)
         {
-            // Top right: muted speaker, or the pause sign while paused.
-            sb.Append("<circle cx=\"125\" cy=\"18\" r=\"12\" fill=\"#000\" fill-opacity=\"0.65\"/>");
+            // Top right: the muted speaker, or the word "Paused" while paused.
             if (muted)
-                sb.Append("<path d=\"M117 15h3.5l4.5-4v14l-4.5-4H117z\" fill=\"#fff\"/><path d=\"M128 15l5 6m0-6l-5 6\" stroke=\"#fff\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>");
+                sb.Append("<circle cx=\"125\" cy=\"18\" r=\"12\" fill=\"#000\" fill-opacity=\"0.65\"/>")
+                  .Append("<path d=\"M117 15h3.5l4.5-4v14l-4.5-4H117z\" fill=\"#fff\"/><path d=\"M128 15l5 6m0-6l-5 6\" stroke=\"#fff\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>");
             else
-                sb.Append("<rect x=\"120\" y=\"12\" width=\"3.6\" height=\"12\" rx=\"1\" fill=\"#fff\"/><rect x=\"126.4\" y=\"12\" width=\"3.6\" height=\"12\" rx=\"1\" fill=\"#fff\"/>");
+            {
+                int w = (int)Math.Ceiling(Width("Paused", 13, true)) + 12;
+                sb.Append($"<rect x=\"{137 - w}\" y=\"7\" width=\"{w}\" height=\"22\" rx=\"6\" fill=\"#000\" fill-opacity=\"0.7\"/>")
+                  .Append(Text("Paused", 137 - w + 6, 23, 13, "#FFFFFF", 600));
+            }
         }
 
         sb.Append(Text(Fit(m.Title, 17, true), 8, titleY, 17, "#FFFFFF", 600));
