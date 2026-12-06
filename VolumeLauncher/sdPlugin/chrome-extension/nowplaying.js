@@ -159,8 +159,14 @@
   let disneySeen = null;   // { page, title, artist, offset, length }
   let disneyRevealAt = 0;
 
-  // Every element matching, also inside open shadow roots.
+  // Every element matching, also inside open shadow roots. "title-bug >>> span": a span inside a title-bug's own shadow
+  // root (a plain "title-bug span" never crosses into it).
   function deepAll(selector, root = document, out = []) {
+    const [host, ...rest] = selector.split(' >>> ');
+    if (rest.length) {
+      for (const el of deepAll(host, root)) deepAll(rest.join(' >>> '), el.shadowRoot || el, out);
+      return out;
+    }
     out.push(...root.querySelectorAll(selector));
     for (const el of root.querySelectorAll('*')) if (el.shadowRoot) deepAll(selector, el.shadowRoot, out);
     return out;
@@ -170,12 +176,14 @@
     if (!/\/(play|video)\//.test(location.pathname)) return null;
     if (!disneySeen || disneySeen.page !== location.pathname) disneySeen = { page: location.pathname };
     // Title bar: "Bones" and "S3: Afl. 6 Stagiaire in de verbrandingsoven"; a film has one line.
-    const lines = deepAll('title-bug span').map(e => clean(e.textContent)).filter(Boolean);
+    // Only the title bar's own spans: its back button's tooltip ("TERUG") sits in a shadow root of its own.
+    const lines = deepAll('title-bug').flatMap(h => [...(h.shadowRoot || h).querySelectorAll('span')])
+      .map(e => clean(e.textContent)).filter(Boolean);
     if (lines.length) {
       disneySeen.artist = lines.length > 1 ? lines[0] : '';
       disneySeen.title = lines.length > 1 ? lines.slice(1).join(' ') : lines[0];
     }
-    const bar = deepAll('.progress-bar__seekable-range, progress-bar [aria-valuemax]')
+    const bar = [...deepAll('.progress-bar__seekable-range'), ...deepAll('progress-bar >>> [aria-valuemax]')]
       .find(e => Number(e.getAttribute('aria-valuemax')) > 0);
     if (bar && video) {
       const now = Number(bar.getAttribute('aria-valuenow')), length = Number(bar.getAttribute('aria-valuemax'));
@@ -317,14 +325,14 @@
     '[data-uia="player-skip-intro"]', '[data-uia="player-skip-recap"]', '[data-uia="player-skip-preplay"]', // Netflix
     '.atvwebplayersdk-skipelement-button',                                                                 // Prime Video
     '[data-testid="player-ux-skip-button"]',                                                               // HBO Max
-    '.skip__button', '[data-testid="skip-intro-button"]', 'skip-overlay button',                           // Disney+
+    '.skip__button', '[data-testid="skip-intro-button"]', 'skip-overlay >>> button',                           // Disney+
     '.skip-button',                                                                                        // Paramount+ and others
   ];
   const NEXT_SELECTORS = [
     '[data-uia="next-episode-seamless-button"]', '[data-uia="next-episode-seamless-button-draining"]', '[data-uia="control-next"]', // Netflix
     '.atvwebplayersdk-nextupcard-button', '.atvwebplayersdk-nexttitle-button',                             // Prime Video
     '[data-testid="player-ux-up-next-button"]', '[data-testid="player-ux-next-episode-button"]',           // HBO Max
-    '[data-testid="up-next-play-button"]', '[data-testid="next-episode-button"]', 'play-next button',      // Disney+
+    '[data-testid="up-next-play-button"]', '[data-testid="next-episode-button"]', 'play-next >>> button',      // Disney+
     '.controls-bottom-btn.btn-next',                                                                       // Paramount+
   ];
   const SKIP_TEXT = /skip|overslaan|überspringen|passer/i;
@@ -478,7 +486,7 @@
     '[data-uia="control-fullscreen-enter"]',                      // Netflix
     '.atvwebplayersdk-fullscreen-button',                         // Prime Video
     '[data-testid="player-ux-fullscreen-button"]',                // HBO Max
-    'toggle-fullscreen button', '.fullscreen-icon',               // Disney+
+    'toggle-fullscreen >>> button', '.fullscreen-icon',               // Disney+
     '.controls-fullscreen-btn', '.btn-fullscreen',                // Paramount+ and others
     '.vjs-fullscreen-control',                                    // Video.js (MotoGP, WEC, …)
     '.bmpui-ui-fullscreentogglebutton',                           // Bitmovin (F1 TV, Viaplay, …)
@@ -574,5 +582,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.5.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.5.1'; // to check which version runs in a tab
 })();

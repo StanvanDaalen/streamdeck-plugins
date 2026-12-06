@@ -48,7 +48,7 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
   length (Chrome reports that as live). The player is built from web components with open shadow roots
   (`disney-web-player-ui`, `title-bug`, `progress-bar`, `toggle-fullscreen`, `play-next`, `skip-overlay`), and the
   title bar and timeline only exist while the controls show.
-- **Fixed in 3.20.25 / extension 1.5.0** (checked on the page, 2026-12-06): the extension reads `title-bug span`
+- **Fixed in 3.20.26 / extension 1.5.1** (checked on the page, 2026-12-06): the extension reads `title-bug span`
   ("Bones" + "S3: Afl. 6 Stagiaire in de verbrandingsoven"; a film has one line) and the timeline's
   `.progress-bar__seekable-range` `aria-valuenow` / `aria-valuemax` (episode seconds), keeps the difference with the
   video's own clock, and sets `mediaSession.setPositionState`; Windows then gets the real length (44:22) and position.
