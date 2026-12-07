@@ -90,43 +90,6 @@ const HELP = {
     shows('<b>ON</b> while it is fullscreen.'),
 };
 
-// Reset to defaults: which settings each part holds, per key. The settings are shared by all F1 keys.
-const PART_KEYS = {
-  mode: { general: ['ModeDesktop', 'ModeLayout', 'TaskbarMode', 'ModeFlagsOn'], controls: ['CloseMultiViewer', 'CloseUf1', 'CloseDesktop'] },
-  latency: { general: ['BaseLatency'], controls: ['LatencyStep', 'LatencyPush'] },
-  flags: { general: ['FlagsEnabled', 'ShowYellow', 'ShowSafetyCar', 'VscPulse', 'ShowRed', 'ShowChequered', 'GreenSeconds'] },
-  volume: { controls: ['VolumeStep'] },
-  live: { controls: ['LiveSyncAll'] },
-  pause: { controls: ['PauseAll', 'PauseParty'] },
-  race: { general: ['RaceMvSetup', 'RaceLayout', 'OpenLatestReplay', 'LayoutCloseCurrent', 'StartFromBeginning', 'FitLiveTiming', 'BattleEnabled', 'BattleRight', 'BattleLive', 'RestEnabled', 'RestLive', 'TopTeams'] },
-  quali: { general: ['QualiMvSetup', 'QualiLayout', 'OpenLatestReplay', 'LayoutCloseCurrent', 'StartFromBeginning', 'FitLiveTiming', 'RestEnabled', 'RestLive', 'TopTeams'] },
-};
-const PART_NAMES = { general: 'General', controls: 'Controls', all: 'All' };
-const RESET_QUESTIONS = {
-  general: 'Reset General to the suggested settings? These settings are shared by all F1 keys.',
-  controls: 'Reset Controls to the suggested settings? These settings are shared by all F1 keys.',
-  all: 'Reset all settings on this key to the suggested defaults? They are shared by all F1 keys. The Hue pairing and window positions stay.',
-};
-const resetKeys = what => { const parts = PART_KEYS[kind] || {}; return what === 'all' ? Object.values(parts).flat() : parts[what] || []; };
-function buildReset() {
-  const parts = Object.keys(PART_KEYS[kind] || {});
-  const list = parts.length > 1 ? [...parts, 'all'] : parts;
-  // Each section gets its own Reset at the bottom; Reset all sits at the very bottom.
-  document.querySelectorAll('.sectionReset').forEach(x => x.remove());
-  const bottom = [];
-  for (const w of list) {
-    const sec = w === 'all' ? null : $('sec' + PART_NAMES[w]);
-    const btn = `<button class="reset" data-what="${w}" title="${w === 'all' ? 'Every setting of this key' : 'The settings under ' + PART_NAMES[w]}, for all F1 keys">Reset ${PART_NAMES[w].toLowerCase()}</button>`;
-    if (sec && !sec.classList.contains('hide')) sec.insertAdjacentHTML('beforeend', `<div class="sectionReset">${btn}</div>`);
-    else bottom.push(btn);
-  }
-  const tip = '<div><span>Per section</span><span>Each section has its own Reset button at the bottom</span></div><div><span>Shared</span><span>These settings are shared by all F1 keys</span></div>';
-  $('resetRow').innerHTML = bottom.join('') + `<span class="info" tabindex="0">i<span class="tip">${tip}</span></span>`;
-  if (!bottom.length) $('secDefaults').classList.add('hide');
-  for (const b of document.querySelectorAll('button.reset'))
-    b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
-}
-
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
   try {
@@ -142,7 +105,6 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); if (kind !== 'back') $('secLook').classList.add('hide'); }
   showSize();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
-  buildReset();
   // The first section that shows has no line above it. A key without Controls settings has no Controls section:
   // what the key does then sits in the (i) of the first section that shows, or as plain lines without any section.
   const visible = [...document.querySelectorAll('details.section')].filter(d => !d.classList.contains('hide'));
@@ -154,7 +116,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     $('plainHelp').classList.remove('hide');
   }
   // Few settings on this key: nothing to fold, every section stays open as a plain heading.
-  const settings = visible.filter(d => d.id !== 'secDefaults')
+  const settings = visible
     .flatMap(d => [...d.querySelectorAll('input, select, button')]).filter(el => !el.closest('.hide'));
   if (settings.length <= 6) visible.forEach(d => { d.classList.add('flat'); d.open = true; });
   ws = new WebSocket('ws://127.0.0.1:' + port);
@@ -251,19 +213,6 @@ document.addEventListener('click', e => {
   document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
   if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
 });
-
-// Reset per part, after a Reset / Cancel question. The plugin puts those settings back to its defaults.
-let resetWhat = null;
-function askReset(what) {
-  resetWhat = what;
-  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
-  $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
-  const at = what && document.querySelector(`button.reset[data-what="${what}"]`);
-  if (at) at.parentElement.after($('resetConfirm'));
-  $('resetConfirm').classList.toggle('hide', !what);
-}
-$('resetNo').addEventListener('click', () => askReset(null));
-$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: resetKeys(w) }); });
 
 // Open and closed sections are remembered on this computer (Philips Hue opens by itself when it needs pairing).
 for (const d of document.querySelectorAll('details.section[id]')) {

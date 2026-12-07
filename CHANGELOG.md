@@ -12,6 +12,39 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.88 (2026-12-07)
+
+### New
+
+- **Volume & Launcher** (Game, App and System Volume), **Scarlett Switch**, **Better Spotify Dial**: Look → **Color ring**: a thin line in the app's color right on the edge of the panel (Size Panel) or the screen (Full): *App color* (Spotify green, Focusrite red, the app's or game's own color, white for System Volume when nothing plays), *Off*, or a color of your own. At 40% while the app is closed. On Tiles and Side by side each tile has its own ring, full on the one in use and 40% on the other. Better Spotify Dial: the ring is a choice under App indicator (*Ring around the dial in Spotify green*); ticking it moves a Liked mark set to Ring over to Badge, and Ring is greyed out for Liked while it is on.
+
+- **Volume & Launcher**: Game Key → Look → **Color ring**: a thin line around the key in the game's own color (the default), *White*, *Off* or a color of your own; faint while the game is closed. And **Style** *Logo only*: the game's logo fills the whole key, without the name.
+
+- **Console for OBS** (was PlayStation 5 for OBS; the dial is now **Console Volume**): Look → **Console**: PlayStation 5, Xbox, Nintendo Switch or Other, for the name and color of the dial (PlayStation blue, Xbox green, Switch red, white). Look → **Style** *Picture*: the console's color and icon across the screen. Look → **Color ring** in the console's color, off or your own. Look → **Glow** of the Picture style: the console's color, white, your own or off. Your dials stay as they are: the plugin keeps its id.
+
+- **Volume & Launcher** (Game Volume), **Scarlett Switch**, **Console for OBS**: Look → **Open look editor…**, the Look window the App Volume, System Volume and Spotify dials already had: the options on the left, previews of the dial on the right (game running / no game; headphones, speakers, offline and, for Tiles, turning the volume; console on, off and OBS closed), and nothing changes until Apply. The settings show only the button and a line with what the dial shows now (e.g. *Picture · Panel · Color ring: Game color*). Names, icons, logos and the console stay in the settings.
+
+- **Better Spotify Dial**: Look → **Liked mark** *Logo*: with the small logo in white as app indicator, a liked song turns that logo green.
+
+### Improved
+
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: the Look window fits without scrolling: smaller previews, a one-line header, and the window grows when a setting needs more room.
+- **Volume & Launcher**, **Better Spotify Dial**, **Console for OBS**: Look window → **App indicator** is a row of small buttons, each a picture of what it adds to the dial (the play button, the timeline or bar, the small logo; on Spotify the logo in white or in green), instead of a list of checkboxes. Spotify's **Liked mark** choices are pictures too.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: the Look button is **Edit look**, with a pencil, and nothing next to it.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**, **F1 Race Control**, **Monitor**: no more Reset buttons in the settings; to start over, remove the dial or key and place it again.
+- **Better Spotify Dial**: **Lower Spotify while gaming** is gone. If it had Spotify lowered at the update, Spotify gets its normal volume back once.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: every Look window has the same order: **Style**, **Color** (color ring, glow, app indicator), **Text**, **Size**; a group with nothing to show for the chosen style is left out.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look → **Same look on** (was *Same size on*): gives the dials on this page, in this profile or everywhere the whole look of this dial, not only its size: the style (Picture, Player, Classic), the color ring, the glow and the app indicator, where a dial has them. Each dial can still be changed on its own afterwards. F1 Race Control takes only the size.
+- **Volume & Launcher** (System Volume), **Scarlett Switch**: Tiles, the icon sits in the middle of the space above the name, so it moves up with the name when the tiles slide up instead of going behind it.
+
+### Fixed
+
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Look window, the previews draw the bar (volume, timeline) as thin as Stream Deck does, with the same room above the edge, instead of a bar twice as thick that touched the color ring.
+- **Better Spotify Dial**: Look window, the Liked mark pictures: *Badge* is a check in a green circle (not a heart), the dot sits inside the cover, and the check before the artist is in a circle.
+- **Volume & Launcher**, **Scarlett Switch**, **Better Spotify Dial**, **Console for OBS**: Color ring *Off* now takes the ring away; it stayed on the dial.
+
+- **Better Spotify Dial**: a song you liked showed as not liked when Spotify played another release of it (an anniversary edition, a compilation, a remaster), such as Ozzy Osbourne's *Crazy Train*. The dial now reads your Liked Songs once and keeps it up to date (only new songs, one request per check), and finds the liked release by the recording (ISRC) or by title and artist, however many releases a song has. Searching for releases, which saw only the first few, is now only used until that list is read.
+
 ## 1.1.87 (2026-12-07)
 
 ### New

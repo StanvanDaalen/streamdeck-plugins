@@ -1,12 +1,12 @@
-{
+﻿{
   "UUID": "com.stan.ps5",
-  "Name": "PlayStation 5 for OBS",
+  "Name": "Console for OBS",
   "Author": "Stan",
-  "Description": "Hear your PlayStation 5 through OBS and a capture card: control the volume from a dial and see whether the console is on.",
-  "Version": "1.3.9.0",
+  "Description": "Hear your console (PlayStation, Xbox, Switch or another one) through OBS and a capture card: control the volume from a dial and see whether the console is on.",
+  "Version": "1.4.6.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
-  "Category": "PlayStation 5 for OBS",
+  "Category": "Console for OBS",
   "CategoryIcon": "images/category",
   "CodePathWin": "bin/PS5.exe",
   "PropertyInspectorPath": "pi.html",
@@ -15,7 +15,7 @@
   "Actions": [
     {
       "UUID": "com.stan.ps5.audio",
-      "Name": "PS5 Volume",
+      "Name": "Console Volume",
       "Tooltip": "Turn: volume. Pressed turn: Discord volume. Click: mute (or start OBS). Hold: default volume. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Encoder"],

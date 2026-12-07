@@ -62,22 +62,6 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
-  .sectionReset { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
-  .sectionReset button.reset { margin: 0; font-size: 11px; padding: 2px 8px; }
-  .dialReset { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
-  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
-  .resetRow button { margin: 0; }
-  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  /* Reset buttons in red, so they stand apart from the settings. */
-  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
-  button.reset:hover { color: #ff9b91; background: #3a2421; }
-  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
-  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
-  .confirmBox div { display: flex; gap: 6px; }
-  .confirmBox button { margin: 0; }
-  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  #resetYes:hover { background: #a3372f; }
   /* A key with few settings: its sections are plain headings, nothing to fold. */
   details.section.flat > summary { cursor: default; }
   details.section.flat > summary::before { display: none; }
@@ -226,14 +210,6 @@
   <div class="row"><span class="lbl"></span><button id="savePlaces">Save current positions</button></div>
   <p class="muted hide" id="placesStatus"></p>
   </details>
-
-  <div class="dialReset box" data-for="mode latency flags race quali" id="secDefaults">
-  <div class="resetRow" id="resetRow"></div>
-  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
-    <p id="resetQuestion"></p>
-    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
-  </div>
-  </div>
 
   <details class="section box" data-for="flags zone" id="secHue"><summary><span class="sumTitle">Philips Hue</span><span class="sumState" id="hueSummary">· …</span></summary>
   <div class="row"><span class="lbl">Bridge</span><span id="bridge" class="status">–</span></div>

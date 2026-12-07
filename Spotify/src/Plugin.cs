@@ -60,6 +60,7 @@ internal sealed partial class Plugin
         ["touchHold"] = "showPlaylists",
         ["volumeOf"] = "spotify",
         ["look"] = "picture",
+        [PanelArt.RingKey] = "app",
         // Look → Size is not here: DialSize decides it (this dial's own choice or "All dials"), Panel by default.
     };
 
@@ -107,12 +108,12 @@ internal sealed partial class Plugin
     private readonly Dictionary<string, Ctx> _contexts = new();
     private readonly SpotifyMedia _media = new();
     private DateTime _lastSkip = DateTime.MinValue;
-    private readonly GameDuck _duck = new();
-    /// <summary>Plugin-wide "Lower Spotify while gaming" (off by default); null until Stream Deck sent the global settings.</summary>
+    /// <summary>Plugin-wide settings (the Spotify account); null until Stream Deck sent them.</summary>
     private JsonObject? _global;
 
     // Spotify account (optional, "Spotify account" switch in the settings)
     private readonly SpotifyApi _api = new();
+    private readonly LikedIndex _index = new();
     private string? _piContext;
     private string _likedKey = "";
     /// <summary>The current song on Spotify's servers; several versions when it was found by searching.</summary>
@@ -121,6 +122,7 @@ internal sealed partial class Plugin
     private bool? _liked;
     private DateTime _likedAt = DateTime.MinValue;
     private bool _likedBusy;
+    private int _likedIndexVersion;
     private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
     /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial.</summary>
     private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
@@ -177,7 +179,7 @@ internal sealed partial class Plugin
         {
             await WithGate(async () =>
             {
-                if (_global != null) _duck.Update(DuckPercent());
+                DuckLeftover.Check();
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
                 CheckLiked();
@@ -189,6 +191,13 @@ internal sealed partial class Plugin
                 if (DialSize.Version != _dialSizeSeen)
                 {
                     _dialSizeSeen = DialSize.Version;
+                    foreach (var d in _contexts.Values.ToList())
+                        if (TakeLook(d))
+                        {
+                            await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
+                            d.Sent.Clear();
+                            await RenderAsync(d);
+                        }
                     if (_piContext != null) await SendSizeAsync(_piContext);
                 }
             });
@@ -216,7 +225,16 @@ internal sealed partial class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
-        if (_api.RateLimited || _likedBusy || (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry))) return;
+        if (_api.RateLimited || _likedBusy) return;
+        if (_index.Version != _likedIndexVersion && _likedUris.Count > 0)
+        {
+            // Liked Songs was (re)read since this song was looked up: look it up again, now with that list.
+            _likedIndexVersion = _index.Version;
+            _likedUris = new();
+            force = true;
+        }
+        if (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry)) return;
+        _likedIndexVersion = _index.Version;
         var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
         _likedAt = DateTime.UtcNow;
@@ -230,6 +248,7 @@ internal sealed partial class Plugin
                 // The one that plays comes first: liking saves that one.
                 var uris = knownUris;
                 bool resolve = uris.Count == 0;
+                string? isrc = null;
                 for (int attempt = 0; resolve && attempt < 2; attempt++)
                 {
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
@@ -240,15 +259,23 @@ internal sealed partial class Plugin
                     {
                         uris.Add(u);
                         if (linked != null && linked != u) uris.Add(linked);
+                        isrc = _api.PlayingIsrc;
                         break;
                     }
                     if (_api.LastStatus is 0 or 204 or 401 or 403 or 429 || _api.LastStatus >= 500) break; // nothing on the servers (paused a while, private session)
                 }
                 if (_api.RateLimited) return;
-                if (resolve && artist.Length > 0)
+                if (resolve)
                 {
-                    foreach (var u in await _api.FindTracks(title, artist))
+                    // Liked Songs read ahead of time finds the liked release however many releases there are;
+                    // only while that list is not read yet, searching finds the first few releases.
+                    await _index.SyncAsync(_api);
+                    foreach (var u in _index.Matches(title, artist, isrc))
                         if (!uris.Contains(u)) uris.Add(u);
+                    if (!_index.Complete && artist.Length > 0)
+                        foreach (var u in await _api.FindTracks(title, artist))
+                            if (!uris.Contains(u)) uris.Add(u);
+                    if (uris.Count > 40) uris = uris.GetRange(0, 40); // the most Spotify checks in one request
                     if (_likedKey != key) return;
                 }
                 var flags = uris.Count > 0 ? await _api.AreSaved(uris) : null;
@@ -284,13 +311,23 @@ internal sealed partial class Plugin
         {
             ok = true;
             for (int i = 0; i < _likedUris.Count; i++)
-                if (i < _likedFlags.Length && _likedFlags[i]) ok &= await _api.SetSaved(_likedUris[i], false);
+                if (i < _likedFlags.Length && _likedFlags[i])
+                {
+                    bool removed = await _api.SetSaved(_likedUris[i], false);
+                    if (removed) _index.Removed(_likedUris[i]);
+                    ok &= removed;
+                }
             if (ok) _likedFlags = new bool[_likedUris.Count];
         }
         else
         {
             ok = await _api.SetSaved(_likedUris[0], true);
-            if (ok) { _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true; }
+            if (ok)
+            {
+                _likedFlags = new bool[_likedUris.Count]; _likedFlags[0] = true;
+                var parts = _likedKey.Split('\n');
+                _index.Added(_likedUris[0], parts[0], parts.Length > 1 ? parts[1] : "");
+            }
         }
         if (!ok)
         {
@@ -382,7 +419,12 @@ internal sealed partial class Plugin
                 await SendSizeAsync(context);
                 break;
             case "sizeAll":
-                DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], _contexts.TryGetValue(context, out var from) ? from.Settings : null);
+                if (_contexts.TryGetValue(context, out var from))
+                {
+                    DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"], from.Settings, SharedLook(from, p["look"] as JsonObject));
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = from.Settings.DeepClone() });
+                }
+                else DialSize.SetAll((string?)p["size"] ?? "panel", (string?)p["scope"]);
                 await WithGate(async () => { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); });
                 await SendSizeAsync(context);
                 break;
@@ -406,6 +448,7 @@ internal sealed partial class Plugin
                 break;
             case "logout":
                 _api.Logout();
+                _index.Clear(); // another account may log in
                 await SendAccountAsync(context);
                 await WithGate(async () =>
                 {
@@ -631,13 +674,6 @@ internal sealed partial class Plugin
 
     // ---------- settings ----------
 
-    /// <summary>Spotify volume while gaming, as a share of its normal volume; null when the option is off.</summary>
-    private int? DuckPercent()
-    {
-        if (_global?["duck"] is not JsonValue on || !on.TryGetValue(out bool b) || !b) return null;
-        return _global["duckPercent"] is JsonValue p && p.TryGetValue(out int i) ? Math.Clamp(i, 0, 100) : 40;
-    }
-
     private static string Str(Ctx c, string key) =>
         c.Settings[key] is JsonValue v && v.TryGetValue(out string? s) && s != null ? s : Defaults.GetValueOrDefault(key, "");
 
@@ -646,6 +682,36 @@ internal sealed partial class Plugin
         c.Settings["pressRotate"] is not JsonValue v || !v.TryGetValue(out string? s) || s != "other";
 
     private const string SpotifyGreen = "#1ED760";
+
+    /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of <see cref="DialSize.Shared"/>.</summary>
+    private static JsonObject SharedLook(Ctx c, JsonObject? draft)
+    {
+        var t = new Ctx { Id = c.Id, Settings = (JsonObject)c.Settings.DeepClone() };
+        if (draft != null) foreach (var (k, v) in draft) if (v is JsonValue) t.Settings[k] = v.DeepClone();
+        var (play, timeline, logo, _) = Indicators(t);
+        return new JsonObject
+        {
+            ["style"] = Str(t, "look") == "player" ? "player" : "picture",
+            ["ring"] = Str(t, "ring"), ["accentPlay"] = play, ["accentTimeline"] = timeline, ["accentLogo"] = logo,
+        };
+    }
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[DialSize.LookSyncKey]?.ToJsonString();
+        if (DialSize.TakeLook(c.Settings) is not { } look) return c.Settings[DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (DialSize.Text(look, "style") is { } style) c.Settings["look"] = style == "picture" ? "picture" : "player";
+        if (DialSize.Text(look, "ring") is { } ring)
+        {
+            c.Settings["ring"] = ring;
+            // The color ring and a Liked ring don't go together: the badge then.
+            if (ring != "off" && Str(c, "likedMark") == "ring") c.Settings["likedMark"] = "badge";
+        }
+        foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
+            if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
+        return true;
+    }
 
     /// <summary>
     /// How the dial shows which app it is; any combination can be on. Older settings stored one choice in
@@ -693,8 +759,7 @@ internal sealed partial class Plugin
         if (ev == "didReceiveGlobalSettings")
         {
             _global = payload?["settings"] as JsonObject ?? new();
-            Log.Write("lower while gaming: " + (DuckPercent() is { } d ? d + "%" : "off") +
-                      "; account: " + (!AccountOn ? "off" : _api.LoggedIn ? "on, " + _api.Name : "on, not logged in"));
+            Log.Write("account: " + (!AccountOn ? "off" : _api.LoggedIn ? "on, " + _api.Name : "on, not logged in"));
             return;
         }
         if (context == null) return;
@@ -712,7 +777,7 @@ internal sealed partial class Plugin
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
                 _contexts[context] = c;
-                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings))
+                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings) | TakeLook(c))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);
@@ -969,10 +1034,17 @@ internal sealed partial class Plugin
     /// title (the small Spotify logo sits after the artist, the shorter line); check before the artist;
     /// artist in green; or nothing.
     /// </summary>
+    private const string SpotifyRing = "#1DB954";
+
+    /// <summary>Look → Color ring: Spotify green (the default), off or your own color.</summary>
+    private static string? RingColor(Ctx c) => PanelArt.RingColor(Str(c, PanelArt.RingKey), SpotifyRing);
+
     private static void AddLikedMark(Ctx c, Dictionary<string, JsonObject> items, string look, bool liked)
     {
         var mark = Str(c, "likedMark");
-        if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "off")) mark = "ring";
+        if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "logo" or "off")) mark = "ring";
+        // With the color ring on, a ring says "this is Spotify", not "liked": the liked song gets the badge (a green check) then.
+        if (mark == "ring" && RingColor(c) != null) mark = "badge";
         const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
         var text = items.TryGetValue(textKey, out var t) ? (string?)t["value"] ?? "" : "";
@@ -982,6 +1054,8 @@ internal sealed partial class Plugin
             ? new() { ["value"] = DialSize.IsPanel(c.Settings) ? "imgs/liked-frame-panel.svg" : "imgs/liked-frame-full.svg", ["opacity"] = liked && mark == "ring" ? 1 : 0 }
             : new() { ["opacity"] = liked && mark == "ring" ? 1 : 0 };
         items["likedDot"] = new() { ["opacity"] = liked && mark == "dot" ? 1 : 0 };
+        // Logo: the small white Spotify logo (App indicator) turns green for a liked song.
+        if (liked && mark == "logo" && items.TryGetValue("badge", out var logo)) logo["value"] = "imgs/badge-spotify-green.svg";
         bool check = liked && mark == "check";
         bool green = liked && mark == "artist";
         items["likedCheck"] = new() { ["opacity"] = check ? 1 : 0 };
@@ -1096,6 +1170,8 @@ internal sealed partial class Plugin
                 break;
         }
         AddLikedMark(c, items, look, v.Liked && hasTrack);
+        // Look → Color ring: Spotify green around the dial (faint while Spotify is closed), your own color, or none.
+        items["ring"] = new() { ["value"] = PanelArt.Ring(RingColor(c), DialSize.IsPanel(c.Settings), v.Running ? 1f : 0.4f) };
         return (layout, items);
     }
 }

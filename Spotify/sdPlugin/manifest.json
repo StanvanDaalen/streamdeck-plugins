@@ -1,9 +1,9 @@
-{
+﻿{
   "UUID": "com.stan.spotify",
   "Name": "Better Spotify Dial",
   "Author": "Stan",
   "Description": "Spotify on a Stream Deck + dial, like the official plugin, with your own actions for click, double-click, triple-click and hold.",
-  "Version": "1.4.22.0",
+  "Version": "1.4.32.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify Dial",

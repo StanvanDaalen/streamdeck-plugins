@@ -18,6 +18,8 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
   .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
@@ -61,19 +63,6 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
-  .resetRow { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
-  .resetRow button { margin: 0; }
-  .resetRow .info .tip { top: auto; bottom: 17px; left: auto; right: -6px; }
-  /* Reset buttons in red, so they stand apart from the settings. */
-  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
-  button.reset:hover { color: #ff9b91; background: #3a2421; }
-  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  .confirmBox { margin: 8px 0 4px; padding: 8px 10px; background: #1e1e1e; border: 1px solid #5a5a5a; border-radius: 4px; }
-  .confirmBox p { margin: 0 0 8px; line-height: 1.4; }
-  .confirmBox div { display: flex; gap: 6px; }
-  .confirmBox button { margin: 0; }
-  #resetYes { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  #resetYes:hover { background: #a3372f; }
   /* App picker: a list inside the panel. Stream Deck draws a long native drop-down empty, so no <select> here. */
   .picker { flex: 1; min-width: 0; }
   .pickbtn { width: 100%; margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; cursor: pointer; }
@@ -116,21 +105,17 @@
   </div>
   <div class="row hide" id="nameRow"><span class="lbl">Name</span><label class="check"><input type="checkbox" id="showName"><span id="nameLabel">Show name</span></label></div>
   <div id="gameRows">
+  <div class="row" id="styleRow"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip">Name and logo: the game's name at the top, its logo below. Logo only: the logo fills the whole key, no name.</span></span></span><div class="seg" id="styleSeg">
+    <button value="name">Name and logo</button><button value="logo">Logo only</button></div></div>
   <div class="row" id="namePlayingRow"><span class="lbl">While playing</span><label class="check"><input type="checkbox" id="showNamePlaying">Show name</label></div>
   <div class="row" id="timeRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showPlaytime">Show playtime</label></div>
+  <div class="row" id="ringRow"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A thin line around the key in the game's own color or white, so you see at a glance which key is which; faint while the game is closed. Off, or a color of your own.</span></span></span><div class="seg" id="ringSeg">
+    <button value="game">Game color</button><button value="white">White</button><button value="off">Off</button></div><input type="color" id="ringColor" class="pick" title="Pick your own color"></div>
   </div>
   <div id="mediaSection" class="hide">
     <div class="row"><span class="lbl">Playing<span class="info" tabindex="0">i<span class="tip">When the app plays something, the key shows the picture, the title with the series or artist below it, and a timeline, like the App Volume dial.</span></span></span><label class="check"><input type="checkbox" id="showMedia">Show what's playing</label></div>
     <div class="row" id="indRow1"><span class="lbl">App indicator<span class="info" tabindex="0">i<span class="tip">The color and logo of the service (Netflix, YouTube, Spotify, …).</span></span></span><label class="check"><input type="checkbox" id="accentTimeline">Timeline in app color</label></div>
     <div class="row" id="indRow2"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small app logo</label></div>
-  </div>
-  </details>
-
-  <details class="section" id="secDefaults"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button class="reset" data-what="controls" id="resetControls">Controls</button><button class="reset" data-what="look">Look</button><button class="reset" data-what="all">All</button><span class="info" tabindex="0">i<span class="tip"><div><span>Controls</span><span>Pressing of this key</span></div><div><span>Look</span><span>What this key shows; the logo stays</span></div><div><span>All</span><span>Both; the game or app and its logo stay</span></div></span></span></div>
-  <div class="confirmBox hide" id="resetConfirm" role="alertdialog">
-    <p id="resetQuestion"></p>
-    <div><button id="resetYes">Reset</button><button id="resetNo">Cancel</button></div>
   </div>
   </details>
 
@@ -142,12 +127,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const send = payload => ws && ws.readyState === 1 &&
   ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
-const RESET_QUESTIONS = {
-  controls: "Reset this key's pressing to the suggested settings?",
-  look: 'Reset what this key shows to the suggested settings? The logo stays.',
-  all: 'Reset all settings of this key to the suggested defaults? The game or app and its logo stay.',
-};
-
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;
   try { actionId = JSON.parse(actionInfo).action; } catch {}
@@ -157,7 +136,6 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   $('gameRows').classList.toggle('hide', isApp);
   $('mediaSection').classList.toggle('hide', !isApp);
   $('secControls').classList.toggle('hide', !isApp);
-  $('resetControls').classList.toggle('hide', !isApp);
   layout('');
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
@@ -192,6 +170,14 @@ function apply(p) {
   setApps(apps, p.app);
   for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo']) $(k).checked = p[k];
   for (const r of ['indRow1', 'indRow2']) $(r).classList.toggle('hide', !p.showMedia);
+  const keyStyle = p.keyStyle || 'name';
+  $('styleSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === keyStyle));
+  $('namePlayingRow').classList.toggle('hide', keyStyle === 'logo');
+  if (keyStyle === 'logo') $('nameRow').classList.add('hide');
+  const ring = p.ring || 'game', ownRing = ring.startsWith('#');
+  $('ringSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === ring));
+  $('ringColor').classList.toggle('on', ownRing);
+  if (ownRing && document.activeElement !== $('ringColor')) $('ringColor').value = ring.toLowerCase();
   for (const k of ['singleAction', 'doubleAction', 'holdAction']) if (p[k]) $(k).value = p[k];
 }
 
@@ -248,6 +234,15 @@ $('logoFile').addEventListener('change', e => {
   }
   e.target.value = '';
 });
+$('styleSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  $('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); send({ keyStyle: b.value });
+}));
+$('ringSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  $('ringSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('ringColor').classList.remove('on'); send({ ring: b.value });
+}));
+$('ringColor').addEventListener('change', () => {
+  $('ringSeg').querySelectorAll('button').forEach(x => x.classList.remove('on')); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() });
+});
 for (const k of ['showName', 'showNamePlaying', 'showPlaytime', 'showMedia', 'accentTimeline', 'accentLogo'])
   $(k).addEventListener('change', () => send({ [k]: $(k).checked }));
 
@@ -257,19 +252,6 @@ document.addEventListener('click', e => {
   document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
   if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
 });
-
-// Reset per part, after a Reset / Cancel question. The plugin clears the keys, so its defaults apply.
-let resetWhat = null;
-function askReset(what) {
-  resetWhat = what;
-  document.querySelectorAll('button.reset').forEach(x => x.classList.toggle('on', x.dataset.what === what));
-  $('resetQuestion').textContent = (what && RESET_QUESTIONS[what]) || '';
-  $('resetConfirm').classList.toggle('hide', !what);
-}
-for (const b of document.querySelectorAll('button.reset'))
-  b.addEventListener('click', () => askReset(resetWhat === b.dataset.what ? null : b.dataset.what));
-$('resetNo').addEventListener('click', () => askReset(null));
-$('resetYes').addEventListener('click', () => { const w = resetWhat; askReset(null); if (w) send({ reset: w }); });
 
 // Open and closed sections are remembered on this computer.
 for (const d of document.querySelectorAll('details.section[id]')) {

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace GameVolume;
 
@@ -32,13 +32,13 @@ internal static class Program
             File.WriteAllBytes(closedPng, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
-        if (Arg("--system-look") is { } lookDir)
+        if ((Arg("--system-look") ?? Arg("--app-look")) is { } lookDir)
         {
             // Diagnostic: the System Volume dial's Look previews, with the settings given as JSON (--settings).
             Directory.CreateDirectory(lookDir);
             var settings = System.Text.Json.Nodes.JsonNode.Parse(Arg("--settings") ?? "{}")!.AsObject();
             int n = 0;
-            foreach (var (title, image) in await new Plugin(0, "", "").SystemLookTest(settings))
+            foreach (var (title, image) in await new Plugin(0, "", "").SystemLookTest(settings, Arg("--app-look") != null))
                 File.WriteAllBytes(Path.Combine(lookDir, $"{++n} {title}.png"), Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]));
             return 0;
         }
@@ -167,6 +167,14 @@ internal static class Program
                 null, null, null, true, true, true) { Live = Arg("--live") != null };
             var url = KeyMedia.Render(m, null, "", "#1F80E0", null, false);
             File.WriteAllBytes(keyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+        if (Arg("--gamekey-test") is { } gameKeyOut)
+        {
+            // Diagnostic: the Game Key with a color ring (--ring "#RRGGBB"), the game running unless --closed 1.
+            using var icon = new System.Drawing.Bitmap(Arg("--icon")!);
+            var url = LauncherKeys.KeyImage(icon, Arg("--name") ?? "Fortnite", Arg("--closed") == null ? "1h 12m" : "", Arg("--closed") == null, Arg("--ring"), Arg("--closed") == null ? 1f : 0.4f, Arg("--logo-only") != null);
+            File.WriteAllBytes(gameKeyOut, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             return 0;
         }
         if (Arg("--icon-test") is { } testOut)

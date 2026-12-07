@@ -291,7 +291,7 @@ internal sealed partial class Plugin
             // Your name (else Windows'), or on the active tile for a moment what just happened (→ device, Limit 60%).
             string Name(OutputDevice? d, int i, bool kind) => i == active && overlay != null ? overlay : d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
             var backdrop = DeviceLook.Tiles(_art, "system", Side(left, true), Side(right, false), Name(left, 0, true), Name(right, 1, false),
-                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? PanelArt.Seam("com.stan.gamevolume.") : null);
+                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? PanelArt.Seam("com.stan.gamevolume.") : null, RingFor(c).Color);
             bool shown = c.Up >= 1;
             items = new()
             {
@@ -309,7 +309,7 @@ internal sealed partial class Plugin
             DeviceLook.SideInfo? Side(OutputDevice? d) => d == null ? null
                 : new DeviceLook.SideInfo(d.Headphones, G.DeviceNames.GetValueOrDefault(d.Id)?.Icon, G.DeviceNames.GetValueOrDefault(d.Id)?.Logo);
             int active = left != null && left.Id == activeId ? 0 : right != null && right.Id == activeId ? 1 : -1;
-            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel, !InPanel(c));
+            var backdrop = DeviceLook.Split(_art, "system", Side(left), Side(right), active, glow, false, glowLevel, !InPanel(c), RingFor(c).Color);
             items = new() { ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop } };
             foreach (var (side, d, i, kind) in new[] { ("left", left, 0, true), ("right", right, 1, false) })
             {
@@ -624,6 +624,7 @@ internal sealed partial class Plugin
             ["systemStyle"] = SystemStyle(c),
             ["glow"] = Str(c, PictureArt.GlowKey, "white"),
             ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium") is var gl && gl is "low" or "high" ? gl : "medium",
+            [PanelArt.RingKey] = Str(c, PanelArt.RingKey, "app"),
             ["pictureLayout"] = Str(c, DeviceLook.LayoutKey, "one") is "both" or "tiles" ? Str(c, DeviceLook.LayoutKey, "one") : "one",
             [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
             ["accentPlay"] = Indicators(c).Play,

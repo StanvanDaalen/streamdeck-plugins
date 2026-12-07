@@ -33,6 +33,8 @@ internal sealed class Ctx
     public float Up, UpTarget;
     public DateTime UpUntil = DateTime.MinValue;
     public int UpSeq;
+    /// <summary>Color ring: what was last sent for the "ring" item, and for which layout.</summary>
+    public string? RingSent, RingLayout;
 }
 
 internal sealed partial class Plugin
@@ -312,7 +314,7 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
+    private static readonly string[] ResetLook = { "ring", "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
@@ -408,7 +410,7 @@ internal sealed partial class Plugin
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
         var game = DialGame(c);
-        var fixedGame = game == null ? FixedEntry(c) : null;
+        var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
         Art art;
         string name, status;
         if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = "Playing"; }
@@ -764,10 +766,64 @@ internal sealed partial class Plugin
         if (DialSize.Version != _dialSizeSeen)
         {
             _dialSizeSeen = DialSize.Version;
+            foreach (var d in _contexts.Values.Where(x => x.Encoder).ToList())
+                if (TakeLook(d))
+                {
+                    await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
+                    d.LastJson = null;
+                }
             if (_piContext != null && _contexts.TryGetValue(_piContext, out var shown)) await SendPi(shown);
         }
         await RenderAllAsync();
         await _launcher.Tick(_game, gameChanged);
+    }
+
+    /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of
+    /// <see cref="DialSize.Shared"/>. A glow in the game's own color is "app".</summary>
+    private static JsonObject SharedLook(Ctx c, JsonObject? draft)
+    {
+        var t = new Ctx { Id = c.Id, Action = c.Action, Encoder = true, Settings = (JsonObject)c.Settings.DeepClone() };
+        if (draft != null) foreach (var (k, v) in draft) if (v is JsonValue) t.Settings[k] = v.DeepClone();
+        var look = new JsonObject
+        {
+            ["style"] = t.Action == GameAction ? GameStyle(t) : IsSystem(t) ? SystemStyle(t)
+                : MediaStyle(t) == "background" ? "picture" : IdleStyle(t) == "classic" ? "classic" : "player",
+            ["ring"] = Str(t, "ring", "app"),
+            ["glow"] = Str(t, PictureArt.GlowKey, "white") switch { "auto" => "app", var s => s },
+            ["glowLevel"] = Str(t, PictureArt.GlowLevelKey, "medium"),
+        };
+        if (t.Action == AppAction)
+        {
+            var (play, timeline, logo) = Indicators(t);
+            look["accentPlay"] = play; look["accentTimeline"] = timeline; look["accentLogo"] = logo;
+        }
+        return look;
+    }
+
+    /// <summary>Takes a "Same look on" from another dial into this one's settings; true when they changed (save them).</summary>
+    private static bool TakeLook(Ctx c)
+    {
+        var before = c.Settings[DialSize.LookSyncKey]?.ToJsonString();
+        if (DialSize.TakeLook(c.Settings) is not { } look) return c.Settings[DialSize.LookSyncKey]?.ToJsonString() != before;
+        if (DialSize.Text(look, "style") is { } style)
+        {
+            if (c.Action == GameAction) c.Settings["gameStyle"] = DeviceLook.Style(style);
+            else if (IsSystem(c)) c.Settings["systemStyle"] = DeviceLook.Style(style);
+            else
+            {
+                c.Settings["mediaStyle"] = style == "picture" ? "background" : "player";
+                c.Settings["idleStyle"] = DeviceLook.Style(style);
+            }
+        }
+        if (DialSize.Text(look, "ring") is { } ring) c.Settings["ring"] = ring;
+        if (DialSize.Text(look, "glow") is { } glow && !(glow == "app" && IsSystem(c)))
+            c.Settings[PictureArt.GlowKey] = glow == "app" ? "auto" : glow;
+        if (DialSize.Text(look, "glowLevel") is { } level) c.Settings[PictureArt.GlowLevelKey] = level;
+        if (c.Action == AppAction)
+            foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
+                if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
+        SettingsStore.Log("same look: " + look.ToJsonString());
+        return true;
     }
 
     private static float? InitialVolume(string gameId)
@@ -940,6 +996,17 @@ internal sealed partial class Plugin
     /// </summary>
     private RunningGame? DialGame(Ctx c)
     {
+        // Look window previews: "Game running" shows this dial's game (or the last one played), "No game" none.
+        if (c.Preview is { } look)
+        {
+            if (look.Closed) return null;
+            var entry = FixedEntry(c) ?? (_game?.Entry) ?? _library.Entries.FirstOrDefault(e => e.Id == G.LastGameId) ?? _library.Entries.FirstOrDefault();
+            if (entry == null) return null;
+            return _game?.Entry.Id == entry.Id ? _game : new RunningGame
+            {
+                Entry = entry, Window = IntPtr.Zero, ExePath = entry.ExactExe ?? GameLibrary.GuessExe(entry), Pids = new(), Started = DateTime.Now,
+            };
+        }
         var id = FixedId(c);
         if (id.Length > 0) return _game?.Entry.Id == id ? _game : _detector.FindById(id);
         var list = GameList(c);
@@ -1316,7 +1383,7 @@ internal sealed partial class Plugin
                 Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
             };
             _contexts[id] = c;
-            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings))
+            if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c)))
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             await RenderAsync(c);
             return;
@@ -1499,7 +1566,59 @@ internal sealed partial class Plugin
         return string.IsNullOrWhiteSpace(custom) ? e.Name : custom;
     }
 
+    /// <summary>Draws a dial, then its color ring (Look → Color ring) over whatever look it has.</summary>
     private async Task RenderDial(Ctx c)
+    {
+        await RenderDialLook(c);
+        if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
+        await SendRing(c);
+    }
+
+    /// <summary>
+    /// The color ring: a layout item over the whole dial, in the color of the app or of what plays (Spotify green,
+    /// Netflix red, …), your own color, or none. Side by side and Tiles draw one ring per tile in their picture instead.
+    /// </summary>
+    private async Task SendRing(Ctx c)
+    {
+        if (c.Layout is null or "layouts/device-split.json" or "layouts/device-tiles.json") return;
+        var (color, opacity) = RingFor(c);
+        var value = PanelArt.Ring(color, InPanel(c), opacity);
+        if (c.RingLayout == c.Layout && c.RingSent == value) return;
+        c.RingLayout = c.Layout; c.RingSent = value;
+        await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["ring"] = value } });
+    }
+
+    private const string SpotifyRing = "#1DB954";
+
+    /// <summary>The ring's color and strength for a dial: what plays, else the app's (or game's) own color; System Volume
+    /// without anything playing: white. A closed app: 40%.</summary>
+    private (string? Color, float Opacity) RingFor(Ctx c)
+    {
+        var setting = Str(c, PanelArt.RingKey, "app");
+        if (setting == "off") return (null, 1);
+        string? app = IsSystem(c) ? DialApp(c) : c.Action == AppAction ? Str(c, "app", "") : null;
+        string? appColor = null;
+        if (MediaFor(c) is { } m && app is { Length: > 0 })
+            appColor = app.Equals("spotify", StringComparison.OrdinalIgnoreCase) && m.Service == null ? SpotifyRing : AppIdentity(app, m).Color;
+        if (appColor == null)
+        {
+            if (IsSystem(c)) appColor = "#FFFFFF";
+            else if (c.Action == AppAction && app is { Length: > 0 })
+            {
+                if (app.Equals("spotify", StringComparison.OrdinalIgnoreCase)) appColor = SpotifyRing;
+                else
+                {
+                    var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app);
+                    appColor = _art.ForExe("app:" + app.ToLowerInvariant(), exe)?.Accent;
+                }
+            }
+            else if (c.Action == GameAction && DialGame(c) is { } game) appColor = _art.ForGame(game).Accent;
+        }
+        return (PanelArt.RingColor(setting, appColor), !IsSystem(c) && AppClosed(c) ? 0.4f : 1f);
+    }
+
+    /// <summary>The look itself, without the ring.</summary>
+    private async Task RenderDialLook(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         if (IsSystem(c)) { await RenderSystem(c); return; }
@@ -1647,9 +1766,9 @@ internal sealed partial class Plugin
             switch (key)
             {
                 case "reset": break;
-                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings); break;
+                case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c, p["look"] as JsonObject)); perAction = true; break;
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
-                case "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1764,6 +1883,7 @@ internal sealed partial class Plugin
                 ["idleStyle"] = IdleStyle(c),
                 ["gameStyle"] = GameStyle(c),
                 ["glow"] = Str(c, PictureArt.GlowKey, "white"),
+                [PanelArt.RingKey] = Str(c, PanelArt.RingKey, "app"),
                 ["accentPlay"] = Indicators(c).Play,
                 ["accentTimeline"] = Indicators(c).Timeline,
                 ["accentLogo"] = Indicators(c).Logo,

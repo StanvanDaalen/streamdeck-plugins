@@ -8,6 +8,7 @@
     { "key": "headphonesIcon", "type": "pixmap", "rect": [70, 56, 24, 24], "zOrder": 21 },
     { "key": "speakersIcon", "type": "pixmap", "rect": [106, 56, 24, 24], "zOrder": 22 },
     { "key": "volumeLevel", "type": "text", "rect": [134, 57, 50, 20], "font": { "size": 16, "weight": 400 }, "alignment": "right", "zOrder": 23 },
-    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [12, 83, 176, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 30 }
+    { "key": "volumeBar", "type": "bar", "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#5A5A5A", "bar_fill_c": "#FFFFFF", "rect": [12, 83, 176, 8], "value": 0, "range": { "min": 0, "max": 100 }, "zOrder": 30 },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
   ]
 }

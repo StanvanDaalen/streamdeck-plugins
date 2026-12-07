@@ -97,9 +97,9 @@ internal static class PictureArt
     /// volume row goes below the cards, on the background: transparent (the touch strip background shows, Size Panel)
     /// or black (<paramref name="full"/>). <paramref name="active"/>: 0 left, 1 right, -1 neither.
     /// </summary>
-    public static string Split(string key, Side left, Side right, int active, Color? glow, bool dim, float level = 1f, bool full = false)
+    public static string Split(string key, Side left, Side right, int active, Color? glow, bool dim, float level = 1f, bool full = false, string? ring = null)
     {
-        var id = $"split2|{key}|{left.LogoFile}|{right.LogoFile}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}";
+        var id = $"split2|{key}|{left.LogoFile}|{right.LogoFile}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{ring}";
         lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
         using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
@@ -130,6 +130,15 @@ internal static class PictureArt
                     float s = box.Height;
                     g.DrawImage(icon, new Rectangle((int)(cx - s / 2), (int)box.Y, (int)s, (int)s), 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, attrs);
                 }
+                if (ring != null)
+                {
+                    // Color ring: one per card, full on the one in use (with its glow), 40% on the other.
+                    var st = g.Save();
+                    g.ScaleTransform(2, 2);
+                    PanelArt.DrawRing(g, r, 6, ColorTranslator.FromHtml(ring), on ? 1f : 0.4f);
+                    g.Restore(st);
+                    continue;
+                }
                 using var frame = new Pen(on ? Color.FromArgb(dim ? 50 : 120, 255, 255, 255) : Color.FromArgb(30, 255, 255, 255), 2f);
                 g.DrawPath(frame, shape);
             }
@@ -152,10 +161,10 @@ internal static class PictureArt
     /// rest; 1 is while the dial turns: the tiles are lower cards at the top, the seam gone, and the volume row (a layout
     /// item) shows below them. In between are the frames of the slide.
     /// </summary>
-    public static string Tiles(string key, Side left, Side right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null)
+    public static string Tiles(string key, Side left, Side right, string leftName, string rightName, int active, Color? glow, bool dim, float level, bool full, float up, Bitmap? seam = null, string? ring = null)
     {
         up = Math.Clamp(up, 0f, 1f);
-        var id = $"tiles3|{key}|{left.LogoFile}|{right.LogoFile}|{leftName}|{rightName}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{up:0.00}|{seam?.GetHashCode()}";
+        var id = $"tiles3|{key}|{left.LogoFile}|{right.LogoFile}|{leftName}|{rightName}|{active}|{glow?.ToArgb()}|{dim}|{level}|{full}|{up:0.00}|{seam?.GetHashCode()}|{ring}";
         lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
         float ease = up * up * (3 - 2 * up);
         static RectangleF Mix(RectangleF a, RectangleF b, float t) =>
@@ -208,8 +217,8 @@ internal static class PictureArt
                 int lines = Math.Clamp((int)Math.Round(g.MeasureString(name, font, (int)textW).Height / font.GetHeight(g)), 1, maxLines);
                 float nameTop = r.Bottom - 5 - lines * 14;
 
-                // The icon or logo, large, in the tile above the name (it may reach a little behind it).
-                float areaTop = r.Y + 6, areaBottom = nameTop + 8;
+                // The icon or logo, large, centred in the space above the name: it moves up with the name when the tiles slide up.
+                float areaTop = r.Y + 5, areaBottom = nameTop;
                 float sq = Math.Min(r.Width * 0.62f, areaBottom - areaTop);
                 float cx = r.X + r.Width / 2, cy = (areaTop + areaBottom) / 2;
                 float alpha = dim ? 0.5f : 1f;
@@ -225,7 +234,9 @@ internal static class PictureArt
                     g.FillRectangle(fade, r.X, r.Y + r.Height * 0.15f + 0.5f, r.Width, r.Height * 0.85f);
                 if (!on) using (var veil = new SolidBrush(Color.FromArgb(120, 0, 0, 0))) g.FillRectangle(veil, r);
                 g.Restore(state);
-                if (on)
+                // Color ring: one per tile, full on the one in use, 40% on the other; no white edge then.
+                if (ring != null) PanelArt.DrawRing(g, r, radius, ColorTranslator.FromHtml(ring), on ? 1f : 0.4f);
+                else if (on)
                     using (var edge = new Pen(Color.FromArgb(dim ? 70 : 170, 255, 255, 255), 1.2f))
                     using (var path = PanelArt.Rounded(new RectangleF(r.X + 0.6f, r.Y + 0.6f, r.Width - 1.2f, r.Height - 1.2f), radius))
                         g.DrawPath(edge, path);

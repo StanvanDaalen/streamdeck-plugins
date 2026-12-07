@@ -298,6 +298,7 @@
       "zOrder": 27,
       "opacity": 0,
       "value": ""
-    }
+    },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
   ]
 }

@@ -6,27 +6,28 @@
 <style>
   html, body { height: 100%; }
   body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  header { padding: 12px 16px 8px; }
+  header { padding: 10px 16px 6px; display: flex; align-items: baseline; gap: 10px; }
   h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
-  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; }
+  header p { margin: 0; color: #8a8a8a; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 12px; overflow-y: auto; }
   .previews { flex: none; }
   .opts { flex: none; }
   h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
-  /* The previews two by two, each as wide as fits (a dial is 200 x 100). */
-  #shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  /* The previews side by side, four in a row in the usual window (a dial is 200 x 100). */
+  #shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
   .shot span { display: block; color: #9a9a9a; font-size: 11px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shot img { display: block; width: 100%; aspect-ratio: 2 / 1; border-radius: 4px; background: #000; }
   .wait { color: #8a8a8a; font-size: 11px; padding: 8px 0; }
-  .grp { margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
   .grp:first-child { margin-top: 0; }
   .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
-  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row { display: flex; align-items: center; margin: 4px 0; min-height: 22px; }
   .lbl { flex: 0 0 96px; color: #9a9a9a; white-space: nowrap; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; font: inherit; cursor: pointer; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .seg button:disabled { opacity: .35; cursor: default; }
   .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .check input { margin: 0; }
   .link { background: none; border: 0; padding: 0; color: #b8b8b8; text-decoration: underline; font: inherit; cursor: pointer; }
@@ -50,12 +51,23 @@
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
   .pick.on { outline: 2px solid #e6e6e6; }
   .checks { display: flex; flex-direction: column; gap: 4px; }
+  /* Icon buttons: each a small piece of the dial, drawn as it looks there; grey while off. */
+  .icons { display: flex; gap: 5px; flex-wrap: wrap; }
+  .ico { width: 38px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #4a4a4a; border-radius: 5px; background: #383838; cursor: pointer; }
+  .ico:hover { border-color: #7a7a7a; }
+  .ico.on { border-color: #e6e6e6; background: #444; }
+  .ico svg, .seg.iconic svg { width: 28px; height: 19px; pointer-events: none; }
+  .ico:not(.on) svg { filter: grayscale(1) brightness(.75); opacity: .5; }
+  .seg.iconic { flex: 1; flex-wrap: wrap; gap: 5px; border: 0; overflow: visible; }
+  .seg.iconic button { flex: none; width: 38px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #4a4a4a; border-radius: 5px; background: #383838; }
+  .seg.iconic button + button { border-left: 1px solid #4a4a4a; }
+  .seg.iconic button.on { background: #444; border-color: #e6e6e6; }
 </style>
 </head>
 <body>
   <header>
     <h1>Look</h1>
-    <p>Try the options below; the previews change with them. Apply puts them on the dial, Cancel leaves it as it is.</p>
+    <p>The previews follow what you try here; only Apply changes the dial.</p>
   </header>
   <main>
     <section class="previews">
@@ -66,7 +78,12 @@
   <footer><button id="cancel">Cancel</button><button class="main" id="apply">Apply</button></footer>
 <script>
 // The settings panel that opened this window describes the options (schema) and talks with the plugin (lookApi in pi.html / system.html).
-// Schema: groups [{ title, tip, rows: [{ key, label, type: 'seg' | 'check' | 'text' | 'color', options: [[value, label]], show(draft) }] }].
+// Schema: groups [{ title, tip, rows: [{ key, label, type: 'seg' | 'check' | 'text' | 'color' | 'icons', options: [[value, label, svg?]], show(draft) }] }].
+// A seg whose options carry an svg shows those pictures as buttons (the label is the tooltip). An icons row is a row of
+// on/off buttons: items [{ key, title, svg (or svg(draft)), on, off, set(draft), show(draft) }], each a picture of what it adds; get(draft) and
+// flip(draft) replace reading and toggling the key, for buttons that share settings.
+// A check may store values instead of true/false (on, off: ticked unless the value is off). A seg may grey out options
+// (disabled(draft): the values). set(draft) runs after a row changed, to change other options along with it.
 const api = window.opener && window.opener.lookApi;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,50 +95,79 @@ let timer;
 function build() {
   let html = '';
   state.schema.forEach((g, gi) => {
-    html += `<div class="grp">${esc(g.title)}${g.tip ? `<span class="info">i<span class="tip">${esc(g.tip)}</span></span>` : ''}</div>`;
+    html += `<div class="grp" id="g${gi}">${esc(g.title)}${g.tip ? `<span class="info">i<span class="tip">${esc(g.tip)}</span></span>` : ''}</div>`;
     g.rows.forEach((r, ri) => {
       const id = `r${gi}_${ri}`;
-      rows.push({ id, r });
+      rows.push({ id, r, gi });
       let field = '';
       if (r.type === 'seg' || r.type === 'color')
-        field = `<div class="seg" data-k="${r.key}">${r.options.map(([v, l]) => `<button value="${esc(v)}">${esc(l)}</button>`).join('')}</div>`
+        field = `<div class="seg${r.options.some(o => o[2]) ? ' iconic' : ''}" data-k="${r.key}">${r.options.map(([v, l, svg]) => svg ? `<button value="${esc(v)}" title="${esc(l)}" aria-label="${esc(l)}">${svg}</button>` : `<button value="${esc(v)}">${esc(l)}</button>`).join('')}</div>`
           + (r.type === 'color' ? `<input type="color" class="pick" data-pick="${r.key}" title="Pick your own color">` : '');
       else if (r.type === 'check') field = `<label class="check"><input type="checkbox" data-c="${r.key}">${esc(r.text || '')}</label>`;
+      else if (r.type === 'icons') field = `<div class="icons">${r.items.map((it, i) => `<button class="ico" data-i="${i}" title="${esc(it.title)}" aria-label="${esc(it.title)}"></button>`).join('')}</div>`;
       else if (r.type === 'text') field = `<input type="text" data-t="${r.key}" placeholder="${esc(r.placeholder || '')}">`;
       html += `<div class="row" id="${id}"><span class="lbl">${esc(r.label || '')}</span>${field}</div>`;
     });
   });
-  html += '<div class="row"><span class="lbl">Same size on</span><select id="allDials" title="Also give other dials of your plugins this size"><option value="">This dial only</option><option value="page">All dials on this page</option><option value="profile">All dials in this profile</option><option value="everywhere">All dials everywhere</option></select></div>';
+  html += '<div class="row"><span class="lbl">Same look on</span><select id="allDials" title="Also give other dials of your plugins this look: size, style, color ring, glow and app indicator"><option value="">This dial only</option><option value="page">All dials on this page</option><option value="profile">All dials in this profile</option><option value="everywhere">All dials everywhere</option></select></div>';
   $('opts').innerHTML = html;
-  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(); })));
-  document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(); }));
-  document.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => { draft[i.dataset.c] = i.checked; changed(); }));
-  document.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.t] = i.value; changed(); }));
+  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { draft[s.dataset.k] = b.value; changed(rowOf(s)); })));
+  document.querySelectorAll('[data-pick]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.pick] = i.value.toUpperCase(); changed(rowOf(i)); }));
+  document.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => { const r = rowOf(i); draft[i.dataset.c] = r && 'on' in r ? (i.checked ? r.on : r.off) : i.checked; changed(r); }));
+  document.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { draft[i.dataset.t] = i.value; changed(rowOf(i)); }));
+  document.querySelectorAll('.ico').forEach(b => b.addEventListener('click', () => {
+    const r = rowOf(b), it = r.items[b.dataset.i];
+    if (it.flip) it.flip(draft); else draft[it.key] = 'on' in it ? (isOn(it) ? it.off : it.on) : !isOn(it);
+    it.set?.(draft);
+    changed(r);
+  }));
 }
+const isOn = it => it.get ? it.get(draft) : 'on' in it ? draft[it.key] !== it.off : !!draft[it.key];
+function rowOf(el) { const id = el.closest('.row')?.id; return rows.find(x => x.id === id)?.r; }
 function render() {
-  document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === String(draft[s.dataset.k]))));
+  document.querySelectorAll('.seg[data-k]').forEach(s => {
+    const off = rowOf(s)?.disabled?.(draft) || [];
+    s.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.value === String(draft[s.dataset.k])); b.disabled = off.includes(b.value); });
+  });
   document.querySelectorAll('[data-pick]').forEach(i => {
     const v = draft[i.dataset.pick], own = typeof v === 'string' && v.startsWith('#') && !i.previousElementSibling.querySelector(`button[value="${v}"]`);
     i.classList.toggle('on', own);
     if (own && document.activeElement !== i) i.value = v.toLowerCase();
   });
-  document.querySelectorAll('[data-c]').forEach(i => { i.checked = !!draft[i.dataset.c]; });
+  document.querySelectorAll('[data-c]').forEach(i => { const r = rowOf(i); i.checked = r && 'on' in r ? draft[i.dataset.c] !== r.off : !!draft[i.dataset.c]; });
   document.querySelectorAll('[data-t]').forEach(i => { if (document.activeElement !== i) i.value = draft[i.dataset.t] || ''; });
+  document.querySelectorAll('.ico').forEach(b => {
+    const it = rowOf(b).items[b.dataset.i], svg = typeof it.svg === 'function' ? it.svg(draft) : it.svg;
+    if (b.dataset.svg !== svg) { b.innerHTML = svg; b.dataset.svg = svg; }
+    b.classList.toggle('on', isOn(it));
+    b.style.display = !it.show || it.show(draft) ? '' : 'none';
+  });
   for (const { id, r } of rows) $(id).style.display = !r.show || r.show(draft) ? '' : 'none';
+  // A group with nothing to show (all its rows hidden) hides its title too.
+  state.schema.forEach((g, gi) => { $('g' + gi).style.display = rows.some(x => x.gi === gi && $(x.id).style.display !== 'none') ? '' : 'none'; });
+  fit();
 }
 function shots() {
   if (!api) { $('shots').innerHTML = '<div class="wait">Open this from the settings of a dial.</div>'; return; }
   const list = api.state().previews;
   if (list) $('shots').innerHTML = list.map(x => `<div class="shot"><span>${esc(x.title)}</span><img src="${x.image}" alt=""></div>`).join('');
+  fit();
 }
 // Ask the plugin for new pictures, a moment after the last change.
-function changed() { render(); clearTimeout(timer); timer = setTimeout(() => api && api.preview(draft), 150); }
+// Everything in view without scrolling: the window grows (up to the screen) by what does not fit.
+function fit() {
+  requestAnimationFrame(() => {
+    const m = document.querySelector('main'), more = m.scrollHeight - m.clientHeight;
+    if (more > 0) try { window.resizeBy(0, Math.min(more + 4, screen.availHeight - window.outerHeight)); } catch {}
+  });
+}
+function changed(row) { row?.set?.(draft); render(); clearTimeout(timer); timer = setTimeout(() => api && api.preview(draft), 150); }
 
 $('cancel').addEventListener('click', () => window.close());
 $('apply').addEventListener('click', () => { if (api) api.apply(draft, $('allDials').value); window.close(); });
 window.refresh = shots;
 // Stream Deck opens pop-ups small: make room for the previews.
-try { if (window.outerWidth < 600) window.resizeTo(620, Math.max(window.outerHeight, 780)); } catch {}
+try { if (window.outerWidth < 600) window.resizeTo(640, Math.max(window.outerHeight, 560)); } catch {}
 build();
 render();
 if (api) api.preview(draft);
