@@ -375,26 +375,35 @@ internal sealed partial class Plugin
         }));
     }
 
-    /// <summary>The slide itself: a few frames, each one a new picture.</summary>
+    private static readonly TimeSpan SlideTime = TimeSpan.FromMilliseconds(120);
+
+    /// <summary>
+    /// The slide itself: a few frames, each one a new picture. Timed by the clock, not by the frames: on a slow PC
+    /// (or while the plugin is busy) frames are skipped, so the slide still ends on time and nothing piles up.
+    /// </summary>
     private void SlideTiles(Ctx c, float target)
     {
         int seq = ++c.UpSeq;
         c.UpTarget = target;
         float from = c.Up;
-        const int Frames = 4;
+        var start = DateTime.UtcNow;
         _ = Task.Run(async () =>
         {
-            for (int k = 1; k <= Frames; k++)
+            bool done = false;
+            while (!done)
             {
                 await Task.Delay(30);
-                bool stop = false;
                 await WithGate(async () =>
                 {
-                    if (c.UpSeq != seq || !_contexts.ContainsKey(c.Id)) { stop = true; return; }
-                    c.Up = from + (target - from) * k / Frames;
+                    if (c.UpSeq != seq || !_contexts.ContainsKey(c.Id)) { done = true; return; }
+                    float t = (float)Math.Clamp((DateTime.UtcNow - start) / SlideTime, 0, 1);
+                    done = t >= 1;
+                    // In quarters, so each step's picture is made once and then comes from the cache.
+                    float up = done ? target : MathF.Round((from + (target - from) * t) * 4) / 4;
+                    if (up == c.Up && !done) return;
+                    c.Up = up;
                     if (TilesShown(c)) await RenderDial(c);
                 });
-                if (stop) return;
             }
         });
     }

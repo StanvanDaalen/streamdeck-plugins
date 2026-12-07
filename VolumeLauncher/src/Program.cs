@@ -146,6 +146,9 @@ internal static class Program
             lines.Add("default: " + current);
             lines.Add("level: " + SystemAudio.Level(null));
             lines.Add("microphone: " + SystemAudio.Microphone());
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) { SystemAudio.Outputs(); SystemAudio.Device(null); }
+            lines.Add($"devices asked 20 times: {timer.ElapsedMilliseconds} ms");
             lines.Add("set default again: " + (current != null && SystemAudio.SetDefault(current)));
             lines.Add("current app: " + await MediaControl.CurrentAppAsync(new[] { "spotify", "chrome", "msedge", "firefox" }));
             File.WriteAllLines(systemOut, lines);

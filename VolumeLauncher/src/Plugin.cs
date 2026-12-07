@@ -1425,6 +1425,7 @@ internal sealed partial class Plugin
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
+                if (IsSystem(ctx)) SystemAudio.Forget(); // the settings show the names Windows has now
                 await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":

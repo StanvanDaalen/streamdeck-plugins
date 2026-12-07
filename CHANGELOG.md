@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.89 (2026-12-07)
+
+### Fixed
+
+- **Volume & Launcher**: System Volume → Look *Tiles* slid slowly and could get stuck on PCs with several sound devices: every frame (and every redraw of Side by side) asked Windows for the names of all devices again, which takes tens of milliseconds per device. The names are now remembered (read again every 30 seconds and when the settings open), and the slide is timed by the clock, so it skips frames on a slow PC instead of falling behind.
+
 ## 1.1.88 (2026-12-07)
 
 ### New

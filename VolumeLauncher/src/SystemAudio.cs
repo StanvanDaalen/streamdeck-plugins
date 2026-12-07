@@ -85,7 +85,42 @@ public static class SystemAudio
         using (d) return f(d);
     }
 
+    /// <summary>What Windows says about a device: its name, its hardware and whether it is worn, read at <see cref="At"/>.</summary>
+    private sealed record Raw(string Name, string Adapter, bool Worn, DateTime At);
+
+    /// <summary>
+    /// Reading a device's names takes Windows tens of milliseconds per device (more with Bluetooth or many devices), and
+    /// the dials ask for them on every frame. So they are read once per device and again only after a while (a device
+    /// renamed in Windows shows after at most that long). Which devices there are is still asked every time: that is fast.
+    /// </summary>
+    private static readonly Dictionary<string, Raw> Known = new();
+    private static readonly TimeSpan KnownFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>Reads every device's names again on the next request, for the settings panel.</summary>
+    public static void Forget()
+    {
+        lock (Lock) Known.Clear();
+    }
+
     private static OutputDevice Describe(MMDevice d)
+    {
+        var id = d.ID;
+        if (!Known.TryGetValue(id, out var raw) || DateTime.UtcNow - raw.At > KnownFor)
+        {
+            raw = Read(d);
+            if (Known.Count > 64) Known.Clear();
+            Known[id] = raw;
+        }
+        var own = SettingsStore.Current.DeviceNames.GetValueOrDefault(id);
+        // You can say yourself whether a device is headphones or speakers (any number of each).
+        bool worn = own?.Kind is "headphones" or "speakers" ? own.Kind == "headphones" : raw.Worn;
+        return new OutputDevice(id,
+            raw.Name,
+            string.IsNullOrWhiteSpace(own?.Label) ? raw.Adapter : own.Label.Trim(),
+            worn, raw.Name, raw.Adapter, raw.Worn);
+    }
+
+    private static Raw Read(MMDevice d)
     {
         // "Speakers (Focusrite USB Audio)": the first part is the name you can change in Windows, the rest the hardware.
         var full = d.FriendlyName ?? "";
@@ -105,15 +140,7 @@ public static class SystemAudio
         }
         catch { }
         if (!worn) worn = System.Text.RegularExpressions.Regex.IsMatch(full, "headphone|headset|koptelefoon|hoofdtelefoon|earbud|buds", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        name = English(name.Trim()); adapter = adapter.Trim();
-        var own = SettingsStore.Current.DeviceNames.GetValueOrDefault(d.ID);
-        // You can say yourself whether a device is headphones or speakers (any number of each).
-        bool reported = worn;
-        if (own?.Kind is "headphones" or "speakers") worn = own.Kind == "headphones";
-        return new OutputDevice(d.ID,
-            name,
-            string.IsNullOrWhiteSpace(own?.Label) ? adapter : own.Label.Trim(),
-            worn, name, adapter, reported);
+        return new Raw(English(name.Trim()), adapter.Trim(), worn, DateTime.UtcNow);
     }
 
     // Windows names devices in its own language; the plugin is in English.
