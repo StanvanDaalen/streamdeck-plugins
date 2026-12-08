@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.92 (2026-12-08)
+
+### Fixed
+- **Volume & Launcher**: the football score (and club lists and kit colours) also works on internet connections where ESPN refuses its usual address with "403 Access Denied": the plugin then uses ESPN's second address, which gives the same answers. **Check score** switches at once when it finds this.
+
 ## 1.1.91 (2026-12-08)
 
 ### New

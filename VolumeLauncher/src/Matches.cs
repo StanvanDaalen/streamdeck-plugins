@@ -144,6 +144,12 @@ public static class Matches
     private static int _boardFailures;
     private static string? _boardLastError;
 
+    /// <summary>Reads the scoreboard again at the next chance, without waiting for the pause after failures.</summary>
+    public static void RetryNow()
+    {
+        lock (BoardLock) { _boardRetryAt = DateTime.MinValue; _board = (DateTime.MinValue, _board.Games); }
+    }
+
     private static void BoardFailed(string error)
     {
         lock (BoardLock)
@@ -287,7 +293,7 @@ public static class Matches
     {
         try
         {
-            using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
+            using var response = await Espn.GetAsync(Http, "/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
             if (!response.IsSuccessStatusCode) { BoardFailed(((int)response.StatusCode).ToString()); return; }
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var games = new Dictionary<string, (string, string, string, string, string, DateTime, bool)>();
@@ -453,7 +459,7 @@ public static class Matches
     {
         try
         {
-            using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=" + Uri.EscapeDataString(id));
+            using var response = await Espn.GetAsync(Http, "/apis/site/v2/sports/soccer/all/summary?event=" + Uri.EscapeDataString(id));
             if (!response.IsSuccessStatusCode) throw new HttpRequestException(((int)response.StatusCode).ToString());
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             string? home = null, away = null;

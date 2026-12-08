@@ -91,6 +91,21 @@ internal static class Program
             File.WriteAllText(scoreOut, ScoreCheck.Text(await ScoreCheck.RunAsync(), ScoreCheck.Version()));
             return 0;
         }
+        if (Arg("--espn-fallback-test") is { } espnOut)
+        {
+            // Diagnostic: a connection where ESPN's first address refuses (403) still gets its answer from the second.
+            SettingsStore.LogFile = "scorecheck.log";
+            SettingsStore.Load();
+            using var http = new HttpClient(new RefuseFirstHost());
+            var report = new List<string>();
+            for (int i = 0; i < 2; i++)
+            {
+                using var r = await Espn.GetAsync(http, "/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
+                report.Add($"try {i + 1}: {(int)r.StatusCode} from {r.RequestMessage?.RequestUri?.Host}, preferred now {Espn.Host}");
+            }
+            File.WriteAllLines(espnOut, report);
+            return 0;
+        }
         if (Arg("--team-test") is { } teamOut)
         {
             // Diagnostic: which catalogue team each name (separated by '|') is taken for.
@@ -244,4 +259,15 @@ internal static class Program
         }
         File.WriteAllText(file, sb.ToString());
     }
+}
+
+/// <summary>For --espn-fallback-test: answers 403 for ESPN's first address, like a connection ESPN blocks there.</summary>
+internal sealed class RefuseFirstHost : DelegatingHandler
+{
+    public RefuseFirstHost() : base(new HttpClientHandler()) { }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+        request.RequestUri?.Host == "site.api.espn.com"
+            ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { RequestMessage = request })
+            : base.SendAsync(request, token);
 }

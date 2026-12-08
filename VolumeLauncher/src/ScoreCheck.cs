@@ -66,7 +66,14 @@ public static class ScoreCheck
             lines.Add(new(b == 200, "ESPN as browser", bDetail + (b == 200 ? " (ESPN only refuses the plugin's name)" : "")));
             var (w, wDetail, _, _) = await Ask("site.web.api.espn.com", "StreamDeck-VolumeLauncher/3.11");
             lines.Add(new(w == 200, "ESPN second address", wDetail));
-            if (status == 403 && b != 200 && w != 200)
+            if (w == 200)
+            {
+                Espn.UseSecond();
+                Matches.RetryNow();
+            }
+            if (w == 200)
+                lines.Add(new(null, "Meaning", $"ESPN blocks its first address for this connection; the plugin now uses the second one, so the score shows within a minute."));
+            else if (status == 403 && b != 200)
                 lines.Add(new(null, "Meaning", "ESPN refuses this internet connection. Open the ESPN link in Chrome on this PC: \"Access Denied\" there too means ESPN blocks this address (often a VPN, or a while after many requests). Restarting the router or turning off a VPN usually helps."));
         }
 
@@ -119,7 +126,8 @@ public static class ScoreCheck
             else
             {
                 // Akamai's refusal names a reference to quote to ESPN; any other text, its first words.
-                var text = Regex.Replace(Regex.Replace(body, "<[^>]+>", " "), @"\s+", " ").Trim();
+                var text = Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(body, "<[^>]+>", " ")), @"\s+", " ").Trim();
+                text = Regex.Replace(text, @"^(Access Denied )+", "Access Denied ");
                 if (text.Length > 140) text = text[..140] + "…";
                 detail = $"{code} {r.ReasonPhrase}{(server.Length > 0 ? $" from {server}" : "")}{(text.Length > 0 ? $": {text}" : "")}";
             }

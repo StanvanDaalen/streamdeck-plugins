@@ -175,7 +175,7 @@ public static class TeamCatalog
         {
             try
             {
-                using var response = await Http.GetAsync($"https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/teams?limit=400");
+                using var response = await Espn.GetAsync(Http, $"/apis/site/v2/sports/soccer/{league}/teams?limit=400");
                 if (!response.IsSuccessStatusCode) { failed++; continue; }
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 foreach (var entry in doc.RootElement.GetProperty("sports")[0].GetProperty("leagues")[0].GetProperty("teams").EnumerateArray())
