@@ -169,7 +169,17 @@ public static class SettingsStore
     {
         lock (LogLock)
         {
-            try { File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss} {msg}\n"); } catch { }
+            try
+            {
+                // At most about 2 MB: a full log moves to .old.log (replacing the one before), so watching for days
+                // never makes it huge.
+                if (++_logWrites % 200 == 0 && new FileInfo(LogPath) is { Exists: true, Length: > 2_000_000 })
+                    File.Move(LogPath, Path.ChangeExtension(LogPath, ".old.log"), overwrite: true);
+                File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss} {msg}\n");
+            }
+            catch { }
         }
     }
+
+    private static int _logWrites;
 }

@@ -299,6 +299,23 @@ internal static class SpotifyAudio
 /// <summary>Shows or hides the Spotify window, like clicking it in the taskbar.</summary>
 internal static class SpotifyWindow
 {
+    private static IntPtr _lastForeground;
+    private static bool _lastWasSpotify;
+
+    /// <summary>Whether a Spotify window is in front (where a heart can be set by hand). Looked up only when the window in front changed.</summary>
+    public static bool IsForeground()
+    {
+        var hwnd = Native.GetForegroundWindow();
+        if (hwnd == _lastForeground) return _lastWasSpotify;
+        _lastForeground = hwnd;
+        _lastWasSpotify = false;
+        if (hwnd == IntPtr.Zero) return false;
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        try { using var p = Process.GetProcessById((int)pid); _lastWasSpotify = p.ProcessName.Equals("Spotify", StringComparison.OrdinalIgnoreCase); }
+        catch { }
+        return _lastWasSpotify;
+    }
+
     private static IntPtr Find()
     {
         IntPtr best = IntPtr.Zero;

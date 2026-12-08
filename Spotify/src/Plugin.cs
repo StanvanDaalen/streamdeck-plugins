@@ -124,8 +124,13 @@ internal sealed partial class Plugin
     private bool _likedBusy;
     private int _likedIndexVersion;
     private static readonly TimeSpan LikedRetry = TimeSpan.FromSeconds(60);
-    /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial.</summary>
+    /// <summary>A known answer is asked again this often, so a heart set or removed in the Spotify app shows on the dial:
+    /// often right after Spotify was in front (where the heart is set by hand), seldom otherwise (a heart from the phone).</summary>
     private static readonly TimeSpan LikedRecheck = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LikedRecheckIdle = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan SpotifyFrontRecent = TimeSpan.FromSeconds(60);
+    private DateTime _spotifyFrontAt = DateTime.MinValue;
+    private bool _likedWasPlaying;
 
     public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
 
@@ -225,7 +230,14 @@ internal sealed partial class Plugin
         var artist = s.Artist;
         bool changed = key != _likedKey;
         if (changed) { _likedKey = key; _liked = null; _likedUris = new(); _likedAt = DateTime.MinValue; } // a check still busy for the old song: the next tick looks at once
+        // Paused: nothing is asked (a heart set meanwhile shows once it plays again); a new song is still looked up.
+        bool resumed = s.Playing && !_likedWasPlaying;
+        _likedWasPlaying = s.Playing;
+        if (SpotifyWindow.IsForeground()) _spotifyFrontAt = DateTime.UtcNow;
         if (_api.RateLimited || _likedBusy) return;
+        if (!s.Playing && !force && !changed && _likedAt != DateTime.MinValue) return;
+        var recheck = DateTime.UtcNow - _spotifyFrontAt < SpotifyFrontRecent ? LikedRecheck : LikedRecheckIdle;
+        if (resumed && _liked != null && DateTime.UtcNow - _likedAt >= LikedRecheck) force = true;
         if (_index.Version != _likedIndexVersion && _likedUris.Count > 0)
         {
             // Liked Songs was (re)read since this song was looked up: look it up again, now with that list.
@@ -233,7 +245,7 @@ internal sealed partial class Plugin
             _likedUris = new();
             force = true;
         }
-        if (!force && DateTime.UtcNow - _likedAt < (_liked != null ? LikedRecheck : LikedRetry)) return;
+        if (!force && DateTime.UtcNow - _likedAt < (_liked != null ? recheck : LikedRetry)) return;
         _likedIndexVersion = _index.Version;
         var knownUris = new List<string>(_likedUris);
         _likedBusy = true;
@@ -253,6 +265,9 @@ internal sealed partial class Plugin
                 {
                     if (changed || attempt > 0) await Task.Delay(attempt == 0 ? 500 : 1000);
                     var (u, linked, name) = await _api.CurrentTrackFull();
+                    // The same answer holds Spotify's volume: kept, so turning the dial needs no request for it.
+                    if (_api.PlayerVolumeSeen is int seenVolume && !_appVolumeSending && _appVolumeWanted == null)
+                    { _appVolume = seenVolume; _appVolumeAt = DateTime.UtcNow; }
                     if (_likedKey != key) return;
                     Log.Write($"liked: playing on Spotify's servers: {name ?? "-"} {u ?? "-"} (linked {linked ?? "-"}, status {_api.LastStatus})");
                     if (u != null && SpotifyApi.Same(name, title))
@@ -478,7 +493,7 @@ internal sealed partial class Plugin
     private int? _appVolumeWanted;
     private bool _appVolumeSending, _appVolumeLoading;
     private readonly object _appVolumeLock = new();
-    private static readonly TimeSpan AppVolumeFresh = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan AppVolumeFresh = TimeSpan.FromSeconds(30);
 
     /// <summary>"Volume of: Spotify app" needs the account; without it the dial uses the Windows mixer.</summary>
     private bool UsesAppVolume(Ctx c) => ApiOn && Str(c, "volumeOf") == "spotify";

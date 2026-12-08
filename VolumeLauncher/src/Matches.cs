@@ -93,7 +93,7 @@ public static class Matches
 
     private static void Refresh()
     {
-        if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && _boardLoading is not { IsCompleted: false })
+        if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && DateTime.UtcNow >= _boardRetryAt && _boardLoading is not { IsCompleted: false })
             _boardLoading = Task.Run(LoadBoard);
     }
 
@@ -138,6 +138,23 @@ public static class Matches
 
     private static (DateTime At, Dictionary<string, (string HomeNames, string AwayNames, string State, string Home, string Away, DateTime Kickoff, bool Settled)> Games) _board = (DateTime.MinValue, new());
     private static Task? _boardLoading;
+    // After a failed request (ESPN refused, no connection) the next one waits longer each time, up to 10 minutes,
+    // instead of being sent again every second; the log names a failure once, not on every try.
+    private static DateTime _boardRetryAt = DateTime.MinValue;
+    private static int _boardFailures;
+    private static string? _boardLastError;
+
+    private static void BoardFailed(string error)
+    {
+        lock (BoardLock)
+        {
+            _boardFailures++;
+            var wait = TimeSpan.FromSeconds(Math.Min(600, 15 * Math.Pow(2, _boardFailures - 1)));
+            _boardRetryAt = DateTime.UtcNow + wait;
+            if (error != _boardLastError) SettingsStore.Log($"scoreboard: {error} (tried again in {wait.TotalSeconds:0} s, longer each time)");
+            _boardLastError = error;
+        }
+    }
     private static readonly object BoardLock = new();
 
     /// <summary>
@@ -248,7 +265,7 @@ public static class Matches
         try
         {
             using var response = await Http.GetAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=500");
-            if (!response.IsSuccessStatusCode) { SettingsStore.Log($"scoreboard: {(int)response.StatusCode}"); return; }
+            if (!response.IsSuccessStatusCode) { BoardFailed(((int)response.StatusCode).ToString()); return; }
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var games = new Dictionary<string, (string, string, string, string, string, DateTime, bool)>();
             if (doc.RootElement.TryGetProperty("events", out var events))
@@ -286,6 +303,8 @@ public static class Matches
             {
                 var now = DateTime.UtcNow;
                 _board = (now, games);
+                if (_boardLastError != null) SettingsStore.Log("scoreboard: works again");
+                _boardFailures = 0; _boardLastError = null;
                 foreach (var (id, g) in games)
                 {
                     if (g.Item3 == "pre" && !History.ContainsKey(id)) continue;
@@ -299,8 +318,7 @@ public static class Matches
         }
         catch (Exception e)
         {
-            SettingsStore.Log("scoreboard: " + e.Message);
-            lock (BoardLock) _board = (DateTime.UtcNow, _board.Games); // try again in 15 seconds
+            BoardFailed(e.Message);
         }
     }
 

@@ -22,6 +22,9 @@ internal sealed class LikedIndex
     private readonly object _lock = new();
     private List<SavedTrack> _items = new();
     private int _total = -1;
+    // Songs in Liked Songs the list cannot hold (no link: local files, songs no longer on Spotify, doubles). Without
+    // them the count never matched Spotify's and the whole list was read again every 10 minutes.
+    private int _missing;
     private bool _complete;
     private DateTime _synced = DateTime.MinValue, _fullTried = DateTime.MinValue;
     private int _busy;
@@ -69,7 +72,7 @@ internal sealed class LikedIndex
 
     public void Clear()
     {
-        lock (_lock) { _items = new(); _total = -1; _complete = false; _synced = _fullTried = DateTime.MinValue; }
+        lock (_lock) { _items = new(); _total = -1; _missing = 0; _complete = false; _synced = _fullTried = DateTime.MinValue; }
         try { File.Delete(File_); } catch { }
     }
 
@@ -108,7 +111,7 @@ internal sealed class LikedIndex
             }
             lock (_lock)
             {
-                if (complete && added.Count + _items.Count == total)
+                if (complete && added.Count + _items.Count + _missing == total)
                 {
                     if (added.Count == 0 && _total == total) return;
                     _items.InsertRange(0, added);
@@ -143,7 +146,7 @@ internal sealed class LikedIndex
             foreach (var t in page.Value.Items) if (seen.Add(t.Uri)) all.Add(t);
             if (page.Value.Items.Count < 50 || offset + 50 >= total) break;
         }
-        lock (_lock) { _items = all; _total = total; _complete = true; _synced = DateTime.UtcNow; Version++; }
+        lock (_lock) { _items = all; _total = total; _missing = Math.Max(0, total - all.Count); _complete = true; _synced = DateTime.UtcNow; Version++; }
         Log.Write($"liked index: read all {all.Count} liked songs ({total} in Liked Songs)");
         Save();
     }
@@ -168,7 +171,7 @@ internal sealed class LikedIndex
             foreach (var n in o["items"]!.AsArray())
                 if ((string?)n?["u"] is { } uri)
                     items.Add(new SavedTrack(uri, (string?)n["n"] ?? "", n["a"]?.AsArray().Select(x => (string?)x ?? "").ToArray() ?? Array.Empty<string>(), (string?)n["i"]));
-            lock (_lock) { _items = items; _total = (int?)o["total"] ?? -1; _complete = (bool?)o["complete"] ?? false; }
+            lock (_lock) { _items = items; _total = (int?)o["total"] ?? -1; _complete = (bool?)o["complete"] ?? false; _missing = (int?)o["missing"] ?? 0; }
         }
         catch (Exception e) { Log.Write("liked index: could not read: " + e.Message); }
     }
@@ -181,7 +184,7 @@ internal sealed class LikedIndex
             lock (_lock)
                 o = new JsonObject
                 {
-                    ["total"] = _total, ["complete"] = _complete,
+                    ["total"] = _total, ["complete"] = _complete, ["missing"] = _missing,
                     ["items"] = new JsonArray(_items.Select(t => (JsonNode)new JsonObject
                     {
                         ["u"] = t.Uri, ["n"] = t.Name, ["a"] = new JsonArray(t.Artists.Select(a => (JsonNode)JsonValue.Create(a)!).ToArray()), ["i"] = t.Isrc,

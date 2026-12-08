@@ -12,6 +12,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.90 (2026-12-08)
+
+### Improved
+- **Better Spotify Dial**: with the Spotify account on, the dial asks Spotify's servers far less often, so it no longer runs into Spotify's request limit: nothing is asked while Spotify is paused, the liked mark is checked every 20 seconds only shortly after Spotify was in front (else every 2 minutes, for a heart set on your phone), the song lookup also brings Spotify's volume, and the volume is asked again only after 30 seconds.
+
+### Fixed
+- **Volume & Launcher**: when ESPN refuses the football scoreboard (or there is no connection), the plugin no longer asks again every second and writes a log line each time: it waits longer after each failure (up to 10 minutes) and logs the failure once.
+- **Volume & Launcher**: the log can no longer grow without end while you watch for days: at about 2 MB it moves to `plugin.old.log` and starts over.
+- **Better Spotify Dial**: Liked Songs with songs that have no link (local files, songs no longer on Spotify) no longer make the dial read the whole list again every 10 minutes.
+
 ## 1.1.89 (2026-12-07)
 
 ### Fixed

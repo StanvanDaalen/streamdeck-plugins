@@ -314,10 +314,16 @@ internal sealed class SpotifyApi
     /// </summary>
     public async Task<(string? Uri, string? LinkedFrom, string? Name)> CurrentTrackFull()
     {
-        var n = await Get("/me/player/currently-playing?market=from_token");
+        // The whole player state instead of only what plays: the same request also tells Spotify's volume, so the dial
+        // does not need a request of its own for it.
+        var n = await Get("/me/player?market=from_token");
         PlayingIsrc = (string?)n?["item"]?["external_ids"]?["isrc"];
+        PlayerVolumeSeen = (int?)n?["device"]?["volume_percent"];
         return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
     }
+
+    /// <summary>Spotify's volume as <see cref="CurrentTrackFull"/> found it last; null without an active device.</summary>
+    public int? PlayerVolumeSeen { get; private set; }
 
     /// <summary>ISRC (the recording, the same on every release of it) of what <see cref="CurrentTrackFull"/> found last.</summary>
     public string? PlayingIsrc { get; private set; }
