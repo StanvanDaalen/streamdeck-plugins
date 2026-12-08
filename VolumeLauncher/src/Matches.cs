@@ -250,6 +250,29 @@ public static class Matches
         return found.Count == 1 ? found[0] : null;
     }
 
+    /// <summary>For the score check: when the scoreboard was read, its last error, and how ESPN lists the match.</summary>
+    public static string BoardState((string Home, string Away)? match)
+    {
+        lock (BoardLock)
+        {
+            var parts = new List<string>();
+            if (_board.At == DateTime.MinValue) parts.Add("not read yet");
+            else if (_board.Games.Count == 0 && _boardLastError != null) parts.Add("never read since the plugin started");
+            else parts.Add($"read {(int)(DateTime.UtcNow - _board.At).TotalSeconds} s ago, {_board.Games.Count} matches");
+            if (_boardLastError != null)
+                parts.Add($"last error {_boardLastError} ({_boardFailures}×), next try in {Math.Max(0, (int)(_boardRetryAt - DateTime.UtcNow).TotalSeconds)} s");
+            if (match is { } m && _board.Games.Count > 0)
+            {
+                var g = _board.Games.Values.FirstOrDefault(g =>
+                    IsTeam(g.HomeNames, m.Home) && IsTeam(g.AwayNames, m.Away) || IsTeam(g.HomeNames, m.Away) && IsTeam(g.AwayNames, m.Home));
+                parts.Add(g.HomeNames == null
+                    ? $"{m.Home} v {m.Away} is not on ESPN's list of today (no score for it)"
+                    : $"ESPN: {g.HomeNames.Split('\u0001')[0]} {g.Home}-{g.Away} {g.AwayNames.Split('\u0001')[0]} ({g.State switch { "pre" => "not started", "in" => "playing", "post" => "ended", _ => g.State }})");
+            }
+            return string.Join("; ", parts);
+        }
+    }
+
     private static bool IsTeam(string espnNames, string name)
     {
         var asked = Norm(Aliases.GetValueOrDefault(name, name));

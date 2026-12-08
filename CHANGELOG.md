@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.91 (2026-12-08)
+
+### New
+- **Volume & Launcher**: **Check score** under Streaming → Football tests every step from the match on screen to its score on the dial (the settings, what the service reports, the clubs found, the connection to ESPN, a proxy or virus scanner in between, and whether ESPN lists the match) and shows where it stops. **Copy report** gives the result as text to send to whoever helps you.
+
 ## 1.1.90 (2026-12-08)
 
 ### Improved

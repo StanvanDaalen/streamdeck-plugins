@@ -77,6 +77,13 @@
   .pickitem.on { color: #fff; background: #3a5a8a; }
   ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
   .path { word-break: break-all; }
+  /* Check score: one line per step, a mark, the step in white and what was found in grey. */
+  ul.checks { list-style: none; margin: 4px 0 2px; padding: 0; font-size: 11px; line-height: 1.45; }
+  ul.checks li { display: flex; gap: 6px; margin-bottom: 2px; }
+  ul.checks .mk { flex: none; width: 12px; text-align: center; color: #7a7a7a; }
+  ul.checks .mk.ok { color: #4CC46A; } ul.checks .mk.fail { color: #E5534B; }
+  ul.checks .tx { flex: 1; color: #9a9a9a; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  ul.checks b { color: #d8d8d8; font-weight: 600; }
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   #libPanel iframe { height: 440px; }
   .side { margin-left: 6px; flex: none; }
@@ -194,6 +201,8 @@
   <div class="row"><label class="check"><input type="checkbox" id="showScore">Score</label><span class="info left" tabindex="0">i<span class="tip">A small scoreboard with both clubs and their goals (ESPN). It is shown a minute late, so a goal is not on the dial before it is on your screen.</span></span></div>
   <div class="row" id="scoreColorRow"><label class="check"><input type="checkbox" id="scoreColor">Score in app colour</label><span class="info left" tabindex="0">i<span class="tip">The goals in the colour of the service (Prime Video blue, Viaplay pink, …) instead of white.</span></span></div>
   <div class="row" id="teamColorsRow"><label class="check"><input type="checkbox" id="teamColors">Team colours</label><span class="info left" tabindex="0">i<span class="tip">Each club's name in its own colour (its official club colour, made lighter when it is too dark to read on black).</span></span></div>
+  <div class="row"><button id="checkScore">Check score</button><span class="info left" tabindex="0">i<span class="tip"><div><span>Check score</span><span>Tests each step from the match on screen to its score on the dial: the settings, what the service reports, the clubs found and the connection to ESPN. Start the match first.</span></div><div><span>Copy report</span><span>The result as text, to send to whoever helps you.</span></div></span></span></div>
+  <div class="hide" id="scoreCheckOut"><ul class="checks" id="scoreCheckList"></ul><div class="row"><button id="copyScoreCheck">Copy report</button></div></div>
   </div>
   <div class="grp">Racing</div>
   <div class="grpbody">
@@ -291,6 +300,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
     if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    if (m.payload.scoreCheck) { showScoreCheck(m.payload); return; }
     if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
   };
 }
@@ -402,6 +412,36 @@ document.querySelectorAll('.gesture').forEach(s => s.addEventListener('change', 
 $('favorite').addEventListener('change', () => send({ favorite: $('favorite').value }));
 $('favoriteCurrent').addEventListener('click', () => send({ favoriteCurrent: true }));
 $('openExtension').addEventListener('click', () => send({ openExtension: true }));
+let scoreReport = '';
+$('checkScore').addEventListener('click', () => {
+  $('checkScore').textContent = 'Checking…'; $('checkScore').disabled = true;
+  send({ checkScore: true });
+});
+function showScoreCheck(p) {
+  $('checkScore').textContent = 'Check again'; $('checkScore').disabled = false;
+  scoreReport = p.scoreReport || '';
+  const list = $('scoreCheckList');
+  list.textContent = '';
+  for (const l of p.scoreCheck) {
+    const li = document.createElement('li');
+    const mk = document.createElement('span');
+    mk.className = 'mk' + (l.ok === true ? ' ok' : l.ok === false ? ' fail' : '');
+    mk.textContent = l.ok === true ? '✓' : l.ok === false ? '✗' : '·';
+    const tx = document.createElement('span');
+    tx.className = 'tx';
+    const b = document.createElement('b');
+    b.textContent = l.label + ': ';
+    tx.append(b, l.detail);
+    li.append(mk, tx);
+    list.append(li);
+  }
+  $('scoreCheckOut').classList.remove('hide');
+}
+$('copyScoreCheck').addEventListener('click', () => {
+  const done = () => { $('copyScoreCheck').textContent = 'Copied'; setTimeout(() => $('copyScoreCheck').textContent = 'Copy report', 1500); };
+  const fallback = () => { const t = document.createElement('textarea'); t.value = scoreReport; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(scoreReport).then(done, fallback); else fallback();
+});
 $('copyExtension').addEventListener('click', () => {
   const path = $('extensionFolder').textContent;
   const done = () => { $('copyExtension').textContent = 'Copied'; setTimeout(() => $('copyExtension').textContent = 'Copy path', 1500); };

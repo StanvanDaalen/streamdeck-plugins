@@ -83,6 +83,14 @@ internal static class Program
             File.WriteAllLines(nowOut, lines);
             return 0;
         }
+        if (Arg("--score-check") is { } scoreOut)
+        {
+            // Diagnostic: the settings' "Check score" report, without Stream Deck (its own log: the plugin's stays).
+            SettingsStore.LogFile = "scorecheck.log";
+            SettingsStore.Load();
+            File.WriteAllText(scoreOut, ScoreCheck.Text(await ScoreCheck.RunAsync(), ScoreCheck.Version()));
+            return 0;
+        }
         if (Arg("--team-test") is { } teamOut)
         {
             // Diagnostic: which catalogue team each name (separated by '|') is taken for.

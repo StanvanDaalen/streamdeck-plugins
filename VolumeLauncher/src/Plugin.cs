@@ -1212,12 +1212,16 @@ internal sealed partial class Plugin
             }
             else if (had) lock (_lastMatch) _lastMatch.Remove(app);
         }
+        string sawTitle = info.Title, sawArtist = info.Artist;
         if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
             // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").
             info = System.Text.RegularExpressions.Regex.Match(score ?? "", @"^(\d+)-(\d+)$") is { Success: true } goals
                 ? info with { Title = $"{goals.Groups[1].Value} {teams.Home}", Artist = $"{goals.Groups[2].Value} {teams.Away}",
                               Scoreboard = (goals.Groups[1].Value, teams.Home, goals.Groups[2].Value, teams.Away) }
                 : info with { Title = $"{teams.Home} v {teams.Away}", Artist = score ?? "" };
+        // For "Check score" in the settings: what was read and what came of it.
+        if (sport || match != null)
+            ScoreCheck.Saw(service.Name, sawTitle, sawArtist, match, info.Scoreboard is { } sb ? $"{sb.HomeGoals}-{sb.AwayGoals}" : null);
         if (match is { } m && Matches.TryGet(m.Home, m.Away) is { } badges)
             info = info with { Cover = badges.Cover, Backdrop = badges.Backdrop, BackdropDim = badges.BackdropDim, MatchArt = true };
         // Motorsport: the flag of the race weekend's country.
@@ -1741,6 +1745,25 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
+        if (p["checkScore"] != null)
+        {
+            var lines = await ScoreCheck.RunAsync();
+            var report = ScoreCheck.Text(lines, ScoreCheck.Version());
+            SettingsStore.Log("score check:\n" + report);
+            await SendAsync(new JsonObject
+            {
+                ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
+                ["payload"] = new JsonObject
+                {
+                    ["scoreCheck"] = new JsonArray(lines.Select(l => (JsonNode)new JsonObject
+                    {
+                        ["ok"] = l.Ok, ["label"] = l.Label, ["detail"] = l.Detail,
+                    }).ToArray()),
+                    ["scoreReport"] = report,
+                },
+            });
+            return;
+        }
         if (p["lookPreview"] is JsonObject draft)
         {
             await SendAsync(new JsonObject
