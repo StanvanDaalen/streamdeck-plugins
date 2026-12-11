@@ -269,14 +269,14 @@
       "key": "likedRing",
       "type": "pixmap",
       "rect": [
-        9,
-        9,
-        46,
-        46
+        12,
+        12,
+        40,
+        40
       ],
       "value": "imgs/liked-ring.svg",
       "opacity": 0,
-      "zOrder": 9
+      "zOrder": 14
     },
     {
       "key": "likedDot",

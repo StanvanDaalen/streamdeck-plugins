@@ -305,7 +305,7 @@ const GREEN = '#1DB954';
 const COVER = '<rect x="8" y="3" width="14" height="14" rx="2" fill="#6a6a6a"/>';
 const CHECK = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GREEN}"/><path d="M${cx - r * .45} ${cy + r * .02}l${r * .3} ${r * .3} ${r * .55}-${r * .6}" fill="none" stroke="#000" stroke-width="${r * .28}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const LIKED = {
-  ring: `<svg viewBox="0 0 30 20">${COVER}<rect x="6.5" y="1.5" width="17" height="17" rx="3" fill="none" stroke="${GREEN}" stroke-width="1.6"/></svg>`,
+  ring: `<svg viewBox="0 0 30 20">${COVER}<rect x="8.8" y="3.8" width="12.4" height="12.4" rx="1.4" fill="none" stroke="${GREEN}" stroke-width="1.6"/></svg>`,
   badge: `<svg viewBox="0 0 30 20">${COVER}<circle cx="21.5" cy="4.5" r="4.6" fill="#2d2d2d"/>${CHECK(21.5, 4.5, 3.8)}</svg>`,
   dot: `<svg viewBox="0 0 30 20">${COVER}<circle cx="18.6" cy="6.4" r="2.1" fill="${GREEN}"/></svg>`,
   check: `<svg viewBox="0 0 30 20">${CHECK(8, 10, 4)}<rect x="14" y="8.8" width="12" height="2.5" rx="1.2" fill="#9a9a9a"/></svg>`,
@@ -315,13 +315,16 @@ const LIKED = {
 };
 // The small logo in white: only then can Liked turn it green.
 const whiteLogo = d => !!d.accentLogo && !d.accentLogoColor;
+// Picture with the color ring: a frame around the picture would look like the color ring, so the liked song gets the badge.
+const ringClash = d => d.look === 'picture' && d.ring !== 'off';
+const keepRing = d => { if (ringClash(d) && d.likedMark === 'ring') d.likedMark = 'badge'; };
 const keepLiked = d => { if (d.likedMark === 'logo' && !whiteLogo(d)) d.likedMark = 'badge'; };
 const LOOK_SCHEMA = [
   { title: 'Style', tip: 'Picture: the cover across the whole screen. Player: like the official Spotify dial, the cover small at the left.', rows: [
-    { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']] } ] },
-  { title: 'Color', tip: 'How you tell this dial apart from your other media dials. Color ring: a line on the edge in Spotify green; faint while Spotify is closed. App indicator: the play button, timeline and logo in Spotify green. Liked mark: how a song in your Liked Songs shows (needs the Spotify login); Ring around the cover or picture, not together with the color ring (then the Badge, a green heart); Dot: on the corner or after the title; Check: before the artist.', rows: [
+    { key: 'look', label: 'Style', type: 'seg', options: [['picture', 'Picture'], ['player', 'Player']], set: keepRing } ] },
+  { title: 'Color', tip: 'How you tell this dial apart from your other media dials. Color ring: a line on the edge in Spotify green; faint while Spotify is closed. App indicator: the play button, timeline and logo in Spotify green. Liked mark: how a song in your Liked Songs shows (needs the Spotify login); Ring: a green edge on the cover, or around the picture; in Picture not together with the color ring (then the Badge, a green check); Dot: on the corner or after the title; Check: before the artist.', rows: [
     { key: 'ring', label: 'Color ring', type: 'check', text: 'Ring around the dial in Spotify green', on: 'app', off: 'off',
-      set: d => { if (d.ring !== 'off' && d.likedMark === 'ring') d.likedMark = 'badge'; } },
+      set: keepRing },
     { label: 'App indicator', type: 'icons', items: [
       { key: 'accentPlay', title: 'Play button in Spotify green', svg: LookWindow.icon.play(GREEN) },
       { key: 'accentTimeline', title: 'Timeline in Spotify green', svg: LookWindow.icon.timeline(GREEN) },
@@ -331,15 +334,15 @@ const LOOK_SCHEMA = [
       { key: 'accentLogoColor', title: 'Small Spotify logo in green', svg: LookWindow.icon.spotify(GREEN, '#000'),
         get: d => !!d.accentLogo && !!d.accentLogoColor, flip: d => { const on = d.accentLogo && d.accentLogoColor; d.accentLogo = !on; d.accentLogoColor = !on; keepLiked(d); } } ] },
     { key: 'likedMark', label: 'Liked mark', type: 'seg', options: [
-      ['ring', 'Ring around the cover', LIKED.ring], ['badge', 'Green check on the cover', LIKED.badge], ['dot', 'Green dot on the cover', LIKED.dot],
+      ['ring', 'Green edge on the cover', LIKED.ring], ['badge', 'Green check on the cover', LIKED.badge], ['dot', 'Green dot on the cover', LIKED.dot],
       ['check', 'Check before the artist', LIKED.check], ['artist', 'Artist in green', LIKED.artist], ['logo', 'The small white logo turns green', LIKED.logo], ['off', 'None', LIKED.off]],
-      disabled: d => [...(d.ring !== 'off' ? ['ring'] : []), ...(whiteLogo(d) ? [] : ['logo'])] } ] },
+      disabled: d => [...(ringClash(d) ? ['ring'] : []), ...(whiteLogo(d) ? [] : ['logo'])] } ] },
   { title: 'Size', tip: 'Panel: inside the panel of your touch strip background, which shows around it. Full: the whole screen, black where the dial draws nothing.', rows: [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
 function lookSettings() {
   return { look: value('look'), accentPlay: indicator('accentPlay'), accentTimeline: indicator('accentTimeline'), accentLogo: indicator('accentLogo'),
-           accentLogoColor: !!settings.accentLogoColor, ring: value('ring'), likedMark: value('ring') !== 'off' && value('likedMark') === 'ring' ? 'badge' : value('likedMark'), size: dialSize };
+           accentLogoColor: !!settings.accentLogoColor, ring: value('ring'), likedMark: value('look') === 'picture' && value('ring') !== 'off' && value('likedMark') === 'ring' ? 'badge' : value('likedMark'), size: dialSize };
 }
 LookWindow.setup({
   button: $('editLook'), keys: LOOK_KEYS_EDITED, schema: LOOK_SCHEMA,

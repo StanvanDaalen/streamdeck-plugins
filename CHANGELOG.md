@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.93 (2026-12-11)
+
+### Improved
+- **Better Spotify Dial**: in the Player style the green ring for a liked song now lies on the edge of the cover instead of around it, so it no longer runs into the color ring at the top, and it now also works with the color ring on. Only the Picture style still switches to the green check then, since its liked frame runs along the same edge as the color ring.
+
 ## 1.1.92 (2026-12-08)
 
 ### Fixed

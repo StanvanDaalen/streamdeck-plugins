@@ -720,8 +720,8 @@ internal sealed partial class Plugin
         if (DialSize.Text(look, "ring") is { } ring)
         {
             c.Settings["ring"] = ring;
-            // The color ring and a Liked ring don't go together: the badge then.
-            if (ring != "off" && Str(c, "likedMark") == "ring") c.Settings["likedMark"] = "badge";
+            // Picture: the color ring and a Liked frame don't go together, the badge then. Player keeps its ring around the cover.
+            if (ring != "off" && Look(c) == "picture" && Str(c, "likedMark") == "ring") c.Settings["likedMark"] = "badge";
         }
         foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
             if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
@@ -1044,7 +1044,7 @@ internal sealed partial class Plugin
 
     /// <summary>
     /// How a liked song shows (Look → Liked mark), in both styles:
-    /// ring: Player a green ring around the cover, Picture a green frame around the picture (the panel's shape in
+    /// ring: Player a green edge on the cover (on it, not around it: clear of the color ring), Picture a green frame around the picture (the panel's shape in
     /// Size Panel, the screen's edge in Full); badge and dot: Player on the cover's top corner, Picture after the
     /// title (the small Spotify logo sits after the artist, the shorter line); check before the artist;
     /// artist in green; or nothing.
@@ -1058,8 +1058,9 @@ internal sealed partial class Plugin
     {
         var mark = Str(c, "likedMark");
         if (mark is not ("badge" or "ring" or "dot" or "check" or "artist" or "logo" or "off")) mark = "ring";
-        // With the color ring on, a ring says "this is Spotify", not "liked": the liked song gets the badge (a green check) then.
-        if (mark == "ring" && RingColor(c) != null) mark = "badge";
+        // Picture with the color ring on: a frame along the edge says "this is Spotify", not "liked", so the liked song
+        // gets the badge (a green check). Player's ring sits around the small cover, apart from the color ring: it stays.
+        if (mark == "ring" && look == "picture" && RingColor(c) != null) mark = "badge";
         const string textKey = "artist";
         double textOpacity = look == "picture" ? 0.75 : 0.7;
         var text = items.TryGetValue(textKey, out var t) ? (string?)t["value"] ?? "" : "";
