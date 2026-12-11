@@ -39,6 +39,17 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 - The extension does not run on YouTube (YouTube reports enough itself, and its own next/previous must stay).
 - **Fullscreen**: F (YouTube's own key). **To test**: from the dial with YouTube in a background tab.
 
+### TikTok (`tiktok.com`)
+- TikTok tells Windows nothing, so Chrome passes on the tab's title: the collection or feed ("Collectie PC gemaakt
+  door …", "For You"), never the video. Without the extension the dial still knows TikTok from the tab's address.
+- **Works** (extension 1.6.0): the video that plays (TikTok loads the next one ahead, paused) and the nearest box around
+  it that holds no other video: caption from `[data-e2e="video-desc"]` without hashtags (title), maker from the
+  `/@name` link in that box (artist, `@name`), its cover picture; album `TikTok` so the plugin knows the service.
+  Checked on the For You feed and a video's own page (logged out); a collection's player is assumed to use the same
+  boxes. **To test**: a collection while logged in.
+- **Next / previous**: TikTok's own arrows (`feed-navigation-next` / `-prev`), else the arrow keys.
+- Shown as it comes, like YouTube: no episode split, picture lookup or score.
+
 ### Netflix (`netflix.com`)
 - **Works**: the extension reads Netflix's own player data (series, episode, `S1:E3`, still); next episode from its
   episode list when no button shows; previous via Netflix's player (a direct time change is refused).

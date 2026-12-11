@@ -52,6 +52,9 @@ public sealed record MediaInfo(
 
     /// <summary>The media session's app id ("Chrome.UserData.Profile10"): which browser profile plays it.</summary>
     public string? Source { get; init; }
+
+    /// <summary>The album as reported; the Chrome extension puts the service's name here for TikTok.</summary>
+    public string? Album { get; init; }
 }
 
 /// <summary>
@@ -205,7 +208,7 @@ public static class MediaControl
             else position = TimeSpan.Zero;
 
             return new MediaInfo(title, artist, playing, position, duration, art.Cover, art.Backdrop, art.BackdropDim,
-                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled) { Guide = guide, Source = session.SourceAppUserModelId };
+                playback.Controls.IsPreviousEnabled, playback.Controls.IsNextEnabled, playback.Controls.IsPlaybackPositionEnabled) { Guide = guide, Source = session.SourceAppUserModelId, Album = album };
         }
         catch (Exception e) { SettingsStore.Log("media info: " + e.Message); return null; }
     }

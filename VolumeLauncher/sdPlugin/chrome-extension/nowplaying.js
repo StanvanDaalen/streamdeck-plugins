@@ -225,6 +225,51 @@
     return { title: session ? `${event} - ${session}` : event, artist: '', exact: true };
   }
 
+  // ---------- TikTok: tells Windows nothing, so Chrome passes on the tab's title ("Collection PC by …", "For You").
+  // Every video in a feed or collection sits in its own box with its caption and maker; the box of the video that
+  // plays gives the caption (title) and the maker's @name (artist), with "TikTok" as album so the plugin knows the service.
+  const TIKTOK = /(^|\.)tiktok\.com$/.test(host);
+  const tiktokVideo = () => {
+    const all = [...document.querySelectorAll('video')];
+    // TikTok loads the next video ahead (paused, a split second in): the one that plays is the one you watch.
+    return all.find(v => !v.paused && v.currentTime > 0) || all.find(v => !v.paused) || all.find(v => v.currentTime > 0);
+  };
+  const DESC = '[data-e2e="video-desc"], [data-e2e="browse-video-desc"], [data-e2e$="-video-desc"]';
+  const AUTHOR = '[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e$="author-uniqueid"], [data-e2e$="-username"]';
+
+  function tiktok(video) {
+    // The nearest box around the video that holds a caption, but no other video (so never the next video's caption).
+    let box = null;
+    for (let el = video.parentElement, i = 0; el && el !== document.body && i < 14; el = el.parentElement, i++) {
+      if (el.querySelectorAll('video').length > 1) break;
+      if (el.querySelector(DESC) || el.querySelector('a[href^="/@"]')) { box = el; if (el.querySelector(DESC)) break; }
+    }
+    // A video's own page (also the big player that opens from a collection): one video, its caption anywhere on the page.
+    const page = location.pathname.match(/^\/@([^/]+)\/(?:video|photo)\/\d+/);
+    const scope = box || (page ? document : null);
+    if (!scope) return null;
+    const descEl = scope.querySelector(DESC) || (page ? document.querySelector(DESC) : null);
+    // The caption without its hashtags and mentions, unless that leaves nothing.
+    const full = clean(descEl?.textContent);
+    const caption = clean(full.replace(/(^|\s)[#@][^\s#@]+/g, ' ')) || full;
+    let maker = clean(scope.querySelector(AUTHOR)?.textContent);
+    if (!maker) {
+      const link = [...scope.querySelectorAll('a[href^="/@"]')].map(a => a.getAttribute('href').match(/^\/@([^/?#]+)/)?.[1]).find(Boolean);
+      // The address only when the video has no box of its own: scrolling on a video's page keeps its address.
+      maker = (box ? link : '') || (page ? decodeURIComponent(page[1]) : '') || '';
+    }
+    maker = maker.replace(/^@/, '');
+    if (!caption && !maker) return null;
+    // The video's cover: its poster, else the first picture in its box that is not someone's avatar.
+    const cover = video.poster || [...(box || document).querySelectorAll('img')].map(i => i.src).find(s => s && !/avt|avatar/i.test(s)) || null;
+    return {
+      title: (caption.length < 140 ? caption : caption.slice(0, 137).trim() + '…') || (maker ? `@${maker}` : 'TikTok'),
+      artist: caption && maker ? `@${maker}` : '',
+      album: 'TikTok',
+      picture: cover,
+    };
+  }
+
   // Schema.org data some sites put in the page (TV episode, movie, sports event).
   function fromJsonLd() {
     for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -265,6 +310,7 @@
     if (host.endsWith('ziggogo.tv')) { const live = ziggo(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('disneyplus.com')) { const seen = disney(video); if (seen) return seen; }
+    if (TIKTOK) return tiktok(video); // never the page's title: that names the collection or feed, not the video
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
     if (host === 'f1tv.formula1.com') {
@@ -284,7 +330,7 @@
 
   async function update() {
     if (!('mediaSession' in navigator)) return;
-    const video = [...document.querySelectorAll('video')].find(v => v.currentTime > 0 || !v.paused);
+    const video = TIKTOK ? tiktokVideo() : [...document.querySelectorAll('video')].find(v => v.currentTime > 0 || !v.paused);
     if (!video) { shown = ''; return; }
     // Other sites keep their own report when it is good enough; motorsport is always combined (see below).
     // Ziggo GO reports only its own name ("Ziggo GO"), with its logo: never enough.
@@ -397,8 +443,21 @@
     } catch { return null; }
   }
 
+  // TikTok: next and previous are the next and previous video, with its own arrows (feed and big player).
+  function tiktokStep(forward) {
+    const sel = forward
+      ? '[data-e2e="feed-navigation-next"], [data-e2e="arrow-right"], [data-e2e="browse-arrow-right"]'
+      : '[data-e2e="feed-navigation-prev"], [data-e2e="arrow-left"], [data-e2e="browse-arrow-left"]';
+    const el = [...document.querySelectorAll(sel)].find(visible);
+    if (el) { el.click(); return true; }
+    const key = forward ? 'ArrowDown' : 'ArrowUp';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
+    return true;
+  }
+
   let busy = false;
   async function next() {
+    if (TIKTOK) { tiktokStep(true); return; }
     if (busy) return;
     busy = true;
     try {
@@ -418,6 +477,7 @@
   }
 
   function previous() {
+    if (TIKTOK) { tiktokStep(false); return; }
     const video = playing();
     if (!video) return;
     const nf = host.endsWith('netflix.com') && netflixPlayer();
@@ -589,5 +649,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.5.2'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.6.0'; // to check which version runs in a tab
 })();

@@ -23,6 +23,7 @@ public static class ServiceLogos
     private static readonly Dictionary<string, Source> Sources = new()
     {
         ["youtube"] = new(Favicon("youtube.com"), Pick.Red),
+        ["tiktok"] = new(Favicon("www.tiktok.com", 256), Pick.Light),
         ["netflix"] = new(Favicon("netflix.com"), Pick.Red),
         ["hbomax"] = new(Favicon("hbomax.com"), Pick.Light),
         // The mountain with its ring of stars, without the word mark below.

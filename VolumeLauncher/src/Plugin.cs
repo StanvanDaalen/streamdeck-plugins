@@ -1157,7 +1157,7 @@ internal sealed partial class Plugin
         // A browser that reports only the service's name ("Netflix", "(3) Disney+") is a sign the Chrome extension is
         // not loaded in that browser profile; anything else playing clears the sign.
         if (StreamingServices.IsBrowser(app))
-            ChromeExtension.Report(service != StreamingServices.YouTube && !service.Motorsport && info.Artist.Length == 0
+            ChromeExtension.Report(!service.VideoSite && !service.Motorsport && info.Artist.Length == 0
                 && service.TitleNames.Any(n => n.Equals(StreamingServices.WithoutCount(info.Title), StringComparison.OrdinalIgnoreCase)), info.Source);
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
         // The episode's original name instead of the service's translation (Disney+ in Dutch: "Stagiaire in de
@@ -1167,7 +1167,7 @@ internal sealed partial class Plugin
             info = info with { Title = original };
         // Football: both clubs' badges, once both names are known clubs (until then the service's own picture), and
         // the score below the clubs ("1-0", or the kick-off time before it starts).
-        bool sport = !service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt && info.Season == null;
+        bool sport = !service.Motorsport && !service.VideoSite && G.EpisodeArt && info.Season == null;
         var match = sport ? Matches.Parse(info.Title, info.Artist, info.RawTitle) : null;
         // The site may report no match name at all (Prime Video's player menus), while its tab does: "Chelsea v Liverpool kijken".
         bool fromTab = false;
@@ -1191,7 +1191,7 @@ internal sealed partial class Plugin
         // Extra time, injury time, penalties: a TV guide (Ziggo GO, Odido) already names the next programme at the match's
         // planned end ("VriendenLoterij Eretribune", S8 E38). While ESPN still has that match live, it stays on the dial.
         if (match is { } seen) { lock (_lastMatch) _lastMatch[app] = (service.Id, seen.Home, seen.Away); }
-        else if (!service.Motorsport && service != StreamingServices.YouTube && G.EpisodeArt)
+        else if (!service.Motorsport && !service.VideoSite && G.EpisodeArt)
         {
             (string Service, string Home, string Away) last;
             bool had;
@@ -1228,7 +1228,7 @@ internal sealed partial class Plugin
         else if (service.Motorsport && G.EpisodeArt && G.RaceFlag && info.Country is { } country && Flags.TryGet(country) is { } flag)
             info = info with { Cover = flag.Cover, Backdrop = flag.Backdrop, BackdropDim = flag.BackdropDim };
         // No picture from the service (Paramount+, …): the episode's still from TVmaze.
-        else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && service != StreamingServices.YouTube
+        else if (info.Cover == null && !service.Motorsport && G.EpisodeArt && !service.VideoSite
             && EpisodeArt.TryGet(info.Artist, info.Season, info.Episode, info.Title) is { } still)
             info = info with { Cover = still.Cover, Backdrop = still.Backdrop, BackdropDim = still.BackdropDim };
         return info;

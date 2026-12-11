@@ -15,6 +15,12 @@ public sealed record StreamingService(string Id, string Name, string? Color, str
     /// as one) means no timeline, never live.
     /// </summary>
     public bool NeverLive => Id is "disney" or "appletv";
+
+    /// <summary>
+    /// YouTube and TikTok: a video and its channel or maker, never an episode, a series or a match, so their text is
+    /// shown as it comes and no episode picture or score is looked up.
+    /// </summary>
+    public bool VideoSite => Id is "youtube" or "tiktok";
 }
 
 /// <summary>
@@ -29,6 +35,7 @@ public static class StreamingServices
     public static readonly StreamingService[] All =
     {
         new("youtube", "YouTube", "#FF0033", new[] { "YouTube" }, Array.Empty<string>()),
+        new("tiktok", "TikTok", "#FE2C55", new[] { "TikTok" }, new[] { "tiktok" }),
         new("netflix", "Netflix", "#E50914", new[] { "Netflix" }, new[] { "netflix" }),
         new("hbomax", "HBO Max", "#2F5BFF", new[] { "HBO Max", "Max" }, new[] { "hbomax", "max" }),
         new("paramount", "Paramount+", "#0064FF", new[] { "Paramount+", "Paramount Plus" }, new[] { "paramountplus", "paramount" }),
@@ -53,7 +60,7 @@ public static class StreamingServices
     // The services' web addresses, for tabs whose title does not name the service (Prime Video: "Chelsea v Liverpool kijken").
     private static readonly (Regex Host, string Id)[] Hosts =
     {
-        (new(@"(^|\.)youtube\.com|(^|\.)youtu\.be"), "youtube"), (new(@"(^|\.)netflix\.com"), "netflix"),
+        (new(@"(^|\.)youtube\.com|(^|\.)youtu\.be"), "youtube"), (new(@"(^|\.)tiktok\.com"), "tiktok"), (new(@"(^|\.)netflix\.com"), "netflix"),
         (new(@"(^|\.)(hbomax|max)\.com"), "hbomax"), (new(@"(^|\.)paramountplus\.com"), "paramount"),
         (new(@"(^|\.)viaplay\.\w+"), "viaplay"), (new(@"(^|\.)videoland\.com"), "videoland"),
         (new(@"(^|\.)skyshowtime\.com"), "skyshowtime"), (new(@"(^|\.)disneyplus\.com"), "disney"),
@@ -110,6 +117,7 @@ public static class StreamingServices
         return (playing != null ? InText(playing) : null)
             ?? (playingTab != null ? InText(playingTab) : null)
             ?? byUrl
+            ?? (m.Album is { Length: > 0 } album ? InText(album) : null) // the Chrome extension names TikTok here
             ?? Signed(m.Title) ?? Signed(m.Artist)
             ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
             ?? anyUrl
@@ -130,7 +138,7 @@ public static class StreamingServices
     /// </summary>
     public static MediaInfo FromTab(string app, MediaInfo m, StreamingService s, string? playingTab = null)
     {
-        if (!IsBrowser(app) || s == YouTube || s.Motorsport || m.Artist.Length > 0) return m;
+        if (!IsBrowser(app) || s.VideoSite || s.Motorsport || m.Artist.Length > 0) return m;
         var reported = m.Title.Trim();
         if (reported.Length < 2 || Regex.IsMatch(reported, Code, RegexOptions.IgnoreCase)) return m;
         var tab = WindowControl.WindowTitles(app).Append(playingTab ?? "")
@@ -161,11 +169,11 @@ public static class StreamingServices
     /// <summary>
     /// The episode on top and the series below. The service's own name and "Watch" are removed from both, and a title
     /// like "Series Season 1 Episode 8: Episode" is split in two; the season and episode numbers are kept for the
-    /// episode picture. Returns the media unchanged for YouTube.
+    /// episode picture. Returns the media unchanged for YouTube and TikTok.
     /// </summary>
     public static MediaInfo Tidy(MediaInfo m, StreamingService s)
     {
-        if (s == YouTube) return m;
+        if (s.VideoSite) return m;
         if (s.Motorsport) return Race(m, s);
         string title = Strip(m.Title, s), artist = Strip(m.Artist, s);
         if (artist.Equals(title, StringComparison.OrdinalIgnoreCase)) artist = "";
