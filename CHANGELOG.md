@@ -7,11 +7,15 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
-- **Volume & Launcher**: App Volume recognises TikTok in a browser, with TikTok's colour and logo instead of YouTube's. With the Chrome extension (version 1.6.0, click **Reload** on it in `chrome://extensions`) the dial shows the video that plays, its caption on top and the maker's @name below, instead of only the collection or feed you are in; next and previous go to the next and previous video.
 
 ### Improved
 
 ### Fixed
+
+## 1.1.94 (2026-12-11)
+
+### New
+- **Volume & Launcher**: App Volume recognises TikTok in a browser, with TikTok's colour and logo instead of YouTube's. With the Chrome extension (version 1.6.0, click **Reload** on it in `chrome://extensions`) the dial shows the video that plays, its caption on top and the maker's @name below, instead of only the collection or feed you are in; next and previous go to the next and previous video.
 
 ## 1.1.93 (2026-12-11)
 
