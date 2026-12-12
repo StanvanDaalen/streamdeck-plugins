@@ -441,8 +441,9 @@ internal static partial class Program
             ["percent"] = new JsonObject { ["value"] = volume == null ? "—" : $"{volume}%", ["color"] = on && !muted ? "#FFFFFF" : "#8C8C8C" },
             // PlayStation blue, like Spotify green / YouTube red on the media dials; grey when off or muted.
             ["progress"] = new JsonObject { ["value"] = volume ?? 0, ["bar_fill_c"] = on && !muted && Bool(c, "accentBar", true) && !discordShown ? kind.Color : "#FFFFFF", ["opacity"] = muted ? 0.3 : on ? 1 : 0.4 },
-            // Look → Color ring: a line in the console's color on the edge of the panel or screen; faint while the console is off.
-            ["ring"] = new JsonObject { ["value"] = GameVolume.PanelArt.Ring(GameVolume.PanelArt.RingColor(Str(c, "ring", "app"), kind.Color), panel, on ? 1f : 0.4f) },
+            // Look → Color ring: a line in the console's color on the edge of the panel or screen; faint while the console is
+            // off, a little stronger over the black Open OBS screen.
+            ["ring"] = new JsonObject { ["value"] = GameVolume.PanelArt.Ring(GameVolume.PanelArt.RingColor(Str(c, "ring", "app"), kind.Color), panel, on ? 1f : closed ? 0.7f : 0.4f) },
             // Look → Size: Panel (default) cuts the cover to the touch-strip background's rounded panel.
             ["overlay"] = new JsonObject
             {
