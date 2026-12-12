@@ -82,11 +82,12 @@ internal static class PictureArt
             g.Clear(Color.FromArgb(0x10, 0x10, 0x10));
             using var logo = SoftIcon(icon, 200, 0.85f);
             var drawn = Drawn(logo);
-            // What shows of the logo fits a box from the top of the name's letters (y 30 in the picture, well clear of
-            // the color ring of the Panel size at y 16) to 20 px above the volume bar, at most 150 wide, its right side
-            // level with the end of the bar.
-            float scale = Math.Min(1f, Math.Min(116f / drawn.Height, 150f / drawn.Width));
-            float x = 372 - drawn.Right * scale, y = 30 - drawn.Top * scale;
+            // What shows of the logo fits a square box with the same room above it (to the inside of the Panel's color
+            // ring, y 19 in the picture), below it (to the volume bar, y 166) and at its right (to the ring, x 385), and
+            // is centred in it. The name of this look ends at x 244, so it never runs into the logo.
+            const float room = 18, boxTop = 19 + room, boxRight = 385 - room, box = 166 - room - boxTop;
+            float scale = Math.Min(box / drawn.Height, box / drawn.Width);
+            float x = boxRight - box / 2 - (drawn.Left + drawn.Width / 2f) * scale, y = boxTop + box / 2 - (drawn.Top + drawn.Height / 2f) * scale;
             if (glow is { } color)
                 DrawGlow(g, color, new PointF(x + (drawn.Left + drawn.Width / 2f) * scale, y + (drawn.Top + drawn.Height / 2f) * scale), 190, true, level);
             g.DrawImage(logo, x, y, logo.Width * scale, logo.Height * scale);

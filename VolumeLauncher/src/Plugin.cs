@@ -410,14 +410,15 @@ internal sealed partial class Plugin
     private async Task RenderGame(Ctx c)
     {
         bool picture = GameStyle(c) == "picture";
-        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
+        var game = DialGame(c);
+        var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
+        // A closed game in Picture: a narrower name, so a long one fades out before the large logo at the right.
+        var layout = !picture ? "layouts/app-player.json" : fixedGame != null ? "layouts/game-closed.json" : "layouts/app-picture.json";
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
-        var game = DialGame(c);
-        var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
         Art art;
         RunningGame? closed = null;
         string name, status;
