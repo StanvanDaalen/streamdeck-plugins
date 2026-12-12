@@ -87,5 +87,28 @@ internal static partial class Program
         return total == 0 ? 0 : 2;
     }
 
+    /// <summary>"--tilesample out.png a.png b.png [full]": two calls in the Logo backdrop look with these two pictures, as the dial sends it.</summary>
+    private static int TileSample(string path, string a, string b, bool full)
+    {
+        ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        var pics = new[] { new Bitmap(new MemoryStream(File.ReadAllBytes(a))), new Bitmap(new MemoryStream(File.ReadAllBytes(b))) };
+        var people = new List<DiscordMember> { new("p0", "Jer", null, 100, false, false, false) };
+        var c = new Ctx { Id = "x", Action = "x", Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["lobbyStyle"] = "backdrop", ["size"] = full ? "full" : "panel", ["sizeAt"] = "9999999999999" } };
+        using var dial = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(dial))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.Transparent);
+            var rows = new List<ListRow> { new("Het Grote Wiet Schuurtje", null, people, Picture: pics[0]), new("Algemeen", null, null, Picture: pics[1]) };
+            CallList(g, c, rows, 0, null, "", tiles: true);
+        }
+        var url = Png(c, dial);
+        File.WriteAllBytes(path, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+        return 0;
+    }
+
     [ThreadStatic] private static Graphics? _g;
 }

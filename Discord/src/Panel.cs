@@ -159,6 +159,9 @@ internal static partial class Program
         g.ResetTransform();
         g.ScaleTransform(k, k);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        // On the same pixel grid as the tiles (drawn with HighQuality): with the default grid the ring sat half a pixel
+        // right of and below them, leaving a dark seam on the right and bottom and the picture showing at the top left.
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         float radius = TileRadius(c);
         var list = tiles ?? new List<(RectangleF, bool)> { (RingRect(c), true) };
         // Just the line, no glow: 2 px on the edge (its outer side a hair past it, so nothing of the picture shows outside).
