@@ -1,0 +1,7 @@
+{
+  "id": "gv-game-list",
+  "items": [
+    { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
+  ]
+}

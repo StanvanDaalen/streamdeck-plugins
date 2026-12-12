@@ -4,7 +4,8 @@ using Microsoft.Win32;
 
 namespace GameVolume;
 
-public sealed record GameEntry(string Id, string Name, string? InstallDir, string? SteamAppId, string? ExactExe = null, string? IconExe = null);
+/// <param name="Edition">Which version of a game that is installed more than once (Minecraft: Lunar Client, Java, Bedrock), shown next to its name.</param>
+public sealed record GameEntry(string Id, string Name, string? InstallDir, string? SteamAppId, string? ExactExe = null, string? IconExe = null, string? Edition = null);
 
 public sealed class RunningGame
 {
@@ -27,7 +28,21 @@ public sealed class GameLibrary
     };
 
     public static readonly GameEntry Minecraft = new("lunar:minecraft", "Minecraft", null, null, null,
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Lunar Client", "Lunar Client.exe"));
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Lunar Client", "Lunar Client.exe"), "Lunar Client");
+
+    /// <summary>Minecraft Java through Microsoft's own Minecraft Launcher (the "normal" Minecraft next to Lunar Client).</summary>
+    public static readonly GameEntry MinecraftJava = new("mc:java", "Minecraft", null, null, null, FindMinecraftLauncher(), "Java");
+
+    private static string? FindMinecraftLauncher()
+    {
+        foreach (var path in new[]
+        {
+            @"C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Minecraft Launcher", "MinecraftLauncher.exe"),
+        })
+            if (File.Exists(path)) return path;
+        return null;
+    }
 
     private List<GameEntry> _entries = new();
     public IReadOnlyList<GameEntry> Entries => _entries;
@@ -40,6 +55,7 @@ public sealed class GameLibrary
         try { LoadEpic(list); } catch (Exception e) { SettingsStore.Log("epic: " + e.Message); }
         try { LoadXbox(list); } catch (Exception e) { SettingsStore.Log("xbox: " + e.Message); }
         list.Add(Minecraft);
+        if (MinecraftJava.IconExe != null) list.Add(MinecraftJava);
         foreach (var c in SettingsStore.Current.CustomGames)
             list.Add(new GameEntry("custom:" + c.Exe.ToLowerInvariant(), c.Name, null, null, c.Exe));
         _entries = list;
@@ -141,7 +157,9 @@ public sealed class GameLibrary
         {
             var name = Path.GetFileName(d);
             if (name.Equals("GameSave", StringComparison.OrdinalIgnoreCase) || name.Contains("Launcher", StringComparison.OrdinalIgnoreCase)) continue;
-            list.Add(new GameEntry("xbox:" + name.ToLowerInvariant(), CleanName(name), WithSlash(d), null));
+            // Minecraft for Windows is the Bedrock edition, next to Java and Lunar Client.
+            var edition = name.Equals("Minecraft for Windows", StringComparison.OrdinalIgnoreCase) ? "Bedrock" : null;
+            list.Add(new GameEntry("xbox:" + name.ToLowerInvariant(), CleanName(name), WithSlash(d), null, Edition: edition));
         }
     }
 
@@ -157,10 +175,12 @@ public sealed class GameLibrary
         var file = Path.GetFileNameWithoutExtension(path);
         if (file.Equals("java", StringComparison.OrdinalIgnoreCase) || file.Equals("javaw", StringComparison.OrdinalIgnoreCase))
         {
-            var isMc = path.Contains(@"\.lunarclient\", StringComparison.OrdinalIgnoreCase)
-                       || title.StartsWith("Minecraft", StringComparison.OrdinalIgnoreCase)
-                       || title.StartsWith("Lunar Client", StringComparison.OrdinalIgnoreCase);
-            return isMc ? Minecraft : null;
+            if (path.Contains(@"\.lunarclient\", StringComparison.OrdinalIgnoreCase) || title.StartsWith("Lunar Client", StringComparison.OrdinalIgnoreCase))
+                return Minecraft;
+            // Plain Minecraft Java (window "Minecraft 1.21.11"): its own entry when the Minecraft Launcher is installed.
+            if (title.StartsWith("Minecraft", StringComparison.OrdinalIgnoreCase))
+                return _entries.Contains(MinecraftJava) ? MinecraftJava : Minecraft;
+            return null;
         }
 
         var exact = _entries.FirstOrDefault(e => e.ExactExe != null && e.ExactExe.Equals(path, StringComparison.OrdinalIgnoreCase));

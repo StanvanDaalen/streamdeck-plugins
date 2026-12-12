@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Choose games</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 14px 16px 10px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; }
+  main { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px 12px; }
+  section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: baseline; gap: 6px; height: 18px; margin-bottom: 6px; }
+  h2 { margin: 0; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .head small { color: #7a7a7a; font-size: 11px; }
+  .head button.link { margin-left: auto; background: none; border: 0; padding: 0; color: #9a9a9a; font: 11px "Segoe UI", sans-serif; cursor: pointer; }
+  .head button.link:hover { color: #fff; }
+  .box { flex: 1; min-height: 0; overflow-y: auto; background: #262626; border: 1px solid #3f3f3f; border-radius: 6px; padding: 4px; }
+  input[type=search] { margin-bottom: 6px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 4px; padding: 5px 8px; font: inherit; outline: none; }
+  input[type=search]:focus { border-color: #6a6a6a; }
+  .ico { flex: none; width: 22px; height: 22px; border-radius: 5px; background: #3a3a3a; object-fit: cover; }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Your games: a click on a row ticks it; ticked rows are bright with their place on the dial. */
+  .game { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 5px; cursor: pointer; color: #b8b8b8; }
+  .game:hover { background: #313131; color: #fff; }
+  .game .box2 { flex: none; width: 16px; height: 16px; border: 1px solid #5a5a5a; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: #1e1e1e; }
+  .game.on { color: #fff; }
+  .game.on .box2 { background: #e6e6e6; border-color: #e6e6e6; }
+  /* On the dial: in order; drag a row, or use the buttons that show on hover. */
+  .pick { display: flex; align-items: center; gap: 9px; padding: 5px 6px 5px 4px; border-radius: 5px; background: #2f2f2f; margin-bottom: 3px; cursor: grab; }
+  .pick:hover { background: #363636; }
+  .pick.drag { opacity: .35; }
+  .pick.over { box-shadow: inset 0 2px 0 #e6e6e6; }
+  /* Drag handle: two columns of three dots, evenly spaced. */
+  .pick .grip { flex: none; width: 8px; height: 14px; margin: 0 2px 0 4px; background: radial-gradient(circle, #6e6e6e 1.2px, transparent 1.5px) 0 0 / 4px 5px; }
+  .pick:hover .grip { background-image: radial-gradient(circle, #a0a0a0 1.2px, transparent 1.5px); }
+  .pick .num { flex: none; width: 14px; color: #7a7a7a; font-size: 11px; text-align: right; }
+  .pick .name { color: #f0f0f0; }
+  /* The buttons only take room on hover, so a long name has the whole row otherwise. */
+  .pick .tools { display: none; gap: 3px; }
+  .pick:hover .tools { display: flex; }
+  button.icon { flex: none; width: 22px; height: 20px; padding: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; font: inherit; }
+  button.icon:hover { background: #4a4a4a; }
+  button.icon:disabled { opacity: .3; cursor: default; }
+  .box::-webkit-scrollbar { width: 8px; }
+  .box::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 4px; border: 2px solid #262626; }
+  .box::-webkit-scrollbar-track { background: transparent; }
+  .empty { padding: 14px 12px; color: #8a8a8a; font-size: 11px; line-height: 1.5; }
+  .empty b { color: #c8c8c8; font-weight: 600; }
+  footer { display: flex; justify-content: flex-end; padding: 0 16px 14px; }
+  footer button { background: #e6e6e6; color: #1e1e1e; border: 0; border-radius: 4px; padding: 6px 18px; font: 600 12px "Segoe UI", sans-serif; cursor: pointer; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Choose games</h1>
+    <p>Tick the games for the dial's list. Drag them on the right to set their order on the dial.</p>
+  </header>
+  <main>
+    <section>
+      <div class="head"><h2>Your games</h2><small id="total"></small></div>
+      <input type="search" id="find" placeholder="Find a game" autocomplete="off">
+      <div class="box" id="games"></div>
+    </section>
+    <section>
+      <div class="head"><h2>On the dial</h2><small id="count"></small><button class="link" id="clear">Clear</button></div>
+      <div class="box" id="picked"></div>
+    </section>
+  </main>
+  <footer><button id="done">Done</button></footer>
+<script>
+// The settings panel that opened this window does the talking with the plugin (see gamesApi in pi.html).
+const api = window.opener && window.opener.gamesApi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nameOf = g => g.customName || g.name;
+let dragFrom = -1;
+
+function icon(icons, id) {
+  return icons[id] ? `<img class="ico" src="${icons[id]}" alt="">` : '<span class="ico"></span>';
+}
+
+function render() {
+  if (!api) { $('games').innerHTML = '<div class="empty">Open this from the Game Volume dial\'s settings.</div>'; return; }
+  const s = api.state(), list = s.list, icons = s.icons || {}, lib = s.library.filter(g => !g.hidden);
+  const q = $('find').value.trim().toLowerCase();
+  const sorted = lib.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  $('total').textContent = `· ${lib.length}`;
+  $('games').innerHTML = sorted.filter(g => !q || nameOf(g).toLowerCase().includes(q)).map(g => {
+    const at = list.indexOf(g.id);
+    return `<div class="game${at >= 0 ? ' on' : ''}" data-id="${esc(g.id)}" title="${at >= 0 ? 'Click to take it off the dial' : 'Click to put it on the dial'}">`
+      + `<span class="box2">${at >= 0 ? at + 1 : ''}</span>${icon(icons, g.id)}<span class="name">${esc(nameOf(g))}</span></div>`;
+  }).join('') || '<div class="empty">No games found.</div>';
+  $('games').querySelectorAll('.game').forEach(row => row.addEventListener('click', () => {
+    const now = api.state().list.slice(), id = row.dataset.id;
+    api.set(now.includes(id) ? now.filter(x => x !== id) : now.concat([id]));
+  }));
+
+  $('count').textContent = list.length ? `· ${list.length}` : '';
+  $('clear').style.visibility = list.length ? 'visible' : 'hidden';
+  const byId = id => s.library.find(g => g.id === id);
+  $('picked').innerHTML = list.length ? list.map((id, i) =>
+    `<div class="pick" draggable="true" data-i="${i}"><span class="grip"></span><span class="num">${i + 1}</span>${icon(icons, id)}`
+    + `<span class="name">${esc(byId(id) ? nameOf(byId(id)) : id)}</span><span class="tools">`
+    + `<button class="icon" data-move="${i}" data-by="-1" title="Move up"${i ? '' : ' disabled'}>↑</button>`
+    + `<button class="icon" data-move="${i}" data-by="1" title="Move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button>`
+    + `<button class="icon" data-del="${i}" title="Take off the dial">✕</button></span></div>`).join('')
+    : '<div class="empty"><b>No games ticked.</b><br>The dial lists all your games, the last played first. Tick games on the left to make your own list.</div>';
+  $('picked').querySelectorAll('button[data-move]').forEach(b => b.addEventListener('click', () => {
+    const l = list.slice(), i = +b.dataset.move, j = i + +b.dataset.by;
+    [l[i], l[j]] = [l[j], l[i]];
+    api.set(l);
+  }));
+  $('picked').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
+    const l = list.slice(); l.splice(+b.dataset.del, 1); api.set(l);
+  }));
+  // Drag a game onto another to put it in that place.
+  $('picked').querySelectorAll('.pick').forEach(row => {
+    row.addEventListener('dragstart', e => { dragFrom = +row.dataset.i; row.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+    row.addEventListener('dragend', () => { dragFrom = -1; render(); });
+    row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('over'); });
+    row.addEventListener('dragleave', () => row.classList.remove('over'));
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const to = +row.dataset.i;
+      if (dragFrom < 0 || dragFrom === to) return;
+      const l = list.slice(), [moved] = l.splice(dragFrom, 1);
+      l.splice(to, 0, moved);
+      dragFrom = -1;
+      api.set(l);
+    });
+  });
+}
+
+// The panel calls this whenever the plugin sends something new (also when the icons arrive).
+window.refresh = () => { if (dragFrom >= 0) return; const f = document.activeElement; render(); if (f && f.id === 'find') $('find').focus(); };
+$('find').addEventListener('input', render);
+$('clear').addEventListener('click', () => api && api.set([]));
+$('done').addEventListener('click', () => window.close());
+render();
+</script>
+</body>
+</html>

@@ -23,6 +23,11 @@ internal sealed class Ctx
     public int Clicks;
     /// <summary>Game Volume with My games: which game of the list the dial offers while none of them runs.</summary>
     public int GamePick;
+    /// <summary>Game Volume's list of games (GameShelf.cs): shown now, the game being started and until when, and where the chosen row is.</summary>
+    public bool ShelfShown;
+    public string? ShelfStarting;
+    public DateTime ShelfStartUntil;
+    public float ShelfBandTop, ShelfBandBottom;
     /// <summary>Which dial this is (0 = left), for the Look previews on that part of the touch strip background.</summary>
     public int Column;
     /// <summary>Only for a Look preview: the situation it shows (what plays, or that the app is closed).</summary>
@@ -280,7 +285,7 @@ internal sealed partial class Plugin
     /// Version 4 made Picture the System Volume dial's default style (SystemStyle); a System dial set up before keeps the
     /// style it had (Player, or Picture when Playing was Picture).
     /// </summary>
-    private const int SettingsVersion = 4;
+    private const int SettingsVersion = 5;
 
     private static bool UpgradeSettings(Ctx c)
     {
@@ -306,6 +311,8 @@ internal sealed partial class Plugin
         }
         if (c.Settings.Count > 0 && version < 4 && c.Action == SystemAction && c.Settings["systemStyle"] == null)
             c.Settings["systemStyle"] = Str(c, "mediaStyle", "player") == "background" ? "picture" : "player";
+        // v5: a new Game Volume dial lists your games while none runs; one from before keeps its No game screen.
+        if (c.Settings.Count > 0 && version < 5 && c.Action == GameAction) c.Settings[NoGameKey] ??= "controller";
         c.Settings["v"] = SettingsVersion;
         return true;
     }
@@ -413,14 +420,14 @@ internal sealed partial class Plugin
         var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
         Art art;
         string name, status;
-        if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = "Playing"; }
+        if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = PlayingStatus(game); }
         else if (fixedGame != null)
         {
             art = _art.ForGame(new RunningGame
             {
                 Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
             });
-            name = DisplayName(fixedGame); status = "Not running";
+            name = DisplayName(fixedGame); status = fixedGame.Edition is { } ed ? $"{ShortEdition(ed)} · Not running" : "Not running";
             // My games: which one of the list the dial offers, e.g. "Not running · 2/3".
             if (GameList(c) is { Count: > 1 } list) status += $" · {list.IndexOf(fixedGame) + 1}/{list.Count}";
         }
@@ -730,6 +737,10 @@ internal sealed partial class Plugin
         bool gameChanged = found?.Entry.Id != _game?.Entry.Id;
         if (gameChanged)
         {
+            // When each game was last played, for the list of games on Game Volume (GameShelf.cs).
+            if (_game != null) G.LastPlayed[_game.Entry.Id] = DateTime.Now;
+            if (found != null) G.LastPlayed[found.Entry.Id] = DateTime.Now;
+            SettingsStore.MarkDirty();
             _appliedSessions.Clear();
             SettingsStore.Log("game: " + (found?.Entry.Name ?? "(none)"));
         }
@@ -757,7 +768,7 @@ internal sealed partial class Plugin
         if (SettingsStore.SaveIfDirty())
         {
             // Names or images changed in a settings panel
-            _art.Clear();
+            _art.Clear(); _smallIcons.Clear();
             foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
             await _launcher.Redraw();
         }
@@ -849,7 +860,7 @@ internal sealed partial class Plugin
         c.HoldFired = false;
         c.HoldTimer?.Cancel();
         var hold = Gesture(c, "holdAction");
-        if (hold == "none") return;
+        if (hold == "none" || ShelfMode(c)) return;
 
         var cts = c.HoldTimer = new CancellationTokenSource();
         if (hold == "close")
@@ -878,6 +889,14 @@ internal sealed partial class Plugin
 
     private async Task OnClick(Ctx c)
     {
+        if (ShelfMode(c))
+        {
+            c.ClickTimer?.Cancel();
+            c.ClickTimer = null;
+            c.Clicks = 0;
+            await ShelfStart(c);
+            return;
+        }
         if (AppClosed(c))
         {
             c.ClickTimer?.Cancel();
@@ -1288,6 +1307,7 @@ internal sealed partial class Plugin
         if (id.StartsWith("steam:")) return "steam://rungameid/" + id[6..];
         if (id.StartsWith("epic:")) return $"com.epicgames.launcher://apps/{id[5..]}?action=launch&silent=true";
         if (id == GameLibrary.Minecraft.Id) return GameLibrary.Minecraft.IconExe;
+        if (id == GameLibrary.MinecraftJava.Id) return GameLibrary.MinecraftJava.IconExe;
         return exe;
     }
 
@@ -1421,7 +1441,8 @@ internal sealed partial class Plugin
                 break;
             case "touchTap":
                 // The screen has its own gestures, or ("dial", the default) does what pressing the dial does.
-                if (payload?["hold"]?.GetValue<bool>() == true)
+                if (ShelfMode(ctx)) { if (payload?["hold"]?.GetValue<bool>() != true) await ShelfTap(ctx, payload); }
+                else if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
                 else if (await SystemSplitTap(ctx, payload)) { }
                 else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
@@ -1464,6 +1485,7 @@ internal sealed partial class Plugin
         }
 
         if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
+        if (ShelfMode(c)) { await ShelfTurn(c, ticks); return; }
 
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
         {
@@ -1617,7 +1639,8 @@ internal sealed partial class Plugin
                     appColor = _art.ForExe("app:" + app.ToLowerInvariant(), exe)?.Accent;
                 }
             }
-            else if (c.Action == GameAction && DialGame(c) is { } game) appColor = _art.ForGame(game).Accent;
+            // Game Volume: the game's own color while it runs, white while no game runs.
+            else if (c.Action == GameAction) appColor = DialGame(c) is { } game ? _art.ForGame(game).Accent : "#FFFFFF";
         }
         return (PanelArt.RingColor(setting, appColor), !IsSystem(c) && AppClosed(c) ? 0.4f : 1f);
     }
@@ -1630,6 +1653,8 @@ internal sealed partial class Plugin
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
         if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
+        if (ShelfMode(c)) { await RenderShelf(c); return; }
+        c.ShelfShown = false;
         if (c.Action == GameAction && GameStyle(c) != "classic") { await RenderGame(c); return; }
         string title, value;
         int bar;
@@ -1745,6 +1770,7 @@ internal sealed partial class Plugin
     private async Task OnPiMessage(Ctx c, JsonObject p)
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
+        if (p["gameIcons"] != null) { await SendGameIcons(c); return; }
         if (p["checkScore"] != null)
         {
             var lines = await ScoreCheck.RunAsync();
@@ -1792,7 +1818,7 @@ internal sealed partial class Plugin
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c, p["look"] as JsonObject)); perAction = true; break;
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
-                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -1889,7 +1915,8 @@ internal sealed partial class Plugin
             var o = G.Overrides.GetValueOrDefault(e.Id);
             library.Add(new JsonObject
             {
-                ["id"] = e.Id, ["name"] = e.Name,
+                // A game installed more than once says which one: "Minecraft (Lunar Client)".
+                ["id"] = e.Id, ["name"] = e.Edition == null ? e.Name : $"{e.Name} ({e.Edition})",
                 ["customName"] = o?.Name ?? "", ["customImage"] = o?.Image ?? "",
                 ["hidden"] = G.HiddenGames.Contains(e.Id),
                 ["exe"] = e.ExactExe,
@@ -1924,6 +1951,7 @@ internal sealed partial class Plugin
                 ["favorite"] = FavoriteKey(c) is { } fav && G.Favorites.TryGetValue(fav, out var favValue) ? (int)Math.Round(favValue * 100) : null,
                 ["gameId"] = Str(c, "gameId", ""),
                 ["gameList"] = Str(c, "gameList", ""),
+                ["noGame"] = Str(c, NoGameKey, "list"),
                 ["favoriteFor"] = c.Action == GameAction ? (DialGame(c) is { } dialGame ? DisplayName(dialGame) : FixedEntry(c) is { } fixedGame ? DisplayName(fixedGame) : null) : (Str(c, "app", "") is { Length: > 0 } dialApp ? AppName(dialApp, _knownAppExe.GetValueOrDefault(dialApp) ?? G.AppExes.GetValueOrDefault(dialApp)) : null),
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),

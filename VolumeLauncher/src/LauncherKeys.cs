@@ -184,6 +184,7 @@ internal sealed class LauncherKeys
         if (e.Id.StartsWith("steam:")) return "steam://rungameid/" + e.Id[6..];
         if (e.Id.StartsWith("epic:")) return $"com.epicgames.launcher://apps/{e.Id[5..]}?action=launch&silent=true";
         if (e.Id == GameLibrary.Minecraft.Id) return GameLibrary.Minecraft.IconExe;
+        if (e.Id == GameLibrary.MinecraftJava.Id) return GameLibrary.MinecraftJava.IconExe;
         return KnownExe(e);
     }
 

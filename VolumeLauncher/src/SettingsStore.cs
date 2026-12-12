@@ -67,6 +67,8 @@ public sealed class GlobalSettings
     /// <summary>Volume (0-1) per App Volume app, also set while the app plays nothing; new audio of the app starts at it.</summary>
     public Dictionary<string, float> AppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? LastGameId { get; set; }
+    /// <summary>When each game (by id) was last played: started or closed. Orders the list of games on Game Volume.</summary>
+    public Dictionary<string, DateTime> LastPlayed { get; set; } = new();
     public string? LastGameExe { get; set; }
     /// <summary>Spotify's normal volume from the old "Lower Spotify while gaming" option; restored once, then cleared.</summary>
     public float? DuckRestore { get; set; }

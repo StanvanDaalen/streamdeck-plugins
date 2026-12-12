@@ -16,6 +16,10 @@
   .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .fieldbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; text-align: left; cursor: pointer; }
+  .fieldbtn:hover { background: #474747; }
+  .fieldbtn span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fieldbtn .chev { flex: none; color: #9a9a9a; font-size: 14px; line-height: 1; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
   .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
@@ -93,18 +97,15 @@
   /* The look is set in the Look window; the old rows stay hidden. */
   body.appLook .lookOpt { display: none !important; }
   /* Game Volume, My games: the list in the user's order, with up / down / remove per game. */
-  .listrow .num { flex: 0 0 96px; padding-left: 12px; box-sizing: border-box; color: #9a9a9a; }
-  .listrow .gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d8d8d8; }
-  .listrow button { padding: 1px 6px; margin-left: 4px; }
-  .listrow button:disabled { opacity: .35; cursor: default; }
 </style>
 </head>
 <body>
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
-  <div id="gameRow" class="row hide"><label for="gameId">Game<span class="info" tabindex="0">i<span class="tip"><div><span>Current game</span><span>The game that is open right now</span></div><div><span>My games</span><span>Your own list, in your order: the dial follows the first one that runs. When none runs it shows one to start: Next game in my list (a tap on the screen) steps through them, Minimize / open starts it</span></div><div><span>A game</span><span>Always that game, also while another one runs</span></div></span></span></label><select id="gameId"></select></div>
+  <div id="gameRow" class="row hide"><label for="gameId">Game<span class="info" tabindex="0">i<span class="tip"><div><span>Current game</span><span>The game that is open right now</span></div><div><span>My games</span><span>Your own list, in your order: the dial follows the first one that runs</span></div><div><span>A game</span><span>Always that game, also while another one runs</span></div></span></span></label><select id="gameId"></select></div>
+  <div id="noGameRow" class="row hide"><span class="lbl">No game<span class="info" tabindex="0">i<span class="tip"><div><span>List</span><span>While no game runs: your games to start. Turn to choose, click or tap to start; tap the row above or below to move there</span></div><div><span>Controller</span><span>A controller and "No game"</span></div><div><span>Games</span><span>The games below, in your order; with none chosen, all your games with the last played first</span></div></span></span></span><div class="seg" data-group="noGame">
+    <button value="list">List</button><button value="controller">Controller</button></div></div>
   <div id="gameListBox" class="hide">
-  <div id="gameListItems"></div>
-  <div class="row sub"><label for="gameAdd">Add a game</label><select id="gameAdd"></select></div>
+  <div class="row"><span class="lbl">Games<span class="info" tabindex="0">i<span class="tip"><div><span>All games</span><span>Every game in your library, the last played first</span></div><div><span>Your own</span><span>Click to tick games and put them in your order</span></div></span></span></span><button type="button" class="fieldbtn" id="chooseGames"><span id="gamesSummary">All games</span><span class="chev">›</span></button></div>
   </div>
   <div id="appRow" class="row"><span class="lbl">App</span><div class="picker"><button type="button" class="pickbtn" id="appBtn">Choose an app…</button>
     <div class="picklist hide" id="appList"><input id="appSearch" placeholder="Search apps" autocomplete="off"><div class="pickitems" id="appItems"></div></div></div></div>
@@ -301,6 +302,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     if (m.event !== 'sendToPropertyInspector') return;
     if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
     if (m.payload.scoreCheck) { showScoreCheck(m.payload); return; }
+    if (m.payload.gameIcons) { window.gameIcons = m.payload.gameIcons; if (window.gamesWindow && !window.gamesWindow.closed && window.gamesWindow.refresh) window.gamesWindow.refresh(); return; }
     if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
   };
 }
@@ -309,6 +311,7 @@ function apply(p) {
   LookWindow.settings(p);
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
+  if ($('gameId').options.length) gameRows();
   for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
   scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
@@ -486,7 +489,15 @@ $('appItems').addEventListener('click', e => {
   send({ app: appValue });
 });
 
-$('gameId').addEventListener('change', () => { $('gameListBox').classList.toggle('hide', $('gameId').value !== '@list'); send({ gameId: $('gameId').value }); });
+$('gameId').addEventListener('change', () => { gameRows(); send({ gameId: $('gameId').value }); });
+document.querySelectorAll('.seg[data-group="noGame"] button').forEach(b => b.addEventListener('click', gameRows));
+
+/** No game (List | Controller) only without one fixed game; the list of games with My games, or with Current game and List. */
+function gameRows() {
+  const id = $('gameId').value, list = document.querySelector('.seg[data-group="noGame"] button.on')?.value !== 'controller';
+  $('noGameRow').classList.toggle('hide', window.isAppDial || !(id === '' || id === '@list'));
+  $('gameListBox').classList.toggle('hide', window.isAppDial || !(id === '@list' || id === '' && list));
+}
 
 // ---------- My games: the dial's own list of games, in your order ----------
 let gameList = [], gameLib = [];
@@ -494,24 +505,24 @@ function gameName(id) { const g = gameLib.find(x => x.id === id); return g ? (g.
 function showGameList(library) {
   gameLib = library;
   gameList = gameList.filter(id => gameLib.some(g => g.id === id));
-  $('gameListBox').classList.toggle('hide', $('gameId').value !== '@list');
-  $('gameListItems').innerHTML = gameList.length
-    ? gameList.map((id, i) => `<div class="row listrow" data-i="${i}"><span class="num">${i + 1}</span><span class="gname" title="${esc(gameName(id))}">${esc(gameName(id))}</span>`
-      + `<button data-move="-1" title="Move up"${i === 0 ? ' disabled' : ''}>&#9650;</button><button data-move="1" title="Move down"${i === gameList.length - 1 ? ' disabled' : ''}>&#9660;</button>`
-      + `<button data-remove title="Remove from the list">&#10005;</button></div>`).join('')
-    : '<div class="row sub"><span class="lbl"></span><span class="muted">No games yet: the dial works like Current game.</span></div>';
-  const rest = gameLib.filter(g => !g.hidden && !gameList.includes(g.id));
-  $('gameAdd').innerHTML = '<option value="">Choose a game…</option>' + rest.map(g => `<option value="${esc(g.id)}">${esc(g.customName || g.name)}</option>`).join('');
+  gameRows();
+  // One line: how many games, with their names in the tooltip. The window (games.html) shows and orders them all.
+  const btn = $('chooseGames');
+  $('gamesSummary').textContent = gameList.length ? `${gameList.length} game${gameList.length === 1 ? '' : 's'}` + ($('gameId').value === '@list' ? '' : ' in your order')
+    : $('gameId').value === '@list' ? 'None: works like Current game' : 'All games';
+  btn.title = gameList.map((id, i) => `${i + 1}. ${gameName(id)}`).join('\n');
+  if (window.gamesWindow && !window.gamesWindow.closed && window.gamesWindow.refresh) window.gamesWindow.refresh();
 }
 function saveGameList() { showGameList(gameLib); send({ gameList: gameList.join('|') }); }
-$('gameAdd').addEventListener('change', () => { if ($('gameAdd').value) { gameList.push($('gameAdd').value); saveGameList(); } });
-$('gameListItems').addEventListener('click', e => {
-  const b = e.target.closest('button'), row = e.target.closest('.listrow');
-  if (!b || !row) return;
-  const i = +row.dataset.i;
-  if (b.hasAttribute('data-remove')) gameList.splice(i, 1);
-  else { const j = i + +b.dataset.move; if (j < 0 || j >= gameList.length) return; [gameList[i], gameList[j]] = [gameList[j], gameList[i]]; }
-  saveGameList();
+// The window to choose and order the games in (games.html) works through gamesApi.
+window.gamesApi = {
+  state: () => ({ list: gameList.slice(), library: gameLib, icons: window.gameIcons || {} }),
+  set: l => { gameList = l.slice(); saveGameList(); },
+};
+$('chooseGames').addEventListener('click', () => {
+  if (window.gamesWindow && !window.gamesWindow.closed) { window.gamesWindow.focus(); return; }
+  window.gamesWindow = window.open('games.html', 'chooseGames', 'width=680,height=560');
+  send({ gameIcons: true });
 });
 
 $('editId').addEventListener('change', () => { selected = $('editId').value; showGame(); });
