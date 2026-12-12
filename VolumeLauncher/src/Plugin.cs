@@ -419,17 +419,19 @@ internal sealed partial class Plugin
         var game = DialGame(c);
         var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
         Art art;
+        RunningGame? closed = null;
         string name, status;
         if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = PlayingStatus(game); }
         else if (fixedGame != null)
         {
-            art = _art.ForGame(new RunningGame
+            closed = new RunningGame
             {
                 Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
-            });
-            name = DisplayName(fixedGame); status = fixedGame.Edition is { } ed ? $"{ShortEdition(ed)} · Not running" : "Not running";
-            // My games: which one of the list the dial offers, e.g. "Not running · 2/3".
-            if (GameList(c) is { Count: > 1 } list) status += $" · {list.IndexOf(fixedGame) + 1}/{list.Count}";
+            };
+            art = _art.ForGame(closed);
+            // Closed: just the name and the large logo; the edition shows in the logo. My games still says which one, "2/3".
+            name = DisplayName(fixedGame);
+            status = GameList(c) is { Count: > 1 } list ? $"{list.IndexOf(fixedGame) + 1}/{list.Count}" : "";
         }
         else { art = _art.NoGame; name = "No game"; status = "Start a game"; }
         if (game != null || fixedGame != null)
@@ -453,7 +455,8 @@ internal sealed partial class Plugin
             ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
-            ["percent"] = new() { ["value"] = !audio ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
+            // Closed game in Picture: no "—", that spot is under the large logo.
+            ["percent"] = new() { ["value"] = !audio ? (picture && closed != null ? "" : "—") : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
             ["progress"] = new() { ["value"] = volume, ["bar_fill_c"] = barColor, ["opacity"] = !audio ? 0.4 : muted ? 0.3 : picture ? 1 : 0.8 },
         };
         if (picture)
@@ -462,7 +465,8 @@ internal sealed partial class Plugin
             var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), game != null || fixedGame != null ? HtmlColor(art.Accent) : null);
             var backdrop = game == null && fixedGame == null
                 ? PictureArt.Backdrop("game|none", _art.ControllerWhite, null, glow, false)
-                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
+                : closed != null ? PictureArt.Emblem("game|" + art.Id, _art.LargeIcon(closed), glow)
+                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, false);
             items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
         }
         else items["base"] = Base(c);

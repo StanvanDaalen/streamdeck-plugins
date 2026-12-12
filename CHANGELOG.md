@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **Volume & Launcher**: Game Volume (Picture look) while its game is closed shows the game's logo large and whole at the right, its top level with the name and its right side with the end of the volume bar, instead of a faint, cut-off icon. A light logo on a dark square (like Lunar Client's) loses the square and fades softly into the glow, so no hard line shows where the icon ended. The line under the name (*Lunar · Not running*) and the *—* for the volume are gone; with several games in the list only *2/3* remains.
 
 ### Fixed
 

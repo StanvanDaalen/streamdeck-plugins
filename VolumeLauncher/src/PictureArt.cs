@@ -67,6 +67,106 @@ internal static class PictureArt
         return url;
     }
 
+    /// <summary>
+    /// Game Volume while its game is closed: the game's logo large and clear at the right, its top level with the name
+    /// and its right side level with the end of the volume bar, in a glow behind it. An icon on a dark square (like
+    /// Lunar Client's) shows only its light drawing, fading softly into the glow; any other logo shows whole and sharp.
+    /// </summary>
+    public static string Emblem(string key, Bitmap icon, Color? glow, float level = 1f)
+    {
+        var id = $"emblem|{key}|{glow?.ToArgb()}|{level}";
+        lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
+        using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+        using (var g = ArtworkService.HighQuality(bmp))
+        {
+            g.Clear(Color.FromArgb(0x10, 0x10, 0x10));
+            using var logo = SoftIcon(icon, 200, 0.85f);
+            var drawn = Drawn(logo);
+            // What shows of the logo fits a box from the name's top (y 20 in the picture) to 26 px above the volume bar,
+            // at most 150 wide, its right side level with the end of the bar.
+            float scale = Math.Min(1f, Math.Min(120f / drawn.Height, 150f / drawn.Width));
+            float x = 372 - drawn.Right * scale, y = 20 - drawn.Top * scale;
+            if (glow is { } color)
+                DrawGlow(g, color, new PointF(x + (drawn.Left + drawn.Width / 2f) * scale, y + (drawn.Top + drawn.Height / 2f) * scale), 190, true, level);
+            g.DrawImage(logo, x, y, logo.Width * scale, logo.Height * scale);
+            using (var left = new LinearGradientBrush(new Rectangle(0, 0, 260, 200),
+                       Color.FromArgb(200, 0x10, 0x10, 0x10), Color.FromArgb(0, 0x10, 0x10, 0x10), 0f))
+                g.FillRectangle(left, 0, 0, 260, 200);
+            using (var bottom = new LinearGradientBrush(new Rectangle(0, 96, 400, 104), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(170, 0, 0, 0), 90f))
+                g.FillRectangle(bottom, 0, 97, 400, 103);
+        }
+        var url = ArtworkService.DataUrl(bmp);
+        lock (Cache)
+        {
+            if (Cache.Count > 64) Cache.Clear();
+            Cache[id] = url;
+        }
+        return url;
+    }
+
+    /// <summary>
+    /// The icon at <paramref name="size"/> px and <paramref name="opacity"/>, whole and sharp. Only when its border is
+    /// dark (a light drawing on a dark square, like Lunar Client) the dark parts become see-through and the drawing
+    /// fades out towards the edges, so only the drawing shows and no hard line where the square ends.
+    /// </summary>
+    private static Bitmap SoftIcon(Bitmap icon, int size, float opacity)
+    {
+        var dst = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = ArtworkService.HighQuality(dst)) g.DrawImage(icon, 0, 0, size, size);
+        var rect = new Rectangle(0, 0, size, size);
+        var data = dst.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+        var px = new int[size * size];
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+
+        static float Lum(int c) => (0.30f * ((c >> 16) & 255) + 0.59f * ((c >> 8) & 255) + 0.11f * (c & 255)) / 255f;
+        // Is the icon a drawing on a dark square? Look at the opaque pixels a little inside its edge.
+        float dark = 0; int seen = 0, m = size / 8;
+        for (int i = m; i < size - m; i++)
+            foreach (var c in new[] { px[m * size + i], px[(size - 1 - m) * size + i], px[i * size + m], px[i * size + size - 1 - m] })
+                if ((c >>> 24) > 128) { dark += Lum(c) < 0.15f ? 1 : 0; seen++; }
+        bool key = seen > 0 && dark / seen > 0.8f;
+        float half = size / 2f;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            int c = px[y * size + x];
+            float a = (c >>> 24) / 255f;
+            if (a <= 0) continue;
+            float dx = Math.Abs(x + 0.5f - half) / half, dy = Math.Abs(y + 0.5f - half) / half;
+            a *= opacity;
+            // Only on a dark square: its dark parts go, and what is left fades out towards the edges.
+            if (key) a *= Smooth(0.10f, 0.45f, Lum(c)) * (1f - Smooth(0.55f, 1f, MathF.Sqrt(dx * dx + dy * dy) / 1.25f));
+            px[y * size + x] = ((int)(a * 255) << 24) | (c & 0xFFFFFF);
+        }
+        System.Runtime.InteropServices.Marshal.Copy(px, 0, data.Scan0, px.Length);
+        dst.UnlockBits(data);
+        return dst;
+    }
+
+    private static float Smooth(float from, float to, float x)
+    {
+        float t = Math.Clamp((x - from) / (to - from), 0f, 1f);
+        return t * t * (3 - 2 * t);
+    }
+
+    /// <summary>Where a picture actually has something drawn (more than faint), so it can be lined up by what you see.</summary>
+    private static Rectangle Drawn(Bitmap b)
+    {
+        int minX = b.Width, minY = b.Height, maxX = -1, maxY = -1;
+        var data = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var px = new int[b.Width * b.Height];
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+        b.UnlockBits(data);
+        for (int y = 0; y < b.Height; y++)
+        for (int x = 0; x < b.Width; x++)
+            if ((px[y * b.Width + x] >>> 24) > 40)
+            {
+                if (x < minX) minX = x; if (x > maxX) maxX = x;
+                if (y < minY) minY = y; if (y > maxY) maxY = y;
+            }
+        return maxX < 0 ? new Rectangle(0, 0, b.Width, b.Height) : Rectangle.FromLTRB(minX, minY, maxX + 1, maxY + 1);
+    }
+
     /// <summary>A soft round glow around <paramref name="center"/>; a stronger level is brighter and wider.</summary>
     private static void DrawGlow(Graphics g, Color color, PointF center, float radius, bool dim, float level)
     {

@@ -64,6 +64,27 @@ public sealed class ArtworkService
         return a;
     }
 
+    private readonly Dictionary<string, Bitmap> _large = new();
+
+    /// <summary>
+    /// The game's icon at 192 px (its own image if you picked one), for the large logo on Game Volume while the game is
+    /// closed; the 96 px <see cref="Art.KeyIcon"/> turns blurry at that size.
+    /// </summary>
+    public Bitmap LargeIcon(RunningGame g)
+    {
+        if (_large.TryGetValue(g.Entry.Id, out var hit)) return hit;
+        Bitmap icon;
+        var img = SettingsStore.Current.Overrides.GetValueOrDefault(g.Entry.Id)?.Image;
+        try
+        {
+            if (!string.IsNullOrEmpty(img) && File.Exists(img)) { using var custom = LoadImageFile(img); icon = Cover(custom, 192, 192); }
+            else icon = LoadIcon(g.Entry.IconExe ?? g.ExePath, 192);
+        }
+        catch (Exception e) { SettingsStore.Log("large icon: " + e.Message); icon = new Bitmap(ForGame(g).KeyIcon, 192, 192); }
+        _large[g.Entry.Id] = icon;
+        return icon;
+    }
+
     public Art? ForFile(string path)
     {
         try
@@ -346,18 +367,18 @@ public sealed class ArtworkService
         return $"#{(int)Math.Min(R, 255):X2}{(int)Math.Min(G, 255):X2}{(int)Math.Min(B, 255):X2}";
     }
 
-    private static Bitmap LoadIcon(string? path)
+    private static Bitmap LoadIcon(string? path, int size = 96)
     {
         try
         {
             if (path != null && File.Exists(path))
             {
                 using var raw = ShellImage(path, 256);
-                if (raw != null) return TrimAndFit(raw, 96);
+                if (raw != null) return TrimAndFit(raw, size);
             }
         }
         catch (Exception e) { SettingsStore.Log("icon: " + e.Message); }
-        return Glyphs.Controller(96, Color.White);
+        return Glyphs.Controller(size, Color.White);
     }
 
     /// <summary>Crops the transparent padding Windows adds around small icons in a jumbo slot.</summary>
