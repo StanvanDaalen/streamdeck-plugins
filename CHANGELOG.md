@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: a click (or tap) on Game Volume starts its game while that game is closed, like App Volume does with a closed app; it says *Starting…* for a moment. The other gestures work as before.
 
 ### Fixed
+- **Console for OBS**: the *Open OBS* screen (while OBS is closed) now has the color ring too, like the other dials; the screen covered it.
 
 ## 1.1.96 (2026-12-12)
 
