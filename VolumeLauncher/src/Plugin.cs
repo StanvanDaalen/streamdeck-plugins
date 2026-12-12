@@ -412,28 +412,16 @@ internal sealed partial class Plugin
         bool picture = GameStyle(c) == "picture";
         var game = DialGame(c);
         var fixedGame = game == null && c.Preview == null ? FixedEntry(c) : null;
-        // A closed game in Picture: a narrower name, so a long one fades out before the large logo at the right.
-        var layout = !picture ? "layouts/app-player.json" : fixedGame != null ? "layouts/game-closed.json" : "layouts/app-picture.json";
+        if (fixedGame != null) { await RenderGameClosed(c, fixedGame); return; }
+        var layout = picture ? "layouts/app-picture.json" : "layouts/app-player.json";
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
         }
         Art art;
-        RunningGame? closed = null;
         string name, status;
         if (game != null) { art = _art.ForGame(game); name = DisplayName(game); status = PlayingStatus(game); }
-        else if (fixedGame != null)
-        {
-            closed = new RunningGame
-            {
-                Entry = fixedGame, Window = IntPtr.Zero, ExePath = fixedGame.ExactExe ?? GameLibrary.GuessExe(fixedGame), Pids = new(), Started = DateTime.Now,
-            };
-            art = _art.ForGame(closed);
-            // Closed: just the name and the large logo; the edition shows in the logo. My games still says which one, "2/3".
-            name = DisplayName(fixedGame);
-            status = GameList(c) is { Count: > 1 } list ? $"{list.IndexOf(fixedGame) + 1}/{list.Count}" : "";
-        }
         else { art = _art.NoGame; name = "No game"; status = "Start a game"; }
         if (game != null || fixedGame != null)
             if (Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
@@ -456,8 +444,7 @@ internal sealed partial class Plugin
             ["name"] = new() { ["value"] = name, ["color"] = game != null ? Standard : "#9A9A9A" },
             ["status"] = new() { ["value"] = status },
             ["volumeIcon"] = new() { ["value"] = Icons.Volume(volume, muted), ["opacity"] = audio ? 1 : 0.4 },
-            // Closed game in Picture: no "—", that spot is under the large logo.
-            ["percent"] = new() { ["value"] = !audio ? (picture && closed != null ? "" : "—") : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
+            ["percent"] = new() { ["value"] = !audio ? "—" : muted ? "Mute" : $"{volume}%", ["color"] = audio && !muted ? Standard : "#8C8C8C" },
             ["progress"] = new() { ["value"] = volume, ["bar_fill_c"] = barColor, ["opacity"] = !audio ? 0.4 : muted ? 0.3 : picture ? 1 : 0.8 },
         };
         if (picture)
@@ -466,8 +453,7 @@ internal sealed partial class Plugin
             var glow = PictureArt.Glow(Str(c, PictureArt.GlowKey, "white"), game != null || fixedGame != null ? HtmlColor(art.Accent) : null);
             var backdrop = game == null && fixedGame == null
                 ? PictureArt.Backdrop("game|none", _art.ControllerWhite, null, glow, false)
-                : closed != null ? PictureArt.Emblem("game|" + art.Id, _art.LargeIcon(closed), glow)
-                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, false);
+                : PictureArt.Backdrop("game|" + art.Id, art.KeyIcon, null, glow, game == null);
             items["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop };
         }
         else items["base"] = Base(c);
@@ -480,6 +466,37 @@ internal sealed partial class Plugin
             payload[key] = value;
         }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>
+    /// Game Volume while its chosen game is closed, like App Volume's closed app (Chrome, Spotify): the game's logo at
+    /// the top in the middle, its name and "Click to play" below it ("Starting…" for a moment after a click).
+    /// </summary>
+    private async Task RenderGameClosed(Ctx c, GameEntry entry)
+    {
+        const string layout = "layouts/app-closed.json";
+        if (c.Layout != layout)
+        {
+            c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+        }
+        var closed = new RunningGame
+        {
+            Entry = entry, Window = IntPtr.Zero, ExePath = entry.ExactExe ?? GameLibrary.GuessExe(entry), Pids = new(), Started = DateTime.Now,
+        };
+        var art = _art.ForGame(closed);
+        var name = DisplayName(entry);
+        if (Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) name = custom;
+        var status = "Click to play";
+        if (c.Overlay != null)
+        {
+            if (DateTime.UtcNow < c.OverlayUntil) status = c.Overlay; else c.Overlay = null;
+        }
+        var cover = _art.GameCover(art, _art.LargeIcon(closed), name, status);
+        if (InPanel(c)) cover = PanelArt.Cut(cover, FullScreen, PluginDir) ?? cover;
+        if (c.LastJson == cover) return;
+        c.LastJson = cover;
+        await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["cover"] = cover } });
     }
 
     private static System.Drawing.Color? HtmlColor(string? html)
@@ -502,6 +519,9 @@ internal sealed partial class Plugin
         }
         _appSessionsSeeded = true;
     }
+
+    /// <summary>A Game Volume dial on one chosen game (or My games) that is not running.</summary>
+    private bool GameClosed(Ctx c) => c.Action == GameAction && c.Preview == null && DialGame(c) == null && FixedEntry(c) != null;
 
     /// <summary>An App Volume dial whose app is not running at all.</summary>
     private static bool AppClosed(Ctx c)
@@ -908,6 +928,16 @@ internal sealed partial class Plugin
             c.ClickTimer = null;
             c.Clicks = 0;
             await OpenApp(c);
+            return;
+        }
+        // Game Volume with its game closed says "Click to play": a click (or tap) starts it, like App Volume's closed app.
+        if (GameClosed(c))
+        {
+            c.ClickTimer?.Cancel();
+            c.ClickTimer = null;
+            c.Clicks = 0;
+            await ToggleWindow(c);
+            await ShowOverlay(c, "Starting…");
             return;
         }
         var actions = new[] { Gesture(c, "singleAction"), Gesture(c, "doubleAction"), Gesture(c, "tripleAction") };        int most = actions[2] != "none" ? 3 : actions[1] != "none" ? 2 : 1;

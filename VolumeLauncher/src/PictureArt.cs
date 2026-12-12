@@ -68,50 +68,12 @@ internal static class PictureArt
     }
 
     /// <summary>
-    /// Game Volume while its game is closed: the game's logo large and clear at the right, its top level with the name
-    /// and its right side level with the end of the volume bar, in a glow behind it. An icon on a dark square (like
-    /// Lunar Client's) shows only its light drawing, fading softly into the glow; any other logo shows whole and sharp.
-    /// </summary>
-    public static string Emblem(string key, Bitmap icon, Color? glow, float level = 1f)
-    {
-        var id = $"emblem|{key}|{glow?.ToArgb()}|{level}";
-        lock (Cache) if (Cache.TryGetValue(id, out var hit)) return hit;
-        using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
-        using (var g = ArtworkService.HighQuality(bmp))
-        {
-            g.Clear(Color.FromArgb(0x10, 0x10, 0x10));
-            using var logo = SoftIcon(icon, 200, 0.85f);
-            var drawn = Drawn(logo);
-            // What shows of the logo fits a square box with the same room above it (to the inside of the Panel's color
-            // ring, y 19 in the picture), below it (to the volume bar, y 166) and at its right (to the ring, x 385), and
-            // is centred in it. The name of this look ends at x 244, so it never runs into the logo.
-            const float room = 18, boxTop = 19 + room, boxRight = 385 - room, box = 166 - room - boxTop;
-            float scale = Math.Min(box / drawn.Height, box / drawn.Width);
-            float x = boxRight - box / 2 - (drawn.Left + drawn.Width / 2f) * scale, y = boxTop + box / 2 - (drawn.Top + drawn.Height / 2f) * scale;
-            if (glow is { } color)
-                DrawGlow(g, color, new PointF(x + (drawn.Left + drawn.Width / 2f) * scale, y + (drawn.Top + drawn.Height / 2f) * scale), 190, true, level);
-            g.DrawImage(logo, x, y, logo.Width * scale, logo.Height * scale);
-            using (var left = new LinearGradientBrush(new Rectangle(0, 0, 260, 200),
-                       Color.FromArgb(200, 0x10, 0x10, 0x10), Color.FromArgb(0, 0x10, 0x10, 0x10), 0f))
-                g.FillRectangle(left, 0, 0, 260, 200);
-            using (var bottom = new LinearGradientBrush(new Rectangle(0, 96, 400, 104), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(170, 0, 0, 0), 90f))
-                g.FillRectangle(bottom, 0, 97, 400, 103);
-        }
-        var url = ArtworkService.DataUrl(bmp);
-        lock (Cache)
-        {
-            if (Cache.Count > 64) Cache.Clear();
-            Cache[id] = url;
-        }
-        return url;
-    }
-
-    /// <summary>
-    /// The icon at <paramref name="size"/> px and <paramref name="opacity"/>, whole and sharp. Only when its border is
+    /// For Game Volume's closed-game cover (<see cref="ArtworkService.GameCover"/>): the icon at <paramref name="size"/> px
+    /// and <paramref name="opacity"/>, whole and sharp. Only when its border is
     /// dark (a light drawing on a dark square, like Lunar Client) the dark parts become see-through and the drawing
     /// fades out towards the edges, so only the drawing shows and no hard line where the square ends.
     /// </summary>
-    private static Bitmap SoftIcon(Bitmap icon, int size, float opacity)
+    internal static Bitmap SoftIcon(Bitmap icon, int size, float opacity)
     {
         var dst = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(dst)) g.DrawImage(icon, 0, 0, size, size);
@@ -152,7 +114,7 @@ internal static class PictureArt
     }
 
     /// <summary>Where a picture actually has something drawn (more than faint), so it can be lined up by what you see.</summary>
-    private static Rectangle Drawn(Bitmap b)
+    internal static Rectangle Drawn(Bitmap b)
     {
         int minX = b.Width, minY = b.Height, maxX = -1, maxY = -1;
         var data = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);

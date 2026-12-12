@@ -67,8 +67,8 @@ public sealed class ArtworkService
     private readonly Dictionary<string, Bitmap> _large = new();
 
     /// <summary>
-    /// The game's icon at 192 px (its own image if you picked one), for the large logo on Game Volume while the game is
-    /// closed; the 96 px <see cref="Art.KeyIcon"/> turns blurry at that size.
+    /// The game's icon at 192 px (its own image if you picked one), for the logo on Game Volume while the game is
+    /// closed (<see cref="GameCover"/>): sharper than the 96 px <see cref="Art.KeyIcon"/>.
     /// </summary>
     public Bitmap LargeIcon(RunningGame g)
     {
@@ -297,6 +297,29 @@ public sealed class ArtworkService
     }
 
     private readonly Dictionary<string, string> _closedCache = new();
+
+    /// <summary>
+    /// Game Volume's cover while its game is closed, built like <see cref="ClosedCover"/>: the game's logo at the top in
+    /// the middle (a light logo on a dark square shows without the square), its name and <paramref name="status"/>.
+    /// </summary>
+    public string GameCover(Art art, Bitmap large, string name, string status)
+    {
+        var key = "game:" + art.Id + "|" + name + "|" + status;
+        if (_closedCache.TryGetValue(key, out var url)) return url;
+        using var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+        using (var g = HighQuality(bmp))
+        {
+            g.Clear(Color.Black);
+            using var logo = PictureArt.SoftIcon(large, 200, 1f);
+            var drawn = PictureArt.Drawn(logo);
+            // What shows of the logo fits the 64 px square of ClosedCover's icon, centred on it.
+            float scale = Math.Min(64f / drawn.Width, 64f / drawn.Height);
+            g.DrawImage(logo, 200 - (drawn.Left + drawn.Width / 2f) * scale, 54 - (drawn.Top + drawn.Height / 2f) * scale, logo.Width * scale, logo.Height * scale);
+            CoverText(g, name, FontStyle.Bold, Color.White, new RectangleF(0, 104, 400, 40));
+            CoverText(g, status, FontStyle.Regular, Color.FromArgb(178, 255, 255, 255), new RectangleF(0, 144, 400, 40));
+        }
+        return _closedCache[key] = DataUrl(bmp);
+    }
 
     private static void CoverText(Graphics g, string s, FontStyle style, Color c, RectangleF r)
     {

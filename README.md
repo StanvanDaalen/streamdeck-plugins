@@ -42,7 +42,7 @@ Games are found automatically through Steam, Epic, Xbox and Lunar Client. You ca
 
 ### Game Volume (dial)
 
-Controls the volume of the game that is open right now, with that game's name and logo. Choose one game under **Game** and the dial always belongs to that game; while it is closed, the dial shows it greyed out.
+Controls the volume of the game that is open right now, with that game's name and logo. Choose one game under **Game** and the dial always belongs to that game; while it is closed, the dial shows the game's logo, its name and *Click to play*, like App Volume with a closed app, and a click or tap starts it.
 
 - **No game: List** (the default for a new dial; dials set up before keep **Controller**): while no game runs, the dial lists your games to start, like the list of calls on the Discord dial. The list starts at its first game, three at a time. Turn to choose, click (or tap the chosen row) to start it, tap the row above or below to move there The chosen game shows only its name, and *Starting…* after a click. Once the game runs, the dial is its volume dial again. **Games** (one line: *All games* or how many you chose) opens a window with every game and its icon: click a game to tick it, and drag the ticked ones into your own order (or use the arrows that show on hover); with none chosen, the list has every game in your library with the last played first. Not with one fixed game under **Game**.
 
