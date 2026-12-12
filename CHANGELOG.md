@@ -7,6 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.95 (2026-12-12)
+
+### New
 - **Volume & Launcher**: Minecraft is now three games: **Lunar Client** (as before), **Java** (plain Minecraft from Microsoft's Minecraft Launcher, found when the launcher is installed; it used to count as Lunar Client) and **Bedrock** (Minecraft for Windows). Each is shown with its edition: in the settings as *Minecraft (Lunar Client)*, and on Game Volume as *Lunar · 1h 05m*.
 - **Volume & Launcher**: Game Volume shows how long you have been playing: *Playing · 42m* instead of *Playing*.
 - **Volume & Launcher**: Game Volume → General → **No game: List | Controller**. With *List* (the default for a new dial) the dial shows your games while none runs, like the list of calls on the Discord dial: it starts at the first game, turn to choose, click or tap to start, tap the row above or below to move there, each game with only its name and icon. **Games** opens a window with every game and its icon to tick the games and drag them into your own order, also with *Current game*; with none chosen the list has all your games, the last played first. My games uses the same window. Dials set up before keep the controller until you switch it on.
@@ -14,8 +22,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 - **Volume & Launcher**: Game Volume's color ring (Game color) is white while no game runs, instead of no ring.
-
-### Fixed
 
 ## 1.1.94 (2026-12-11)
 
