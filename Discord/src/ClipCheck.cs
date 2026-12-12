@@ -64,7 +64,7 @@ internal static partial class Program
                                 Color ca = a.GetPixel(px, py), cb = b.GetPixel(px, py);
                                 if (Math.Abs(ca.R - cb.R) + Math.Abs(ca.G - cb.G) + Math.Abs(ca.B - cb.B) + Math.Abs(ca.A - cb.A) > 12)
                                 {
-                                    bad++
+                                    bad++;
                                     a.SetPixel(px, py, Color.Yellow);
                                 }
                             }

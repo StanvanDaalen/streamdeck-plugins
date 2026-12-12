@@ -126,15 +126,13 @@ internal static partial class Program
             {
                 // One call: the logo round on the left, as Discord shows it (its square corners would clash with the tile's), on a
                 // blur of its own colors that fades into the right, where the name and who is in it are.
-                if (row.Picture != null)
-                {
-                    BlurFill(g, row.Picture, new RectangleF(x, y, h * 1.4f, h));
-                    RoundLogo(g, row.Picture, new RectangleF(x + 4, y + 4, h - 8, h - 8));
-                }
-                else row.Logo?.Invoke(new RectangleF(x + (h - 44) / 2, y + (h - 44) / 2, 44, 44));
-                using var fade = new LinearGradientBrush(new RectangleF(x + h * 0.35f, y, h * 0.7f, h), Color.FromArgb(0, 0x18, 0x18, 0x18), Color.FromArgb(255, 0x18, 0x18, 0x18), 0f);
-                g.FillRectangle(fade, x + h * 0.35f + 0.5f, y, h * 0.7f, h);
+                if (row.Picture != null) BlurFill(g, row.Picture, new RectangleF(x, y, h * 1.4f, h));
+                using (var fade = new LinearGradientBrush(new RectangleF(x + h * 0.35f, y, h * 0.7f, h), Color.FromArgb(0, 0x18, 0x18, 0x18), Color.FromArgb(255, 0x18, 0x18, 0x18), 0f))
+                    g.FillRectangle(fade, x + h * 0.35f + 0.5f, y, h * 0.7f, h);
                 using (var rest = new SolidBrush(Color.FromArgb(0x18, 0x18, 0x18))) g.FillRectangle(rest, x + h * 1.05f - 1, y, w - h * 1.05f + 1, h);
+                // The logo last, over the fade: drawn before it, its right half went dark, as if it did not fit.
+                if (row.Picture != null) RoundLogo(g, row.Picture, new RectangleF(x + 4, y + 4, h - 8, h - 8));
+                else row.Logo?.Invoke(new RectangleF(x + (h - 44) / 2, y + (h - 44) / 2, 44, 44));
             }
             else
             {
