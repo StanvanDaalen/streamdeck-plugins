@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 ### Fixed
+- **Discord Control**: with the *Logo backdrop* look, a thin line of the server's picture no longer shows outside the color ring (or the tile's edge) in the corners: the picture is now cut a hair inside the ring.
 
 ## 1.1.95 (2026-12-12)
 

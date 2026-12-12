@@ -50,6 +50,7 @@ internal static partial class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Arg("--preview") is { } preview) return Preview(preview);
+        if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         Store.ResetLog();
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var reg = Arg("-registerEvent");
         if (port == null || uuid == null || reg == null) return 1;

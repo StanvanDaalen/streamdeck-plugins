@@ -114,7 +114,11 @@ internal static partial class Program
             bool chosen = one || i == at;
             var people = row.People ?? new List<DiscordMember>();
             float x = rects[i].X, y = rects[i].Y, w = rects[i].Width, h = rects[i].Height;
-            using var clip = RoundRect(x, y, w, h, radius);
+            // Cut a hair inside the tile: with the color ring on, under its solid part (it starts 0.2 px outside the edge and
+            // is 2 px wide), so its soft outer pixels never have the picture behind them; without it, half a pixel in, so the
+            // hard cut-out has no pixels sticking out past the tile's edge.
+            float cut = RingColor(c) != null ? 1.5f : 0.6f;
+            using var clip = RoundRect(x + cut, y + cut, w - 2 * cut, h - 2 * cut, radius - cut);
             var state = g.Save();
             g.SetClip(clip);
             using (var bg = new SolidBrush(Color.FromArgb(0x2A, 0x2A, 0x2A))) g.FillRectangle(bg, x, y, w, h);
