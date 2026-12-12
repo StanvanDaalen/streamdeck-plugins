@@ -9,6 +9,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+
+### Fixed
+
+## 1.1.97 (2026-12-12)
+
+### Improved
 - **Volume & Launcher**: Game Volume looks like App Volume's closed app (Chrome, Spotify) while its game is closed: the game's logo at the top in the middle, its name and *Click to play* below it, instead of *Lunar · Not running* over a faint, cut-off icon. A light logo on a dark square (like Lunar Client's) shows without the square.
 - **Volume & Launcher**: a click (or tap) on Game Volume starts its game while that game is closed, like App Volume does with a closed app; it says *Starting…* for a moment. The other gestures work as before.
 
