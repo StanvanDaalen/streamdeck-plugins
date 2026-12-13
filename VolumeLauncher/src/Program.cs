@@ -17,8 +17,22 @@ internal static class Program
         }
 
         PanelArt.Log = SettingsStore.Log;
+        WindowPlacement.Logger = SettingsStore.Log;
         DialSize.Logger = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }
+        if (args.Contains("--monitors")) // diagnostics: the monitors the Window setting offers
+        {
+            foreach (var m in WindowPlacement.Monitors())
+                Console.WriteLine($"{m.Label} | {m.Bounds.Left},{m.Bounds.Top} {m.Bounds.Right - m.Bounds.Left}x{m.Bounds.Bottom - m.Bounds.Top} | {m.Id}");
+            return 0;
+        }
+        if (args.Length == 4 && args[0] == "--place") // diagnostics: --place <process> <main|mouse|model> <max|left|…>
+        {
+            var mon = WindowPlacement.Monitors().FirstOrDefault(m => m.Model == args[2])?.Id ?? args[2];
+            var spot = new WindowPlacement.Spot(mon, args[2], args[3], false);
+            if (WindowControl.FindApp(args[1]) is { } w) WindowPlacement.Place(w.Window, spot);
+            return 0;
+        }
         SettingsStore.Load();
         ChromeExtension.Sync();
         if (Arg("--closed-test") is { } closedPng)

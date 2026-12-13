@@ -103,6 +103,8 @@
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
   <div class="lookrow"><button id="editLook">Edit look</button></div>
 
+  <div id="winMount"></div>
+
   <details id="accountBox" class="section"><summary><span class="sumTitle">Spotify login</span><span class="sumState" id="accountSummary">· off</span></summary>
   <div class="row"><span class="lbl">Use login</span><div class="seg" id="account">
     <button value="0">Off</button><button value="1">On</button></div></div>
@@ -125,6 +127,7 @@
 
 
 <script src="lookwindow.js"></script>
+<script src="windowpick.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const ACTION_UUID = 'com.stan.spotify.player';
@@ -202,6 +205,7 @@ const apiOn = () => accountOn() && account.loggedIn;
 const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 function render() {
+  renderWindow();
   const choices = [['liked', 'Liked Songs'], ...playlists().map(p => [p.uri, p.name])];
   for (const k of GESTURES) {
     $(k).value = value(k);
@@ -364,8 +368,16 @@ $('login').addEventListener('click', () => {
   globalSettings.clientId = $('clientId').value.trim(); saveGlobal();
   toPlugin({ cmd: 'login', clientId: globalSettings.clientId });
 });
+// Window: where Spotify opens. The plugin sends the monitors; the choice is stored with this dial.
+let monitors = [];
+WindowPick.mount($('winMount'), msg => { Object.assign(settings, msg); save(); }, { what: 'Spotify' });
+function renderWindow() {
+  WindowPick.apply({ winMonitor: settings.winMonitor || '', winMonitorName: settings.winMonitorName || '',
+                     winPos: settings.winPos || 'max', winWhen: settings.winWhen || 'launch', monitors });
+}
+
 // Open and closed sections are remembered on this computer.
-const SECTIONS = ['secControls'];
+const SECTIONS = ['secControls', 'secWindow'];
 try {
   const open = JSON.parse(localStorage.getItem('spotifySections') || '{}');
   for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
@@ -405,6 +417,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
       }
       if (Array.isArray(p.playlists)) myPlaylists = p.playlists;
       if (p.dialSize) dialSize = p.dialSize;
+      if (Array.isArray(p.monitors)) monitors = p.monitors;
       if (p.lookPreviews !== undefined) { LookWindow.previews(p.lookPreviews); return; }
       if (p.resolved) {
         const r = p.resolved;

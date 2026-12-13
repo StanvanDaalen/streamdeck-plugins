@@ -53,6 +53,7 @@ internal static partial class Program
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         Store.ResetLog();
+        GameVolume.WindowPlacement.Logger = Store.Log;
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var reg = Arg("-registerEvent");
         if (port == null || uuid == null || reg == null) return 1;
 
@@ -153,7 +154,7 @@ internal static partial class Program
                 await OnUp(ctx);
                 break;
             case "touchTap" when Closed(ctx):
-                OpenDiscord();
+                OpenDiscord(ctx);
                 break;
             case "touchTap":
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.

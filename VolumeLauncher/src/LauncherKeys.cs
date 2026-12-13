@@ -161,16 +161,16 @@ internal sealed class LauncherKeys
         if (k.HoldFired) return;
         if (k.Action == AppKey) ClickApp(k);
         else if (IsFixed(k)) PressFixed(k);
-        else if (_game != null) ToggleGame(_game);
+        else if (_game != null) ToggleGame(_game, WindowPlacement.From(k.Settings));
     }
 
     /// <summary>A Game Key set to one game; without a game it follows the game that is open.</summary>
     private static bool IsFixed(Key k) => k.Action == GameKey && Str(k, "gameId", "").Length > 0;
 
-    private static void ToggleGame(RunningGame g)
+    private static void ToggleGame(RunningGame g, WindowPlacement.Spot spot)
     {
         if (WindowControl.IsForeground(g)) WindowControl.Minimize(g.Window);
-        else WindowControl.Activate(g.Window);
+        else { WindowControl.Activate(g.Window); WindowPlacement.AfterShow(g.Window, spot, game: true); }
     }
 
     private static void Start(string target)
@@ -191,8 +191,15 @@ internal sealed class LauncherKeys
     private void PressFixed(Key k)
     {
         if (FixedEntry(k) is not { } entry) return;
-        if (Running(entry) is { } running) ToggleGame(running);
-        else if (LaunchTarget(entry) is { } target) Start(target);
+        var spot = WindowPlacement.From(k.Settings);
+        if (Running(entry) is { } running) ToggleGame(running, spot);
+        else if (LaunchTarget(entry) is { } target)
+        {
+            Start(target);
+            // A game can take a while (launcher, updates).
+            var id = entry.Id;
+            WindowPlacement.AfterLaunch(() => _detector.FindById(id)?.Window ?? IntPtr.Zero, spot, seconds: 180, game: true, everyMs: 1000);
+        }
     }
 
     private static string? AppExe(Key k, AppWindow? window)
@@ -255,8 +262,21 @@ internal sealed class LauncherKeys
     {
         var app = Str(k, "app", "");
         if (app.Length == 0) return;
-        if (WindowControl.FindApp(app) is { } window) { WindowControl.ToggleApp(window); return; }
-        if (AppExe(k, null) is { } exe && File.Exists(exe)) Start(exe);
+        var spot = WindowPlacement.From(k.Settings);
+        if (WindowControl.FindApp(app) is { } window)
+        {
+            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint front);
+            bool showing = !window.Pids.Contains((int)front);
+            WindowControl.ToggleApp(window);
+            if (showing) WindowPlacement.AfterShow(window.Window, spot);
+            return;
+        }
+        // Not running, or only in the tray (Discord): starting the exe again shows its window.
+        if (AppExe(k, null) is { } exe && File.Exists(exe))
+        {
+            Start(exe);
+            WindowPlacement.AfterLaunch(() => WindowControl.FindApp(app)?.Window ?? IntPtr.Zero, spot);
+        }
     }
 
     private void Close(Key k)
@@ -542,11 +562,13 @@ internal sealed class LauncherKeys
         {
             string[] controls = { "singleAction", "doubleAction", "holdAction" };
             string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "ring", "keyStyle" };
-            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
+            var window = WindowPlacement.Keys;
+            foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "window" ? window : part == "all" ? controls.Concat(look).Concat(window) : [])
                 changed |= k.Settings.Remove(key);
         }
         foreach (var field in new[] { "app", "gameId", "ring", "keyStyle", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
+        changed |= WindowPlacement.Take(p, k.Settings);
         if (changed)
             await _send(new JsonObject { ["event"] = "setSettings", ["context"] = k.Id, ["payload"] = k.Settings.DeepClone() });
 
@@ -586,6 +608,7 @@ internal sealed class LauncherKeys
             ["event"] = "sendToPropertyInspector", ["context"] = k.Id,
             ["payload"] = new JsonObject
             {
+                ["window"] = WindowPlacement.Panel(k.Settings),
                 ["app"] = Str(k, "app", ""), ["gameId"] = Str(k, "gameId", ""),
                 ["logoFor"] = target != null && _library.Entries.FirstOrDefault(e => e.Id == target) is { } t ? DisplayName(t) : "",
                 ["customImage"] = target != null ? G.Overrides.GetValueOrDefault(target)?.Image ?? "" : "",

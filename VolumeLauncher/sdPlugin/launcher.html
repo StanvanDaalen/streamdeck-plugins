@@ -119,7 +119,10 @@
   </div>
   </details>
 
+  <div id="winMount"></div>
+
 <script src="iconlib.js"></script>
+<script src="windowpick.js"></script>
 <script>
 let ws, uuid, actionId = '';
 const STORE = 'vlKey-';
@@ -179,6 +182,7 @@ function apply(p) {
   $('ringColor').classList.toggle('on', ownRing);
   if (ownRing && document.activeElement !== $('ringColor')) $('ringColor').value = ring.toLowerCase();
   for (const k of ['singleAction', 'doubleAction', 'holdAction']) if (p[k]) $(k).value = p[k];
+  WindowPick.apply(p.window);
 }
 
 const GESTURES = [['window', 'Minimize / open'], ['playpause', 'Play / pause'], ['next', 'Next'], ['previous', 'Previous'],
@@ -252,6 +256,8 @@ document.addEventListener('click', e => {
   document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
   if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
 });
+
+WindowPick.mount($('winMount'), send, { what: 'the app or game' });
 
 // Open and closed sections are remembered on this computer.
 for (const d of document.querySelectorAll('details.section[id]')) {

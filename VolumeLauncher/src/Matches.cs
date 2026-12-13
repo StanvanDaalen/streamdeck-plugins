@@ -130,6 +130,8 @@ public static class Matches
         name = Regex.Replace(name, @"^\s*\d+\s*[-–:]\s*\d+\s*|\s*\d+\s*[-–:]\s*\d+\s*$|\s+\d+$|^\d+\s+", "");
         name = Regex.Replace(name, @"\s+(?:kijken|bekijken|live kijken)$|^(?:watch|kijk|bekijk)\s+", "", RegexOptions.IgnoreCase);
         name = Regex.Replace(name, @"\s+[-–—]\s+(?:Google Chrome|Microsoft\s?Edge|Brave|Opera|Vivaldi)$", "");
+        // A name written with dots between its letters is the same club: "N.E.C." (Ziggo GO) is NEC.
+        name = Regex.Replace(name.Trim(), @"^(?:\p{L}\.){2,}\p{L}?\.?$", g => g.Value.Replace(".", ""));
         name = name.Trim(' ', '-', '–', '|', ',', '.', '!');
         return name.Length > 40 || name.Split(' ').Length > 5 ? "" : name;
     }

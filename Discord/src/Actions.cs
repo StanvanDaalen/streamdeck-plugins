@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
+using GameVolume;
 
 namespace DiscordControl;
 
@@ -289,8 +290,8 @@ internal static partial class Program
     private static async Task Perform(Ctx c, string action)
     {
         if (action is "none" or "dial") return;
-        if (action == "window") { ToggleWindow(); return; }
-        if (action == "launch") { OpenDiscord(); return; }
+        if (action == "window") { ToggleWindow(c); return; }
+        if (action == "launch") { OpenDiscord(c); return; }
         if (action == "nextperson") { await NextPerson(c, 1); return; }
         if (action == "open") { await LobbyOpen(c); return; }
         if (action == "back") { await LobbyBack(c); return; }
@@ -352,7 +353,7 @@ internal static partial class Program
             _ => true,
         };
         if (!ok) { await Failed(c); return; }
-        if (action == "text") ToggleWindow(onlyShow: true);
+        if (action == "text") ToggleWindow(c, onlyShow: true);
         if (c.Encoder && action is "noise" or "echo" or "agc" or "ptt")
             await ShowOverlay(c, action switch
             {
@@ -384,7 +385,8 @@ internal static partial class Program
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
 
     /// <summary>Brings Discord to the front, or minimizes it when it already is; opens it from the tray or starts it when it has no window.</summary>
-    private static void ToggleWindow(bool onlyShow = false)
+    /// <summary>Discord's main window, or zero when it has none (closed, or only in the tray).</summary>
+    private static IntPtr DiscordWindow()
     {
         IntPtr window = IntPtr.Zero;
         foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
@@ -393,16 +395,19 @@ internal static partial class Program
                 if (window == IntPtr.Zero && p.MainWindowHandle != IntPtr.Zero) window = p.MainWindowHandle;
                 p.Dispose();
             }
+        return window;
+    }
+
+    private static void ToggleWindow(Ctx c, bool onlyShow = false)
+    {
+        var window = DiscordWindow();
         try
         {
-            if (window == IntPtr.Zero)
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("discord://") { UseShellExecute = true });
-                return;
-            }
+            if (window == IntPtr.Zero) { OpenDiscord(c); return; }
             if (!onlyShow && GetForegroundWindow() == window && !IsIconic(window)) { ShowWindow(window, 6); return; } // minimize
             if (IsIconic(window)) ShowWindow(window, 9); // restore
             SetForegroundWindow(window);
+            WindowPlacement.AfterShow(window, WindowPlacement.From(c.Settings));
         }
         catch (Exception e) { Store.Log("window: " + e.Message); }
     }
@@ -417,6 +422,7 @@ internal static partial class Program
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
         "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "ring", "serverLogo", "lobbyStyle", "size", "sizeAt", "controls", "volumeVia", "calls",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
+        "winMonitor", "winMonitorName", "winPos", "winWhen",
     };
 
     private static async Task SendPi(Ctx c, bool refreshLists = false)
@@ -432,6 +438,7 @@ internal static partial class Program
             .Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["name"] = x.Name }).ToArray() ?? Array.Empty<JsonNode>());
         var payload = new JsonObject
         {
+            ["window"] = WindowPlacement.Panel(c.Settings),
             ["discord"] = new JsonObject
             {
                 ["mode"] = login.Mode,

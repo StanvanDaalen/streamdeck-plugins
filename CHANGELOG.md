@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.100 (2026-12-13)
+
+### New
+- **Volume & Launcher**, **Better Spotify Dial**, **Discord Control**: new **Window** setting on the App Key, Game Key, Spotify dial and Discord dial and keys: choose on which monitor the app or game opens (by name, the main display, or where the mouse is) and where: full screen, a half (left, right, top, bottom) or a quarter. Only when it starts, or also every time the key brings it back.
+
 ## 1.1.99 (2026-12-13)
 
 ### Improved

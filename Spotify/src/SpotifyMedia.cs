@@ -1,3 +1,4 @@
+using GameVolume;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -33,10 +34,11 @@ internal sealed class SpotifyMedia
 
     public static bool IsRunning => Process.GetProcessesByName("Spotify").Length > 0;
 
-    public static void Launch()
+    public static void Launch(WindowPlacement.Spot? spot = null)
     {
         try { Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true }); }
-        catch (Exception e) { Log.Write("launch: " + e.Message); }
+        catch (Exception e) { Log.Write("launch: " + e.Message); return; }
+        if (spot != null) WindowPlacement.AfterLaunch(SpotifyWindow.Find, spot);
     }
 
     private static bool IsSpotify(GlobalSystemMediaTransportControlsSession s) =>
@@ -316,7 +318,7 @@ internal static class SpotifyWindow
         return _lastWasSpotify;
     }
 
-    private static IntPtr Find()
+    public static IntPtr Find()
     {
         IntPtr best = IntPtr.Zero;
         long bestArea = -1;
@@ -388,10 +390,10 @@ internal static class SpotifyWindow
         }
     }
 
-    public static void Toggle()
+    public static void Toggle(WindowPlacement.Spot spot)
     {
         var hwnd = Find();
-        if (hwnd == IntPtr.Zero) { SpotifyMedia.Launch(); return; } // closed to the tray: Spotify reopens its window
+        if (hwnd == IntPtr.Zero) { SpotifyMedia.Launch(spot); return; } // closed to the tray: Spotify reopens its window
         if (Native.GetForegroundWindow() == hwnd && !Native.IsIconic(hwnd)) { Native.ShowWindowAsync(hwnd, 6); return; }
         if (Native.IsIconic(hwnd)) Native.ShowWindowAsync(hwnd, 9);
         var fg = Native.GetForegroundWindow();
@@ -407,6 +409,7 @@ internal static class SpotifyWindow
             Native.keybd_event(0x12, 0, 2, UIntPtr.Zero);
             Native.SetForegroundWindow(hwnd);
         }
+        WindowPlacement.AfterShow(hwnd, spot);
     }
 
     /// <summary>A share link like https://open.spotify.com/playlist/&lt;id&gt;?si=... or a spotify: URI, as a spotify: URI.</summary>

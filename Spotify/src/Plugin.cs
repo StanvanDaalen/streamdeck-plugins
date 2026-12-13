@@ -414,7 +414,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject
         {
             ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
-            ["payload"] = new JsonObject { ["dialSize"] = DialSize.Effective(c.Settings) },
+            ["payload"] = new JsonObject { ["dialSize"] = DialSize.Effective(c.Settings), ["monitors"] = WindowPlacement.Panel(c.Settings)["monitors"]!.DeepClone() },
         });
     }
 
@@ -598,7 +598,7 @@ internal sealed partial class Plugin
         Log.Write("show playlists: play " + uri);
         if (!SpotifyMedia.IsRunning)
         {
-            SpotifyMedia.Launch();
+            SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
             if (!await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12))) return;
             await Task.Delay(1500);
         }
@@ -953,7 +953,7 @@ internal sealed partial class Plugin
         if (!SpotifyMedia.IsRunning)
         {
             // Like the official plugin: anything wakes Spotify up; play/pause also starts the music.
-            SpotifyMedia.Launch();
+            SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
             if (action is "playPause" or "playlist" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
             {
                 await Task.Delay(1500);
@@ -980,7 +980,7 @@ internal sealed partial class Plugin
             case "volumeUp": await ChangeVolume(c, Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "volumeDown": await ChangeVolume(c, -Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "mute": await ToggleMute(c); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
-            case "window": SpotifyWindow.Toggle(); break;
+            case "window": SpotifyWindow.Toggle(WindowPlacement.From(c.Settings)); break;
             case "playlist":
                 await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
                 break;

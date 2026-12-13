@@ -193,6 +193,8 @@
       <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </details>
 
+  <div id="winMount"></div>
+
   <details class="fold" id="namesFold">
     <summary>Names <span id="sumNames" class="sumst"></span></summary>
     <p class="muted">Your own short name for someone, shown on the dial and the keys. Leave it empty for their Discord name.</p>
@@ -232,6 +234,7 @@
 
   <div class="row resetrow" id="resetAllRow"><button class="reset" data-reset="all" id="resetAll">Reset whole dial</button></div>
 
+<script src="windowpick.js"></script>
 <script>
 let ws, uuid, actionId = '', last = {};
 const $ = id => document.getElementById(id);
@@ -316,6 +319,7 @@ function placeUnder(box, action, p) {
 
 function apply(p) {
   last = p;
+  WindowPick.apply(p.window);
   const d = p.discord || {};
   if (p.encoder !== undefined && p.encoder !== window.isDial) layout(p.encoder);
   document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('button').forEach(b =>
@@ -422,6 +426,8 @@ window.callsApi = {
   load: id => send({ loadCalls: id }),
 };
 function setCalls(l) { send({ calls: l }); last.calls = l; apply(last); }
+
+WindowPick.mount($('winMount'), send, { what: 'Discord', cls: 'fold' });
 
 // Which sections are open is remembered; General, Person and Controls start open.
 document.querySelectorAll('details.fold[id]').forEach(d => {

@@ -10,6 +10,7 @@ internal static class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         GameVolume.PanelArt.Log = Log.Write;
         GameVolume.DialSize.Logger = Log.Write;
+        GameVolume.WindowPlacement.Logger = Log.Write;
         string? Arg(string name)
         {
             int i = Array.IndexOf(args, name);

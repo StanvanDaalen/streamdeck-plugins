@@ -117,7 +117,9 @@ public static class StreamingServices
         return (playing != null ? InText(playing) : null)
             ?? (playingTab != null ? InText(playingTab) : null)
             ?? byUrl
-            ?? (m.Album is { Length: > 0 } album ? InText(album) : null) // the Chrome extension names TikTok here
+            // The Chrome extension names TikTok here. A TV guide's channel ("guide:ESPN 1|18:45" on Ziggo GO) is the
+            // channel, not the service, so it never counts.
+            ?? (m.Album is { Length: > 0 } album && !album.StartsWith("guide:", StringComparison.Ordinal) ? InText(album) : null)
             ?? Signed(m.Title) ?? Signed(m.Artist)
             ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
             ?? anyUrl
