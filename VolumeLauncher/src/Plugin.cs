@@ -1156,7 +1156,9 @@ internal sealed partial class Plugin
             var shrunk = seen.Remaining - remaining;
             // A jump (a seek) says nothing: only a steady stretch counts.
             bool steady = shrunk > -TimeSpan.FromSeconds(10) && shrunk < waited + TimeSpan.FromSeconds(10);
-            bool keepsLeft = playedThrough && steady && shrunk < waited * 0.4;
+            // Time left that stands still while it plays: a rewind window moving along (F1 TV), or an advert on a
+            // service that is mostly on demand, which is no live stream.
+            bool keepsLeft = playedThrough && steady && shrunk < waited * 0.4 && service is not { MostlyOnDemand: true };
             bool runsDown = playedThrough && steady && sameLength && shrunk >= waited * 0.7;
             _timelines[app] = (info.Title, info.Duration, remaining, info.Playing, now);
             if (grew || keepsLeft) { _liveTitles[app] = info.Title; return true; }

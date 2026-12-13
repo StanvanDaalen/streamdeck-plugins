@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.103 (2026-12-13)
+
+### Fixed
+- **Volume & Launcher**: an advert on Paramount+ (the episode's time stands still while it plays) no longer turns a series into LIVE for a moment. Paramount+, Videoland and SkyShowtime are never live; on Netflix and HBO Max only a timeline that grows or has no end counts as live.
+
 ## 1.1.102 (2026-12-13)
 
 ### New

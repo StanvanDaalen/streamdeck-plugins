@@ -11,10 +11,17 @@ public sealed record StreamingService(string Id, string Name, string? Color, str
     public string Badge => $"images/media/badge-{Id}.svg";
 
     /// <summary>
-    /// Services without live TV here (Disney+, Apple TV): their player's endless video length (Disney+ plays every film
-    /// as one) means no timeline, never live.
+    /// Services without live TV here (Disney+, Apple TV, Paramount+, Videoland, SkyShowtime): their player's endless
+    /// video length (Disney+ plays every film as one) means no timeline, and an advert that stops the episode's time
+    /// while it "plays" (Paramount+) never makes it live.
     /// </summary>
-    public bool NeverLive => Id is "disney" or "appletv";
+    public bool NeverLive => Id is "disney" or "appletv" or "paramount" or "videoland" or "skyshowtime";
+
+    /// <summary>
+    /// Mostly on demand, with now and then a live event (Netflix, HBO Max): live only from a timeline that grows or has
+    /// no end, never from time left that stands still while it plays, which is what an advert does.
+    /// </summary>
+    public bool MostlyOnDemand => Id is "netflix" or "hbomax";
 
     /// <summary>
     /// YouTube and TikTok: a video and its channel or maker, never an episode, a series or a match, so their text is
