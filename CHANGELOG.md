@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.98 (2026-12-13)
+
+### New
+
+- **F1 Race Control**: a second key style, **Main menu**: a dark key with a soft red glow and a red ring at the edge, to match your own page keys. Pick it under Look in any F1 key's settings; it applies to all F1 keys, with or without the text under the icon.
+
 ## 1.1.97 (2026-12-12)
 
 ### Improved

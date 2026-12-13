@@ -63,6 +63,12 @@ public sealed class F1Settings
     public bool ShowChequered { get; set; } = true;
     public bool VscPulse { get; set; } = true;
 
+    // ---- Look of the keys
+    /// <summary>"f1" = the formula1.com card (red corner); "main" = dark key with a red glow and a red ring at the edge.</summary>
+    public string KeyStyle { get; set; } = "f1";
+    /// <summary>Text under the icon in the Main menu style (the F1 style always shows it).</summary>
+    public bool KeyLabels { get; set; } = true;
+
     // ---- Volume, latency, pause, live
     public int VolumeStep { get; set; } = 2; // default: the user's own setup
     public int LatencyStep { get; set; } = 1;

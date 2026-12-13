@@ -31,27 +31,43 @@ public static class Art
     {
         // With a tag the icon is a little smaller and lower, so the tag top left keeps clear of it.
         // No text at all: the icon in the middle of the key.
+        // Main menu look with labels off: the icon alone, a little larger, in the middle (the tag stays).
+        if (Main && !Store.Current.KeyLabels) { label = ""; caption = null; }
         double y = caption == null ? (label.Length == 0 && pill == null ? 72 : 62) : 57, scale = caption == null ? 1 : 0.92;
+        if (Main && label.Length == 0 && pill == null) scale = 1.15;
         if (pill != null) { y += 5; scale *= 0.82; }
         var icon = $"<g transform='translate(72 {N(y)}) scale({N(scale)})'>{glyph}</g>";
         var text = E(upper ? label.ToUpperInvariant() : label);
         return caption == null
-            ? Frame(pill, pillColor) + icon +
+            ? Frame(pill, pillColor, y) + icon +
               $"<text x='72' y='124' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{labelColor}'>{text}</text>" +
               "</svg>"
-            : Frame(pill, pillColor) + icon +
+            : Frame(pill, pillColor, y) + icon +
               $"<text x='72' y='114' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{labelColor}'>{text}</text>" +
               $"<text x='72' y='132' font-family='{Font}' font-size='{(caption.Length > 13 ? 10 : 12)}' font-weight='700' text-anchor='middle' fill='{captionColor}'>{E(caption)}</text>" +
               "</svg>";
     }
 
-    private static string Frame(string? pill, string pillColor)
+    /// <summary>The "Main menu" key style: like the user's own page keys, not the formula1.com card.</summary>
+    private static bool Main => Store.Current.KeyStyle == "main";
+
+    private static string Frame(string? pill, string pillColor, double glowY = 72)
     {
         // The tag: a small rounded label top left, inside the corner's curve and clear of the edges.
         double w = pill == null ? 0 : Math.Max(22, 10 + pill.Length * 8);
         var p = pill == null ? "" :
             $"<rect x='13' y='13' width='{N(w)}' height='18' rx='9' fill='{pillColor}'/>" +
             $"<text x='{N(13 + w / 2)}' y='26.5' font-family='{Font}' font-size='12' font-weight='900' text-anchor='middle' fill='{Tile}'>{E(pill)}</text>";
+        if (Main)
+            // Dark key, a faint red wash from the top, a soft red glow behind the icon and a red ring right at the edge.
+            return "<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'><defs>" +
+                   $"<linearGradient id='mw' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{Red}' stop-opacity='0.16'/><stop offset='1' stop-color='{Red}' stop-opacity='0'/></linearGradient>" +
+                   $"<radialGradient id='mg' cx='72' cy='{N(glowY)}' r='64' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='{Red}' stop-opacity='0.28'/>" +
+                   $"<stop offset='0.5' stop-color='{Red}' stop-opacity='0.09'/><stop offset='1' stop-color='{Red}' stop-opacity='0'/></radialGradient></defs>" +
+                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='#111116'/>" +
+                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='url(#mw)'/>" +
+                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='url(#mg)'/>" +
+                   $"<rect x='2' y='2' width='140' height='140' rx='18' fill='none' stroke='{Red}' stroke-width='4'/>" + p;
         return "<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'>" +
                $"<rect x='1' y='1' width='142' height='142' rx='18' fill='{Tile}' stroke='{Edge}' stroke-width='1.5'/>" +
                // the F1 site's red corner: along the top edge, round the corner and down the right side
@@ -94,9 +110,10 @@ public static class Art
         if (file == null) return null;
         try
         {
-            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}";
+            if (Main && !Store.Current.KeyLabels) label = "";
+            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}|{Store.Current.KeyStyle}";
             if (PngCache.TryGetValue(key, out var hit)) return hit;
-            var tile = Frame(pill, pillColor) +
+            var tile = Frame(pill, pillColor, label.Length > 0 ? 62 : 74) +
                 $"<text x='72' y='124' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{White}'>{E(label.ToUpperInvariant())}</text></svg>";
             using var bmp = new SKBitmap(144, 144);
             using (var canvas = new SKCanvas(bmp))

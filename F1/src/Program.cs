@@ -37,6 +37,9 @@ internal static class Program
         // Build check: the dial icons as the touch strip gets them (PNG).
         if (Arg("--png-test") is { } pngDir)
         {
+            // Optional: --key-style main [--no-labels] to look at the Main menu style.
+            if (Arg("--key-style") is { } keyStyle) Store.Current.KeyStyle = keyStyle;
+            if (args.Contains("--no-labels")) Store.Current.KeyLabels = false;
             Directory.CreateDirectory(pngDir);
             foreach (var (name, glyph) in new[] { ("flag", Art.Flag(Art.Green)), ("bulb", Art.Bulb()), ("speaker", Art.Speaker()), ("clock", Art.Clock(Art.Red)) })
             {

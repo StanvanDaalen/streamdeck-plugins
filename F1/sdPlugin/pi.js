@@ -102,7 +102,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   $('help').innerHTML = HELP[kind] || '';
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
   // Size is for the dial's screen only (Flags is a key too), and is this dial's own setting.
-  if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); if (kind !== 'back') $('secLook').classList.add('hide'); }
+  if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); }
+  // Keys: the Look section holds the key style (all F1 keys); dials keep their own size there.
+  if (!isDial) $('secLook').classList.remove('hide');
+  $('keyStyleRow').classList.toggle('hide', isDial);
   showSize();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   // The first section that shows has no line above it. A key without Controls settings has no Controls section:
@@ -160,6 +163,8 @@ function apply(p) {
   $('placeMv').textContent = p.placeMv || '–';
   $('placeUf1').textContent = p.placeUf1 || '–';
   $('latencyPush').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (s.LatencyPush || 'live')));
+  $('keyStyle').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (s.KeyStyle || 'f1')));
+  $('keyLabelsRow').classList.toggle('hide', isDial || s.KeyStyle !== 'main');
   $('latencyTouch').textContent = s.LatencyPush === 'pause' ? 'Go live' : 'Pause / play';
 
   // Race/Quali: any of the viewer's layouts can be chosen.
@@ -190,6 +195,7 @@ document.addEventListener('change', e => {
   send({ [k]: el.type === 'checkbox' ? el.checked : el.value });
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
+$('keyStyle').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ KeyStyle: b.value })));
 // Look → Size: stored with this dial (Stream Deck's own per-action settings); Panel unless set to Full.
 // The plugin tells which size the dial has now: its own choice, or the one set with Same size on.
 let dialSize = 'panel';

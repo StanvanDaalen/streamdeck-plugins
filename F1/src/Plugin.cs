@@ -1403,6 +1403,7 @@ internal sealed class Plugin
             Store.Log("reset: " + string.Join(", ", resetKeys));
         }
 
+        bool restyle = false;
         foreach (var (key, v) in p.ToList())
         {
             if (v == null) continue;
@@ -1439,6 +1440,8 @@ internal sealed class Plugin
                 case "LatencyStep": S.LatencyStep = (int)D(v, 1, 10, S.LatencyStep); break;
                 case "BaseLatency": S.BaseLatency = D(v, 0, 300, S.BaseLatency); break;
                 case "LatencyPush": S.LatencyPush = v.ToString(); break;
+                case "KeyStyle": S.KeyStyle = v.ToString() == "main" ? "main" : "f1"; restyle = true; break;
+                case "KeyLabels": S.KeyLabels = B(v); restyle = true; break;
                 case "LiveSyncAll": S.LiveSyncAll = B(v); break;
                 case "PauseAll": S.PauseAll = B(v); break;
                 case "PauseParty": S.PauseParty = B(v); break;
@@ -1471,6 +1474,7 @@ internal sealed class Plugin
             }
         }
         Store.Save();
+        if (restyle) await RenderAllAsync();
         if (p["test"] != null && Hue.Paired) await _flags.TestAsync(RenderAllAsync);
         // Race/Quali settings: save the viewer's current windows as that layout (was: holding the key).
         if (p["saveLayout"] != null && c.Action is Race or Quali)
