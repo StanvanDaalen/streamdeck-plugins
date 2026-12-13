@@ -341,6 +341,38 @@ public static class Art
                 DrawIcon(g, icon, new RectangleF(40, 13, 64, 64), active, custom != null);
                 DrawFittedText(g, inputName, new RectangleF(6, 99, 132, 35), foreground, 21);
             }
+            else if (style == "glow")
+            {
+                // The house key style (MAIN page 1): dark key, white icon, a soft glow and border in the device's color.
+                // Offline the key goes dark with a grey border and a dimmed icon.
+                Color accent = Accent(device);
+                using var tile = RoundedRect(new RectangleF(0, 0, 144, 144), 20);
+                g.SetClip(tile);
+                g.Clear(active ? Color.FromArgb(16, 16, 20) : Color.FromArgb(14, 14, 17));
+                if (active)
+                {
+                    using (var wash = new LinearGradientBrush(new PointF(72, 0), new PointF(72, 144), Color.FromArgb(41, accent), Color.FromArgb(0, accent)))
+                        g.FillRectangle(wash, 0, 0, 144, 144);
+                    bool text = line2.Length > 0;
+                    using var glowPath = new GraphicsPath();
+                    glowPath.AddEllipse(72 - 70, (text ? 58 : 72) - 70, 140, 140);
+                    using var glow = new PathGradientBrush(glowPath)
+                    {
+                        CenterColor = Color.FromArgb(66, accent),
+                        SurroundColors = new[] { Color.FromArgb(0, accent) },
+                        FocusScales = new PointF(.15f, .15f),
+                    };
+                    g.FillPath(glow, glowPath);
+                }
+                g.ResetClip();
+                using (var borderPath = RoundedRect(new RectangleF(2, 2, 140, 140), 18))
+                using (var border = new Pen(active ? accent : Color.FromArgb(70, 74, 84), 4f))
+                    g.DrawPath(border, borderPath);
+                bool label = line2.Length > 0;
+                int size = label ? 64 : 80;
+                DrawIcon(g, icon, new RectangleF((144 - size) / 2f, label ? 26 : (144 - size) / 2f, size, size), active, custom != null);
+                if (label) DrawFittedText(g, line2, new RectangleF(8, 104, 128, 28), Color.FromArgb(active ? 215 : 150, foreground), 17);
+            }
             else if (style == "icon")
             {
                 DrawIcon(g, icon, new RectangleF(16, 16, 112, 112), active, custom != null);
@@ -369,7 +401,7 @@ public static class Art
     {
         Directory.CreateDirectory(dir);
         var files = new List<string>();
-        foreach (string style in new[] { "basic", "tile", "icon" })
+        foreach (string style in new[] { "basic", "tile", "glow", "icon" })
         foreach (string device in Devices)
         foreach (bool online in new[] { true, false })
         {
@@ -386,7 +418,7 @@ public static class Art
         }
 
         const int labelHeight = 25, cellWidth = 168, cellHeight = 144 + labelHeight;
-        using var sheet = new Bitmap(cellWidth * 6, cellHeight * 3, PixelFormat.Format32bppArgb);
+        using var sheet = new Bitmap(cellWidth * 6, cellHeight * ((files.Count + 5) / 6), PixelFormat.Format32bppArgb);
         using (var g = Quality(sheet))
         {
             g.Clear(Color.FromArgb(38, 38, 42));

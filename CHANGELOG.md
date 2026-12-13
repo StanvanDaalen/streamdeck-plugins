@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.102 (2026-12-13)
+
+### New
+- **Monitor**: new key style **Glow**: a dark key with a white icon and a soft glow and border in the device's colour, with the input name small underneath or no text at all.
+
 ## 1.1.101 (2026-12-13)
 
 ### New

@@ -97,7 +97,7 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">Style</span><div class="seg" id="style">
-    <button value="basic">Basic</button><button value="tile">Tile</button><button value="icon">Icon only</button></div></div>
+    <button value="basic">Basic</button><button value="tile">Tile</button><button value="glow">Glow</button><button value="icon">Icon only</button></div></div>
   <div class="row" id="showTextRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showText">Show text on the key</label></div>
   </details>
 
@@ -172,7 +172,7 @@ function apply(p) {
   $('primaryOnPs5').value = p.primaryOnPs5 || '';
   $('moveWindows').checked = p.moveWindows !== false;
   $('moveRow').classList.toggle('hide', !p.primaryOnPs5);
-  $('showTextRow').classList.toggle('hide', p.style !== 'basic');
+  $('showTextRow').classList.toggle('hide', p.style !== 'basic' && p.style !== 'glow');
 
   $('inputs').innerHTML = p.inputs.map(i => `<div class="row"><label class="check">
     <input type="checkbox" data-code="${i.code}" ${i.enabled ? 'checked' : ''}>${esc(display(i))}${i.code === p.current ? '<span class="now">active</span>' : ''}</label></div>`).join('');

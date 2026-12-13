@@ -156,7 +156,7 @@ Options:
 
 - **Monitor**: which monitor the key controls, with your own name.
 - **Edit input**: per input your own name, the device connected to it (automatic, PC, PlayStation 5 Pro, Xbox, Switch, Steam Deck / handheld, laptop, Google TV, media player, other device or none, each with its own drawing and color) and your own icon from a file or the Library.
-- **Style**: **Basic**, **Tile** (bright while the display is connected; the default for a new key) or **Icon only**, and whether text is shown on the key.
+- **Style**: **Basic**, **Tile** (bright while the display is connected; the default for a new key), **Glow** (a dark key with a white icon and a glow and border in the device's colour, like keys in the house style; dark grey while the display is not connected) or **Icon only**, and whether text is shown on the key.
 - **Second device**: keep the PC and the other displays awake while a second device (any input with a device other than PC) is on screen, so OBS and Discord keep running, and choose which display becomes the main display meanwhile. With **Move windows to the new main display** (on by default) the app windows on this monitor (Steam, Spotify, …) move along to that display, and go back to their old spot when you switch back to the PC.
 - **Disconnect while not on this PC**: see below.
 

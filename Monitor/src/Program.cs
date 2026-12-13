@@ -597,7 +597,7 @@ internal static class Program
         int cur = Current.GetValueOrDefault(key, -1);
         bool showText = Bool(c, "showText", true);
         string style = Str(c, "style", DefaultStyle);
-        if (style is not ("basic" or "tile" or "icon")) style = "basic";
+        if (style is not ("basic" or "tile" or "glow" or "icon")) style = "basic";
 
         string? icon = cur > 0 ? Mapped(c, "icons", cur) : null;
         string device = cur > 0 ? InputDevice(c, cur) : "none";
