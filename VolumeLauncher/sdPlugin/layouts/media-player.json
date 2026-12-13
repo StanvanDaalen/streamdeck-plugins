@@ -13,6 +13,7 @@
       ],
       "zOrder": 10
     },
+    { "key": "episodeTag", "type": "pixmap", "rect": [12, 12, 40, 13], "value": "", "opacity": 0, "zOrder": 14 },
     {
       "key": "title",
       "type": "text",

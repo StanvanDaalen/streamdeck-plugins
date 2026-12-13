@@ -55,24 +55,25 @@ internal static partial class Program
             }
             return;
         }
-        float bandTop, bandBottom;
-        if (tall)
+        // A long list, from the top like the game list: three rows at a time around a tall band (a call with
+        // people), five around a narrow one. The window only scrolls once the band would leave it, so the first
+        // row starts at the top instead of the band in the middle with nothing above it.
+        int slots = tall ? 3 : 5, above = tall ? 1 : 2;
+        float rowH = tall ? 14 : 13, gap = tall ? 3 : 2, bandH = tall ? 44 : 23;
+        int first = Math.Clamp(at - above, 0, Math.Max(0, rows.Count - slots)), last = Math.Min(rows.Count - 1, first + slots - 1);
+        float y2 = ListTop, bandTop = ListTop;
+        for (int i = first; i <= last; i++)
         {
-            // One row above (12-26), the band (29-73), one row below (76-90).
-            bandTop = 29; bandBottom = 73;
-            if (at > 0) SideRow(g, new RectangleF(ListLeft + 6, 12, ListRight - ListLeft - 12, 14), rows[at - 1], true);
-            if (at < rows.Count - 1) SideRow(g, new RectangleF(ListLeft + 6, 76, ListRight - ListLeft - 12, 14), rows[at + 1], true);
+            if (i == at)
+            {
+                if (i > first) y2 += gap;
+                bandTop = y2; y2 += bandH + gap;
+                continue;
+            }
+            SideRow(g, new RectangleF(ListLeft + 6, y2, ListRight - ListLeft - 12, rowH), rows[i], Math.Abs(i - at) <= 1);
+            y2 += rowH;
         }
-        else
-        {
-            // Two rows above (12-25, 25-38), a narrow band (40-63), two rows below (65-78, 78-91).
-            bandTop = 40; bandBottom = 63;
-            float w = ListRight - ListLeft - 12;
-            if (at > 1) SideRow(g, new RectangleF(ListLeft + 6, 12, w, 13), rows[at - 2], false);
-            if (at > 0) SideRow(g, new RectangleF(ListLeft + 6, 25, w, 13), rows[at - 1], true);
-            if (at < rows.Count - 1) SideRow(g, new RectangleF(ListLeft + 6, 65, w, 13), rows[at + 1], true);
-            if (at < rows.Count - 2) SideRow(g, new RectangleF(ListLeft + 6, 78, w, 13), rows[at + 2], false);
-        }
+        float bandBottom = bandTop + bandH;
         Band(g, c, row, bandTop, bandBottom, tall);
 
         if (rows.Count > 1)

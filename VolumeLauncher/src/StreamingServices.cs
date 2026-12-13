@@ -121,8 +121,10 @@ public static class StreamingServices
             // channel, not the service, so it never counts.
             ?? (m.Album is { Length: > 0 } album && !album.StartsWith("guide:", StringComparison.Ordinal) ? InText(album) : null)
             ?? Signed(m.Title) ?? Signed(m.Artist)
-            ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
+            // A page that is on a service says more than a window that only mentions one: "KPN BV 151756484 |
+            // Whitevision" is an invoice in another window, not KPN TV.
             ?? anyUrl
+            ?? titles.Select(InText).FirstOrDefault(s => s != null && s != YouTube)
             ?? InText(m.Artist) ?? InText(m.Title)
             ?? YouTube;
     }

@@ -467,7 +467,7 @@ internal sealed class LauncherKeys
         // Redrawn when the timeline or the time left (in whole seconds) changes.
         int part = m.HasTimeline ? (int)(1000 * m.Position.TotalSeconds / m.Duration.TotalSeconds) : -1;
         var left = KeyMedia.TimeLeft(m);
-        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge?.GetHashCode()}|{muted}";
+        var hash = $"media|{m.Title}|{m.Artist}|{m.Playing}|{part}|{left}|{m.Cover?.Length}|{color}|{badge?.GetHashCode()}|{muted}|{KeyMedia.EpisodeCode(m)}";
         if (hash == k.Hash) return;
         k.Hash = hash;
         var image = KeyMedia.Render(m, MediaControl.KeyArtFor(m.Cover), art.IconUrl, color, badge, muted);

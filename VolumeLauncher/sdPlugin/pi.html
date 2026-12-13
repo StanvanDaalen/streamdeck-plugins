@@ -196,6 +196,7 @@
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="episodeArt">Look up pictures online</label><span class="info left" tabindex="0">i<span class="tip">Episode pictures (TVmaze), race flags (flagcdn.com) and football club badges and colours (TheSportsDB). Only the series name, country or club name is sent.</span></span></div>
   <div class="row"><label class="check"><input type="checkbox" id="originalTitles">Original episode titles</label><span class="info left" tabindex="0">i<span class="tip">Episode names as the series itself has them (from TVmaze), instead of the service's translation (Disney+ and Netflix use your account's language). Needs Look up pictures online.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="episodeNumber">Season and episode</label><span class="info left" tabindex="0">i<span class="tip">Series: the season and episode number (S2·E5). Picture: before the episode name, in the service's colour. Player: on the cover. App Key: at the top right of the picture.</span></span></div>
   </div>
   <div class="grp">Football</div>
   <div class="grpbody">
@@ -312,7 +313,7 @@ function apply(p) {
   document.querySelectorAll('.seg').forEach(s =>
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p[s.dataset.group])));
   if ($('gameId').options.length) gameRows();
-  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
+  for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'episodeNumber', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces']) $(k).checked = !!p[k];
   scoreRows();
   $('pressTurn').value = p.balance ? 'balance' : 'none';
   if (p.extensionFolder) $('extensionFolder').textContent = p.extensionFolder;
@@ -389,7 +390,7 @@ document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forE
 $('ringColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="ring"] button').forEach(b => b.classList.remove('on')); $('ringColor').classList.add('on'); send({ ring: $('ringColor').value.toUpperCase() }); });
 $('glowColor').addEventListener('change', () => { document.querySelectorAll('.seg[data-group="glow"] button').forEach(b => b.classList.remove('on')); $('glowColor').classList.add('on'); send({ glow: $('glowColor').value.toUpperCase() }); });
 $('sizeAll').addEventListener('click', () => { send({ sizeAll: document.querySelector('.seg[data-group="size"] button.on')?.value || 'panel', sizeScope: $('sizeScope').value }); const b = $('sizeAll'); b.textContent = 'Applied'; setTimeout(() => b.textContent = 'Apply', 1500); });
-for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])
+for (const k of ['rememberVolume', 'accentPlay', 'accentTimeline', 'accentLogo', 'episodeArt', 'originalTitles', 'episodeNumber', 'showScore', 'scoreColor', 'teamColors', 'raceFlag', 'seriesColors', 'mutedRaces'])
   $(k).addEventListener('change', () => { send({ [k]: $(k).checked }); scoreRows(); });
 function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).classList.toggle('hide', !$('showScore').checked); }
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));

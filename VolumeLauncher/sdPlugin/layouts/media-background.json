@@ -29,6 +29,7 @@
       "alignment": "left",
       "zOrder": 11
     },
+    { "key": "titleArt", "type": "pixmap", "rect": [12, 10, 176, 22], "value": "", "opacity": 0, "zOrder": 14 },
     {
       "key": "artist",
       "type": "text",

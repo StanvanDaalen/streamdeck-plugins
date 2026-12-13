@@ -12,6 +12,18 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.101 (2026-12-13)
+
+### New
+- **Volume & Launcher**: series show their season and episode (S2·E5). On the Picture dial before the episode name, in the service's colour; on the Player dial as a small label over the top of the cover; on the App Key as a label at the top right of the picture. New setting **Season and episode** to turn it off.
+
+### Improved
+- **Discord Control**: a long list of servers or calls on the dial starts at the top, like the game list: the chosen row moves down first and the list only scrolls once it would leave the screen. Before, the chosen row stayed in the middle with nothing above it.
+
+### Fixed
+- **Volume & Launcher**: a football programme named only after its competition ("VriendenLoterij Eredivisie" on Odido or ESPN) now shows the match: the one game of that league that is live, with its score.
+- **Volume & Launcher**: a page that is really on a streaming service now counts before a window that only mentions one, so an invoice from KPN in another window no longer turns the dial into KPN TV.
+
 ## 1.1.100 (2026-12-13)
 
 ### New

@@ -91,6 +91,47 @@ public static class Matches
         return null;
     }
 
+    // Competitions a programme can be named after, as ESPN's league codes (TeamCatalog.Team.League).
+    private static readonly (Regex Name, string League)[] Competitions =
+    {
+        (new(@"\beredivisie\b", RegexOptions.IgnoreCase), "ned.1"),
+        (new(@"keuken\s*kampioen\s*divisie|\beerste\s*divisie\b", RegexOptions.IgnoreCase), "ned.2"),
+        (new(@"\bpremier\s*league\b", RegexOptions.IgnoreCase), "eng.1"),
+        (new(@"\bla\s*liga\b|\blaliga\b", RegexOptions.IgnoreCase), "esp.1"),
+        (new(@"(?<!2\.\s*)\bbundesliga\b", RegexOptions.IgnoreCase), "ger.1"),
+        (new(@"\bserie\s*a\b", RegexOptions.IgnoreCase), "ita.1"),
+        (new(@"\bligue\s*1\b", RegexOptions.IgnoreCase), "fra.1"),
+        (new(@"\bjupiler\s*pro\s*league\b", RegexOptions.IgnoreCase), "bel.1"),
+    };
+
+    /// <summary>
+    /// For a programme named only after its competition ("VriendenLoterij Eredivisie 26-27" on Odido, ESPN): the one
+    /// match of that league live now (or about to start), home first, as ESPN names the clubs. Null when the text names
+    /// no such competition, or when several of its matches are on at once (then it cannot tell which one you watch).
+    /// </summary>
+    public static (string Home, string Away)? LeagueMatch(params string?[] texts)
+    {
+        var all = string.Join(" | ", texts.Where(t => !string.IsNullOrWhiteSpace(t)));
+        var league = Competitions.FirstOrDefault(c => c.Name.IsMatch(all)).League;
+        if (league == null) return null;
+        bool InLeague(string names) => names.Split('\u0001').Any(n => n.Length > 1 && TeamCatalog.Find(n)?.League == league);
+        var found = new List<(string, string)>();
+        lock (BoardLock)
+        {
+            Refresh();
+            var now = DateTime.UtcNow;
+            foreach (var g in _board.Games.Values)
+            {
+                if (!(g.State == "in" || g.State == "pre" && g.Kickoff > now && g.Kickoff - now < TimeSpan.FromMinutes(30))) continue;
+                // ESPN's short name, as TV writes the club ("Ajax", not "Ajax Amsterdam"); its full name when it has none.
+                static string Short(string names) => names.Split('\u0001') is var n && n.Length > 1 && n[1].Length > 1 ? n[1] : n[0];
+                if (InLeague(g.HomeNames) && InLeague(g.AwayNames))
+                    found.Add((Short(g.HomeNames), Short(g.AwayNames)));
+            }
+        }
+        return found.Count == 1 ? found[0] : null;
+    }
+
     private static void Refresh()
     {
         if (DateTime.UtcNow - _board.At > TimeSpan.FromSeconds(15) && DateTime.UtcNow >= _boardRetryAt && _boardLoading is not { IsCompleted: false })

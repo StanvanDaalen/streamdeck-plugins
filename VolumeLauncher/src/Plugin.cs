@@ -725,6 +725,23 @@ internal sealed partial class Plugin
                 };
                 break;
         }
+        // Series: season and episode. Picture: before the episode name in the service's colour, drawn as one
+        // picture (a text item has one colour). Player: a small label over the top of the cover. Not while a short
+        // message (Paused, …) or a scoreboard takes the top line.
+        var code = c.Overlay == null && m.Scoreboard == null ? KeyMedia.EpisodeCode(m) : null;
+        if (style == "background")
+        {
+            if (code != null)
+            {
+                items["title"] = new() { ["value"] = " ", ["opacity"] = 0 };
+                items["titleArt"] = new() { ["value"] = KeyMedia.EpisodeTitle(code, m.Title, appColor), ["opacity"] = 1 };
+            }
+            else items["titleArt"] = new() { ["value"] = "images/media/panel.svg", ["opacity"] = 0 };
+        }
+        else if (style == "player")
+            items["episodeTag"] = code != null
+                ? new() { ["value"] = KeyMedia.EpisodeTag(code), ["opacity"] = 1 }
+                : new() { ["value"] = "images/media/panel.svg", ["opacity"] = 0 };
 
         var payload = new JsonObject();
         foreach (var (key, value) in items)
@@ -1242,6 +1259,13 @@ internal sealed partial class Plugin
             match = national;
             fromTab = true;
         }
+        // A programme named only after its league ("VriendenLoterij Eredivisie 26-27" on Odido): that league's one
+        // match on now.
+        if (sport && match == null && Matches.LeagueMatch(new[] { info.Title, info.Artist, info.RawTitle }.Concat(tabs).ToArray()) is { } league)
+        {
+            match = league;
+            fromTab = true;
+        }
         // Extra time, injury time, penalties: a TV guide (Ziggo GO, Odido) already names the next programme at the match's
         // planned end ("VriendenLoterij Eretribune", S8 E38). While ESPN still has that match live, it stays on the dial.
         if (match is { } seen) { lock (_lastMatch) _lastMatch[app] = (service.Id, seen.Home, seen.Away); }
@@ -1661,7 +1685,10 @@ internal sealed partial class Plugin
         string? app = IsSystem(c) ? DialApp(c) : c.Action == AppAction ? Str(c, "app", "") : null;
         string? appColor = null;
         if (MediaFor(c) is { } m && app is { Length: > 0 })
-            appColor = app.Equals("spotify", StringComparison.OrdinalIgnoreCase) && m.Service == null ? SpotifyRing : AppIdentity(app, m).Color;
+            // A service without a colour of its own (Odido, Apple TV) is white like its text and timeline, not the
+            // browser's colour (Chrome's yellow).
+            appColor = app.Equals("spotify", StringComparison.OrdinalIgnoreCase) && m.Service == null ? SpotifyRing
+                : AppIdentity(app, m).Color ?? (m.Service != null ? "#FFFFFF" : null);
         if (appColor == null)
         {
             if (IsSystem(c)) appColor = "#FFFFFF";
@@ -1880,6 +1907,7 @@ internal sealed partial class Plugin
                 case "balance": G.Balance = v.GetValue<bool>(); break;
                 case "episodeArt": G.EpisodeArt = v.GetValue<bool>(); break;
                 case "originalTitles": G.OriginalTitles = v.GetValue<bool>(); break;
+                case "episodeNumber": G.EpisodeNumber = v.GetValue<bool>(); break;
                 case "showScore": G.ShowScore = v.GetValue<bool>(); break;
                 case "scoreColor": G.ScoreColor = v.GetValue<bool>(); break;
                 case "teamColors": G.TeamColors = v.GetValue<bool>(); break;
@@ -1995,6 +2023,7 @@ internal sealed partial class Plugin
                 ["balance"] = G.Balance,
                 ["episodeArt"] = G.EpisodeArt,
                 ["originalTitles"] = G.OriginalTitles,
+                ["episodeNumber"] = G.EpisodeNumber,
                 ["showScore"] = G.ShowScore,
                 ["scoreColor"] = G.ScoreColor,
                 ["teamColors"] = G.TeamColors,

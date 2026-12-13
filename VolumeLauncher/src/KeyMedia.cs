@@ -55,6 +55,14 @@ public static class KeyMedia
             }
         }
 
+        // Series: season and episode in a small label at the top right, below Paused or the muted speaker.
+        if (EpisodeCode(m) is { } code)
+        {
+            int w = (int)Math.Ceiling(Width(code, 13, true)) + 12, y = muted || !m.Playing ? 33 : 7;
+            sb.Append($"<rect x=\"{137 - w}\" y=\"{y}\" width=\"{w}\" height=\"22\" rx=\"6\" fill=\"#000\" fill-opacity=\"0.7\"/>")
+              .Append(Text(code, 137 - w + 6, y + 16, 13, "#FFFFFF", 700));
+        }
+
         sb.Append(Text(Fit(m.Title, 17, true), 8, titleY, 17, "#FFFFFF", 600));
         // The time left at the right of the series line; the series gets what room is left.
         int room = 126;
@@ -74,6 +82,34 @@ public static class KeyMedia
             var width = Math.Max(7, 128 * part).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
             if (part > 0) sb.Append($"<rect x=\"8\" y=\"128\" width=\"{width}\" height=\"7\" rx=\"3.5\" fill=\"{color ?? "#FFFFFF"}\"/>");
         }
+        sb.Append("</svg>");
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+
+    /// <summary>"S2·E5" (or "E5" without a season) for a series episode, when Season and episode is on.</summary>
+    internal static string? EpisodeCode(MediaInfo m) =>
+        !SettingsStore.Current.EpisodeNumber || m.Service == null || m.Episode is not { } e ? null
+        : m.Season is { } s ? $"S{s}\u00B7E{e}" : $"E{e}";
+
+    /// <summary>The Picture dial's title line (176x22): the episode code in the service's colour, then the title.</summary>
+    internal static string EpisodeTitle(string code, string title, string? color)
+    {
+        const int size = 16;
+        int codeWidth = (int)Math.Ceiling(Width(code, size, true));
+        var sb = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"176\" height=\"22\" viewBox=\"0 0 176 22\">");
+        sb.Append(Text(code, 0, 17, size, color ?? "#FFFFFF", 700));
+        sb.Append(Text(Fit(title, size, true, 176 - codeWidth - 7), codeWidth + 6, 17, size, "#FFFFFF", 600));
+        sb.Append("</svg>");
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+
+    /// <summary>The Player dial's label over the top of the 40x40 cover: dark strip with rounded top corners, code in white.</summary>
+    internal static string EpisodeTag(string code)
+    {
+        int size = Width(code, 10, true) <= 36 ? 10 : 9;
+        var sb = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"13\" viewBox=\"0 0 40 13\">");
+        sb.Append("<path d=\"M0 4a4 4 0 0 1 4-4h32a4 4 0 0 1 4 4v9H0z\" fill=\"#000\" fill-opacity=\"0.72\"/>");
+        sb.Append($"<text x=\"20\" y=\"10\" text-anchor=\"middle\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"700\" fill=\"#FFFFFF\">{WebUtility.HtmlEncode(code)}</text>");
         sb.Append("</svg>");
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
     }
