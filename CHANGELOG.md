@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.99 (2026-12-13)
+
+### Improved
+
+- **F1 Race Control**: the dials look like your other dials now: icon top left with the title and a grey second line next to it, the state and number on one line, the bar under it and a thin ring round the panel. Each dial keeps its own colour (flag colour, yellow, blue, red) for the ring and bar.
+
 ## 1.1.98 (2026-12-13)
 
 ### New

@@ -1525,15 +1525,12 @@ internal sealed class Plugin
 
     // ------------------------------------------------------------ rendering
 
-    /// <summary>
-    /// The coloured line on top of a dial. Full: along the screen's top edge. Panel: the top of the rounded panel
-    /// each dial has on the touch-strip background (x 6–194 from y 8, corners of 6 px), so nothing sits on its frame.
-    /// </summary>
-    private static string AccentLine(string color, bool panel)
+    /// <summary>The ring on the very edge of the panel (Size Panel: 6,8 188x84, radius 6) or the screen (radius 8), 2 px.</summary>
+    private static string Ring(string color, bool panel)
     {
         var shape = panel
-            ? $"<path d=\"M6.8 11A6 6 0 0 1 12 8H188A6 6 0 0 1 193.2 11Z\" fill=\"{color}\"/>"
-            : $"<rect width=\"200\" height=\"5\" fill=\"{color}\"/>";
+            ? $"<rect x=\"6.8\" y=\"8.8\" width=\"186.4\" height=\"82.4\" rx=\"5.2\" fill=\"none\" stroke=\"{color}\" stroke-width=\"2\"/>"
+            : $"<rect x=\"0.8\" y=\"0.8\" width=\"198.4\" height=\"98.4\" rx=\"7.2\" fill=\"none\" stroke=\"{color}\" stroke-width=\"2\"/>";
         var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\" viewBox=\"0 0 200 100\">{shape}</svg>";
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
     }
@@ -1723,12 +1720,14 @@ internal sealed class Plugin
     private async Task RenderDial(Ctx c)
     {
         string icon, title, value, detail, valueColor = Art.White, accent = Art.Red;
+        // Right of the value, like the percentage on the other dials.
+        string number = "", numberColor = Art.White;
         int bar;
         bool online = _mv.Online;
         var main = _mv.Main;
         // Short enough for the value line; the reason goes on the detail line below it.
         string noPlayer = online ? "No stream" : "Offline";
-        string noPlayerWhy = online ? "No player in MultiViewer" : "MultiViewer is closed";
+        string noPlayerWhy = online ? "No stream open" : "MultiViewer closed";
 
         switch (c.Action)
         {
@@ -1738,12 +1737,13 @@ internal sealed class Plugin
                 bool on = S.FlagsEnabled && Hue.Paired;
                 string color = on ? (f == Flag.Green ? Art.Green : FlagEngine.Color(f)) : Art.Grey;
                 icon = Art.Flag(on ? Art.White : Art.Grey); // white like the other dials; the colour is in the value and bar
-                title = !Hue.Paired ? "Flags · pair Hue" : S.FlagsEnabled ? "Track status" : "Flags off";
+                title = !Hue.Paired ? "Flags" : S.FlagsEnabled ? "Track status" : "Flags off";
                 value = !online ? "Offline" : _mv.Timing == null ? "No session" : FlagEngine.Label(f);
                 if (on && _mv.Timing != null) valueColor = color;
-                detail = !online ? "MultiViewer is closed"
-                    : _mv.Timing == null ? "No session in MultiViewer"
-                    : $"{_mv.Lap ?? _mv.Session ?? "–"} · lights {Math.Round(S.Brightness / 254.0 * 100)}%";
+                detail = !Hue.Paired ? "Pair Hue first" : !online ? "MultiViewer closed"
+                    : _mv.Timing == null ? "No session"
+                    : _mv.Lap ?? _mv.Session ?? "–";
+                number = $"{Math.Round(S.Brightness / 254.0 * 100)}%";
                 accent = color;
                 bar = (int)Math.Round(S.Brightness / 254.0 * 100);
                 break;
@@ -1753,10 +1753,11 @@ internal sealed class Plugin
                 icon = Art.Bulb(Hue.Paired ? Art.White : Art.Grey);
                 title = "Flag lights";
                 value = Hue.Paired ? S.Group : "Not set up";
-                detail = !Hue.Paired ? "Pair Hue in the settings" : _flags.LightCount > 0 ? $"{_flags.LightCount} lights" : "";
+                detail = !Hue.Paired ? "Pair Hue first" : _flags.LightCount > 0 ? $"{_flags.LightCount} lights" : "";
                 if (!Hue.Paired) valueColor = Art.Grey;
                 // Fills by share of the lights: ceiling 1/3, all but ceiling 2/3, all lamps full.
                 int idx = _zones.IndexOf(S.Group);
+                if (Hue.Paired && idx >= 0) number = $"{idx + 1}/{_zones.Count}";
                 bar = idx >= 0 && _zones.Count > 0 ? (int)Math.Round((idx + 1) * 100.0 / _zones.Count) : 100;
                 accent = "#F5C400";
                 break;
@@ -1767,7 +1768,10 @@ internal sealed class Plugin
                 int pct = a == null ? 0 : (int)Math.Round(a.Volume * 100);
                 icon = Art.Speaker(Art.White, a?.Muted == true);
                 title = "Volume";
-                value = a == null ? noPlayer : a.Muted ? "Muted" : $"{pct}%";
+                value = a == null ? noPlayer : a.Muted ? "Muted" : "Main stream";
+                if (a == null) valueColor = Art.Grey;
+                number = a == null ? "—" : a.Muted ? "Mute" : $"{pct}%";
+                if (a?.Muted == true) numberColor = Art.Grey;
                 detail = a == null ? noPlayerWhy : a.Title;
                 bar = a?.Muted == true ? 0 : pct;
                 accent = "#2D9CDB";
@@ -1781,13 +1785,14 @@ internal sealed class Plugin
                 icon = Art.Clock(!replay && shown < 1 && !paused ? Art.Red : Art.White);
                 // Live: distance to live ("LIVE" or "-40s"). Replay: how far it was moved ("0s", "-3s", "+3s").
                 title = replay ? "Replay offset" : "Live delay";
-                value = main == null ? noPlayer
-                    : (paused ? "Paused " : "") + (replay ? Offset(shown) : shown < 1 ? "LIVE" : Offset(shown));
+                value = main == null ? noPlayer : paused ? "Paused" : replay ? "Replay" : shown < 1 ? "LIVE" : "Behind live";
                 if (value == "LIVE") valueColor = Art.Red;
-                else if (main != null && Math.Abs(shown) >= 1) valueColor = Art.Amber;
+                else if (main == null) valueColor = Art.Grey;
+                number = main == null ? "" : replay ? Offset(shown) : shown < 1 ? "0s" : Offset(shown);
+                if (main != null && Math.Abs(shown) >= 1) numberColor = Art.Amber;
                 detail = string.Join(" · ", new[] { _mv.Session, _mv.Lap }.Where(s => s != null));
                 if (main == null) detail = noPlayerWhy;
-                else if (detail.Length == 0) detail = replay ? "1s per click · push = 0s" : "1s per click · push = live";
+                else if (detail.Length == 0) detail = replay ? "Push = 0s" : "Push = live";
                 bar = (int)Math.Min(100, Math.Abs(shown) / (replay ? 30 : 60) * 100);
                 break;
             }
@@ -1799,11 +1804,13 @@ internal sealed class Plugin
         {
             // Size Full: black under everything, so nothing of the touch-strip background shows through.
             ["base"] = new JsonObject { ["opacity"] = c.Panel ? 0 : 1 },
-            ["accent"] = AccentLine(accent, c.Panel),
+            // A thin ring in the dial's own colour round the panel (or the screen), like the other dials' Color ring.
+            ["ring"] = Ring(accent, c.Panel),
             ["icon"] = Art.Png(Art.Icon(icon), 72),
-            ["title"] = title,
+            ["heading"] = title,
             ["value"] = new JsonObject { ["value"] = value, ["color"] = valueColor },
             ["detail"] = detail,
+            ["number"] = new JsonObject { ["value"] = number, ["color"] = numberColor },
             ["indicator"] = new JsonObject { ["value"] = bar, ["bar_fill_c"] = accent },
         };
         var json = payload.ToJsonString();
