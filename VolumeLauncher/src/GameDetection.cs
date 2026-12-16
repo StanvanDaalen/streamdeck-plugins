@@ -267,7 +267,7 @@ public static class WindowControl
                 && Native.WindowTitle(hwnd).Length > 0)
             {
                 Native.GetWindowThreadProcessId(hwnd, out uint pid);
-                if (Native.ProcessPath(pid) is { } path) visit(hwnd, pid, path);
+                if (Native.ProcessPath(pid) is { } path && !Native.IsBundledObs(path)) visit(hwnd, pid, path);
             }
             return true;
         }, IntPtr.Zero);

@@ -25,7 +25,29 @@ public sealed class Obs
     private static string ConfigPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "obs-studio", "plugin_config", "obs-websocket", "config.json");
 
-    public static bool Running => System.Diagnostics.Process.GetProcessesByName("obs64").Length > 0;
+    public static bool Running => Pids().Count > 0;
+
+    /// <summary>
+    /// The user's own OBS. Other apps bring a hidden OBS along in their AppData folder (Clipper records with one):
+    /// muting that one in the volume mixer silences its recordings, so it is never counted as OBS here.
+    /// </summary>
+    public static HashSet<uint> Pids()
+    {
+        var pids = new HashSet<uint>();
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("obs64"))
+            using (p)
+            {
+                string? path = null;
+                try { path = p.MainModule?.FileName; } catch { } // OBS as administrator: path unknown, so count it
+                if (path == null || !InAppData(path)) pids.Add((uint)p.Id);
+            }
+        return pids;
+    }
+
+    private static bool InAppData(string path) =>
+        new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }
+            .Select(Environment.GetFolderPath)
+            .Any(dir => dir.Length > 0 && path.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Connects when OBS runs and no connection exists; quietly retries every few seconds.</summary>
     public async Task EnsureConnected()

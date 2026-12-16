@@ -243,7 +243,7 @@ internal sealed class LauncherKeys
         }
         if (app.Length == 0 || action == "none") return;
         // A closed app opens first, whatever the gesture would do.
-        var procs = System.Diagnostics.Process.GetProcessesByName(app);
+        var procs = Native.AppProcesses(app);
         bool running = procs.Length > 0;
         foreach (var p in procs) p.Dispose();
         if (!running && action != "close") { PressApp(k); return; }
@@ -300,7 +300,7 @@ internal sealed class LauncherKeys
         {
             await Task.Delay(3000);
             if (WindowControl.FindApp(app) != null) return; // a window remains, for example a save prompt
-            foreach (var p in System.Diagnostics.Process.GetProcessesByName(app))
+            foreach (var p in Native.AppProcesses(app))
                 try { p.Kill(); } catch (Exception e) { SettingsStore.Log("close: " + e.Message); } finally { p.Dispose(); }
         });
     }

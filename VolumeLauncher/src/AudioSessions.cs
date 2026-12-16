@@ -33,6 +33,7 @@ public sealed class AudioSessions
                     int pid = (int)c.GetProcessID;
                     if (pid == 0) continue;
                     var path = Native.ProcessPath((uint)pid);
+                    if (Native.IsBundledObs(path)) continue;
                     var proc = path != null ? System.IO.Path.GetFileNameWithoutExtension(path) : "";
                     list.Add(new Session(pid, path, proc, c.GetSessionInstanceIdentifier, c));
                 }

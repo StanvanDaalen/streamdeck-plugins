@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.105 (2026-12-16)
+
+### Fixed
+- **Console for OBS**: the dial only controls your own OBS. It also muted the hidden OBS inside apps such as Clipper, which left their recordings without game and Discord sound.
+- **Volume & Launcher**: the same for a dial or key on OBS: volume, mute and close leave the hidden OBS inside apps such as Clipper alone.
+
 ## 1.1.104 (2026-12-16)
 
 ### Improved

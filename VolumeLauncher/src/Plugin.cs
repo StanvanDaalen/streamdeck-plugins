@@ -530,7 +530,7 @@ internal sealed partial class Plugin
         if (c.Action != AppAction) return false;
         var app = Str(c, "app", "");
         if (app.Length == 0) return false;
-        var procs = System.Diagnostics.Process.GetProcessesByName(app);
+        var procs = Native.AppProcesses(app);
         foreach (var p in procs) p.Dispose();
         return procs.Length == 0;
     }
@@ -1404,7 +1404,7 @@ internal sealed partial class Plugin
         {
             await Task.Delay(3000);
             if (WindowControl.FindApp(app) != null) return; // a window remains, for example a save prompt
-            foreach (var p in System.Diagnostics.Process.GetProcessesByName(app))
+            foreach (var p in Native.AppProcesses(app))
                 try { p.Kill(); } catch (Exception e) { SettingsStore.Log("close: " + e.Message); } finally { p.Dispose(); }
         });
         return Task.CompletedTask;

@@ -9,7 +9,6 @@ namespace PS5Plugin;
 /// </summary>
 public sealed class Audio
 {
-    private const string Process = "obs64";
     private readonly MMDeviceEnumerator _enumerator = new();
     private readonly List<MMDevice> _devices = new();
     private List<AudioSessionControl> _sessions = new(), _discord = new();
@@ -25,7 +24,7 @@ public sealed class Audio
         _devices.Clear();
         var obs = new List<AudioSessionControl>();
         var discord = new List<AudioSessionControl>();
-        var obsPids = Pids(Process);
+        var obsPids = Obs.Pids();
         var discordPids = Pids("Discord");
         if (obsPids.Count > 0 || discordPids.Count > 0)
         {

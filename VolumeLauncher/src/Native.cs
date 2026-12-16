@@ -108,6 +108,27 @@ internal static class Native
         finally { CloseHandle(h); }
     }
 
+    /// <summary>
+    /// A hidden OBS that another app brought along in its AppData folder (Clipper records with one). It is not the
+    /// user's OBS: muting it in the volume mixer silences its recordings, and closing it stops them.
+    /// </summary>
+    public static bool IsBundledObs(string? path) =>
+        path != null && System.IO.Path.GetFileName(path).Equals("obs64.exe", StringComparison.OrdinalIgnoreCase)
+        && new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }
+            .Select(Environment.GetFolderPath)
+            .Any(dir => dir.Length > 0 && path.StartsWith(dir + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The processes of an app, without an OBS that belongs to another app. The caller disposes them.</summary>
+    public static System.Diagnostics.Process[] AppProcesses(string app)
+    {
+        var all = System.Diagnostics.Process.GetProcessesByName(app);
+        if (!app.Equals("obs64", StringComparison.OrdinalIgnoreCase)) return all;
+        var own = new List<System.Diagnostics.Process>();
+        foreach (var p in all)
+            if (IsBundledObs(ProcessPath((uint)p.Id))) p.Dispose(); else own.Add(p);
+        return own.ToArray();
+    }
+
     public static string WindowTitle(IntPtr hwnd)
     {
         var sb = new StringBuilder(256);
