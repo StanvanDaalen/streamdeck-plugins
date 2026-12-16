@@ -123,13 +123,39 @@ public static class Matches
             foreach (var g in _board.Games.Values)
             {
                 if (!(g.State == "in" || g.State == "pre" && g.Kickoff > now && g.Kickoff - now < TimeSpan.FromMinutes(30))) continue;
-                // ESPN's short name, as TV writes the club ("Ajax", not "Ajax Amsterdam"); its full name when it has none.
-                static string Short(string names) => names.Split('\u0001') is var n && n.Length > 1 && n[1].Length > 1 ? n[1] : n[0];
                 if (InLeague(g.HomeNames) && InLeague(g.AwayNames))
                     found.Add((Short(g.HomeNames), Short(g.AwayNames)));
             }
         }
         return found.Count == 1 ? found[0] : null;
+    }
+
+    // ESPN's short name, as TV writes the club ("Ajax", not "Ajax Amsterdam"); its full name when it has none. When the
+    // abbreviation is a word of that name it is the club's name itself: "AZ Alkmaar" is AZ, "PEC Zwolle" PEC.
+    private static string Short(string names)
+    {
+        var n = names.Split('\u0001');
+        var name = n.Length > 1 && n[1].Length > 1 ? n[1] : n[0];
+        var abbreviation = n.Length > 3 ? n[3] : "";
+        return abbreviation.Length > 1 && name.Split(' ').Length > 1 && name.Split(' ').Contains(abbreviation, StringComparer.OrdinalIgnoreCase)
+            ? name.Split(' ').First(w => w.Equals(abbreviation, StringComparison.OrdinalIgnoreCase)) : name;
+    }
+
+    /// <summary>
+    /// The clubs as ESPN writes them short ("Ajax", "Cambuur"), in the order given, so a match reads the same whichever
+    /// service names it. Unchanged when ESPN does not have the match.
+    /// </summary>
+    public static (string Home, string Away) ShortNames(string home, string away)
+    {
+        lock (BoardLock)
+            foreach (var g in _board.Games.Values)
+            {
+                // The shorter of the two: the service's "Inter" stays, its "SC Cambuur" becomes ESPN's "Cambuur".
+                static string Shorter(string given, string espn) => espn.Length < given.Length ? espn : given;
+                if (IsTeam(g.HomeNames, home) && IsTeam(g.AwayNames, away)) return (Shorter(home, Short(g.HomeNames)), Shorter(away, Short(g.AwayNames)));
+                if (IsTeam(g.HomeNames, away) && IsTeam(g.AwayNames, home)) return (Shorter(home, Short(g.AwayNames)), Shorter(away, Short(g.HomeNames)));
+            }
+        return (home, away);
     }
 
     private static void Refresh()

@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.104 (2026-12-16)
+
+### Improved
+- **Volume & Launcher**: a football match shows the same short club names on every service ("Cambuur", not "SC Cambuur" on Ziggo GO and "Cambuur" on Odido; "AZ", not "AZ Alkmaar").
+
+### Fixed
+- **Volume & Launcher**: also fixed, but not mentioned in the notes of 1.1.100 and 1.1.101: Ziggo GO is no longer shown as ESPN while you watch an ESPN channel on it; a club written with dots ("N.E.C.") gets its badge and score; the ring is white on services without a colour of their own (Odido, Apple TV) instead of Chrome's yellow.
+
 ## 1.1.103 (2026-12-13)
 
 ### Fixed

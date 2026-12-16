@@ -1292,6 +1292,8 @@ internal sealed partial class Plugin
             }
             else if (had) lock (_lastMatch) _lastMatch.Remove(app);
         }
+        // The same match reads the same on every service: ESPN's short names ("SC Cambuur" on Ziggo GO is "Cambuur").
+        if (match is { } named) match = Matches.ShortNames(named.Home, named.Away);
         string sawTitle = info.Title, sawArtist = info.Artist;
         if (match is { } teams && (G.ShowScore ? Matches.Score(teams.Home, teams.Away) : null) is var score && (score != null || fromTab))
             // With a score the clubs go one above the other, each behind its goals ("1 Chelsea" / "0 Liverpool").

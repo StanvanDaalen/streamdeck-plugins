@@ -91,6 +91,7 @@ internal static class Program
                 var match = m == null ? null : Matches.Parse(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.Parse(BrowserTabs.ActivePages(app).Where(p => StreamingServices.ForUrl(p.Url) == svc).Select(p => p.Title).ToArray())
                     ?? Matches.NationalMatch(tidy?.Title, tidy?.Artist, m.Title) ?? Matches.LeagueMatch(tidy?.Title, tidy?.Artist, m.Title);
                 var clock = match is { } mm ? Matches.Score(mm.Home, mm.Away) : null;
+                if (match is { } named) match = Matches.ShortNames(named.Home, named.Away);
                 lines.Add($"{DateTime.Now:HH:mm:ss} raw=[{m?.Title}] / [{m?.Artist}] playing={m?.Playing} pos={m?.Position} dur={m?.Duration} src={m?.Source} ext={ChromeExtension.InstalledFor(m?.Source)} svc={svc?.Name} tidy=[{tidy?.Title}] / [{tidy?.Artist}] match={match} clock={clock} windows=[{string.Join(" || ", WindowControl.WindowTitles(app))}]");
                 await Task.Delay(1000);
             }
@@ -154,7 +155,8 @@ internal static class Program
                 for (int i = 0; i < 20 && match is { } m3 && (colors = Matches.MatchColors(m3.Home, m3.Away)).Home == null; i++) await Task.Delay(500);
                 await Task.Delay(1500);
                 if (match is { } m4) colors = Matches.MatchColors(m4.Home, m4.Away);
-                report.Add($"{t}  =>  {match?.Home} {colors.Home} | {match?.Away} {colors.Away}  =>  {(art != null ? "badges" : "no picture")}  {clock}");
+                var shown = match is { } m5 ? Matches.ShortNames(m5.Home, m5.Away) : default;
+                report.Add($"{t}  =>  {match?.Home} {colors.Home} | {match?.Away} {colors.Away}  =>  {(art != null ? "badges" : "no picture")}  {clock}  shown: {shown.Home} v {shown.Away}");
                 if (art == null) continue;
                 n++;
                 void Save(string? url, string name) { if (url != null) File.WriteAllBytes(Path.Combine(matchDir, $"{n}-{name}.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); }
