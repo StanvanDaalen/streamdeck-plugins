@@ -54,6 +54,8 @@ internal static partial class Program
     /// <summary>In the lobby the dial and the screen open, join and go back; outside it the gestures do what is set.</summary>
     private static string Act(Ctx c, string gesture)
     {
+        // In a Hold Dial Stack a hold goes to the next dial.
+        if (gesture == "holdAction" && DialStack.StackLink.Stacked(c.Id)) return "none";
         // Discord is not running: a click or tap starts it, nothing else.
         if (Closed(c)) return gesture is "singleAction" or "tapAction" ? "launch" : "none";
         // The switch list is open: click or tap chooses, hold or long touch closes it.

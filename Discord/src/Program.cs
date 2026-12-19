@@ -65,6 +65,7 @@ internal static partial class Program
         _ = Task.Run(LobbyLoop);
         _ = Task.Run(ClosedLoop);
         _ = Task.Run(SharedSizeLoop);
+        _ = Stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -92,8 +93,11 @@ internal static partial class Program
         finally { Gate.Release(); }
     }
 
+    private static readonly DialStack.StackLink Stack = new("com.stan.discord", m => Locked(() => Handle(m)), Store.Log);
+
     private static async Task Send(JsonObject msg)
     {
+        if (Stack.Route(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -152,6 +156,11 @@ internal static partial class Program
                 break;
             case "dialUp" or "keyUp":
                 await OnUp(ctx);
+                break;
+            case "stackCancel":
+                // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                ctx.HoldTimer?.Cancel(); ctx.HoldTimer = null;
+                ctx.ClickTimer?.Cancel(); ctx.ClickTimer = null; ctx.Clicks = 0;
                 break;
             case "touchTap" when Closed(ctx):
                 OpenDiscord(ctx);

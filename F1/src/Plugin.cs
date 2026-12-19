@@ -14,6 +14,8 @@ internal sealed class Ctx
     public string? Hash;
     public CancellationTokenSource? Hold, Click;
     public bool HoldFired;
+    /// <summary>In a Hold Dial Stack: the dial was turned during this press, so letting go is not a click.</summary>
+    public bool Turned;
     public DateTime? HoldStart; // Hide: held since (its edge fills up until the hold counts)
     public int Clicks;
     public bool DialImageSet;
@@ -51,6 +53,7 @@ internal sealed class Plugin
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
     private readonly Dictionary<string, Ctx> _contexts = new();
     private readonly FlagEngine _flags;
+    private readonly DialStack.StackLink _stack;
     private readonly Channel<JsonObject> _inbox = Channel.CreateUnbounded<JsonObject>();
     private bool _pairing, _busy;
     /// <summary>True while Close F1 runs: no new flags on the lights it just restored.</summary>
@@ -81,6 +84,7 @@ internal sealed class Plugin
     {
         _port = port; _uuid = uuid; _register = register;
         _flags = new FlagEngine(WithGate);
+        _stack = new("com.stan.f1", m => { _inbox.Writer.TryWrite(m); return Task.CompletedTask; }, Store.Log);
     }
 
     // ------------------------------------------------------------ plumbing
@@ -92,6 +96,7 @@ internal sealed class Plugin
         _ = Task.Run(PollLoop);
         _ = Task.Run(HandleLoop);
         _ = Task.Run(RestLoop);
+        if (OperatingSystem.IsWindows()) _ = _stack.RunAsync();
         Remote.Hide = () => WithGateResult(HideAsync);
         Remote.Refresh = _ => RefreshStreamsAsync();
         MvSetups.OutOfSight = () => OutOfSight; // not under the gate: it takes the gate itself to redraw
@@ -292,6 +297,7 @@ internal sealed class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (_stack.Route(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -429,7 +435,10 @@ internal sealed class Plugin
         {
             case "keyDown": await KeyDown(c); break;
             case "keyUp": await KeyUp(c); break;
-            case "dialRotate": await Rotate(c, (int?)payload?["ticks"] ?? 0); break;
+            case "dialRotate": c.Turned = true; await Rotate(c, (int?)payload?["ticks"] ?? 0); break;
+            // In a Hold Dial Stack a hold goes to the next dial: act on letting go, which never comes after a hold.
+            case "dialDown" when DialStack.StackLink.Stacked(c.Id): c.Turned = false; return;
+            case "dialUp" when DialStack.StackLink.Stacked(c.Id): if (!c.Turned) await Push(c); break;
             case "dialDown": await Push(c); break;
             case "touchTap": await Touch(c); break;
             case "propertyInspectorDidAppear": _piContext = c.Id; await SendPi(c); break;

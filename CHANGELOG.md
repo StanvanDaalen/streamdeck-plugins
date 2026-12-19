@@ -12,6 +12,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.106 (2026-12-19)
+
+### New
+- **Hold Dial Stack**: a new plugin that puts several dials on one dial, like Stream Deck's own Dial Stack, but only a hold goes to the next one. Click, double-click, triple-click, turning and touch keep working on the dial that is shown. Choose any dials of these plugins, in your own order: Volume & Launcher, Better Spotify Dial, Discord Control, Scarlett Switch, Hue Control, Console for OBS and F1 Race Control. In a stack the dial's own Hold is not available.
+- **Hue Control**: two keys. **Hue Lights** is a room in the color its lights have now (press: on/off, double-press: next scene, every gesture can be changed); **Hue Scene** is one scene in its own color, with a white edge while it is on.
+- **Hue Control**: a new plugin with a dial for your Philips Hue lights. Turn for brightness, press and turn for scenes, click for on/off and double-click for the next scene; every gesture can be changed. The tile and bar show the color of your lights. In the **Scenes** window you tick the scenes for the dial and drag them into your own order, and make your own scenes: one color for the whole room, or your lights saved as they are now.
+
 ## 1.1.105 (2026-12-16)
 
 ### Fixed

@@ -12,6 +12,8 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
 | [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
 | [Console for OBS](#console-for-obs) (was PlayStation 5 for OBS) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
+| [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
+| [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 | [F1 Race Control](#f1-race-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 
 What is new or improved in each version is listed in [CHANGELOG.md](CHANGELOG.md) and with every [release](https://github.com/StanvanDaalen/streamdeck-plugins/releases).
@@ -28,7 +30,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
-**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console for OBS keeps everything in its own plugin folder.
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console for OBS keeps everything in its own plugin folder.
 
 If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
 
@@ -206,6 +208,30 @@ Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5,
 
 The volume is OBS in the Windows volume mixer: it only changes what you hear, not your stream or recording. The sources are called "PS5 beeld" and "PS5 geluid" by default; choose other names in the dial's settings. The audio source is also found when it is not in the active OBS scene collection.
 
+## Hue Control
+
+Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spotify dial, and on keys.
+
+- **Hue Dial**: one room or zone (under **General → Lights**; a new dial takes the one with the most color lights). The tile at the left and the bar have the color of your lights, the title is the room and the line below it the scene, *On* or *Off*. Turning sets the brightness (1, 2, 5 or 10% per step; down to 0% turns the lights off, turning up turns them on); the bar is white while you turn.
+- **Press and turn**: one scene per step.
+- **Click, double-click, triple-click, hold, tap and long touch** each do what you choose: on/off, on, off, next scene, previous scene, one scene you pick, or nothing. Default: click and tap turn the lights on or off, double-click and long touch go to the next scene.
+- **Scenes…** opens a window with every scene: tick the ones for this dial and drag them into the order that Next scene, Previous scene and Press and turn go through (with none ticked: the room's scenes, then your own). ▶ shows a scene on your lights. **+ New scene** makes your own: **One color** (your lights show it while you pick; works on any room) or **My lights now** (every light of the room as it is now). Your own scenes are kept by the plugin, not in the Hue app, and every Hue dial can use them.
+- **Look**: a **Color ring** in the color of your lights (or off) and **Size** Panel or Full, like the other dials.
+- **Hue Lights** (key): a room or zone in the color its lights have now, with the brightness (can be hidden); dark with a line through the bulb when off. Press: on/off, double-press: next scene; click, double-click, triple-click and hold can each be changed.
+- **Hue Scene** (key): one scene, from the Hue app or your own, in its color and with its name (can be hidden). A white edge shows that it is on; **When it is on** sets whether pressing it again sets the scene again or turns the lights off.
+- **Hue bridge**: on a PC where F1 Race Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
+
+Settings are stored in `%APPDATA%\StanHue`.
+
+## Hold Dial Stack
+
+Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses every press to go to the next dial; here only a **hold** (half a second) does, so click, double-click, triple-click, turning, press and turn, tap and long touch all keep working on the dial that is shown.
+
+- **Add a dial** in the settings: App Volume, Game Volume, System Volume, Better Spotify Dial, Discord Dial, Scarlett Switch, Hue Dial, Console Volume and the F1 dials. The plugin of a dial has to be installed and up to date; dials of other makers can't be added. The same dial can be in a stack more than once, for example App Volume for two apps.
+- Click a dial in the list for its own settings, right below it; the Stream Deck shows that dial too. ↑ and ↓ set the order, ✕ (click twice) takes a dial out together with its settings.
+- Not available in a stack: the dial's own **Hold** (and **Click + hold** of the Spotify dial), because hold goes to the next dial.
+- The stack remembers which dial was shown.
+
 ## F1 Race Control
 
 For watching F1 with [MultiViewer](https://multiviewer.app/download) (required) and [Ultimate F1 Viewer](https://github.com/MRAJEKO/UF1-Viewer-with-F1MV/releases/latest) (optional). If either is missing, the plugin says so and offers the download page.
@@ -248,9 +274,11 @@ On Linux the plugin finds MultiViewer as .deb/.rpm (`multiviewer`), as Flatpak o
 
 ## Building
 
-Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `PS5` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `PS5` only with `-Publish`). `package.ps1` only creates the installers in `dist\`.
+Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `PS5`, `Hue`, `DialStack` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `PS5` only with `-Publish`). `package.ps1` only creates the installers in `dist\`.
 
 `Scarlett` uses a few files from `VolumeLauncher\src` (icons, image loading, the log), so both plugins look the same.
+
+`DialStack` carries a copy of the layouts and settings panels of the dials it can show, made by its build. After a change to one of those, also build and install `DialStack`. A plugin joins through `DialStack\shared\StackLink.cs`.
 
 ### Keeping track of what's new
 

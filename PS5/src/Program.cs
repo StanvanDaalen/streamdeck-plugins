@@ -77,6 +77,7 @@ internal static partial class Program
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
         _ = Task.Run(SlowLoop);
         _ = Task.Run(FastLoop);
+        _ = Stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -123,9 +124,11 @@ internal static partial class Program
         finally { Gate.Release(); }
     }
 
+    private static readonly DialStack.StackLink Stack = new("com.stan.ps5", m => Locked(() => Handle(m)), Log.Write);
+
     private static async Task Send(JsonObject o)
     {
-        if (Captured(o)) return;
+        if (Captured(o) || Stack.Route(o)) return;
         var bytes = Encoding.UTF8.GetBytes(o.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -264,6 +267,11 @@ internal static partial class Program
                     });
                 }
                 break;
+            case "stackCancel":
+                // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                c.Hold?.Cancel(); c.Hold = null;
+                c.ClickTimer?.Cancel(); c.ClickTimer = null; c.Clicks = 0;
+                break;
             case "touchTap":
                 await Do(c, Gesture(c, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"));
                 break;
@@ -272,7 +280,7 @@ internal static partial class Program
                 await SendPi(c);
                 break;
             case "propertyInspectorDidDisappear":
-                _piContext = null;
+                if (_piContext == c.Id) _piContext = null;
                 break;
             case "sendToPlugin":
                 await OnPi(c, payload ?? new());
@@ -332,7 +340,7 @@ internal static partial class Program
     /// <summary>What a gesture does: mute (or start OBS), discord (mute Discord), default (default volume) or none.
     /// These fallbacks are the defaults (also step 5, pressedTurn discord, discordStep 5, defaultVolume 70, accents on);
     /// pi.html shows what SendPi reports, so they live only here. They match the user's own dial, so no settings version is needed.</summary>
-    private static string Gesture(Ctx c, string key) => Str(c, key, key switch
+    private static string Gesture(Ctx c, string key) => key == "hold" && DialStack.StackLink.Stacked(c.Id) ? "none" : Str(c, key, key switch
     {
         "press1" or "tap" => "mute",
         "hold" or "touchHold" => "default",

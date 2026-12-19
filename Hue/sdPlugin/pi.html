@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #F2B33D; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #F2B33D; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  /* Scenes: one line each, ticked ones are used by Next scene and Press and turn. */
+  #scenesLine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scn { display: flex; align-items: center; gap: 6px; margin: 3px 0; padding: 2px 6px; background: #353535; border-radius: 3px; }
+  .scn label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .scn input { margin: 0; }
+  .scn button { padding: 0 7px; }
+  .scnHead { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; color: #9a9a9a; }
+  .scnHead .hint { margin-left: auto; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  /* One panel for the dial and the two keys: each shows only what it has. */
+  body[data-kind=dial] .notDial, body[data-kind=light] .notLight, body[data-kind=scene] .notScene { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+</style>
+</head>
+<body>
+  <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
+  <div class="row notDial notLight"><label for="scene">Scene</label><select id="scene"></select><button id="openScenes2">Scenes…</button></div>
+  <div class="row notDial notLight"><span class="lbl">When it is on<span class="info" tabindex="0">i<span class="tip">What pressing the key does while its scene is already on.</span></span></span><div class="seg" id="again"><button value="none">Set it again</button><button value="off">Lights off</button></div></div>
+  <div class="row" id="groupRow"><label for="group">Lights<span class="info" tabindex="0">i<span class="tip">The room or zone to control. Rooms and zones are made in the Hue app.</span></span></label><select id="group"></select></div>
+  </details>
+
+  <details class="section notScene" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="notLight">
+  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Brightness; turning down to 0% turns the lights off, turning up turns them on</span></div><div><span>Press and turn</span><span>One scene per step, through the scenes under Scenes</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Brightness</span>
+    <select id="step" class="step" title="Brightness per step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row"><label for="pressTurn">Press and turn</label>
+    <select id="pressTurn"><option value="scenes">Scenes</option><option value="none">Nothing</option></select></div>
+  </div>
+  </div>
+
+  <div class="grp" id="pressTitle">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double- and triple-click to Nothing and a single click reacts a little faster: it no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row"><label for="press3">Triple-click</label><select id="press3" class="action"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+
+  <div class="grp notLight">Touch screen</div>
+  <div class="grpbody notLight">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span><span class="info notLight notScene" tabindex="0">i<span class="tip"><div><span>Color ring</span><span>A line on the edge of the dial in the color of your lights; faint while they are off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></summary>
+  <div class="row notDial notScene"><span class="lbl">Brightness</span><div class="seg" id="showLevel"><button value="on">Show</button><button value="off">Hide</button></div></div>
+  <div class="row notDial notLight"><span class="lbl">Scene name</span><div class="seg" id="showName"><button value="on">Show</button><button value="off">Hide</button></div></div>
+  <div class="row notLight notScene"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">Light color</button><button value="off">Off</button></div></div>
+  <div class="row notLight notScene"><span class="lbl">Size</span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+
+  <details class="section notScene" id="secScenes" open><summary><span class="sumTitle">Scenes</span><span class="info" tabindex="0">i<span class="tip">The scenes that Next scene, Previous scene and Press and turn go through, in your order. In the window you also make your own scenes: one color, or your lights as they are now.</span></span></summary>
+  <div class="row"><span class="lbl" id="scenesLabel">On the dial</span><span class="fixed" id="scenesLine">All scenes</span><button id="openScenes">Scenes…</button></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="controls" class="notScene">Controls</button><button data-part="look">Look</button><button data-part="scenes" class="notScene">Scenes</button><button data-part="all">All</button>
+    <span class="info left up" tabindex="0">i<span class="tip"><div class="notScene"><span>Controls</span><span>Every gesture</span></div><div><span>Look</span><span>Everything under Look</span></div><div class="notScene"><span>Scenes</span><span>Back to all scenes of the room. Your own scenes stay</span></div><div><span>All</span><span>All of these and the room. The bridge stays connected</span></div></span></span></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+
+  <details class="section" id="secBridge"><summary><span class="sumTitle">Hue bridge</span><span class="sumState" id="bridgeSummary">· not set up</span></summary>
+  <div class="row"><span class="lbl">Status</span><span id="bridgeStatus" class="status">Not set up</span></div>
+  <div id="pairBox">
+    <div class="row"><label for="ip">IP address<span class="info" tabindex="0">i<span class="tip">Leave empty to look for the bridge on your network. Found in the Hue app → Settings → My Hue system → Bridge.</span></span></label><input type="text" id="ip" placeholder="Found by itself" spellcheck="false"></div>
+    <p class="muted">Press the round button on the bridge, then click Connect within 30 seconds.</p>
+    <div class="row"><span class="lbl"></span><button id="pair">Connect</button></div>
+  </div>
+  <div class="row hide" id="forgetRow"><span class="lbl"></span><button id="forget">Disconnect</button></div>
+  <p class="muted hide" id="pairMsg"></p>
+  </details>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.hue.dial', kind = 'dial';
+const ACTIONS = [
+  ['none', 'Nothing'],
+  ['toggle', 'On / off'],
+  ['on', 'On'],
+  ['off', 'Off'],
+  ['next', 'Next scene'],
+  ['previous', 'Previous scene'],
+  ['scene', 'Scene…'],
+];
+const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
+// Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
+const DEFAULTS = { press1: 'toggle', press2: 'next', press3: 'none', hold: 'none', tap: 'toggle', touchHold: 'next',
+                   pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showLevel: 'on', showName: 'on' };
+const PARTS = {
+  controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), 'pressTurn', 'step'],
+  look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName'],
+  scenes: ['scenes'],
+};
+let ws, uuid, settings = {}, state = { paired: false, groups: [], scenes: [], group: '' }, dialSize = 'panel', confirmPart = null;
+
+for (const sel of document.querySelectorAll('select.action')) {
+  for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
+  // The scene right under a gesture set to Scene….
+  const row = document.createElement('div');
+  row.className = 'row sub hide';
+  row.id = sel.id + 'SceneRow';
+  row.innerHTML = `<label for="${sel.id}Scene">Scene</label><select id="${sel.id}Scene"></select>`;
+  sel.parentElement.after(row);
+  row.querySelector('select').addEventListener('change', e => { settings[sel.id + 'Scene'] = e.target.value; save(); });
+  sel.addEventListener('change', e => { settings[sel.id] = e.target.value; save(); });
+}
+
+const value = k => settings[k] ?? DEFAULTS[k];
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+const groupId = () => settings.group && state.groups.some(g => g.id === settings.group) ? settings.group : state.group;
+const roomScenes = () => state.scenes.filter(s => s.group === groupId());
+// What the dial goes through without a list of its own (as ScenesOf in Program.cs): this room's Hue scenes and your own that fit it.
+const defaultScenes = () => state.scenes.filter(s => s.group === groupId() || (s.own && (s.kind !== 'lights' || (s.rooms || []).includes(groupId()))));
+const picked = () => Array.isArray(settings.scenes) ? settings.scenes : [];
+
+function render() {
+  // General
+  const gs = $('group');
+  gs.innerHTML = '';
+  for (const type of ['Room', 'Zone']) {
+    const list = state.groups.filter(g => g.type === type);
+    if (!list.length) continue;
+    const og = document.createElement('optgroup');
+    og.label = type === 'Room' ? 'Rooms' : 'Zones';
+    for (const g of list) og.append(new Option(g.name, g.id));
+    gs.append(og);
+  }
+  if (!state.groups.length) gs.add(new Option(state.paired ? 'No rooms found' : 'Connect the bridge first', ''));
+  gs.value = groupId() || '';
+
+  // The scene key: its scene, and the room only for a scene of your own (one from the Hue app has its own room).
+  if (kind === 'scene') {
+    const sel = $('scene'), cur = state.scenes.find(s => s.id === settings.scene);
+    sel.innerHTML = '';
+    if (!cur) sel.add(new Option(state.scenes.length ? 'Choose a scene' : 'No scenes yet', ''));
+    const groups = [['Your own', state.scenes.filter(s => s.own)], ...state.groups.map(g => [g.name, state.scenes.filter(s => !s.own && s.group === g.id)])];
+    for (const [name, list] of groups) {
+      if (!list.length) continue;
+      const og = document.createElement('optgroup');
+      og.label = name;
+      for (const s of list) og.append(new Option(s.name, s.id));
+      sel.append(og);
+    }
+    sel.value = cur ? cur.id : '';
+    $('groupRow').classList.toggle('hide', !cur || !cur.own);
+  }
+  for (const k of ['again', 'showLevel', 'showName']) $(k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(k)));
+
+  // Controls
+  $('step').value = String(value('step'));
+  $('pressTurn').value = value('pressTurn');
+  const sceneChoices = state.scenes.slice().sort((a, b) => (a.group === groupId() ? 0 : 1) - (b.group === groupId() ? 0 : 1) || a.name.localeCompare(b.name));
+  for (const k of GESTURES) {
+    $(k).value = value(k);
+    const uses = value(k) === 'scene';
+    $(k + 'SceneRow').classList.toggle('hide', !uses);
+    if (uses) {
+      const sel = $(k + 'Scene'), cur = settings[k + 'Scene'] || '';
+      sel.innerHTML = '';
+      if (!cur) sel.add(new Option('Choose a scene', ''));
+      for (const s of sceneChoices) sel.add(new Option(s.own || s.group === groupId() ? s.name : `${s.name} (${s.groupName})`, s.id));
+      sel.value = cur;
+    }
+  }
+
+  // Look
+  $('ring').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (value('ring') === 'off' ? 'off' : 'app')));
+  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
+
+  // Scenes: one line, how many and which; the window (scenes.html) shows and orders them.
+  const ids = picked().filter(i => state.scenes.some(s => s.id === i));
+  const names = ids.map(i => state.scenes.find(s => s.id === i).name);
+  $('scenesLine').textContent = ids.length ? `${ids.length}: ${names.join(', ')}` : `All of this room (${defaultScenes().length})`;
+  $('scenesLine').title = names.join('\n');
+  if (window.scWindow && !window.scWindow.closed && window.scWindow.refresh) window.scWindow.refresh();
+
+  // Bridge
+  const st = $('bridgeStatus');
+  st.textContent = !state.paired ? 'Not set up' : state.online ? 'Connected (' + state.bridgeIp + ')' : 'Bridge not reachable (' + state.bridgeIp + ')';
+  st.classList.toggle('ok', state.paired && state.online);
+  $('bridgeSummary').textContent = '· ' + (!state.paired ? 'not set up' : state.online ? 'connected' : 'offline');
+  $('bridgeSummary').classList.toggle('ok', state.paired && state.online);
+  $('pairBox').classList.toggle('hide', state.paired);
+  $('forgetRow').classList.toggle('hide', !state.paired);
+  $('pairMsg').textContent = state.pairMessage || '';
+  $('pairMsg').classList.toggle('hide', !state.pairMessage);
+  if (!state.paired) $('secBridge').open = true;
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+$('group').addEventListener('change', e => { settings.group = e.target.value; delete settings.scenes; save(); });
+$('step').addEventListener('change', e => { settings.step = Number(e.target.value); save(); });
+$('pressTurn').addEventListener('change', e => { settings.pressTurn = e.target.value; save(); });
+$('ring').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.ring = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+// The Scenes window works through scenesApi; your own scenes are shared by every Hue dial.
+window.scenesApi = {
+  state: () => ({ list: (kind === 'scene' ? [settings.scene] : picked()).filter(i => state.scenes.some(s => s.id === i)), scenes: state.scenes, room: groupId(), kind }),
+  set: list => { if (kind === 'scene') { if (list.length) settings.scene = list[list.length - 1]; else delete settings.scene; } else if (list.length) settings.scenes = list; else delete settings.scenes; save(); },
+  test: id => toPlugin({ cmd: 'test', scene: id }),
+  tryColor: (color, percent) => toPlugin({ cmd: 'tryColor', color, percent }),
+  save: scene => toPlugin({ cmd: 'saveScene', scene }),
+  del: id => toPlugin({ cmd: 'deleteScene', id }),
+};
+for (const k of ['again', 'showLevel', 'showName'])
+  $(k).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
+$('scene').addEventListener('change', e => { settings.scene = e.target.value; save(); });
+$('openScenes2').addEventListener('click', () => $('openScenes').click());
+$('openScenes').addEventListener('click', () => {
+  if (window.scWindow && !window.scWindow.closed) { window.scWindow.focus(); return; }
+  window.scWindow = window.open('scenes.html', 'hueScenes', 'width=700,height=560');
+});
+$('pair').addEventListener('click', () => toPlugin({ cmd: 'pair', ip: $('ip').value.trim() }));
+$('forget').addEventListener('click', () => toPlugin({ cmd: 'forget' }));
+
+// Reset to defaults: a small box asks first; the bridge is never reset.
+const CONFIRM = {
+  controls: 'Put every gesture back to the defaults?',
+  look: 'Put everything under Look back to the defaults?',
+  scenes: 'Use all scenes of the room again?',
+  all: 'Put everything here back to the defaults, including the room? The bridge stays connected.',
+};
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => {
+  confirmPart = b.dataset.part;
+  $('confirmText').textContent = CONFIRM[confirmPart];
+  $('confirm').classList.remove('hide');
+}));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => {
+  const keys = confirmPart === 'all' ? [...PARTS.controls, ...PARTS.look, ...PARTS.scenes, 'group', 'again'] : PARTS[confirmPart];
+  for (const k of keys) delete settings[k];
+  $('confirm').classList.add('hide');
+  save();
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secGeneral', 'secControls', 'secLook', 'secScenes'];
+try {
+  const open = JSON.parse(localStorage.getItem('hueSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('hueSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  if (kind !== 'dial') { $('pressTitle').textContent = 'Pressing the key'; $('scenesLabel').textContent = 'On the key'; }
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); toPlugin({ cmd: 'status' }); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      state = Object.assign(state, m.payload || {});
+      if (m.payload?.dialSize) dialSize = m.payload.dialSize;
+      render();
+    }
+  };
+}
+</script>
+</body>
+</html>

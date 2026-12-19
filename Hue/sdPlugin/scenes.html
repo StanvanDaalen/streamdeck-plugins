@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Scenes</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  header { padding: 14px 16px 10px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #f0f0f0; }
+  header p { margin: 3px 0 0; color: #8a8a8a; font-size: 11px; }
+  main { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px 12px; }
+  section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: baseline; gap: 6px; height: 18px; margin-bottom: 6px; }
+  h2 { margin: 0; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .head small { color: #7a7a7a; font-size: 11px; }
+  .head button.link { margin-left: auto; background: none; border: 0; padding: 0; color: #9a9a9a; font: 11px "Segoe UI", sans-serif; cursor: pointer; }
+  .head button.link:hover { color: #fff; }
+  .box { flex: 1; min-height: 0; overflow-y: auto; background: #262626; border: 1px solid #3f3f3f; border-radius: 6px; padding: 4px; }
+  .tools-top { display: flex; gap: 6px; margin-bottom: 6px; }
+  input[type=search] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 4px; padding: 5px 8px; font: inherit; outline: none; }
+  input[type=search]:focus { border-color: #6a6a6a; }
+  .sw { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { color: #7a7a7a; font-size: 11px; flex: none; }
+  .label { padding: 8px 8px 3px; color: #8a8a8a; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  /* All scenes: a click on a row ticks it; ticked rows are bright with their place on the dial. */
+  .scene { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 5px; cursor: pointer; color: #b8b8b8; }
+  .scene:hover { background: #313131; color: #fff; }
+  .scene .box2 { flex: none; width: 16px; height: 16px; border: 1px solid #5a5a5a; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: #1e1e1e; }
+  .scene.on { color: #fff; }
+  .scene.on .box2 { background: #e6e6e6; border-color: #e6e6e6; }
+  .scene .tools { display: none; gap: 3px; }
+  .scene:hover .tools { display: flex; }
+  /* On the dial: in order; drag a row, or use the buttons that show on hover. */
+  .pick { display: flex; align-items: center; gap: 9px; padding: 5px 6px 5px 4px; border-radius: 5px; background: #2f2f2f; margin-bottom: 3px; cursor: grab; }
+  .pick:hover { background: #363636; }
+  .pick.drag { opacity: .35; }
+  .pick.over { box-shadow: inset 0 2px 0 #e6e6e6; }
+  .pick .grip { flex: none; width: 8px; height: 14px; margin: 0 2px 0 4px; background: radial-gradient(circle, #6e6e6e 1.2px, transparent 1.5px) 0 0 / 4px 5px; }
+  .pick:hover .grip { background-image: radial-gradient(circle, #a0a0a0 1.2px, transparent 1.5px); }
+  .pick .num { flex: none; width: 14px; color: #7a7a7a; font-size: 11px; text-align: right; }
+  .pick .name { color: #f0f0f0; }
+  .pick .tools { display: none; gap: 3px; }
+  .pick:hover .tools { display: flex; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #4a4a4a; }
+  button.icon { flex: none; width: 22px; height: 20px; padding: 0; border-radius: 3px; }
+  button.icon:disabled { opacity: .3; cursor: default; }
+  .box::-webkit-scrollbar { width: 8px; }
+  .box::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 4px; border: 2px solid #262626; }
+  .empty { padding: 14px 12px; color: #8a8a8a; font-size: 11px; line-height: 1.5; }
+  .empty b { color: #c8c8c8; font-weight: 600; }
+  footer { display: flex; justify-content: flex-end; padding: 0 16px 14px; }
+  footer button.primary, .editor button.primary { background: #e6e6e6; color: #1e1e1e; border: 0; padding: 6px 18px; font-weight: 600; }
+  /* The editor for your own scenes, over the window. */
+  .veil { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+  .editor { width: 360px; background: #2d2d2d; border: 1px solid #4a4a4a; border-radius: 8px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .editor h3 { margin: 0 0 10px; font-size: 14px; color: #f0f0f0; font-weight: 600; }
+  .row { display: flex; align-items: center; margin: 8px 0; min-height: 24px; }
+  .row > label:first-child, .lbl { flex: 0 0 86px; color: #9a9a9a; }
+  .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 6px; font: inherit; }
+  .seg { flex: 1; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  input[type=color] { width: 46px; height: 26px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  input[type=range] { flex: 1; accent-color: #e6e6e6; }
+  .pct { flex: 0 0 38px; text-align: right; }
+  .swatches { display: flex; gap: 4px; margin-left: 8px; }
+  .swatches span { width: 16px; height: 16px; border-radius: 4px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .note { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 6px 0 0; }
+  .edButtons { display: flex; gap: 6px; margin-top: 14px; }
+  .edButtons .danger { margin-right: auto; color: #ff8a80; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Scenes</h1>
+    <p id="intro">Tick the scenes for this dial. Drag them on the right to set their order: Next scene and Press and turn go through them in that order.</p>
+  </header>
+  <main>
+    <section>
+      <div class="head"><h2>All scenes</h2><small id="total"></small></div>
+      <div class="tools-top"><input type="search" id="find" placeholder="Find a scene" autocomplete="off"><button id="new">+ New scene</button></div>
+      <div class="box" id="scenes"></div>
+    </section>
+    <section id="pickedSide">
+      <div class="head"><h2 id="pickedTitle">On the dial</h2><small id="count"></small><button class="link" id="clear">Clear</button></div>
+      <div class="box" id="picked"></div>
+    </section>
+  </main>
+  <footer><button class="primary" id="done">Done</button></footer>
+
+  <div class="veil hide" id="veil">
+    <div class="editor">
+      <h3 id="edTitle">New scene</h3>
+      <div class="row"><label for="edName">Name</label><input type="text" id="edName" placeholder="My scene" spellcheck="false"></div>
+      <div class="row"><span class="lbl">Make it from</span><div class="seg" id="edKind"><button value="color">One color</button><button value="lights">My lights now</button></div></div>
+      <div id="colorPart">
+        <div class="row"><label for="edColor">Color</label><input type="color" id="edColor" value="#ffb46b"><div class="swatches" id="presets"></div></div>
+        <div class="row"><label for="edBri">Brightness</label><input type="range" id="edBri" min="1" max="100" value="80"><span class="pct" id="edPct">80%</span></div>
+        <p class="note">Your lights show the color while you choose. The scene works on any room.</p>
+      </div>
+      <div id="lightsPart" class="hide">
+        <p class="note">Set your lights the way you like (in the Hue app or with the dial), then click Save: every light of this room is saved as it is now, with its own color and brightness.</p>
+        <div class="row hide" id="recaptureRow"><span class="lbl"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="recapture"> Save my lights again</label></div>
+      </div>
+      <div class="edButtons"><button class="danger hide" id="edDelete">Delete</button><button id="edCancel">Cancel</button><button class="primary" id="edSave">Save</button></div>
+    </div>
+  </div>
+<script>
+// The settings panel that opened this window does the talking with the plugin (see scenesApi in pi.html).
+const api = window.opener && window.opener.scenesApi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const PRESETS = ['#FFB46B', '#FFF3E0', '#FF3B30', '#FF8A00', '#FFD60A', '#34C759', '#0A84FF', '#BF5AF2', '#FF2D92'];
+let dragFrom = -1, editing = null, kind = 'color', tryTimer = 0;
+
+const sw = s => `<span class="sw" style="background:${esc(s.swatch || '#333')}"></span>`;
+
+function render() {
+  if (!api) { $('scenes').innerHTML = '<div class="empty">Open this from the Hue dial\'s settings.</div>'; return; }
+  const s = api.state(), list = s.list, room = s.room, one = s.kind === 'scene';
+  if (one) { $('intro').textContent = 'Click the scene for this key, or make a new one.'; $('pickedSide').classList.add('hide'); }
+  else if (s.kind === 'light') {
+    $('intro').textContent = $('intro').textContent.replace('this dial', 'this key').replace('and Press and turn go', 'goes');
+    $('pickedTitle').textContent = 'On the key';
+  }
+  const q = $('find').value.trim().toLowerCase();
+  const fits = x => x.own ? (x.kind !== 'lights' || (x.rooms || []).includes(room)) : true;
+  const match = x => !q || x.name.toLowerCase().includes(q) || (x.groupName || '').toLowerCase().includes(q);
+  const groups = [
+    ['Your own', s.scenes.filter(x => x.own && fits(x))],
+    ['This room', s.scenes.filter(x => !x.own && x.group === room)],
+    ['Other rooms', s.scenes.filter(x => !x.own && x.group !== room)],
+  ];
+  $('total').textContent = `· ${s.scenes.filter(fits).length}`;
+  let html = '';
+  for (const [title, items] of groups) {
+    const shown = items.filter(match);
+    if (!shown.length && title !== 'Your own') continue;
+    html += `<div class="label">${title}</div>`;
+    if (!shown.length) html += '<div class="empty" style="padding:4px 8px 8px">None yet: + New scene makes one.</div>';
+    html += shown.map(x => {
+      const at = list.indexOf(x.id);
+      return `<div class="scene${at >= 0 ? ' on' : ''}" data-id="${esc(x.id)}" title="${at >= 0 ? 'Click to take it off' : 'Click to choose it'}">`
+        + `<span class="box2">${at >= 0 ? (one ? '✓' : at + 1) : ''}</span>${sw(x)}<span class="name">${esc(x.name)}</span>`
+        + (title === 'Other rooms' ? `<span class="sub">${esc(x.groupName)}</span>` : '')
+        + `<span class="tools"><button class="icon" data-try="${esc(x.id)}" title="Show on your lights">▶</button>`
+        + (x.own ? `<button class="icon" data-edit="${esc(x.id)}" title="Change">✎</button>` : '') + '</span></div>';
+    }).join('');
+  }
+  $('scenes').innerHTML = html;
+  $('scenes').querySelectorAll('.scene').forEach(row => row.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    const now = api.state().list.slice(), id = row.dataset.id;
+    api.set(now.includes(id) ? now.filter(x => x !== id) : now.concat([id]));
+  }));
+  $('scenes').querySelectorAll('button[data-try]').forEach(b => b.addEventListener('click', () => api.test(b.dataset.try)));
+  $('scenes').querySelectorAll('button[data-edit]').forEach(b => b.addEventListener('click', () => openEditor(s.scenes.find(x => x.id === b.dataset.edit))));
+
+  $('count').textContent = list.length ? `· ${list.length}` : '';
+  $('clear').style.visibility = list.length ? 'visible' : 'hidden';
+  const byId = id => s.scenes.find(x => x.id === id);
+  $('picked').innerHTML = list.length ? list.map((id, i) => {
+    const x = byId(id) || { name: '(deleted)', swatch: '#333' };
+    return `<div class="pick" draggable="true" data-i="${i}"><span class="grip"></span><span class="num">${i + 1}</span>${sw(x)}`
+      + `<span class="name">${esc(x.name)}</span>${x.group && x.group !== room ? `<span class="sub">${esc(x.groupName)}</span>` : ''}<span class="tools">`
+      + `<button class="icon" data-try="${esc(id)}" title="Show on your lights">▶</button>`
+      + `<button class="icon" data-move="${i}" data-by="-1" title="Move up"${i ? '' : ' disabled'}>↑</button>`
+      + `<button class="icon" data-move="${i}" data-by="1" title="Move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button>`
+      + `<button class="icon" data-del="${i}" title="Take it off">✕</button></span></div>`;
+  }).join('')
+    : '<div class="empty"><b>No scenes ticked.</b><br>Next scene goes through the scenes of this room, then your own. Tick scenes on the left to make your own list in your own order.</div>';
+  $('picked').querySelectorAll('button[data-try]').forEach(b => b.addEventListener('click', () => api.test(b.dataset.try)));
+  $('picked').querySelectorAll('button[data-move]').forEach(b => b.addEventListener('click', () => {
+    const l = list.slice(), i = +b.dataset.move, j = i + +b.dataset.by;
+    [l[i], l[j]] = [l[j], l[i]];
+    api.set(l);
+  }));
+  $('picked').querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
+    const l = list.slice(); l.splice(+b.dataset.del, 1); api.set(l);
+  }));
+  // Drag a scene onto another to put it in that place.
+  $('picked').querySelectorAll('.pick').forEach(row => {
+    row.addEventListener('dragstart', e => { dragFrom = +row.dataset.i; row.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+    row.addEventListener('dragend', () => { dragFrom = -1; render(); });
+    row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('over'); });
+    row.addEventListener('dragleave', () => row.classList.remove('over'));
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const to = +row.dataset.i;
+      if (dragFrom < 0 || dragFrom === to) return;
+      const l = list.slice(), [moved] = l.splice(dragFrom, 1);
+      l.splice(to, 0, moved);
+      dragFrom = -1;
+      api.set(l);
+    });
+  });
+}
+
+// ---------- your own scenes ----------
+
+$('presets').innerHTML = PRESETS.map(c => `<span style="background:${c}" data-c="${c}" title="${c}"></span>`).join('');
+$('presets').addEventListener('click', e => { if (e.target.dataset.c) { $('edColor').value = e.target.dataset.c.toLowerCase(); tryColor(); } });
+
+function setKind(k) {
+  kind = k;
+  $('edKind').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === k));
+  $('colorPart').classList.toggle('hide', k !== 'color');
+  $('lightsPart').classList.toggle('hide', k !== 'lights');
+  $('recaptureRow').classList.toggle('hide', !(editing && editing.kind === 'lights' && k === 'lights'));
+}
+$('edKind').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { setKind(b.value); if (b.value === 'color') tryColor(); }));
+
+function openEditor(scene) {
+  editing = scene || null;
+  $('edTitle').textContent = scene ? 'Change scene' : 'New scene';
+  $('edName').value = scene ? scene.name : '';
+  $('edColor').value = (scene && scene.kind !== 'lights' ? scene.swatch : '#ffb46b').toLowerCase();
+  $('edBri').value = scene?.percent ?? 80;
+  $('edPct').textContent = $('edBri').value + '%';
+  $('recapture').checked = false;
+  $('edDelete').classList.toggle('hide', !scene);
+  setKind(scene ? scene.kind : 'color');
+  $('veil').classList.remove('hide');
+  $('edName').focus();
+}
+function closeEditor() { $('veil').classList.add('hide'); editing = null; }
+
+// The lights follow the color while you pick it, a few times a second at most.
+function tryColor() {
+  if (kind !== 'color') return;
+  clearTimeout(tryTimer);
+  tryTimer = setTimeout(() => api.tryColor($('edColor').value, +$('edBri').value), 150);
+}
+$('edColor').addEventListener('input', tryColor);
+$('edBri').addEventListener('input', () => { $('edPct').textContent = $('edBri').value + '%'; tryColor(); });
+
+$('new').addEventListener('click', () => openEditor(null));
+$('edCancel').addEventListener('click', closeEditor);
+$('veil').addEventListener('click', e => { if (e.target === $('veil')) closeEditor(); });
+$('edSave').addEventListener('click', () => {
+  const data = { name: $('edName').value.trim() || 'My scene', kind, color: $('edColor').value.toUpperCase(), percent: +$('edBri').value };
+  if (editing) { data.id = editing.id; if (kind === 'lights' && (editing.kind !== 'lights' || $('recapture').checked)) data.capture = true; }
+  api.save(data);
+  closeEditor();
+});
+$('edDelete').addEventListener('click', () => {
+  if (!editing) return;
+  if ($('edDelete').dataset.sure !== '1') { $('edDelete').dataset.sure = '1'; $('edDelete').textContent = 'Click again to delete'; return; }
+  api.del(editing.id);
+  $('edDelete').dataset.sure = ''; $('edDelete').textContent = 'Delete';
+  closeEditor();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && editing !== undefined && !$('veil').classList.contains('hide')) closeEditor(); });
+
+// The panel calls this whenever the plugin sends something new.
+window.refresh = () => { if (dragFrom >= 0) return; const f = document.activeElement; render(); if (f && f.id === 'find') $('find').focus(); };
+$('find').addEventListener('input', render);
+$('clear').addEventListener('click', () => api && api.set([]));
+$('done').addEventListener('click', () => window.close());
+render();
+</script>
+</body>
+</html>

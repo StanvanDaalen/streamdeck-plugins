@@ -71,6 +71,7 @@ internal sealed partial class Plugin
     private static readonly TimeSpan VolumeShown = TimeSpan.FromMilliseconds(1500);
 
     private string? _piContext;
+    private readonly DialStack.StackLink _stack;
     private int _dialSizeSeen;
 
     private static GlobalSettings G => SettingsStore.Current;
@@ -110,6 +111,7 @@ internal sealed partial class Plugin
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
+        _stack = new("com.stan.gamevolume", m => WithGate(() => HandleAsync(m)), SettingsStore.Log);
         _detector = new GameDetector(_library);
         _art = new ArtworkService(_library);
         _launcher = new LauncherKeys(_library, _detector, _art, SendAsync, WithGate, OnLauncherLogo,
@@ -131,6 +133,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
         _ = Task.Run(MediaLoop);
+        _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -160,7 +163,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg)) return;
+        if (Captured(msg) || _stack.Route(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -1496,6 +1499,11 @@ internal sealed partial class Plugin
             case "dialUp":
                 await OnDialUp(ctx);
                 break;
+            case "stackCancel":
+                // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                ctx.HoldTimer?.Cancel(); ctx.HoldTimer = null;
+                ctx.ClickTimer?.Cancel(); ctx.ClickTimer = null; ctx.Clicks = 0;
+                break;
             case "keyDown":
                 OnDialDown(ctx);
                 break;
@@ -1517,7 +1525,7 @@ internal sealed partial class Plugin
                 await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":
-                _piContext = null;
+                if (_piContext == ctx.Id) _piContext = null;
                 break;
             case "sendToPlugin":
                 await OnPiMessage(ctx, payload ?? new());

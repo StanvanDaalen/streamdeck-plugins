@@ -132,7 +132,13 @@ internal sealed partial class Plugin
     private DateTime _spotifyFrontAt = DateTime.MinValue;
     private bool _likedWasPlaying;
 
-    public Plugin(int port, string uuid, string register) { _port = port; _uuid = uuid; _register = register; }
+    private readonly DialStack.StackLink _stack;
+
+    public Plugin(int port, string uuid, string register)
+    {
+        _port = port; _uuid = uuid; _register = register;
+        _stack = new("com.stan.spotify", m => WithGate(() => HandleAsync(m)), Log.Write);
+    }
 
     public async Task RunAsync()
     {
@@ -140,6 +146,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         await SendAsync(new JsonObject { ["event"] = "getGlobalSettings", ["context"] = _uuid });
         _ = Task.Run(TickLoop);
+        _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -172,6 +179,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (_stack.Route(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -623,6 +631,7 @@ internal sealed partial class Plugin
         c.HoldFired = false;
         c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
         int seq = ++c.Seq;
+        if (DialStack.StackLink.Stacked(c.Id)) return;
         _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
         {
             if (c.Seq != seq || !c.Pressed) return;
@@ -788,6 +797,15 @@ internal sealed partial class Plugin
             case "propertyInspectorDidAppear":
                 _piContext = context;
                 return;
+            // The settings of a dial in a Hold Dial Stack: Stream Deck keeps the account settings for this plugin only,
+            // so they are read and saved here. Nothing is sent before Stream Deck gave them.
+            case "getGlobalSettings" when _global != null:
+                await SendAsync(new JsonObject { ["event"] = "didReceiveGlobalSettings", ["context"] = context, ["payload"] = new JsonObject { ["settings"] = _global.DeepClone() } });
+                return;
+            case "setGlobalSettings" when _global != null && payload != null:
+                _global = (JsonObject)payload.DeepClone();
+                await SendAsync(new JsonObject { ["event"] = "setGlobalSettings", ["context"] = _uuid, ["payload"] = payload.DeepClone() });
+                return;
             case "willAppear":
                 if ((string?)msg["action"] != PlayerAction) return;
                 var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
@@ -815,6 +833,10 @@ internal sealed partial class Plugin
                 break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
             case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
+            case "stackCancel":
+                // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                ctx.Pressed = false; ctx.HoldFired = false; ctx.Turned = false; ctx.Count = 0; ctx.Seq++;
+                break;
             case "dialRotate":
                 if (ctx.Browse) await BrowseRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 else await OnRotate(ctx, (int?)payload?["ticks"] ?? 0);
@@ -854,6 +876,7 @@ internal sealed partial class Plugin
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
         c.Count++;
         int seq = ++c.Seq;
+        if (DialStack.StackLink.Stacked(c.Id)) return; // in a Hold Dial Stack a hold goes to the next dial
         bool clickHold = Str(c, "pressClickHold") != "none";
         if (c.Count == 1 || (c.Count == 2 && clickHold))
             _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
@@ -880,7 +903,7 @@ internal sealed partial class Plugin
             return;
         }
 
-        bool more2 = Str(c, "press2") != "none" || Str(c, "pressClickHold") != "none", more3 = Str(c, "press3") != "none";
+        bool more2 = Str(c, "press2") != "none" || (Str(c, "pressClickHold") != "none" && !DialStack.StackLink.Stacked(c.Id)), more3 = Str(c, "press3") != "none";
         bool final = c.Count >= 3 || (c.Count == 2 && !more3) || (c.Count == 1 && !more2 && !more3);
         if (final) { await Fire(c); return; }
 

@@ -63,7 +63,8 @@ internal sealed partial class Plugin
         _ => "dial",
     };
 
-    private static string Gesture(Ctx c, string gesture) => Str(c, gesture, GestureDefault(c, gesture));
+    // In a Hold Dial Stack a hold goes to the next dial.
+    private static string Gesture(Ctx c, string gesture) => gesture == "holdAction" && DialStack.StackLink.Stacked(c.Id) ? "none" : Str(c, gesture, GestureDefault(c, gesture));
 
     /// <summary>The highest volume allowed on a device, when this dial's limit is on.</summary>
     private static float Limit(Ctx c, string? deviceId) =>

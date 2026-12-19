@@ -1,0 +1,46 @@
+{
+  "UUID": "com.stan.hue",
+  "Name": "Hue Control",
+  "Author": "Stan",
+  "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, or one scene. Dial: turn for brightness, press and turn for scenes, and your own actions for click, double-click, triple-click, hold, tap and long touch.",
+  "Version": "1.2.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Hue Control",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanHue.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.hue.dial",
+      "Name": "Hue Dial",
+      "Tooltip": "A room or zone of Hue lights. Turn: brightness. Press and turn: scenes. Click: on/off. Double-click: next scene. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/action" }],
+      "Encoder": {
+        "layout": "layouts/player.json",
+        "Icon": "images/action",
+        "TriggerDescription": { "Rotate": "Brightness / scenes", "Push": "On/off, next scene", "Touch": "On/off", "LongTouch": "Next scene" }
+      }
+    },
+    {
+      "UUID": "com.stan.hue.light",
+      "Name": "Hue Lights",
+      "Tooltip": "A room or zone of Hue lights on a key, in the color they have now. Press: on/off. Double-press: next scene. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key-light", "TitleAlignment": "bottom" }]
+    },
+    {
+      "UUID": "com.stan.hue.scene",
+      "Name": "Hue Scene",
+      "Tooltip": "One scene on a key: from the Hue app or one you made. A white edge shows that it is on.",
+      "Icon": "images/action-scene",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key-scene", "TitleAlignment": "bottom" }]
+    }
+  ]
+}

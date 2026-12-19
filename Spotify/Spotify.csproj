@@ -13,6 +13,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Lets the Hold Dial Stack plugin show this dial. -->
+    <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <!-- Look → Size: Panel cuts full-screen pictures to the touch-strip background's rounded panel. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />

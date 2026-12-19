@@ -123,10 +123,12 @@ internal sealed partial class Plugin
     private string? _piContext;
     private LinkStatus? _loggedStatus;
     private bool _masterBound;
+    private readonly DialStack.StackLink _stack;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
+        _stack = new("com.stan.scarlett", m => WithGate(() => HandleAsync(m)), SettingsStore.Log);
     }
 
     private void EnsureStarted()
@@ -144,6 +146,7 @@ internal sealed partial class Plugin
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = WatchDialSize();
+        _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -197,7 +200,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg)) return;
+        if (Captured(msg) || _stack.Route(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -259,6 +262,10 @@ internal sealed partial class Plugin
             case "dialUp":
                 await OnUp(ctx);
                 break;
+            case "stackCancel":
+                // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                ctx.Pressed = false; ctx.HoldFired = false; ctx.Count = 0; ctx.Seq++;
+                break;
             case "touchTap":
                 bool held = payload?["hold"]?.GetValue<bool>() == true;
                 // Side by side: tapping a side makes that output the active one.
@@ -275,7 +282,7 @@ internal sealed partial class Plugin
                 await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":
-                _piContext = null;
+                if (_piContext == ctx.Id) _piContext = null;
                 break;
             case "sendToPlugin":
                 await OnPiMessage(ctx, payload ?? new());
@@ -318,7 +325,8 @@ internal sealed partial class Plugin
     /// <summary>What a gesture does: switch, speakers, headphones, mute (Windows volume) or none.
     /// These fallbacks are the defaults; pi.html shows what SendPi reports, so they live only here.
     /// They match the user's own dials, so no settings version is needed.</summary>
-    private static string Gesture(Ctx c, string key) => Str(c, key, key switch
+    // In a Hold Dial Stack a hold goes to the next dial.
+    private static string Gesture(Ctx c, string key) => key == "hold" && DialStack.StackLink.Stacked(c.Id) ? "none" : Str(c, key, key switch
     {
         "press1" or "tap" => "switch",
         "touchHold" => "mute",

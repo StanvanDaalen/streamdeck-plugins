@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Lets the Hold Dial Stack plugin show this dial. -->
+    <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

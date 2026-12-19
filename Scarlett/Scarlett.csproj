@@ -27,6 +27,8 @@
     <Compile Include="..\VolumeLauncher\src\DeviceLook.cs" Link="Shared\DeviceLook.cs" />
     <!-- The Look window's previews: a dial painted from its layout and the items it would send. -->
     <Compile Include="..\VolumeLauncher\src\LayoutPainter.cs" Link="Shared\LayoutPainter.cs" />
+    <!-- Lets the Hold Dial Stack plugin show this dial. -->
+    <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
