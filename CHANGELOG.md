@@ -7,6 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.107 (2026-12-20)
+
+### New
 - **Video Snap**: a new Chrome extension, in the `VideoSnap` folder. It snaps a video to one side of the screen without black bars and leaves the rest free for another app or video; up to three videos above each other on a vertical monitor.
 - **Volume & Launcher**: **Video Snap on / off** for every gesture of App Volume and App Key on a browser: the button of the Video Snap extension, which puts the video on one side of the monitor. Fullscreen and Minimize / open also work in one go on a video that is on the side. Needs version 1.10.0 of the Chrome extension: click **Reload** on it in `chrome://extensions` and refresh open tabs.
 

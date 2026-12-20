@@ -6,3 +6,4 @@ publish-linux/
 dist/
 *.user
 .vs/
+VideoSnap/app/

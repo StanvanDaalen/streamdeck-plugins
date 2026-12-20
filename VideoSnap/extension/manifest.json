@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Video Snap",
+  "version": "1.9.0",
+  "description": "Klikt een video vast aan een kant van het scherm (links, rechts, boven, midden of onder), zonder zwarte balken, en laat de rest vrij.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApmxYA4UHouCuicyVXvMnQC/QjXU22zbPKzC+D6F7aOGO5Ces0Y803BBMRjNd8MXPpnppIrDnx3hcxrwavu9o/CrHeLFB7oSEVci1KwW+2l2/c4hoxjzyJzUak35O0X5JkN19iWp0PCdamQ8+psZVzPNAwEsX2f93jgqNUPJUO6mnpPhBBUc4Mr6Q0/w3hEiAtQ4YnJbk+reT876FYJWWkB3vg1ZzMluivGjIAm12baRUunkLAQrzvsYs3Fn3b0vpL6THvWCSMDGK4fR/kPg02qV+E3inNwJFeHCDM5gtLGXf2FaLkkFuUarLq+pNjVoOR+0nLnIvfQzNahMTkq03+QIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "scripting",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Video zonder zwarte balken (Video Snap)",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}
