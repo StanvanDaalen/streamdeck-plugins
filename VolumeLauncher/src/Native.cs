@@ -22,6 +22,7 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint type);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -69,6 +70,12 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
 
+    public static RECT? MonitorOf(IntPtr hwnd)
+    {
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        return GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info) ? info.Monitor : null;
+    }
+
     /// <summary>True when the window covers its whole monitor, like a video in fullscreen.</summary>
     public static bool FillsMonitor(IntPtr hwnd)
     {
@@ -85,14 +92,17 @@ internal static class Native
     /// <summary>Presses keys together (modifiers first) and lets go in reverse, e.g. Ctrl+Alt+Shift+M.</summary>
     public static void Chord(params byte[] keys)
     {
-        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
-        for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+        foreach (var k in keys) Press(k, 0);
+        for (int i = keys.Length - 1; i >= 0; i--) Press(keys[i], 2);
     }
+
+    /// <summary>With the key's scan code: a web page gets an empty KeyboardEvent.code without it, so it cannot tell which key it was.</summary>
+    private static void Press(byte vk, uint flags) => keybd_event(vk, (byte)MapVirtualKey(vk, 0), flags, UIntPtr.Zero);
 
     public static void Tap(byte vk)
     {
-        keybd_event(vk, 0, 0, UIntPtr.Zero);
-        keybd_event(vk, 0, 2, UIntPtr.Zero);
+        Press(vk, 0);
+        Press(vk, 2);
     }
 
     public static string? ProcessPath(uint pid)

@@ -7,14 +7,20 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Video Snap**: a new Chrome extension, in the `VideoSnap` folder. It snaps a video to one side of the screen without black bars and leaves the rest free for another app or video; up to three videos above each other on a vertical monitor.
+- **Volume & Launcher**: **Video Snap on / off** for every gesture of App Volume and App Key on a browser: the button of the Video Snap extension, which puts the video on one side of the monitor. Fullscreen and Minimize / open also work in one go on a video that is on the side. Needs version 1.10.0 of the Chrome extension: click **Reload** on it in `chrome://extensions` and refresh open tabs.
 
 ### Improved
+- **Volume & Launcher**: with several videos open in the browser, App Volume shows and controls the one that plays; of several the one you started or clicked last. Chrome gives Windows only one video, and not always that one. Needs version 1.10.0 of the Chrome extension.
+- **Volume & Launcher**: the dials keep reacting while a window goes fullscreen.
 - **Discord Control**: the ring around who talks is one solid line, like in Discord itself, without the glow.
 - **Hold Dial Stack**: looks and works like Stream Deck's own Dial Stack. The arrow behind **Content** opens the stack, with the settings of the selected dial below it and all dials at the right; drag them into the stack and into the order you want. It opens right over the Stream Deck window, just as large.
 - **Hold Dial Stack**: a small stack icon in the corner of the screen shows that there are more dials behind this one. Turn it off with **Show Dial Stack icon**.
 - **Hold Dial Stack**: copy the dials of a normal Dial Stack, with all their settings (**Copy from a Dial Stack**, at the bottom of the list). The original stays as it is.
 
 ### Fixed
+- **Volume & Launcher**: a YouTube video no longer gets the logo and colour of another service that is open in another tab.
+- **Volume & Launcher**: the keys for the Chrome extension (Fullscreen, and sound and pause of a muted race stream) reach it, so Fullscreen is there at once instead of after more than a second.
 - **Discord Control**: the names below the pictures no longer run into the color ring around the dial; with many people in the call the bottom row stays clear of it too.
 
 ## 1.1.106 (2026-12-19)

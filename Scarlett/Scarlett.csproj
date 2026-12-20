@@ -19,6 +19,7 @@
     <Compile Include="..\VolumeLauncher\src\Native.cs" Link="Shared\Native.cs" />
     <Compile Include="..\VolumeLauncher\src\SettingsStore.cs" Link="Shared\SettingsStore.cs" />
     <Compile Include="..\VolumeLauncher\src\GameDetection.cs" Link="Shared\GameDetection.cs" />
+    <Compile Include="..\VolumeLauncher\src\SideVideo.cs" Link="Shared\SideVideo.cs" />
     <!-- Look → Size (Panel | Full), shared with the other dials. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
