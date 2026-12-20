@@ -656,5 +656,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.10.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.10.1'; // to check which version runs in a tab
 })();
