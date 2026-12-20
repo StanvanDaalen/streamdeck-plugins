@@ -5,9 +5,9 @@ using static SideVideo.Win;
 namespace SideVideo;
 
 /// <summary>
-/// With three videos above each other there is a strip left above each one: its title, its sound and a way out. A click
-/// on the title: you hear only this one; once more: all of them again. It never takes the focus from the video, and lies
-/// right above the video's window, so under any other window you put there.
+/// With three videos above each other there is a black strip between them (Strip). With the mouse on that, this comes: the video's
+/// title, its sound and a way out. A click on the title: you hear only this one; once more: all of them again. It never
+/// takes the focus from the video.
 /// </summary>
 internal sealed class Bar : Form
 {
@@ -20,8 +20,8 @@ internal sealed class Bar : Form
 
     public static bool IsOpen => _open != null;
 
-    /// <summary>Called all the time: shows it there, keeps it right, or takes it away.</summary>
-    public static void Set(RECT? at, IntPtr video, string side)
+    /// <summary>Called all the time: where it comes, or nothing. strip: the mouse has to be there. always: also without the mouse, for tests.</summary>
+    public static void Set(RECT? at, RECT strip, string title, string side, bool always)
     {
         lock (Gate)
         {
@@ -32,14 +32,13 @@ internal sealed class Bar : Form
                 if (old.IsHandleCreated) try { old.BeginInvoke(old.Close); } catch (InvalidOperationException) { }
                 return;
             }
-            var title = Title(video);
             foreach (var end in new[] { " - Google Chrome", " - YouTube" }) if (title.EndsWith(end)) title = title[..^end.Length];
             if (title.StartsWith('(') && title.IndexOf(") ") is > 0 and < 6 and var i) title = title[(i + 2)..]; // the number of notifications
-            if (_open is { } f) { if (f.IsHandleCreated) try { f.BeginInvoke(() => f.Follow(r, video, title, side)); } catch (InvalidOperationException) { } return; }
+            if (_open is { } f) { if (f.IsHandleCreated) try { f.BeginInvoke(() => f.Follow(r, strip, title, side, always)); } catch (InvalidOperationException) { } return; }
             var bar = _open = new Bar();
             var thread = new Thread(() =>
             {
-                try { bar.Follow(r, video, title, side); Application.Run(bar); }
+                try { bar.Follow(r, strip, title, side, always); Application.Run(bar); }
                 catch (Exception e) { Program.Log("bar: " + e.Message); lock (Gate) if (_open == bar) _open = null; }
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);
@@ -55,7 +54,10 @@ internal sealed class Bar : Form
 
     private readonly ToolTip _tip = new() { ShowAlways = true };
     private string _title = "";
-    private RECT _at;
+    private RECT _at, _strip;
+    private bool _always;
+    private double _seen;   // 0 to 1
+    private long _until;    // it stays a moment after the mouse left
     private int _hover = -1; // 0 the sound, 1 the title, 2 the cross
 
     private Bar()
@@ -68,11 +70,41 @@ internal sealed class Bar : Form
         Cursor = Cursors.Hand;
     }
 
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetLayeredWindowAttributes(Handle, 0, 0, 2); }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double last = 0;
+        var timer = new System.Windows.Forms.Timer { Interval = 40 };
+        timer.Tick += (_, _) =>
+        {
+            double now = clock.Elapsed.TotalMilliseconds, passed = now - last;
+            last = now;
+            if (_always || OnStrip()) _until = Environment.TickCount64 + 250;
+            double to = Environment.TickCount64 < _until ? 1 : 0;
+            if (to == _seen) { if (timer.Interval != 40) timer.Interval = 40; return; }
+            if (_seen == 0) { passed = 10; SetWindowPos(Handle, AlwaysOnTop, 0, 0, 0, 0, NoMove | NoSize | NoActivate | 0x40); } // show
+            _seen = Math.Clamp(_seen + (to > _seen ? 1 : -1) * passed / 160, 0, 1);
+            SetLayeredWindowAttributes(Handle, 0, (byte)(255 * _seen), 2);
+            if (_seen == 0) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NoMove | NoSize | NoZOrder | NoActivate | 0x80); // hide
+            timer.Interval = 10;
+        };
+        timer.Start();
+        FormClosed += (_, _) => timer.Dispose();
+        SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NoMove | NoSize | NoZOrder | NoActivate | 0x80);
+    }
+
+    /// <summary>The mouse is on the strip, and nothing else lies over that.</summary>
+    private bool OnStrip() => GetCursorPos(out var p) && p.X >= _strip.Left && p.X < _strip.Right && p.Y >= _strip.Top && p.Y < _strip.Bottom
+        && Title(GetAncestor(WindowFromPoint(p), 2)).StartsWith("Video Snap ");
+
     protected override bool ShowWithoutActivation => true;
 
     protected override CreateParams CreateParams
     {
-        get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80; p.Style |= unchecked((int)0x80000000); return p; } // not activated, not in Alt+Tab; a popup: others are at least 39 high
+        get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80000 | 0x8 | 0x80; p.Style |= unchecked((int)0x80000000); return p; } // not activated, layered, always on top, not in Alt+Tab; a popup: others are at least 39 high
     }
 
     protected override void WndProc(ref Message m)
@@ -81,16 +113,14 @@ internal sealed class Bar : Form
         base.WndProc(ref m);
     }
 
-    private void Follow(RECT at, IntPtr video, string title, string side)
+    private void Follow(RECT at, RECT strip, string title, string side, bool always)
     {
-        if (!at.Equals(_at)) { _at = at; Bounds = new Rectangle(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top); Text = "Video Snap bar " + side; Invalidate(); }
+        _strip = strip; _always = always;
+        if (!at.Equals(_at) || Text != "Video Snap bar " + side) { _at = at; Bounds = new Rectangle(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top); Text = "Video Snap bar " + side; Invalidate(); }
         if (title != _title) { _title = title; Invalidate(); }
-        if (!IsHandleCreated) return;
-        var above = GetWindow(video, 3); // GW_HWNDPREV
-        if (above == Handle) return;
-        bool top = above == IntPtr.Zero || (GetWindowLong(above, -20) & 8) != 0;
-        SetWindowPos(Handle, top ? IntPtr.Zero : above, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
     }
+
+    private float Size16 => Height < 36 ? Height * .54f : 16.8f;
 
     private Rectangle Part(int i) => i switch
     {
@@ -102,14 +132,14 @@ internal sealed class Bar : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Color.FromArgb(24, 24, 24));
+        g.Clear(Color.Black);
         if (_hover >= 0)
         {
             using var lit = new SolidBrush(_hover == 2 ? Color.FromArgb(196, 43, 28) : Color.FromArgb(52, 52, 52));
             g.FillRectangle(lit, Part(_hover));
         }
-        using var icons = new Font("Segoe MDL2 Assets", Height * .44f, GraphicsUnit.Pixel);
-        using var font = new Font("Segoe UI", Height * .44f, GraphicsUnit.Pixel);
+        using var icons = new Font("Segoe MDL2 Assets", Size16, GraphicsUnit.Pixel);
+        using var font = new Font("Segoe UI", Size16, GraphicsUnit.Pixel);
         var color = _muted ? Color.FromArgb(130, 130, 130) : Color.White;
         const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         TextRenderer.DrawText(g, _muted ? "\uE74F" : "\uE767", icons, Part(0), color, middle);

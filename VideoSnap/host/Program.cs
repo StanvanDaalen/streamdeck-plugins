@@ -11,6 +11,7 @@ namespace SideVideo;
 ///                                              itself puts the video there, so the window can stay as it is
 ///                                              was: where Chrome's window was before, [x, y, width, height] as parts of the monitor
 ///        { cmd: "fits", fits }                 the same, when it changed
+///        { cmd: "bars", bars, taskbar }        what comes between three videos: "black", "melt" or "controls", and whether the taskbar stays; also with "on" and "cover"
 ///        { cmd: "toggle" }                     between the side and the whole monitor
 ///        { cmd: "off" }                        it left fullscreen
 ///        { cmd: "tabs", tabs: [{ id, title, image }] }   other tabs with a video, to choose for the free space
@@ -21,6 +22,7 @@ namespace SideVideo;
 ///        { cmd: "drawn" }                      the page has the video in its place
 ///        { cmd: "land", video }                out of fullscreen: where the video is in the page now
 ///        { cmd: "muted", muted }               whether the tab's sound is off: see Bar
+///        { cmd: "key", key }                  an arrow or Enter for the choice, for tests
 ///        { cmd: "press" }                      press the key with which the page puts its video in fullscreen
 ///   out: { state: "sound"|"only"|"leave" }    clicked on the bar above it; "nobar": the bar is gone
 ///        { state: "tab", side: id }            that tab was chosen
@@ -48,6 +50,8 @@ internal static class Program
     {
         if (args.Contains("--beside")) { VideoWindow.TestBeside(); return; } // diagnostics: what is beside each browser window now
         if (args is ["--curtain", ..]) { Directory.CreateDirectory(Dir); _ = Win.GetDesktopWindow(); Curtain.Test(args); return; } // diagnostics: the way in and out
+        if (args is ["--melt", ..]) { Directory.CreateDirectory(Dir); Melt.Test(args); return; } // diagnostics: between two videos
+        if (args is ["--picker", ..]) { Directory.CreateDirectory(Dir); Picker.Test(args); return; } // diagnostics: the choice
         // Chrome starts this in its own folder, which would then stay locked for an update.
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         Directory.CreateDirectory(Dir);
@@ -68,10 +72,12 @@ internal static class Program
                 var m = JsonNode.Parse(body);
                 switch ((string?)m?["cmd"])
                 {
-                    case "on": VideoWindow.TakeOver((string?)m["side"], (string?)m["tall"], (bool?)m["fits"] == true, (m["was"] as JsonArray)?.Select(x => (double)x!).ToArray()); break;
+                    case "bars": VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); break;
+                    case "on": VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); VideoWindow.TakeOver((string?)m["side"], (string?)m["tall"], (bool?)m["fits"] == true, (m["was"] as JsonArray)?.Select(x => (double)x!).ToArray()); break;
                     case "cover":
+                        VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]);
                         VideoWindow.Cover(m["video"], (string?)m["side"], (string?)m["tall"], (bool?)m["chosen"] == true);
-                        VideoWindow.Answer("covered");
+                        VideoWindow.Covered();
                         break;
                     case "muted": Bar.SetMuted((bool?)m["muted"] == true); break;
                     case "drawn": VideoWindow.Drawn(); break;
@@ -82,6 +88,7 @@ internal static class Program
                         break;
                     case "click": VideoWindow.ClickEmpty((int?)m["x"] ?? 0, (int?)m["y"] ?? 0); break;
                     case "arrow": VideoWindow.Arrow((int?)m["key"] ?? 0, (bool?)m["app"] == true); break;
+                    case "key": Picker.Press((int?)m["key"] ?? 0); break;
                     case "toggle": VideoWindow.Toggle(); break;
                     case "off": VideoWindow.Release(); break;
                     case "press": Win.Chord(0x11, 0x12, 0x10, 0x87); break; // Ctrl+Alt+Shift+F24

@@ -13,7 +13,7 @@ namespace SideVideo;
 /// </summary>
 internal static class Curtain
 {
-    private const int Glide = 260, Dissolve = 150;
+    private const int Glide = 280, Dissolve = 160;
 
     private sealed class Still(IntPtr picture, Rectangle at, Rectangle part, Rectangle hole, int ex) : Form
     {
@@ -53,6 +53,10 @@ internal static class Curtain
     /// <summary>On the way in, or to another place: where the video goes is known.</summary>
     public static bool IsIn { get; private set; }
 
+    /// <summary>The video is still gliding.</summary>
+    public static bool IsMoving => IsUp && _gliding;
+    private static volatile bool _gliding;
+
     public static bool IsUp => _thread is { IsAlive: true };
 
     /// <summary>
@@ -60,18 +64,20 @@ internal static class Curtain
     /// that is not known yet (see Land). black: from is a part of a black screen. wanted: after a moment, whether what it
     /// was for did happen.
     /// </summary>
-    public static bool Show(RECT monitor, RECT from, RECT? to, bool black, Func<bool> wanted)
+    /// <remarks>live: other videos on this monitor; they go on playing. guess: on the way out, where it probably goes. swap: another
+    /// video that goes from the one place to the other meanwhile.</remarks>
+    public static bool Show(RECT monitor, RECT from, RECT? to, bool black, Func<bool> wanted, (IntPtr Window, RECT At)[]? live = null, RECT? guess = null, (RECT From, RECT To)? swap = null)
     {
         lock (Gate)
         {
             if (IsUp || from.Right - from.Left < 40 || from.Bottom - from.Top < 40) return false;
-            _ready = _drop = false; _land = null; _wanted = wanted; IsIn = to != null;
+            _ready = _drop = false; _land = null; _wanted = wanted; IsIn = to != null; _gliding = true;
             var shown = new ManualResetEventSlim();
             _thread = new Thread(() =>
             {
-                try { Run(monitor, from, to, black, shown); }
+                try { Run(monitor, from, to, black, shown, live ?? [], guess, swap); }
                 catch (Exception e) { Program.Log("curtain: " + e.Message); }
-                finally { shown.Set(); }
+                finally { _gliding = false; shown.Set(); }
             }) { IsBackground = true, Priority = ThreadPriority.AboveNormal };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
@@ -90,7 +96,7 @@ internal static class Curtain
 
     public static void Wait(int ms) { if (_thread is { } t && t != Thread.CurrentThread) t.Join(ms); }
 
-    private static void Run(RECT m, RECT from, RECT? to, bool black, ManualResetEventSlim shown)
+    private static void Run(RECT m, RECT from, RECT? to, bool black, ManualResetEventSlim shown, (IntPtr Window, RECT At)[] live, RECT? guess, (RECT From, RECT To)? swap)
     {
         int width = m.Right - m.Left, height = m.Bottom - m.Top;
         var screen = GetDC(IntPtr.Zero);
@@ -100,6 +106,7 @@ internal static class Curtain
         BitBlt(picture, 0, 0, width, height, screen, m.Left, m.Top, 0x00CC0020);
         ReleaseDC(IntPtr.Zero, screen);
         IntPtr thumb = IntPtr.Zero;
+        var thumbs = new List<IntPtr>();
         bool fine = timeBeginPeriod(1) == 0;
         try
         {
@@ -112,11 +119,14 @@ internal static class Curtain
             var most = to is { } end ? Size.Round(Fit(end, m, start).Size) : start.Size;
             if (most.Width < start.Width) most = start.Size;
             using var video = new Still(picture, new Rectangle(m.Left, m.Top, most.Width, most.Height), start, default, ex);
-            using var cover = new Still(picture, new Rectangle(m.Left, m.Top, width, height), all, to == null ? default : black ? all : start, ex | 8);
+            using var cover = new Still(picture, new Rectangle(m.Left, m.Top, width, height), all, to == null && guess == null ? default : black ? all : start, ex | 8);
+            Rectangle Local(RECT r) => Rectangle.FromLTRB(r.Left - m.Left, r.Top - m.Top, r.Right - m.Left, r.Bottom - m.Top);
+            var otherFrom = swap is { } s ? Local(s.From) : default;
+            using var other = swap == null ? null : new Still(picture, new Rectangle(m.Left, m.Top, otherFrom.Width, otherFrom.Height), otherFrom, default, ex);
             // On the way out the video stays solid on top, while the still around it dissolves into the page.
             using var ghost = new Still(picture, new Rectangle(m.Left, m.Top, width, height), all, default, ex | 8);
             var on = to == null ? ghost : cover;
-            var windows = to == null ? new Form[] { video, cover, ghost } : [video, cover];
+            var windows = to == null ? new Form[] { video, cover, ghost } : other != null ? [video, other, cover] : [video, cover];
             foreach (var f in windows)
             {
                 f.AutoScaleMode = AutoScaleMode.None;
@@ -124,19 +134,34 @@ internal static class Curtain
             }
             int hide = 1;
             DwmSetWindowAttribute(video.Handle, 13, ref hide, 4); // DWMWA_CLOAK
+            foreach (var (window, at) in live)
+            {
+                if (DwmRegisterThumbnail(cover.Handle, window, out var playing) != 0) continue;
+                thumbs.Add(playing);
+                RECT part = new() { Left = at.Left - m.Left, Top = at.Top - m.Top, Right = at.Right - m.Left, Bottom = at.Bottom - m.Top };
+                var p = new THUMBNAIL { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = 1, Target = part, Source = part };
+                DwmUpdateThumbnailProperties(playing, ref p);
+            }
+            IntPtr second = IntPtr.Zero;
+            if (other != null)
+            {
+                DwmSetWindowAttribute(other.Handle, 13, ref hide, 4);
+                if (DwmRegisterThumbnail(cover.Handle, other.Handle, out second) == 0) thumbs.Add(second);
+                Put(second, otherFrom);
+            }
             DwmRegisterThumbnail(on.Handle, video.Handle, out thumb);
             Move(start);
             foreach (var f in windows)
             {
                 int no = 1;
                 DwmSetWindowAttribute(f.Handle, 3, ref no, 4); // no animation of Windows' own
-                SetWindowPos(f.Handle, f != video ? AlwaysOnTop : IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivate | 0x40);
+                SetWindowPos(f.Handle, f != video && f != other ? AlwaysOnTop : IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivate | 0x40);
                 f.Update();
             }
             DwmFlush();
             shown.Set();
 
-            RectangleF a = start, b = to is { } goal ? Fit(goal, m, start) : start;
+            RectangleF a = start, b = (to ?? guess) is { } goal ? Fit(goal, m, start) : start, at0 = start;
             var clock = Stopwatch.StartNew();
             double moved = 0, gone = -1;
             int frames = 0;
@@ -147,13 +172,23 @@ internal static class Curtain
                 frames++;
                 double now = clock.Elapsed.TotalMilliseconds;
                 if (_drop && gone < 0) { gone = now; why = ", dropped"; }
-                if (_land is { } land && !landed) { landed = true; a = b; b = Fit(land, m, start); moved = gone = now; }
+                if (_land is { } land && !landed)
+                {
+                    landed = true; gone = now;
+                    var there = Fit(land, m, start);
+                    // About where it was going already: it goes on. Otherwise it turns from where it is now.
+                    if (guess == null || Math.Abs(there.X - b.X) + Math.Abs(there.Y - b.Y) + Math.Abs(there.Width - b.Width) > 12) { a = at0; moved = now; }
+                    b = there;
+                }
                 float k = (float)Ease(Math.Min(1, (now - moved) / Glide));
-                Move(Rectangle.Round(new RectangleF(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k, a.Width + (b.Width - a.Width) * k, a.Height + (b.Height - a.Height) * k)));
+                at0 = Between(a, b, k);
+                Move(Rectangle.Round(at0));
+                if (swap is { } w) Put(second, Rectangle.Round(Between(otherFrom, Fit(w.To, m, otherFrom), k)));
                 if (gone < 0 && (_ready && (to == null || now - moved >= Glide) || now > 1500 || now > 1000 && _wanted?.Invoke() == false)) { gone = now; if (!_ready) why = ", nothing came"; }
                 if (gone >= 0)
                 {
-                    double left = 1 - (now - gone) / Dissolve, last = landed ? 1 - (now - gone - Glide) / 90 : left;
+                    _gliding = false;
+                    double left = 1 - (now - gone) / Dissolve, last = landed ? 1 - (now - Math.Max(gone, moved + Glide)) / 90 : left;
                     if (last <= 0) break;
                     SetLayeredWindowAttributes(cover.Handle, 0, (byte)(255 * Math.Max(0, left)), 2);
                     if (on != cover) SetLayeredWindowAttributes(on.Handle, 0, (byte)(255 * Math.Min(1, last)), 2);
@@ -171,6 +206,7 @@ internal static class Curtain
         }
         finally
         {
+            foreach (var t in thumbs) DwmUnregisterThumbnail(t);
             if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb);
             SelectObject(picture, old);
             DeleteObject(bitmap);
@@ -178,6 +214,8 @@ internal static class Curtain
             if (fine) timeEndPeriod(1);
         }
     }
+
+    private static RectangleF Between(RectangleF a, RectangleF b, float k) => new(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k, a.Width + (b.Width - a.Width) * k, a.Height + (b.Height - a.Height) * k);
 
     private static double Ease(double t) => t < .5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
 
@@ -199,13 +237,13 @@ internal static class Curtain
     [DllImport("dwmapi.dll")] private static extern int DwmFlush();
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("user32.dll")] internal static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] internal static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
     [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint how);
+    [DllImport("gdi32.dll")] internal static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint how);
     [DllImport("gdi32.dll")] private static extern bool StretchBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int sw, int sh, uint how);
     [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(IntPtr dc, int mode);
     [DllImport("gdi32.dll")] private static extern bool PatBlt(IntPtr dc, int x, int y, int w, int h, uint how);

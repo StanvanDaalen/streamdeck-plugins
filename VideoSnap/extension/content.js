@@ -95,7 +95,9 @@ if (!self.sideVideoStart) {
     setTimeout(() => { mine.title = 'Video naast een ander venster (Video Snap)'; }, 4000);
   };
 
-  const tell = m => { if (chrome.runtime?.id) chrome.runtime.sendMessage(m).catch(() => {}); };
+  // After an update of the extension this script is cut off from it, also halfway: then there is nobody to tell.
+  const ask = async m => { try { return chrome.runtime?.id ? await chrome.runtime.sendMessage(m) : null; } catch { return null; } };
+  const tell = m => { ask(m); };
 
   function addButton() {
     if (!chrome.runtime?.id) { mine?.remove(); return; } // the extension was updated: the new one brings its own button
@@ -129,8 +131,8 @@ if (!self.sideVideoStart) {
       e.preventDefault();
       e.stopPropagation();
       mine.blur(); // so the space bar keeps pausing the video
-      if (document.fullscreenElement) { chrome.runtime.sendMessage({ button: 'toggle' }); return; }
-      if ((await chrome.runtime.sendMessage({ button: 'start' }).catch(() => null))?.full) return self.sideVideoShake();
+      if (document.fullscreenElement) { tell({ button: 'toggle' }); return; }
+      if ((await ask({ button: 'start' }))?.full) return self.sideVideoShake();
       await self.sideVideoStart();
     });
     beside = at;
@@ -150,19 +152,252 @@ if (!self.sideVideoStart) {
 
   // The key the helper presses (Ctrl+Alt+Shift+F24). Its code is empty, since it comes from a program.
   addEventListener('keydown', e => {
-    if (e.key !== 'F24' || !(e.ctrlKey && e.altKey && e.shiftKey) || !e.isTrusted) return;
+    if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.altKey && e.shiftKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     self.sideVideoStart();
   }, true);
 
+  // ---------- the controls below the video, with three above each other: instead of the player's own, over the picture ----------
+  // They look and work like YouTube's. On YouTube itself the menu is the real one.
+  const svg = path => `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">${path}</svg>`;
+  const SPEAKER = '<path d="M3 9v6h4l5 5V4L7 9H3z"/>', STROKE = 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"';
+  const ICONS = {
+    play: svg('<path d="M7 4.5v15l12.5-7.5z"/>'), pause: svg('<path d="M6 5h4.2v14H6zM13.8 5H18v14h-4.2z"/>'), next: svg('<path d="M5 5v14l10.5-7zM16.5 5H19v14h-2.5z"/>'),
+    sound: svg(SPEAKER + `<path d="M15 8.6a4.6 4.6 0 0 1 0 6.8M17.6 5.8a8.4 8.4 0 0 1 0 12.4" ${STROKE}/>`), muted: svg(SPEAKER + `<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" ${STROKE}/>`),
+    text: svg('<path fill-rule="evenodd" d="M4 4.5h16A1.5 1.5 0 0 1 21.500 6v12a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 18V6A1.500 1.500 0 0 1 4 4.500zM5.500 11v2h3v-2zm5 0v2h8v-2zm-5 4v2h8v-2zm10 0v2h3v-2z"/>'),
+    more: svg('<path fill-rule="evenodd" d="M19.4 13a7.600 7.600 0 0 0 0-2l2.100-1.600a.5.5 0 0 0 .1-.6l-2-3.500a.5.5 0 0 0-.6-.2l-2.500 1a7.300 7.300 0 0 0-1.700-1l-.4-2.700a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.400l-.4 2.700a7.700 7.700 0 0 0-1.700 1l-2.500-1a.5.5 0 0 0-.6.2l-2 3.500a.5.5 0 0 0 .1.600L4.600 11a7.600 7.600 0 0 0 0 2l-2.100 1.600a.5.5 0 0 0-.1.600l2 3.500c.1.200.4.300.6.200l2.500-1c.5.400 1.100.7 1.700 1l.4 2.700c0 .2.200.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.700a7.300 7.300 0 0 0 1.700-1l2.500 1c.2.100.5 0 .6-.2l2-3.500a.5.5 0 0 0-.1-.6zM12 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z"/>'),
+    only: svg(`<path d="M4 15v-2a8 8 0 0 1 16 0v2" ${STROKE}/><rect x="3" y="14" width="4.500" height="6.500" rx="1.500"/><rect x="16.500" y="14" width="4.500" height="6.500" rx="1.500"/>`),
+    snap: ICON,
+  };
+  const CSS = `:host{all:initial}*{box-sizing:border-box}
+    .bar{position:relative;width:100%;height:100%;background:#000;color:#fff;font:500 13px Roboto,"Segoe UI",Arial,sans-serif;user-select:none;opacity:0;transition:opacity .25s}.bar.open{opacity:1;transition-duration:.12s}
+    .row{position:absolute;inset:4px 8px 0;display:flex;align-items:center}
+    .small .row{inset:3px 8px 0}.small svg{width:13px;height:13px}.small .time,.small .chapter{font-size:10.5px;line-height:1}.small button.text::after{height:1.5px;bottom:0}.small .auto span{transform:scale(.6)}
+    button{all:unset;position:relative;display:flex;align-items:center;justify-content:center;height:100%;min-width:38px;box-sizing:border-box;cursor:pointer;opacity:.9;transition:opacity .12s,transform .12s}
+    button:hover{opacity:1}button:active{transform:scale(.88)}
+    button.text::after{content:"";position:absolute;left:50%;bottom:1px;width:0;height:2.5px;border-radius:2px;background:#f03;transition:.15s}button.text.on::after{left:9px;width:20px}
+    button.more svg{transition:transform .2s}button.more.on svg{transform:rotate(30deg)}
+    .time{padding:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ddd}.time.live::before{content:"";display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:#f03}
+    .chapter{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd}
+    .line{position:relative;cursor:pointer;touch-action:none}
+    .long{position:absolute;left:0;right:0;top:0;height:9px;z-index:1}
+    .long i,.long b,.long u{position:absolute;left:0;top:0;height:3px;transition:height .1s}.long i{width:100%;background:#4d4d4d}.long u{background:#8a8a8a}.long b{background:#f03}
+    .long:hover i,.long:hover b,.long:hover u,.long.drag i,.long.drag b,.long.drag u{height:5px}
+    .long s{position:absolute;top:0;width:2px;height:5px;margin-left:-1px;background:#000}
+    .long em{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#f03;transform:scale(0);transition:transform .1s}.long:hover em,.long.drag em{transform:none}
+    .volume{width:0;height:100%;overflow:hidden;transition:width .2s cubic-bezier(.4,0,.2,1)}.sound:hover+.volume,.volume:hover,.volume.drag{width:64px}
+    .volume i,.volume b{position:absolute;left:6px;top:50%;height:3px;margin-top:-1.5px;width:52px;background:#666;border-radius:2px}.volume b{background:#fff;width:0}
+    .volume em{position:absolute;left:6px;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff}
+    .auto{min-width:46px}.auto span{position:relative;width:30px;height:12px;border-radius:6px;background:#666;transition:.15s}.auto span::after{content:"";position:absolute;left:0;top:-2px;width:16px;height:16px;border-radius:50%;background:#bbb;transition:.15s}
+    .auto.on span::after{left:14px;background:#fff}
+    .pop{all:unset;box-sizing:border-box;position:fixed;background:rgba(28,28,28,.95);color:#eee;font:500 13px Roboto,"Segoe UI",Arial,sans-serif;border-radius:12px;user-select:none}
+    .pop:not(:popover-open){display:none}
+    .bubble{padding:4px 8px;border-radius:4px;pointer-events:none;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+    .menu{padding:8px 0;width:270px;max-height:420px;overflow-y:auto;animation:up .16s ease-out;scrollbar-width:thin;scrollbar-color:#717171 transparent}@keyframes up{from{opacity:0;transform:translateY(8px)}}
+    .menu div{display:flex;align-items:center;height:40px;padding:0 14px;cursor:pointer;gap:10px}.menu div:hover{background:rgba(255,255,255,.1)}.menu div span{margin-left:auto;color:#aaa;font-weight:400}.menu .head{border-bottom:1px solid #444;margin-bottom:6px}.menu p{width:16px;margin:0}
+    [hidden]{display:none!important}`;
+  const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+  const SUBTITLES = ['.ytp-subtitles-button', '[data-uia="control-audio-subtitle"]', '.atvwebplayersdk-subtitleandaudiomenu-button', '[data-testid="player-ux-text-track-button"]', '.vjs-subs-caps-button button'];
+  const SETTINGS = ['.ytp-settings-button', '.bmpui-ui-settingstogglebutton', '.vjs-quality-selector button'];
+  const NEXT = ['.ytp-next-button', '[data-uia="control-next"]', '.atvwebplayersdk-nexttitle-button'];
+  const SUBTITLE = /subtitle|ondertitel|caption/i, FOLLOWING = /^(next|volgende)/i;
+  const OWN = '.ytp-chrome-bottom, .ytp-gradient-bottom, .ytp-chrome-top, .ytp-gradient-top, .ytp-overlay-bottom-right, .ytp-fullscreen-grid'; // the player's own, over the picture
+  const LATE = /netflix|primevideo|amazon|hbomax|disneyplus/; // their buttons are only there after the mouse moved
+  let bar = null, tabMuted = false;
+
+  const siteButton = (selectors, text) => {
+    for (const s of selectors) { const el = find(s).find(usable); if (el) return el; }
+    return text && find('button, [role="button"]').find(el => el !== mine && usable(el) && text.test(label(el)));
+  };
+  const captions = v => [...v?.textTracks || []].filter(t => /subtitles|captions/.test(t.kind));
+
+  function showBar(video, top, height) {
+    if (bar?.video === video && bar.host.isConnected) { bar.place(top, height); return; }
+    hideBar();
+    const v = video.matches('video') ? video : null; // a video in a frame of another site is out of reach
+    const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }), sheet = new CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    root.adoptedStyleSheets = [sheet];
+    host.className = 'side-video-controls';
+    host.popover = 'manual'; // lies over the fullscreen element
+    Object.assign(host.style, { position: 'fixed', inset: 'auto', left: '0', width: '100vw', maxWidth: 'none', maxHeight: 'none', margin: '0', padding: '0', border: '0', background: '#000', overflow: 'visible', transition: 'top .18s cubic-bezier(.2,0,0,1), height .18s cubic-bezier(.2,0,0,1)' });
+    const make = (tag, name, parent, title) => { const el = document.createElement(tag); el.className = name; if (title) el.title = title; parent?.append(el); return el; };
+    const box = make('div', 'bar'), row = make('div', 'row');
+    // Black, until the mouse is on it. With the taskbar there is little room: then it also grows, over the edge of the picture.
+    let at = [top, height], open = false, closing = 0;
+    const lay = () => { const h = open ? Math.max(34, at[1]) : at[1]; host.style.top = at[0] + at[1] - h + 'px'; host.style.height = h + 'px'; box.classList.toggle('small', h < 26); box.classList.toggle('open', open); };
+    host.addEventListener('pointerenter', () => { clearTimeout(closing); open = true; lay(); });
+    const shut = () => { clearTimeout(closing); closing = setTimeout(() => { if (root.querySelector('.drag, .menu:popover-open, .more.on')) return shut(); open = false; lay(); }, 350); };
+    host.addEventListener('pointerleave', shut);
+    lay();
+    const icon = (el, name) => { if (el.dataset.icon !== name) { el.dataset.icon = name; el.innerHTML = trusted ? trusted.createHTML(ICONS[name]) : ICONS[name]; } };
+    const press = (name, title, what) => { const el = make('button', name, row, title); if (ICONS[name]) icon(el, name); el.onclick = what; return el; };
+    // Drags along a line: 0 to 1. done: the mouse was let go.
+    const line = (name, parent, inside, set) => {
+      const el = make('div', 'line ' + name, parent);
+      const at = e => { const r = el.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left - inside) / (r.width - 2 * inside))); };
+      el.onpointerdown = e => { if (e.button) return; el.setPointerCapture(e.pointerId); el.classList.add('drag'); set(at(e), false); };
+      el.addEventListener('pointermove', e => { if (el.classList.contains('drag')) set(at(e), false); });
+      el.onpointerup = e => { if (!el.classList.contains('drag')) return; el.classList.remove('drag'); set(at(e), true); };
+      el.onpointercancel = () => el.classList.remove('drag');
+      return Object.assign(el, { at });
+    };
+    const pop = name => { const el = make('div', 'pop ' + name, box); el.popover = 'manual'; return el; };
+    const live = () => !v || !isFinite(v.duration);
+
+    // The long line on top: what was played, what is loaded, and the chapters.
+    let wish = null;
+    const seek = line('long', box, 0, (k, done) => {
+      wish = k * v.duration;
+      if (done) {
+        if (/netflix/.test(location.host)) tell({ seek: wish }); else v.currentTime = wish; // Netflix stops when the page itself moves it
+        setTimeout(() => { wish = null; update(); }, 250);
+      }
+      update();
+    });
+    make('i', '', seek);
+    const loaded = make('u', '', seek), played = make('b', '', seek), marks = make('span', '', seek), dot = make('em', '', seek), bubble = pop('bubble');
+    seek.addEventListener('pointermove', e => {
+      const k = seek.at(e);
+      bubble.textContent = clock(k * v.duration);
+      Object.assign(bubble.style, { left: Math.min(innerWidth - 40, Math.max(40, k * innerWidth)) + 'px', top: host.getBoundingClientRect().top - 30 + 'px' });
+      if (!bubble.matches(':popover-open')) bubble.showPopover();
+    });
+    seek.addEventListener('pointerleave', () => { if (bubble.matches(':popover-open')) bubble.hidePopover(); });
+
+    box.append(row);
+    const play = press('play', 'Afspelen of pauzeren', () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
+    const next = press('next', 'Volgende', () => siteButton(NEXT, FOLLOWING)?.click());
+    const sound = press('sound', 'Geluid aan of uit', () => { if (!tabMuted && v?.muted) v.muted = false; else tell({ sound: true }); });
+    const volume = line('volume', row, 6, (k, done) => { v.volume = k; if (k) v.muted = false; if (done && k && tabMuted) tell({ sound: true }); update(); });
+    make('i', '', volume);
+    const loud = make('b', '', volume), knob = make('em', '', volume);
+    const time = make('span', 'time', row), chapter = make('span', 'chapter', row);
+    const auto = press('auto', 'Automatisch afspelen', () => { find('.ytp-autonav-toggle, [data-tooltip-target-id="ytp-autonav-toggle-button"]')[0]?.click(); setTimeout(search, 150); });
+    make('span', '', auto);
+    press('only', 'Alleen deze video horen', () => tell({ only: true }));
+    const text = press('text', 'Ondertiteling', async () => {
+      if (LATE.test(location.host)) {
+        v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: innerWidth / 2, clientY: v.getBoundingClientRect().top + 60 }));
+        await pause(150);
+      }
+      const site = siteButton(SUBTITLES, SUBTITLE);
+      if (site) site.click(); else subtitle(captions(v).some(t => t.mode === 'showing') ? null : captions(v).find(t => t.language?.startsWith('nl')) || captions(v)[0]);
+      setTimeout(search, 150);
+    });
+    const subtitle = track => { for (const t of captions(v)) t.mode = t === track ? 'showing' : 'disabled'; search(); };
+
+    // The menu: YouTube's own, or one that looks like it.
+    const menu = pop('menu');
+    const closeMenu = () => { if (menu.matches(':popover-open')) menu.hidePopover(); more.classList.remove('on'); };
+    const list = (head, items) => {
+      menu.replaceChildren();
+      if (head) { const el = make('div', 'head', menu); el.textContent = '‹  ' + head; el.onclick = main; }
+      for (const [name, value, what, chosen] of items) {
+        const el = make('div', '', menu);
+        if (head) make('p', '', el).textContent = chosen ? '✓' : '';
+        el.append(name);
+        if (value) make('span', '', el).textContent = value + '  ›';
+        el.onclick = what;
+      }
+      menu.style.animation = 'none'; void menu.offsetWidth; menu.style.animation = '';
+    };
+    const rate = r => r === 1 ? 'Normaal' : String(r).replace('.', ',');
+    function main() {
+      const all = captions(v), on = all.find(t => t.mode === 'showing'), site = siteButton(SUBTITLES, SUBTITLE), quality = siteButton(SETTINGS);
+      list('', [
+        ...live() ? [] : [['Afspeelsnelheid', rate(v.playbackRate), () => list('Afspeelsnelheid', [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2].map(r => [rate(r), '', () => { v.playbackRate = r; closeMenu(); update(); }, r === v.playbackRate]))]],
+        ...all.length ? [['Ondertiteling', on ? on.label || on.language : 'Uit', () => list('Ondertiteling', [['Uit', '', () => { subtitle(null); closeMenu(); }, !on], ...all.map(t => [t.label || t.language || 'Aan', '', () => { subtitle(t); closeMenu(); }, t === on])])]]
+          : site || LATE.test(location.host) ? [['Ondertiteling en audio', '', () => { closeMenu(); text.click(); }]] : [],
+        ...quality ? [['Kwaliteit en meer', '', () => { closeMenu(); quality.click(); }]] : [],
+      ]);
+    }
+    const more = press('more', 'Instellingen', () => {
+      const site = find('.ytp-settings-button')[0];
+      if (site) { site.click(); setTimeout(search, 100); return; }
+      if (menu.matches(':popover-open')) { closeMenu(); return; }
+      main();
+      Object.assign(menu.style, { right: '12px', bottom: innerHeight - host.getBoundingClientRect().top + 8 + 'px' });
+      menu.showPopover();
+      more.classList.add('on');
+    });
+    press('snap', 'Uit Video Snap', () => tell({ exit: true }));
+
+    const styled = new Map(), style = (el, name, value) => { if (!styled.has(el)) styled.set(el, []); if (styled.get(el).includes(name)) return; styled.get(el).push(name); el.style.setProperty(name, value, 'important'); };
+    function update() {
+      if (bar?.host !== host) return;
+      icon(sound, tabMuted || v?.muted || v?.volume === 0 ? 'muted' : 'sound');
+      for (const el of [play, time, volume, more]) el.hidden = !v;
+      seek.hidden = live();
+      if (!v) return;
+      icon(play, v.paused ? 'play' : 'pause');
+      const now = wish ?? v.currentTime, words = live() ? 'LIVE' : clock(now) + ' / ' + clock(v.duration);
+      if (time.textContent !== words) time.textContent = words;
+      time.classList.toggle('live', live());
+      const k = tabMuted || v.muted ? 0 : v.volume;
+      loud.style.width = k * 52 + 'px'; knob.style.marginLeft = k * 52 - 6 + 'px';
+      if (live()) return;
+      played.style.width = dot.style.left = now / v.duration * 100 + '%';
+      let end = 0;
+      for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1) end = Math.max(end, v.buffered.end(i));
+      loaded.style.width = Math.min(1, end / v.duration) * 100 + '%';
+    }
+    // What has to be looked for in the page: less often.
+    let chapters = '';
+    function search() {
+      if (bar?.host !== host) return;
+      next.hidden = !siteButton(NEXT, FOLLOWING);
+      text.hidden = !v || !LATE.test(location.host) && !captions(v).length && !siteButton(SUBTITLES, SUBTITLE);
+      text.classList.toggle('on', captions(v).some(t => t.mode === 'showing') || find('.ytp-subtitles-button')[0]?.getAttribute('aria-pressed') === 'true');
+      const site = find('.ytp-autonav-toggle-button')[0];
+      auto.hidden = !site || !site.getClientRects().length;
+      auto.classList.toggle('on', site?.getAttribute('aria-checked') === 'true');
+      if (find('.ytp-settings-button')[0]) more.classList.toggle('on', find('.ytp-settings-button')[0].getAttribute('aria-expanded') === 'true');
+      const name = find('.ytp-chapter-title-content')[0]?.textContent || '';
+      chapter.textContent = name && '•  ' + name;
+      const parts = find('.ytp-chapter-hover-container').map(el => el.offsetWidth), all = parts.reduce((a, b) => a + b, 0);
+      if (all && parts.join() !== chapters) {
+        chapters = parts.join();
+        marks.replaceChildren();
+        let sum = 0;
+        for (const part of parts.slice(0, -1)) { sum += part; make('s', '', marks).style.left = sum / all * 100 + '%'; }
+      }
+      for (const el of find(OWN)) { style(el, 'opacity', '0'); style(el, 'pointer-events', 'none'); }
+      for (const el of find('.ytp-settings-menu')) style(el, 'bottom', '10px');
+    }
+    // Not for the player below it, and the keys stay with the video.
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'mousemove', 'wheel', 'contextmenu']) host.addEventListener(type, e => { e.stopPropagation(); if (type === 'mousedown') e.preventDefault(); });
+    const away = e => { if (!e.composedPath().includes(host)) closeMenu(); };
+    addEventListener('pointerdown', away, true);
+    const events = ['play', 'pause', 'volumechange', 'ratechange', 'seeked', 'durationchange', 'progress'];
+    for (const type of events) v?.addEventListener(type, update);
+    const timers = [setInterval(update, 250), setInterval(search, 1000)];
+    root.append(box);
+    document.documentElement.append(host);
+    host.showPopover();
+    bar = { host, video, update, place(top, height) { at = [top, height]; lay(); }, end() {
+      clearTimeout(closing);
+      timers.forEach(clearInterval);
+      removeEventListener('pointerdown', away, true);
+      for (const type of events) v?.removeEventListener(type, update);
+      for (const [el, names] of styled) for (const name of names) el.style.removeProperty(name);
+      host.remove();
+    } };
+    update();
+    search();
+  }
+  function hideBar() { const b = bar; bar = null; b?.end(); }
+
   // The video goes to one side of the fullscreen page: the rest of the page becomes a border of a box around it. The
   // window itself stays as it is, so nothing flickers. Which box works differs per site (YouTube makes the whole page
   // fullscreen), so they are tried from the outside in, and the result is measured.
   let pinned = null, pinning = 0;
+  const right = {};
   const full = () => { let el = document.fullscreenElement; while (el?.shadowRoot?.fullscreenElement) el = el.shadowRoot.fullscreenElement; return el; };
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const unpin = () => {
+    hideBar();
     if (!pinned) return;
     for (const name of pinned.names) pinned.el.style.removeProperty(name);
     pinned = null;
@@ -170,12 +405,14 @@ if (!self.sideVideoStart) {
   };
   // The page is clearly wider than 16:9 (left or right), clearly taller (top or bottom), or neither.
   const shape = () => { const r = innerWidth / innerHeight; return r >= 1.9 ? 'side' : r <= 1.37 ? 'tall' : ''; };
+  // "middle-at640-c32": the place, how far from the top, and how high the controls below it are, in dots of the monitor.
+  const parse = side => { const [, base, at, bar] = /^([a-z]+(?:-top|-bottom)?)(?:-at(\d+))?(?:-c(\d+))?$/.exec(side) || [, side]; return { base, at: at ? at / devicePixelRatio : null, bar: bar ? bar / devicePixelRatio : 0 }; };
   const inPlace = (video, side) => {
     const r = video.getBoundingClientRect();
-    const tall = /top|bottom|middle/.test(side);
+    const tall = /top|bottom|middle/.test(side), { base, at } = parse(side);
     const [start, length, page, part] = tall ? [r.y + video.clientTop, video.clientHeight, innerHeight, innerWidth * 9 / 16]
       : [r.x + video.clientLeft, video.clientWidth, innerWidth, innerHeight * 16 / 9];
-    return Math.abs(start + length / 2 - (side === 'top-bar' ? page / 6 + (page / 3 - part) / 2 : side === 'middle-bar' ? page / 2 + (page / 3 - part) / 2 : side === 'middle' ? page / 2 : side === 'middle-top' ? part * 1.5 : side === 'middle-bottom' ? page - part * 1.5 : /left|top/.test(side) ? part / 2 : page - part / 2)) < 4 && length <= part + 4 && length > part / 3;
+    return Math.abs(start + length / 2 - (at !== null ? at + part / 2 : base === 'middle' ? page / 2 : base === 'middle-top' ? part * 1.5 : base === 'middle-bottom' ? page - part * 1.5 : /left|top/.test(base) ? part / 2 : page - part / 2)) < 4 && length <= part + 4 && length > part / 3;
   };
   /** Whether the video is on that side now; null when there is no room beside it on this page. */
   const pin = async sides => {
@@ -192,20 +429,25 @@ if (!self.sideVideoStart) {
       const r = e.getBoundingClientRect();
       if (e !== document.documentElement && e !== document.body && r.width > innerWidth * .95 && r.height > innerHeight * .95) boxes.unshift(e);
     }
+    // The one that was right the last time first: each wrong one takes a tenth of a second.
+    const name = b => b.tagName + '#' + b.id, way = shape(), good = boxes.findIndex(b => name(b) === (right[way] || (way === 'tall' ? 'DIV#full-bleed-container' : '')));
+    if (good > 0) boxes.unshift(...boxes.splice(good, 1));
+    const { base, at, bar } = parse(side);
     const tall = /top|bottom|middle/.test(side), part = tall ? '100vw * 9 / 16' : '100vh * 16 / 9', rest = tall ? `100vh - ${part}` : `100vw - ${part}`;
     // The middle one of three; or of two, right below the one at the top, or right above the one at the bottom.
-    const bar = `(100vh - 3 * (${part})) / 3`; // with three above each other, there is a strip above each one
-    const borders = { 'top-bar': { top: bar, bottom: `${rest} - ${bar}` }, 'middle-bar': { top: `${part} + 2 * ${bar}`, bottom: `${rest} - (${part}) - 2 * ${bar}` }, left: { right: rest }, right: { left: rest }, top: { bottom: rest }, bottom: { top: rest },
-      middle: { top: `(${rest}) / 2`, bottom: `(${rest}) / 2` }, 'middle-top': { top: part, bottom: `${rest} - ${part}` }, 'middle-bottom': { top: `${rest} - ${part}`, bottom: part } }[side];
+    const borders = { left: { right: rest }, right: { left: rest }, top: { bottom: rest }, bottom: { top: rest },
+      middle: { top: `(${rest}) / 2`, bottom: `(${rest}) / 2` }, 'middle-top': { top: part, bottom: `${rest} - ${part}` }, 'middle-bottom': { top: `${rest} - ${part}`, bottom: part } }[base];
+    if (at !== null) Object.assign(borders, { top: at + 'px', bottom: `${rest} - ${at}px` });
+    const controls = () => { if (bar) showBar(video, (at || 0) + Math.round(innerWidth * devicePixelRatio * 9 / 16) / devicePixelRatio, bar); else hideBar(); };
     for (const box of boxes) {
-      for (const at in borders) box.style.setProperty('border-' + at, `max(0px, ${borders[at]}) solid #000`, 'important');
+      for (const edge in borders) box.style.setProperty('border-' + edge, `max(0px, ${borders[edge]}) solid #000`, 'important');
       box.style.setProperty('box-sizing', 'border-box', 'important');
       pinned = { el: box, names: [...Object.keys(borders).map(at => 'border-' + at), 'box-sizing'], video, side, sides };
       dispatchEvent(new Event('resize'));
       tried.push(box.tagName + '#' + box.id);
       for (let i = 0, good = 0; i < 6; i++) {
         good = inPlace(video, side) ? good + 1 : 0;
-        if (good === 2) return true; // still there a moment later: some players put their own sizes back
+        if (good === 2) { right[way] = name(box); controls(); return true; } // still there a moment later: some players put their own sizes back
         await pause(20);
         if (turn !== pinning) { tried.push('stopped'); return null; } // the other side was asked meanwhile
       }
@@ -230,6 +472,7 @@ if (!self.sideVideoStart) {
 
   chrome.runtime.onMessage.addListener((m, _, answer) => {
     if (m.where) { whereIsIt(m.settle).then(answer); return true; }
+    if ('muted' in m) { tabMuted = m.muted; bar?.update(); return; }
     if (!('pin' in m)) return;
     pin(m.pin).then(answer);
     return true;
@@ -238,7 +481,7 @@ if (!self.sideVideoStart) {
   setInterval(async () => {
     if (!pinned || !document.fullscreenElement || (pinned.el.isConnected && pinned.video.isConnected && inPlace(pinned.video, pinned.side))) return;
     const fits = await pin(pinned.sides);
-    if (fits !== null) chrome.runtime.sendMessage({ fits }).catch(() => {});
+    if (fits !== null) tell({ fits });
   }, 1000);
 
   // Only the page itself: a video in a frame makes its frame element fullscreen here too.
@@ -252,6 +495,6 @@ if (!self.sideVideoStart) {
     const video = !!el && (el.matches('video, iframe') || deepAll('video, iframe', el.shadowRoot || el).length > 0);
     if (video === on) return;
     on = video;
-    chrome.runtime.sendMessage({ fullscreen: on, place }).catch(() => {});
+    tell({ fullscreen: on, place });
   });
 }

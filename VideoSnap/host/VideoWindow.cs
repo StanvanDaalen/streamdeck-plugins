@@ -55,16 +55,51 @@ internal static class VideoWindow
 
     private static string _told = "";
     private static void Tell(string state) { _told = Side; Changed?.Invoke(state, _told); }
-    private static string Side => Three && _slot != 1 ? (_slot == 2 ? "middle-bar" : "top-bar") : _tall ? (_slot == 2 ? OtherSlot() switch { 0 => "middle-top", 1 => "middle-bottom", _ => "middle" } : _far ? "bottom" : "top") : _far ? "right" : "left";
+    private static string Side => Three ? (_slot == 0 ? "top" : _slot == 1 ? "bottom" : "middle") + (AsUsual ? "" : "-at" + (Video().Top - _whole.Top)) + (_bars == "controls" ? "-c" + Gap : "")
+        : _tall ? (_slot == 2 ? OtherSlot() switch { 0 => "middle-top", 1 => "middle-bottom", _ => "middle" } : _far ? "bottom" : "top") : _far ? "right" : "left";
 
     private static RECT Video() => VideoAt(_slot, OtherSlot());
 
-    /// <summary>With three videos above each other: the strip above each one; see Bar.</summary>
-    private static int Strip => (_whole.Bottom - _whole.Top - 3 * (int)Math.Round((_whole.Right - _whole.Left) * 9 / 16.0)) / 3;
-    private static bool _three; // it was like that before another one stopped; then everything stays in its place
-    private static bool Three => _tall && (_partners.Length == 2 || _still && _three) && Strip >= 20;
+    /// <summary>With three videos above each other: the strip between two of them; see Strip and Bar.</summary>
+    private static int Gap => (Rest - Foot) / (_bars == "controls" ? 3 : 2);
+    private static int Rest => _whole.Bottom - _whole.Top - 3 * (int)Math.Round((_whole.Right - _whole.Left) * 9 / 16.0);
+    /// <summary>The room for the taskbar below them. Always, so no video moves when the taskbar goes with the third one, or comes back.</summary>
+    private static int Foot => Rest >= _taskbar ? _taskbar : 0;
+    private static int _taskbar; // how high it is on this monitor; 0: none
+    private static bool AsUsual => _slot == 0 || _bars != "controls" && Foot == 0; // the places the page knows by name
 
-    private static RECT WithStrip(RECT video) { if (Three) video.Top -= Strip; return video; }
+    /// <summary>What comes between three videos above each other. black; melt: they flow over into each other; controls: the page
+    /// shows those below each video. taskbar: that stays below them, so there is less in between.</summary>
+    private static string _bars = "black";
+    private static bool _keep = true;
+    public static void SetBars(string? bars, bool? taskbar)
+    {
+        lock (Lock) // Check sees to the rest
+        {
+            if (bars is "black" or "melt" or "controls") _bars = bars;
+            _keep = taskbar ?? _keep;
+        }
+    }
+
+    /// <summary>A monitor on its side with room for three: three fixed places, whether there are one, two or three videos. So nothing has to move when one comes or goes.</summary>
+    private static bool Three => _tall && Rest >= 40;
+
+    /// <summary>The place of a video with the black below it, up to the next place. Its window shows that, and stands there afterwards.</summary>
+    private static RECT CellAt(int slot)
+    {
+        var r = VideoAt(slot, OtherSlot());
+        if (Three) r.Bottom = slot == 1 ? Room().Bottom : r.Bottom + (_bars == "controls" || slot != 1 ? Gap : 0);
+        return r;
+    }
+
+    private static RECT Cell() => CellAt(_slot);
+
+    /// <summary>The monitor without the taskbar that stays in sight.</summary>
+    private static RECT Room() { var r = _whole; if (KeepTaskbar) r.Bottom -= Foot; return r; }
+
+    private static IntPtr PartnerAt(int slot) => _partners.FirstOrDefault(p => GetProp(p, "SideVideoSide") == Place(slot));
+    private static IntPtr Above => _slot == 2 ? PartnerAt(0) : _slot == 1 ? PartnerAt(2) : IntPtr.Zero;
+    private static IntPtr Below => _slot == 2 ? PartnerAt(1) : _slot == 0 ? PartnerAt(2) : IntPtr.Zero;
 
     /// <summary>The part for a video. other: with two above each other, the place of the other one; the middle one lies against that.</summary>
     private static RECT VideoAt(int slot, int other)
@@ -73,8 +108,7 @@ internal static class VideoWindow
         if (_tall)
         {
             int h = (int)Math.Round((r.Right - r.Left) * 9 / 16.0), all = r.Bottom - r.Top;
-            if (Three) { r.Top += slot switch { 0 => 1, 2 => 2, _ => 3 } * (Strip + h) - h; r.Bottom = r.Top + h; return r; }
-            r.Top += slot == 0 ? 0 : slot == 1 ? all - h : other == 0 ? h : other == 1 ? all - 2 * h : (all - h) / 2;
+            r.Top += slot == 0 ? 0 : Three ? (slot == 2 ? 1 : 2) * (h + Gap) : slot == 1 ? all - h : other == 0 ? h : other == 1 ? all - 2 * h : (all - h) / 2;
             r.Bottom = r.Top + h;
             return r;
         }
@@ -88,7 +122,7 @@ internal static class VideoWindow
 
     private static RECT Free()
     {
-        RECT r = _whole, v = Video();
+        RECT r = Room(), v = Cell();
         if (_tall) { if (_far) r.Bottom = v.Top; else r.Top = v.Bottom; }
         else if (_far) r.Right = v.Left; else r.Left = v.Right;
         return r;
@@ -122,11 +156,11 @@ internal static class VideoWindow
 
     private static int Place(int slot) => slot == 2 ? 4 : slot + 1;
 
-    /// <summary>The place for this video: the one it has when that is free, or else another. The middle only for a third one.</summary>
+    /// <summary>The place for this video: the one it has when that is free, or else another. The middle for a third one, or when Chrome's window was there.</summary>
     private static int FreeSlot(int wish)
     {
         var taken = _partners.Select(p => (int)GetProp(p, "SideVideoSide")).ToArray();
-        var free = (_tall && _partners.Length > 1 ? new[] { 0, 1, 2 } : [0, 1]).Where(x => !taken.Contains(Place(x))).ToArray();
+        var free = (_tall && (_partners.Length != 1 || wish == 2 && RoomFor(3)) ? new[] { 0, 1, 2 } : [0, 1]).Where(x => !taken.Contains(Place(x))).ToArray();
         return free.Length == 0 || free.Contains(wish) ? wish : free[0];
     }
 
@@ -164,10 +198,11 @@ internal static class VideoWindow
         {
             Program.Log(partners.Length == 0 ? "the other video is gone" : partners.Length < _partners.Length ? "one of the other videos is gone" : $"{partners.Length} other video(s) here");
             bool fewer = partners.Length < _partners.Length;
-            if (fewer) _three = Three;
+            int before = _partners.Length;
             _partners = partners;
-            if (fewer && _mode == Mode.Side) _still = true;
-            _filled = fewer; _empty = 0; _calm = fewer ? Environment.TickCount64 + 2000 : 0; // its window comes there
+            if (fewer && _mode == Mode.Side && !Three) _still = true;
+            _filled = fewer && (before == 2 || _filled); // what was empty already, stays that way without asking again
+            _empty = 0; _calm = fewer ? Environment.TickCount64 + 2000 : 0; // its window comes there
             _over = []; _beside = IntPtr.Zero;
             Picker.CloseOpen();
             Taskbar.Mark(_window);
@@ -199,7 +234,7 @@ internal static class VideoWindow
     private static void Shape()
     {
         bool cut = _mode == Mode.Side && _fits;
-        var v = Video();
+        var v = Cell();
         if (cut == _cut && (!cut || v.Equals(_cutTo))) return;
         if (!cut) { Uncut(_window); DwmSetWindowAttribute(_window, 38, ref _backdrop, 4); _cut = false; return; }
         if (!_cut)
@@ -219,7 +254,13 @@ internal static class VideoWindow
     public static void Uncut(IntPtr h) => SetWindowRgn(h, IntPtr.Zero, true);
 
     /// <summary>What other windows get on this monitor: the free space, or with two videos all of it.</summary>
-    private static RECT Area() => !Alone ? _whole : Free();
+    private static RECT Area()
+    {
+        return Alone ? Free() : Room();
+    }
+
+    /// <summary>With one or two videos you see the taskbar; with three only when you want that.</summary>
+    private static bool KeepTaskbar => Three && Foot > 0 && (_keep || _partners.Length < 2);
 
     /// <summary>Takes the browser window that just went fullscreen; only on a monitor that is clearly wider or taller than 16:9.</summary>
     public static void TakeOver(string? side, string? tall, bool fits, double[]? was)
@@ -238,15 +279,16 @@ internal static class VideoWindow
             double shape = (_whole.Right - _whole.Left) / (double)(_whole.Bottom - _whole.Top);
             if (shape is > 1.37 and < 1.9) { Curtain.Drop(); Program.Log("monitor is about 16:9"); Tell("none"); return; } // the same limits as in content.js
             _tall = shape < 1.5;
-            _window = h; _slot = _tall ? tall == "bottom" ? 1 : tall == "middle" ? 2 : 0 : side == "right" ? 1 : 0; _fits = fits; _over = []; _still = _filled = false; _gone = IntPtr.Zero; _mode = Mode.Side;
+            _window = h; _slot = _tall ? tall == "bottom" ? 1 : tall == "middle" ? 2 : 0 : side == "right" ? 1 : 0; _fits = fits; _over = []; _still = _filled = false; _gone = IntPtr.Zero; _group = []; _tiled = ""; _mode = Mode.Side;
             _cut = false;
+            _taskbar = Taskbar.Height(_monitor);
             _partners = FindPartners();
             if (_partners.Length > 0 && !RoomFor(_partners.Length + 1)) { Program.Log("no room for another video"); _mode = Mode.Off; _window = IntPtr.Zero; _partners = []; Curtain.Drop(); Tell("none"); return; }
             _slot = FreeSlot(_slot);
             Know();
             Mark(true);
             _corrections = 0; _since = DateTime.UtcNow;
-            Taskbar.Hide(_monitor, Area(), _window);
+            Taskbar.Hide(_monitor, Area(), _window, KeepTaskbar);
             Put();
             using var ready = new ManualResetEventSlim();
             new Thread(() => Watch(ready)) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
@@ -332,10 +374,10 @@ internal static class VideoWindow
     private static List<Picker.Tab> _tabs = [];
     private static readonly ManualResetEventSlim TabsCame = new();
 
-    /// <summary>The other tabs with a video. The extension needs a moment to find them; the choice waits for that.</summary>
-    public static void SetTabs(List<Picker.Tab> tabs) { _tabs = tabs; TabsCame.Set(); }
+    /// <summary>The other tabs with a video. The extension needs a moment to find them; the choice waits a little, and adds what comes later.</summary>
+    public static void SetTabs(List<Picker.Tab> tabs) { _tabs = tabs; TabsCame.Set(); Picker.TabsCame(); }
 
-    private static List<Picker.Tab> Tabs() { TabsCame.Wait(900); return _tabs; }
+    private static List<Picker.Tab> Tabs(int wait) { if (_tabs.Count == 0) TabsCame.Wait(wait); return _tabs; }
 
     // ---------- the way in and out: see Curtain ----------
 
@@ -369,6 +411,7 @@ internal static class VideoWindow
     {
         lock (Lock)
         {
+            _place = "";
             if (_mode != Mode.Off) { CoverOut(); return; }
             IntPtr window = IntPtr.Zero;
             RECT from = default;
@@ -391,15 +434,23 @@ internal static class VideoWindow
             var now = Seen(window);
             double middle = _tall ? ((now.Top + now.Bottom) / 2.0 - _whole.Top) / height : ((now.Left + now.Right) / 2.0 - _whole.Left) / width;
             _slot = (_tall ? tall : side) switch { "right" or "bottom" => 1, "middle" => 2, _ => 0 };
-            if (!chosen && !full && Math.Abs(middle - .5) >= .05) _slot = middle < .5 ? 0 : 1;
+            if (!chosen && !full)
+            {
+                if (_tall && Math.Abs(middle - .5) < .125 && now.Bottom - now.Top < height * .7) _slot = 2;
+                else if (Math.Abs(middle - .5) >= .05) _slot = middle < .5 ? 0 : 1;
+            }
             _window = window; _still = false;
+            _taskbar = Taskbar.Height(_monitor);
             _partners = FindPartners();
             _slot = FreeSlot(_slot);
             var to = Video();
+            _place = Side;
+            var live = Others();
             _partners = []; _window = IntPtr.Zero;
+            _page = full ? null : (now, from);
             if (full) from = Centre();
             _seen = full ? [] : SeenBeside(window);
-            Curtain.Show(_whole, from, to, full, () => _mode != Mode.Off || Borderless(window));
+            Curtain.Show(_whole, from, to, full, () => _mode != Mode.Off || Borderless(window), live);
         }
     }
 
@@ -408,8 +459,31 @@ internal static class VideoWindow
     {
         if (_mode == Mode.Off || !_fits || IsIconic(_window)) return;
         var window = _window;
-        Curtain.Show(_whole, _mode == Mode.Side ? Video() : Centre(), null, false, () => !IsWindow(window) || !Borderless(window));
+        Curtain.Show(_whole, _mode == Mode.Side ? Video() : Centre(), null, false, () => !IsWindow(window) || !Borderless(window), Others(), _mode == Mode.Side ? Guess() : null);
     }
+
+    private static string _place = ""; // where Cover lets it go, as the page knows it
+    public static void Covered() => Changed?.Invoke("covered", _place);
+
+    private static (RECT Window, RECT Video)? _page; // how it was before fullscreen
+
+    /// <summary>Where the video comes in the page, when that gets about the window it had: so it can be on its way before that is there.</summary>
+    private static RECT? Guess()
+    {
+        if (_page is not { } p) return null;
+        var c = Cell();
+        if (Math.Abs(p.Window.Right - p.Window.Left - (c.Right - c.Left)) > 40 || Math.Abs(p.Window.Bottom - p.Window.Top - (c.Bottom - c.Top)) > 80) return null;
+        int x = c.Left - p.Window.Left, y = c.Top - p.Window.Top;
+        var r = new RECT { Left = p.Video.Left + x, Top = p.Video.Top + y, Right = p.Video.Right + x, Bottom = Math.Min(p.Video.Bottom + y, c.Bottom) };
+        return r.Bottom - r.Top < 40 ? null : r;
+    }
+
+    /// <summary>The other videos here, with the part of their window that shows: they go on during the animation.</summary>
+    private static (IntPtr, RECT)[] Others() => _partners.Where(p => GetWindowRgnBox(p, out _) != 0).Select(p =>
+    {
+        GetWindowRgnBox(p, out var box);
+        return (p, new RECT { Left = _whole.Left + box.Left, Top = _whole.Top + box.Top, Right = _whole.Left + box.Right, Bottom = _whole.Top + box.Bottom });
+    }).ToArray();
 
     public static void Drawn() => ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(40); if (_mode != Mode.Off && Curtain.IsIn) Curtain.Reveal(); }); // the browser still has to draw it
 
@@ -432,26 +506,167 @@ internal static class VideoWindow
     /// Fills the space beside the video. with: the app that goes there, one you saw beside it just before; without one you
     /// choose. Never a window that was hidden behind others. first: what comes first in the choice.
     /// </summary>
-    private static void FillFree(IntPtr with, IntPtr[] first)
+    private static void FillFree(IntPtr with, IntPtr[] first, bool keys = false)
     {
-        if (_partner != IntPtr.Zero) { FillLeft(with, first); return; }
+        if (_partner != IntPtr.Zero) { FillLeft(with, first, keys); return; }
         RECT free;
+        bool half = false;
         lock (Lock)
         {
-            if (_mode != Mode.Side || !Alone) return;
+            if (_mode != Mode.Side || !Alone || _slot == 2) return; // in the middle: what is above and below it stays as it is
             _beside = IntPtr.Zero;
             free = Free();
-            if (Usable(with)) { Take(with, free); return; }
+            if (Three && Apps(free) is [var one] && Hole(free) is { } rest && !rest.Equals(free))
+            {
+                RECT place = free;
+                if (rest.Top == free.Top) place.Top = rest.Bottom; else place.Bottom = rest.Top;
+                Put([one], [place]);
+                free = rest; half = true;
+            }
+            else if (Usable(with) && Take(with, free) || Sit(first, free)) return;
         }
-        Choose(free, first);
+        Choose(free, first, keys, half);
     }
 
-    private static void Take(IntPtr h, RECT part)
+    // ---------- more than one app in the free space ----------
+
+    private const int Close = 80; // edges this near to each other belong together; more than a taskbar
+
+    /// <summary>The apps you see in this part, that also lie in it.</summary>
+    private static IntPtr[] Apps(RECT part, IntPtr not = default) => Points(part).Select(p => GetAncestor(WindowFromPoint(p), 2)).GroupBy(h => h)
+        .Where(g => g.Count() >= 4 && g.Key != not && g.Key != _window && !IsShell(g.Key) && !Picker.Is(g.Key) && Usable(g.Key) && !Topmost(g.Key) && Picker.Choosable(g.Key) && Inside(g.Key, part))
+        .Select(g => g.Key).ToArray();
+
+    private static bool Inside(IntPtr h, RECT part) => Points(Seen(h)).Count(p => In(p, part)) >= 25; // of 36
+
+    private static bool In(POINT p, RECT r) => p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+
+    /// <summary>Two or more apps that fill this part together.</summary>
+    private static bool Filled(IntPtr[] apps, RECT part)
     {
-        if (Near(Seen(h), part)) { _beside = h; GetWindowRect(h, out _besideAt); } else Beside(h, part);
+        var at = apps.Select(Seen).ToArray();
+        return at.Length >= 2 && Points(part).Count(p => at.Any(r => In(p, r))) >= 25;
+    }
+
+    /// <summary>
+    /// What is still to fill in this part: all of it, or, above each other with an app in the one half, the other half.
+    /// Nothing when there are apps in all of it.
+    /// </summary>
+    private static RECT? Hole(RECT part, IntPtr not = default)
+    {
+        var apps = Apps(part, not);
+        if (Filled(apps, part)) return null;
+        int video = Video().Bottom - Video().Top;
+        if (!_tall || apps.Length == 0 || part.Bottom - part.Top < video * 1.7) return part;
+        RECT upper = part, lower = part;
+        upper.Bottom = lower.Top = Border(part);
+        bool one = apps.Any(h => Fits(Seen(h), upper)), two = apps.Any(h => Fits(Seen(h), lower));
+        return one && two ? null : one ? lower : two ? upper : part;
+
+        static bool Fits(RECT r, RECT half) => r.Top >= half.Top - Close && r.Bottom <= half.Bottom + Close && r.Right - r.Left >= (half.Right - half.Left) * .8 && r.Bottom - r.Top >= (half.Bottom - half.Top) * .5;
+    }
+
+    /// <summary>Where the two places in this part meet.</summary>
+    private static int Border(RECT part) => !Three ? (part.Top + part.Bottom) / 2 : part.Top - _whole.Top < 40 ? CellAt(0).Bottom : CellAt(1).Top;
+
+    /// <summary>Apps that were beside the video already: one fills the part, more stay as they are. False: you choose.</summary>
+    private static bool Sit(IntPtr[] apps, RECT part)
+    {
+        var inside = apps.Where(h => Usable(h) && Inside(h, part)).ToArray();
+        if (Filled(inside, part)) { Program.Log($"{inside.Length} apps beside it already"); Tile(inside, part); return true; }
+        if (inside.Length != 1) return false;
+        var r = Seen(inside[0]);
+        return Points(part).Count(p => In(p, r)) >= 15 && Take(inside[0], part);
+    }
+
+    /// <summary>Lets them connect to each other and to the edges of the part, so nothing shows in between.</summary>
+    private static void Tile(IntPtr[] apps, RECT part) => Tile(apps, apps.Select(Seen).ToArray(), part);
+
+    private static void Tile(IntPtr[] apps, RECT[] at, RECT part)
+    {
+        int border = _tall && part.Bottom - part.Top >= (Video().Bottom - Video().Top) * 1.7 ? Border(part) : int.MinValue / 2;
+        for (int i = 0; i < at.Length; i++)
+        {
+            ref var r = ref at[i];
+            if (Math.Abs(r.Left - part.Left) <= Close) r.Left = part.Left;
+            if (Math.Abs(r.Right - part.Right) <= Close) r.Right = part.Right;
+            if (Math.Abs(r.Top - part.Top) <= Close) r.Top = part.Top;
+            if (Math.Abs(r.Bottom - part.Bottom) <= Close) r.Bottom = part.Bottom;
+        }
+        for (int i = 0; i < at.Length; i++)
+            for (int j = 0; j < at.Length; j++)
+            {
+                if (i == j) continue;
+                if (Math.Min(at[i].Right, at[j].Right) - Math.Max(at[i].Left, at[j].Left) > Close && Math.Abs(at[j].Top - at[i].Bottom) <= Close) at[i].Bottom = at[j].Top;
+                if (Math.Min(at[i].Bottom, at[j].Bottom) - Math.Max(at[i].Top, at[j].Top) > Close && Math.Abs(at[j].Left - at[i].Right) <= Close) at[i].Right = at[j].Left;
+            }
+        for (int i = 0; i < at.Length; i++) // and that is where the two places meet
+        {
+            ref var r = ref at[i];
+            if (Math.Abs(r.Top - border) <= Close) r.Top = border;
+            if (Math.Abs(r.Bottom - border) <= Close) r.Bottom = border;
+        }
+        Put(apps, at);
+    }
+
+    private static void Put(IntPtr[] apps, RECT[] at)
+    {
+        for (int i = 0; i < apps.Length; i++)
+            if (!IsZoomed(apps[i]) && !Near(Seen(apps[i]), at[i], 0)) Beside(apps[i], at[i]);
+        foreach (var h in apps) { Square(h); Raise(h); }
+        _beside = IntPtr.Zero; // it is not about one of them
+        _filled = true; _empty = 0;
+    }
+
+    private static (IntPtr App, RECT At)[] _group = []; // the apps beside the video when it got the whole monitor
+    private static RECT _groupPart;
+
+    /// <summary>The video went to another place: the apps go along, as they were.</summary>
+    private static void Along((IntPtr App, RECT At)[] group, RECT from, RECT to)
+    {
+        double k = (to.Bottom - to.Top) / (double)(from.Bottom - from.Top), m = (to.Right - to.Left) / (double)(from.Right - from.Left);
+        Tile(group.Select(g => g.App).ToArray(), group.Select(g => new RECT
+        {
+            Left = to.Left + (int)Math.Round((g.At.Left - from.Left) * m), Right = to.Left + (int)Math.Round((g.At.Right - from.Left) * m),
+            Top = to.Top + (int)Math.Round((g.At.Top - from.Top) * k), Bottom = to.Top + (int)Math.Round((g.At.Bottom - from.Top) * k),
+        }).ToArray(), to);
+    }
+
+    /// <summary>False: it does not fit there, so it stays where it was.</summary>
+    private static bool Take(IntPtr h, RECT part)
+    {
+        if (Near(Seen(h), part)) { _beside = h; GetWindowRect(h, out _besideAt); Square(h); }
+        else if (Picker.Obstacle(h, part, _window) is { } why) { Program.Log("not beside it: " + why.ToLower()); return false; }
+        else if (!Fill(h, part)) return false;
         Raise(h);
         Picker.CloseOpen();
+        return true;
     }
+
+    /// <summary>An app has a smallest size that it does not always tell. One that would stick out goes back to where it was.</summary>
+    private static bool Fill(IntPtr h, RECT part)
+    {
+        bool small = IsIconic(h), large = IsZoomed(h);
+        GetWindowRect(h, out var old);
+        var before = _beside; var beforeAt = _besideAt;
+        if (Beside(h, part)) { Square(h); return true; } // at once, not only when Neat comes by
+        Program.Log("it does not fit there");
+        (_beside, _besideAt) = (before, beforeAt);
+        if (small) ShowWindow(h, 7); // minimized, without the focus
+        else if (large) ShowWindow(h, 3);
+        else SetWindowPos(h, IntPtr.Zero, old.Left, old.Top, old.Right - old.Left, old.Bottom - old.Top, NoZOrder | NoActivate);
+        return false;
+    }
+
+    /// <summary>Shakes a window: no, that does not fit.</summary>
+    private static void Nudge(IntPtr h) => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        if (IsZoomed(h) || !GetWindowRect(h, out var r)) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (double t; (t = clock.Elapsed.TotalMilliseconds / 380) < 1; Thread.Sleep(8))
+            SetWindowPos(h, IntPtr.Zero, r.Left + (int)(Math.Sin(t * Math.PI * 7) * (1 - t) * 14), r.Top, 0, 0, NoSize | NoZOrder | NoActivate);
+        SetWindowPos(h, IntPtr.Zero, r.Left, r.Top, 0, 0, NoSize | NoZOrder | NoActivate);
+    });
 
     /// <summary>The app you see in this part now: not one behind it, and not a small one on a corner of it.</summary>
     private static IntPtr Shown(RECT part)
@@ -486,11 +701,11 @@ internal static class VideoWindow
     }
 
     /// <summary>What two videos above each other leave: between them, or below or above both.</summary>
-    private static RECT Left(int a, int b) => Left(VideoAt(a, b), VideoAt(b, a));
+    private static RECT Left(int a, int b) => Three ? CellAt(3 - a - b) : Left(VideoAt(a, b), VideoAt(b, a));
 
     private static RECT Left(RECT x, RECT y)
     {
-        var r = _whole;
+        var r = Room();
         if (x.Top > y.Top) (x, y) = (y, x);
         int above = x.Top - r.Top, between = y.Top - x.Bottom, below = r.Bottom - y.Bottom;
         if (above >= between && above >= below) r.Bottom = x.Top;
@@ -500,7 +715,7 @@ internal static class VideoWindow
     }
 
     /// <summary>The same with two videos above each other, for the part they leave.</summary>
-    private static void FillLeft(IntPtr with, IntPtr[] first)
+    private static void FillLeft(IntPtr with, IntPtr[] first, bool keys)
     {
         RECT left;
         for (int i = 0; i < 40 && _partners.Length == 1 && (OtherSlot() == _slot || OtherSlot() < 0); i++) Thread.Sleep(25); // the other one still makes way
@@ -509,32 +724,36 @@ internal static class VideoWindow
             if (_mode != Mode.Side || !_tall || _partners.Length != 1 || !RoomFor(3) || OtherSlot() < 0 || OtherSlot() == _slot) return;
             _beside = IntPtr.Zero;
             left = Left(_slot, OtherSlot());
-            if (Usable(with)) { Take(with, left); return; }
+            if (Usable(with) && Take(with, left) || Sit(first, left)) return;
         }
-        Choose(left, first);
+        Choose(left, first, keys);
     }
 
-    private static void Choose(RECT part, IntPtr[] first) => Picker.Open(part, _window, first, Tabs, (h, tab) =>
+    private static RECT _asked; // the part the choice is for
+    private static bool _askedHalf;
+
+    private static void Choose(RECT part, IntPtr[] first, bool keys = false, bool half = false) { _asked = part; _askedHalf = half; Picker.Open(part, _window, first, keys, Tabs, (h, tab) =>
     {
         if (tab != 0)
         {
             Program.Log("a tab chosen");
             _expected = Environment.TickCount64 + 5000; // its window comes: see NewWindows
             Changed?.Invoke("tab", tab.ToString());
-            return;
+            return true;
         }
         lock (Lock)
         {
-            if (_mode != Mode.Side || !IsWindow(h)) return;
+            if (_mode != Mode.Side) return true;
+            if (!IsWindow(h) || !Fill(h, half ? part : Space() ?? part)) return false;
             _gone = IntPtr.Zero;
-            Beside(h, Space() ?? part);
         }
         ToFront(h);
-    });
+        return true;
+    }); }
 
     // ---------- a new window ----------
 
-    private static readonly HashSet<IntPtr> _known = []; // the windows that were there already
+    private static readonly HashSet<IntPtr> _known = []; // the windows that were in sight already; one that comes back from the taskbar counts as new
     private static readonly List<(IntPtr Window, long Since, bool Dragged)> _fresh = [];
     private static long _expected; // until then, a window with the tab you chose comes
 
@@ -543,19 +762,26 @@ internal static class VideoWindow
     {
         bool down = (GetAsyncKeyState(1) & 0x8000) != 0;
         long now = Environment.TickCount64;
+        var there = new HashSet<IntPtr>();
         EnumWindows((h, _) =>
         {
-            if (IsWindowVisible(h) && _known.Add(h) && !Marked(h) && (GetWindowLong(h, -16) & 0x40000) != 0) _fresh.Add((h, now, down)); // one that can have another size
+            if (!IsWindowVisible(h) || IsIconic(h)) return true;
+            there.Add(h);
+            if (_known.Add(h) && h != _beside && h != _gone && !Marked(h) && (GetWindowLong(h, -16) & 0x40000) != 0) _fresh.Add((h, now, down)); // one that can have another size
             return true;
         }, IntPtr.Zero);
+        _known.IntersectWith(there);
         if (_fresh.Count == 0 || down) return;
         foreach (var f in _fresh.Where(f => now - f.Since >= 250).ToArray())
         {
             bool expected = now < _expected || Quiet; // a desktop that is not shown has no window in front
             if ((!Picker.Choosable(f.Window) || !expected && GetForegroundWindow() != f.Window) && now - f.Since < 3000) continue; // still opening: no title yet, or not in front
             _fresh.Remove(f);
-            if (Space() is not { } part || !Usable(f.Window) || !Picker.Choosable(f.Window) || Borderless(f.Window) && ClassName(f.Window) == "Chrome_WidgetWin_1") continue;
+            if (f.Window == _beside) continue;
+            if (Space() is not { } all || !Usable(f.Window) || !Picker.Choosable(f.Window) || Borderless(f.Window) && ClassName(f.Window) == "Chrome_WidgetWin_1") continue;
             if (!expected && (GetForegroundWindow() != f.Window || _partner != IntPtr.Zero && _window > _partner)) continue;
+            // With apps in all of it, it stays where it opened.
+            if ((expected && _askedHalf ? _asked : Hole(all, f.Window) ?? (expected ? all : null)) is not { } part) continue;
             var r = Seen(f.Window);
             int x = (r.Left + r.Right) / 2, y = (r.Top + r.Bottom) / 2;
             if (f.Dragged && !(x >= part.Left && x < part.Right && y >= part.Top && y < part.Bottom)) continue; // a tab pulled off to somewhere else
@@ -569,7 +795,7 @@ internal static class VideoWindow
     private static void Know()
     {
         _known.Clear(); _fresh.Clear(); _expected = 0;
-        EnumWindows((h, _) => { if (IsWindowVisible(h)) _known.Add(h); return true; }, IntPtr.Zero);
+        EnumWindows((h, _) => { if (IsWindowVisible(h) && !IsIconic(h)) _known.Add(h); return true; }, IntPtr.Zero);
     }
 
     // ---------- the free space is empty again ----------
@@ -578,6 +804,7 @@ internal static class VideoWindow
     private static int _empty;      // how many times in a row nothing was there
     private static long _calm;      // not before this moment: windows are still finding their place
     private static IntPtr _gone;    // the app that was minimized
+    private static bool _goneHalf;  // and it did not have all of it
     private static IntPtr _front;   // the window in front before the choice opened
 
     /// <summary>The part beside the video, or with two above each other the part they leave; nothing when there is none.</summary>
@@ -586,7 +813,7 @@ internal static class VideoWindow
         if (_mode != Mode.Side) return null;
         if (_partners.Length == 0) return _slot == 2 ? null : Free();
         if (!_tall || _partners.Length != 1 || !RoomFor(3) || GetWindowRgnBox(_partner, out var box) == 0) return null;
-        return Left(WithStrip(Video()), WithStrip(new RECT { Left = _whole.Left + box.Left, Top = _whole.Top + box.Top, Right = _whole.Left + box.Right, Bottom = _whole.Top + box.Bottom }));
+        return Left(Cell(), new RECT { Left = _whole.Left + box.Left, Top = _whole.Top + box.Top, Right = _whole.Left + box.Right, Bottom = _whole.Top + box.Bottom });
     }
 
     private static bool Nothing(IntPtr root) => root == _window || IsShell(root) || root == GetDesktopWindow();
@@ -619,7 +846,8 @@ internal static class VideoWindow
             _front = front;
             var r = Seen(front);
             int x = (r.Left + r.Right) / 2, y = (r.Top + r.Bottom) / 2;
-            if (x >= part.Left && x < part.Right && y >= part.Top && y < part.Bottom) Take(front, part);
+            if (_askedHalf) part = _asked;
+            if (x >= part.Left && x < part.Right && y >= part.Top && y < part.Bottom && !Take(front, part)) Picker.CloseOpen(); // it does not fit, but you want to see it
             return;
         }
         _front = GetForegroundWindow();
@@ -629,43 +857,48 @@ internal static class VideoWindow
             // Back from the taskbar: exactly in its place again, and over the video's window. Some apps come back a little larger.
             var back = _gone;
             _gone = IntPtr.Zero; _filled = true; _empty = 0;
-            Beside(back, part);
+            Beside(back, _goneHalf && Hole(part, back) is { } half ? half : part);
             Raise(back);
             return;
         }
         bool went = _beside != IntPtr.Zero && !Usable(_beside); // whatever shows there now, the app you chose does not
-        bool empty = IsEmpty(part, out bool other) || went;
-        if (went) _filled = true;
+        var hole = Hole(part);
+        bool other = false, empty = hole is { } rest && (IsEmpty(rest, out other) || went);
+        if (went) { if (empty) _filled = true; else _beside = IntPtr.Zero; }
         if (other) { _filled = false; _empty = 0; return; }
         if (!empty) { _filled = true; _empty = 0; return; }
         if (!_filled || ++_empty < 3) return; // an app that starts again is back by then
         _filled = false; _empty = 0;
         _gone = _beside != IntPtr.Zero && IsWindow(_beside) && (IsIconic(_beside) || !IsWindowVisible(_beside)) ? _beside : IntPtr.Zero;
+        _goneHalf = !hole!.Value.Equals(part);
         _beside = IntPtr.Zero;
         if (_partner != IntPtr.Zero && _window > _partner) return; // the other video's helper does it
         Program.Log("nothing beside it any more");
         ThreadPool.QueueUserWorkItem(_ => ChooseAgain());
     }
 
-    private static void ChooseAgain()
+    /// <summary>now: the app that is there; it stays there when you choose nothing.</summary>
+    private static void ChooseAgain(IntPtr with = default, bool keys = false)
     {
         RECT part;
+        bool half;
         lock (Lock)
         {
             if (Picker.IsOpen || Space() is not { } now) return;
-            part = now;
-            _beside = IntPtr.Zero;
+            part = with == IntPtr.Zero ? Hole(now) ?? now : now;
+            half = !part.Equals(now);
+            if (with == IntPtr.Zero) _beside = IntPtr.Zero;
             if (_still && _partners.Length == 0) { _still = false; Put(); } // nothing left to stay still for
         }
         TabsCame.Reset();
         Changed?.Invoke("tabs", "");
-        Choose(part, []);
+        Choose(part, with == IntPtr.Zero ? [] : [with], keys, half);
     }
 
     /// <summary>A click on the empty part opens the choice. True: the click is not for the window there.</summary>
     public static bool ClickEmpty(int x, int y)
     {
-        if (Picker.IsOpen || Space() is not { } part || x < part.Left || x >= part.Right || y < part.Top || y >= part.Bottom) return false;
+        if (Picker.IsOpen || Space() is not { } all || !In(new POINT { X = x, Y = y }, all) || Hole(all) is not { } part || x < part.Left || x >= part.Right || y < part.Top || y >= part.Bottom) return false;
         var under = GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2);
         if (!Nothing(under) || !IsEmpty(part, out _)) return false;
         if (_partner == IntPtr.Zero || _window < _partner) ThreadPool.QueueUserWorkItem(_ => ChooseAgain());
@@ -675,7 +908,7 @@ internal static class VideoWindow
     /// <summary>A window dragged to the outer edge of the free space fills it (Windows itself would take half of it).</summary>
     private static void Dragged(IntPtr h)
     {
-        if (h == _window || !Alone || Marked(h) || !GetCursorPos(out var p) || MonitorFromWindow(h, 2) != _monitor) return;
+        if (h == _window || !Alone || _slot == 2 || Marked(h) || !GetCursorPos(out var p) || MonitorFromWindow(h, 2) != _monitor) return;
         ThreadPool.QueueUserWorkItem(_ =>
         {
             Thread.Sleep(250); // Windows snaps it first
@@ -684,16 +917,69 @@ internal static class VideoWindow
                 if (_mode != Mode.Side || !IsWindow(h) || IsZoomed(h)) return;
                 var free = Free();
                 bool edge = _tall ? !_far && p.Y >= free.Bottom - 15 : p.Y >= free.Top && p.Y < free.Bottom && (_far ? p.X >= free.Left - 5 && p.X <= free.Left + 15 : p.X >= free.Right - 15 && p.X <= free.Right + 5);
-                if (edge) Beside(h, free);
+                if (edge && Hole(free, h) is { } part) Fill(h, part);
             }
         });
     }
 
     // ---------- the other window stays over the video's window ----------
 
+    private static readonly HashSet<IntPtr> _square = [];
+    private static (IntPtr, RECT) _tried;
+
+    /// <summary>
+    /// The app you see beside the video fills that part exactly, without round corners and without the thin
+    /// line Windows draws around it: so nothing of the background shows, as with a maximized window.
+    /// </summary>
+    private static void Neat()
+    {
+        if (Space() is not { } part || Picker.IsOpen || (GetAsyncKeyState(1) & 0x8000) != 0 || Environment.TickCount64 - _placed < 600) return;
+        var apps = Apps(part);
+        bool more = Filled(apps, part);
+        var h = more ? IntPtr.Zero : Shown(part);
+        foreach (var old in _square.Where(x => x != h && !(more && apps.Contains(x)) && !(Usable(x) && Near(Seen(x), part, 60))).ToArray()) Round(old);
+        if (more)
+        {
+            foreach (var app in apps) Square(app);
+            var now = string.Join(" ", apps.Order().Select(x => (x, Seen(x).Left, Seen(x).Top, Seen(x).Right, Seen(x).Bottom)));
+            if (now == _tiled) return;
+            Tile(apps, part);
+            _tiled = string.Join(" ", apps.Order().Select(x => (x, Seen(x).Left, Seen(x).Top, Seen(x).Right, Seen(x).Bottom)));
+            return;
+        }
+        if (h == IntPtr.Zero) return;
+        var seen = Seen(h);
+        if (!Near(seen, part, 60)) return;
+        Square(h);
+        if (Near(seen, part, 0) || IsZoomed(h) || _tried.Equals((h, seen))) return;
+        _tried = (h, seen); // an app with a smallest size of its own: once
+        Beside(h, part);
+    }
+
+    private static string _tiled = "";
+
+    private static void Square(IntPtr h)
+    {
+        int none = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+        DwmSetWindowAttribute(h, 34, ref none, 4); // DWMWA_BORDER_COLOR; every time, an app can set its own again
+        if (!_square.Add(h)) return;
+        int no = 1, result = DwmSetWindowAttribute(h, 33, ref no, 4); // DWMWA_WINDOW_CORNER_PREFERENCE
+        Program.Log(result == 0 ? "square corners" : $"round corners stay: {result:x}");
+    }
+
+    private static void Round() { foreach (var h in _square.ToArray()) Round(h); }
+    private static void Round(IntPtr h) 
+    {
+        _square.Remove(h);
+        if (!IsWindow(h)) return;
+        int usual = 0, line = -1; // DWMWA_COLOR_DEFAULT
+        DwmSetWindowAttribute(h, 33, ref usual, 4);
+        DwmSetWindowAttribute(h, 34, ref line, 4);
+    }
+
     private static bool Cloaked(IntPtr h) => DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0;
 
-    private static bool IsOver(IntPtr h, IntPtr under)
+    public static bool IsOver(IntPtr h, IntPtr under)
     {
         for (var x = GetWindow(under, 3); x != IntPtr.Zero; x = GetWindow(x, 3)) if (x == h) return true; // GW_HWNDPREV: upwards
         return false;
@@ -861,14 +1147,19 @@ internal static class VideoWindow
         lock (Lock)
         {
             if (_mode == Mode.Off) return;
-            side = _mode == Mode.Side; at = WithStrip(Video()); free = Free();
-            beside = Alone && _beside != IntPtr.Zero && Usable(_beside) && !IsZoomed(_beside) && Near(Seen(_beside), free) ? _beside : IntPtr.Zero;
+            side = _mode == Mode.Side; at = Cell(); free = Free();
+            if (Three) at.Bottom = Math.Min(at.Bottom, _whole.Bottom - Foot); // the taskbar is there again then
+            beside = Alone && _beside != IntPtr.Zero && Usable(_beside) && Near(Seen(_beside), free) ? _beside : IntPtr.Zero;
+            Round();
+            _partners = FindPartners(); // one can have come or gone just now
             _mode = Mode.Off;
             Unmark(_window);
             two = FindPartners().Length > 0; // asked after taking away our own mark: of two that stop together, one puts all back
             if (_cut) { Shape(); }
             _partners = []; _still = false;
-            Bar.Set(null, IntPtr.Zero, "");
+            Bar.Set(null, default, "", "", false);
+            Strip.Set(null, IntPtr.Zero); Melt.Set(null, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero);
+            _barUp = false;
             Picker.CloseOpen();
             if (IsWindow(_window))
             {
@@ -907,16 +1198,20 @@ internal static class VideoWindow
             var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
             GetMonitorInfo(_monitor, ref info);
             at = Within(at, info.Work); free = Within(free, info.Work);
-            // Windows of videos that stopped earlier still end behind the taskbar.
-            var last = _whole; last.Top = last.Bottom - (_whole.Bottom - _whole.Top) / 3; // the lowest of three, with its strip
-            foreach (var old in _tall ? new[] { VideoAt(1, -1), last } : [VideoAt(0, -1), VideoAt(1, -1)])
+        }
+        if (taskbar)
+        {
+            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+            GetMonitorInfo(_monitor, ref info);
+            var low = new List<IntPtr>();
+            EnumWindows((h, _) =>
             {
-                RECT part = Within(old, info.Work);
-                if (old.Equals(part)) continue;
-                var there = new List<IntPtr>();
-                EnumWindows((h, _) => { if (h != window && h != beside && Usable(h) && !IsShell(h) && !Cloaked(h) && Near(Seen(h), old)) there.Add(h); return true; }, IntPtr.Zero);
-                foreach (var h in there) Beside(h, part);
-            }
+                if (h == window || h == beside || !Usable(h) || IsShell(h) || Cloaked(h) || IsZoomed(h) || Borderless(h) || !Picker.Choosable(h)) return true;
+                var r = Seen(h);
+                if (info.Work.Bottom < _whole.Bottom && Math.Abs(r.Bottom - _whole.Bottom) <= 12 && r.Top < info.Work.Bottom - 200) low.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            foreach (var h in low) { var r = Seen(h); r.Bottom = info.Work.Bottom; Beside(h, r); }
         }
         lock (Lock)
         {
@@ -939,7 +1234,15 @@ internal static class VideoWindow
     private static IntPtr Key(int code, IntPtr message, ref KBDLLHOOKSTRUCT k)
     {
         int vk = (int)k.Vk;
-        if (code == 0 && vk == 0x1B && (message is 0x0100 or 0x0104) && Picker.IsOpen) // Esc closes the choice, not the video
+        if (code == 0 && vk is 0x0D or >= 0x25 and <= 0x28 && Picker.TakesKeys && message is 0x0100 && GetForegroundWindow() == _window
+            && !new[] { 0x5B, 0x5C, 0x10, 0x11, 0x12 }.Any(Held))
+        {
+            _swallowed = vk;
+            Picker.Press(vk);
+            return 1;
+        }
+        if (code == 0 && vk == 0x0D && _swallowed == vk) { if (message is 0x0101 or 0x0105) _swallowed = 0; return 1; }
+        if (code == 0 && vk == 0x1B && (message is 0x0100 or 0x0104) && Picker.IsOpen && MonitorFromWindow(GetForegroundWindow(), 2) == _monitor) // Esc closes the choice, not the video; on another monitor it is for the app there
         {
             _swallowed = vk;
             ThreadPool.QueueUserWorkItem(_ => Picker.CloseOpen());
@@ -980,7 +1283,7 @@ internal static class VideoWindow
     {
         var front = GetForegroundWindow();
         if (front == _window) return _mode != Mode.Off;
-        return _mode == Mode.Side && Alone && MonitorFromWindow(front, 2) == _monitor && !IsShell(front) && !Marked(front)
+        return _mode == Mode.Side && Alone && _slot != 2 && MonitorFromWindow(front, 2) == _monitor && !IsShell(front) && !Marked(front)
             && (vk == Away || vk == Toward && Shown(Free()) == front);
     }
 
@@ -996,7 +1299,7 @@ internal static class VideoWindow
             var front = GetForegroundWindow();
             if (front != _window && !Quiet || app)
             {
-                if (vk == Away) { if (!app) Take(front, Free()); return; }
+                if (vk == Away) { if (!app && !Take(front, Free())) Nudge(front); return; }
                 app = true;
             }
         }
@@ -1014,7 +1317,7 @@ internal static class VideoWindow
             (true, 0x28) => _mode == Mode.Side && _far ? Do.Leave : _mode == Mode.Side && _slot == 0 && Middle() ? Do.Middle : Do.Far,
             _ => Do.Nothing,
         };
-        Act(what);
+        Act(what, true);
     }
 
     private static bool Middle() => _partners.Length > 0 && RoomFor(3);
@@ -1023,35 +1326,56 @@ internal static class VideoWindow
 
     private enum Do { Nothing, Near, Far, Middle, Whole, Leave }
 
-    private static void Act(Do what)
+    private static void Act(Do what, bool keys = false)
     {
         string? tell = null;
         var leave = IntPtr.Zero;
         int from = -1;
         IntPtr with;
+        bool along = false;
         lock (Lock)
         {
             if (_mode == Mode.Off) return;
+            if (_mode == Mode.Side && what == Here() && what != Do.Nothing)
+            {
+                // It is there already: you want something else beside it.
+                var there = Space() is { } part ? Shown(part) : IntPtr.Zero;
+                ThreadPool.QueueUserWorkItem(_ => ChooseAgain(there, keys));
+                return;
+            }
             // Only an app you see beside it goes along; from the whole monitor, the one you saw before that.
             with = _mode != Mode.Side ? GetWindowRect(_beside, out var now) && Near(now, _besideAt) ? _beside : IntPtr.Zero : Space() is { } space ? Shown(space) : IntPtr.Zero;
-            if (_fits && _partners.Length == 0 && what is not (Do.Nothing or Do.Leave) && (what == Do.Whole ? _mode != Mode.Whole : _mode == Mode.Whole || what != Here()))
+            (IntPtr App, RECT At)[] group = [];
+            RECT groupPart = _groupPart;
+            if (_mode != Mode.Side) group = _group.Where(g => Usable(g.App) && Near(Seen(g.App), g.At)).ToArray();
+            else if (with == IntPtr.Zero && Alone && Space() is { } here && Apps(here) is var apps && Filled(apps, here)) { group = apps.Select(h => (h, Seen(h))).ToArray(); groupPart = here; }
+            if (group.Length < 2) group = [];
+            if (_fits && (_partners.Length == 0 || !_tall || Three) && what is not (Do.Nothing or Do.Leave) && (what == Do.Whole ? _mode != Mode.Whole : _mode == Mode.Whole || what != Here()))
             {
                 RECT old = _mode == Mode.Side ? Video() : Centre();
-                Curtain.Show(_whole, old, what == Do.Whole ? Centre() : VideoAt(what == Do.Middle ? 2 : what == Do.Far ? 1 : 0, -1), _mode == Mode.Whole, () => true);
+                int goes = what == Do.Middle ? 2 : what == Do.Far ? 1 : 0;
+                // Another video there comes to our place.
+                var swap = what != Do.Whole && _mode == Mode.Side ? PartnerAt(goes) : IntPtr.Zero;
+                Curtain.Show(_whole, old, what == Do.Whole ? Centre() : VideoAt(goes, -1), _mode == Mode.Whole, () => true, Others().Where(o => o.Item1 != swap).ToArray(), null,
+                    swap == IntPtr.Zero ? null : (VideoAt(goes, -1), old));
             }
             if (what == Do.Leave) CoverOut();
             switch (what)
             {
                 case Do.Near or Do.Far or Do.Middle: from = _mode == Mode.Side ? _slot : -1; _still = false; _slot = what == Do.Middle ? 2 : what == Do.Far ? 1 : 0; _mode = Mode.Side; tell = "side"; Uncover(); break;
-                case Do.Whole: if (_mode == Mode.Side) { _beside = with; GetWindowRect(with, out _besideAt); } _mode = Mode.Whole; _over = []; tell = "whole"; break;
+                case Do.Whole: if (_mode == Mode.Side) { _group = group; _groupPart = groupPart; _beside = with; GetWindowRect(with, out _besideAt); } _mode = Mode.Whole; _over = []; tell = "whole"; break;
                 case Do.Leave: leave = _window; break;
             }
             if (tell != null) Mark(true, from);
-            if (tell == "side") { Taskbar.Hide(_monitor, Area(), _window); Put(); }
+            if (tell == "side")
+            {
+                Taskbar.Hide(_monitor, Area(), _window, KeepTaskbar); Put();
+                if (group.Length > 0 && Alone && Space() is { } to) { Along(group, groupPart, to); _placed = Environment.TickCount64; along = true; }
+            }
             else if (tell == "whole") { Picker.CloseOpen(); Shape(); Place(_window, _whole, NotTopmost); NotOnTop(_window); Taskbar.Show(_partner != IntPtr.Zero); }
         }
         if (tell != null) { Program.Log($"{tell} {Side}"); Tell(tell); }
-        if (tell == "side") FillFree(with, []);
+        if (tell == "side" && !along) FillFree(with, with == IntPtr.Zero ? [] : [with], keys);
         if (leave != IntPtr.Zero)
         {
             // Esc straight to the browser's window; Check sees it leave fullscreen.
@@ -1060,8 +1384,8 @@ internal static class VideoWindow
         }
     }
 
-    /// <summary>Puts a normal window on a part of the monitor.</summary>
-    private static void Beside(IntPtr h, RECT part)
+    /// <summary>Puts a normal window on a part of the monitor. False: it is larger than that, or did not move.</summary>
+    private static bool Beside(IntPtr h, RECT part)
     {
         if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 9); // restore, so it can move
         // Windows have invisible borders: the visible edge has to land on the part. Windows gives the visible edge of a
@@ -1081,8 +1405,9 @@ internal static class VideoWindow
         GetWindowRect(h, out var now);
         _beside = h; _besideAt = now;
         _placed = Environment.TickCount64;
-        ThreadPool.QueueUserWorkItem(_ => Straighten(h, part));
+        ThreadPool.QueueUserWorkItem(_ => Straighten(h, part, now));
         Program.Log($"beside: asked {x},{y} {w}x{height}, is {now.Left},{now.Top} {now.Right - now.Left}x{now.Bottom - now.Top}");
+        return now.Right - now.Left <= w + 12 && now.Bottom - now.Top <= height + 12 && Math.Abs(now.Left - x) <= 40 && Math.Abs(now.Top - y) <= 40;
     }
 
     private static long _placed;
@@ -1094,12 +1419,12 @@ internal static class VideoWindow
     /// A window that was maximized, or was still opening, had other borders while it was placed: then a strip of the
     /// background stays in sight. So once more, when Windows is done.
     /// </summary>
-    private static void Straighten(IntPtr h, RECT part)
+    private static void Straighten(IntPtr h, RECT part, RECT put)
     {
         Thread.Sleep(350);
         lock (Lock)
         {
-            if (!IsWindow(h) || IsZoomed(h) || IsIconic(h) || !GetWindowRect(h, out var outer) || _besideAt is var at && _beside == h && !outer.Equals(at)) return;
+            if (!IsWindow(h) || IsZoomed(h) || IsIconic(h) || !GetWindowRect(h, out var outer) || !outer.Equals(put)) return; // moved since: by you, or by the helper of another video
             var seen = Seen(h);
             if (!Near(seen, part, 60) || Near(seen, part, 0)) return; // moved away, or it has a smallest size; or it is right
             int l = seen.Left - outer.Left, t = seen.Top - outer.Top, r = outer.Right - seen.Right, b = outer.Bottom - seen.Bottom;
@@ -1153,12 +1478,15 @@ internal static class VideoWindow
             else if (!Borderless(_window)) stop = true; // left fullscreen
             else FollowPartner();
             ShowBar(!stop && !IsIconic(_window));
+            if (Picker.IsOpen && (IsIconic(_window) || Cloaked(_window))) Picker.CloseOpen(); // the video is minimized, or on another desktop
             if (stop || IsIconic(_window)) { }
             else if (_mode == Mode.Side)
             {
-                Taskbar.Hide(_monitor, Area(), _window);
+                Taskbar.Hide(_monitor, Area(), _window, KeepTaskbar);
+                if (_fits) Shape();
                 NewWindows();
                 Emptied();
+                Neat();
                 if (_fits) { if (_lifted.Length == 0) { Remember(); StayBelow(); } return; }
                 if (GetWindowRect(_window, out var seen) && !seen.Equals(Video())) Program.Log($"corrected from {seen.Left},{seen.Top} {seen.Right - seen.Left}x{seen.Bottom - seen.Top}");
                 if ((GetWindowRect(_window, out var r) && !r.Equals(Video())) || !Topmost(_window))
@@ -1172,18 +1500,39 @@ internal static class VideoWindow
         if (stop) Release();
     }
 
+    private static bool _barUp;
+
+    /// <summary>Between two of three videos it is black (the lower one sees to that); with the mouse there, what you can do with them.</summary>
     private static void ShowBar(bool may)
     {
-        if (!may || _mode != Mode.Side || !_fits || !Three)
+        RECT? bar = null;
+        if (may && _mode == Mode.Side && _fits && Three && _bars == "controls") // the page shows them
         {
-            if (!Bar.IsOpen) return;
-            Bar.Set(null, IntPtr.Zero, "");
-            if (may) Changed?.Invoke("nobar", ""); // the video goes on without it: so with its sound
+            Strip.Set(null, IntPtr.Zero); Melt.Set(null, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero); Bar.Set(null, default, "", "", false);
+            _barUp = true;
             return;
         }
-        var at = Video();
-        at.Bottom = at.Top; at.Top -= Strip;
-        Bar.Set(at, _window, Side);
+        if (may && _mode == Mode.Side && _fits && Three)
+        {
+            RECT video = Video(), over = video, under = video;
+            over.Bottom = video.Top; over.Top = video.Top - Gap;
+            under.Top = video.Bottom; under.Bottom = video.Bottom + Gap;
+            IntPtr above = Above, below = Below;
+            bool melt = _bars == "melt" && above != IntPtr.Zero;
+            Strip.Set(above != IntPtr.Zero && !melt ? over : null, _window);
+            Melt.Set(melt ? over : null, above, over.Top - _whole.Top, _window, video.Top - _whole.Top, _window);
+            // The left half of a strip is for the video above it, the right half for the one below; the middle one only needs one.
+            var strip = above != IntPtr.Zero ? over : under;
+            if (!melt && _bars != "melt") { } // only black
+            else if (above != IntPtr.Zero) bar = _slot == 1 && PartnerAt(0) != IntPtr.Zero ? over : Strip.Half(over, true);
+            else if (below != IntPtr.Zero) bar = Strip.Half(under, false);
+            if (bar != null) { _barUp = true; Bar.Set(bar, strip, Title(_window), Side.Split('-')[0], Quiet); return; }
+        }
+        else { Strip.Set(null, IntPtr.Zero); Melt.Set(null, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero); }
+        if (!_barUp) return;
+        _barUp = false;
+        Bar.Set(null, default, "", "", false);
+        if (may) Changed?.Invoke("nobar", ""); // the video goes on without it: so with its sound
     }
 
     /// <summary>For tests on a desktop of their own: the monitor's work area and taskbar stay as they are.</summary>
@@ -1298,7 +1647,20 @@ internal static class Taskbar
         Program.Log($"work area {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}");
     }, TaskScheduler.Default);
 
-    public static void Hide(IntPtr monitor, RECT free, IntPtr video)
+    /// <summary>How high it is at the bottom of this monitor, also while it is hidden; 0 without one, or when it hides itself.</summary>
+    public static int Height(IntPtr monitor)
+    {
+        if (VideoWindow.Quiet) return 48; // tests: as if there is one
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(monitor, ref info);
+        foreach (var h in All())
+            if (GetWindowRect(h, out var r) && MonitorFromWindow(h, 2) == monitor && r.Right - r.Left >= (info.Monitor.Right - info.Monitor.Left) * .9 && Math.Abs(r.Bottom - info.Monitor.Bottom) <= 2)
+                return info.Monitor.Bottom - r.Top is >= 20 and <= 200 and var high ? high : 0;
+        return 0;
+    }
+
+    /// <summary>keep: the taskbar itself stays in sight, below the videos.</summary>
+    public static void Hide(IntPtr monitor, RECT free, IntPtr video, bool keep)
     {
         if (VideoWindow.Quiet) return;
         if (!_changed)
@@ -1313,7 +1675,12 @@ internal static class Taskbar
             _changed = true;
             Mark(video);
         }
-        if (_bar == IntPtr.Zero || !IsWindow(_bar) || IsWindowVisible(_bar))
+        if (keep)
+        {
+            if (_bar == IntPtr.Zero || !IsWindow(_bar)) _bar = All().FirstOrDefault(h => MonitorFromWindow(h, 2) == monitor);
+            if (_bar != IntPtr.Zero && !IsWindowVisible(_bar)) ShowWindow(_bar, 8);
+        }
+        else if (_bar == IntPtr.Zero || !IsWindow(_bar) || IsWindowVisible(_bar))
         {
             _bar = All().FirstOrDefault(h => MonitorFromWindow(h, 2) == monitor);
             if (_bar != IntPtr.Zero && IsWindowVisible(_bar)) ShowWindow(_bar, 0);
