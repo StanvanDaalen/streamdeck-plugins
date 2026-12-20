@@ -53,7 +53,8 @@ internal sealed partial class Plugin
         (AppAction, "singleAction") => "playpause",
         (AppAction, "doubleAction") => "next",
         (AppAction, "tripleAction") => "previous",
-        (AppAction, "holdAction") => "mute",
+        // A browser (settings version 6): the streams panel; mute is on every stream there.
+        (AppAction, "holdAction") => StreamingServices.IsBrowser(Str(c, "app", "")) ? "streams" : "mute",
         (AppAction, "tapAction") => "fullscreen",
         (AppAction, "touchHoldAction") => "window",
         (_, "singleAction") => "mute",

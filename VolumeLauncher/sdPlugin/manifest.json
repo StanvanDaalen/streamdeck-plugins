@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, and keys for the Windows volume, output device and microphone. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.22.0.0",
+  "Version": "3.24.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -102,6 +102,59 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-mickey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.stream",
+      "Name": "Stream",
+      "Tooltip": "One of the videos in your browser, in the Streams profile. Turn: its volume, press: play/pause, hold: mute, tap: only this one, long touch: fullscreen.",
+      "Icon": "images/action-app",
+      "Controllers": ["Encoder"],
+      "VisibleInActionsList": false,
+      "States": [{ "Image": "images/key-app", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/stream.json",
+        "Icon": "images/action-app",
+        "TriggerDescription": { "Rotate": "Volume of this stream", "Push": "Play / pause (hold: mute)", "Touch": "Only this one", "LongTouch": "Fullscreen" }
+      }
+    },
+    {
+      "UUID": "com.stan.gamevolume.streamback",
+      "Name": "Back",
+      "Tooltip": "Back to the profile you came from.",
+      "Icon": "images/action-app",
+      "Controllers": ["Keypad"],
+      "VisibleInActionsList": false,
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-streamback", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.streamkey",
+      "Name": "Only This Stream",
+      "Tooltip": "Hear only this video; once more: as it was. Hold: fullscreen.",
+      "Icon": "images/action-app",
+      "Controllers": ["Keypad"],
+      "VisibleInActionsList": false,
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-streamback", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.streamall",
+      "Name": "All Streams",
+      "Tooltip": "Mutes or pauses every video at once, or jumps every live stream to the live moment.",
+      "Icon": "images/action-app",
+      "Controllers": ["Keypad"],
+      "VisibleInActionsList": false,
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-streamback", "ShowTitle": false }]
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "profiles/Streams Plus",
+      "DeviceType": 7,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true,
+      "AutoInstall": false
     }
   ]
 }

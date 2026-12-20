@@ -639,6 +639,13 @@
     } catch {}
   }
 
+  // Next and previous from the Stream Deck for the video of this page, also when Chrome gives its buttons to another one.
+  document.addEventListener('sd-stream-skip', e => {
+    if (MOTORSPORT) return;
+    returnSoon();
+    if (e.detail === 'next') next().catch(() => {}); else previous();
+  });
+
   // These sites change pages without reloading (and play the next episode by themselves), so check now and then.
   // The buttons are claimed again each time, because a site may set its own (empty) handlers later.
   // A playing video never needs the "return to the video" panel (Paramount+ shows an advert over a paused video and
@@ -649,5 +656,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.6.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.8.0'; // to check which version runs in a tab
 })();

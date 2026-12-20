@@ -40,6 +40,12 @@ internal sealed class Ctx
     public int UpSeq;
     /// <summary>Color ring: what was last sent for the "ring" item, and for which layout.</summary>
     public string? RingSent, RingLayout;
+    /// <summary>The Stream Deck this dial is on.</summary>
+    public string? Device;
+    /// <summary>App Volume, choosing a stream (PluginStreams.cs): the one chosen, and until when the dial shows it.</summary>
+    public StreamItem? Stream;
+    public DateTime StreamUntil;
+    public int StreamTurn;
 }
 
 internal sealed partial class Plugin
@@ -133,6 +139,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
         _ = Task.Run(MediaLoop);
+        StartStreams();
         _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
@@ -258,7 +265,8 @@ internal sealed partial class Plugin
                         c.SeekPending = false;
                         next = c.SeekTarget;
                     }
-                    await MediaControl.SeekAsync(app, next); // outside the gate; never throws
+                    if (_media.GetValueOrDefault(app)?.Stream is { } stream) _streams.Seek(stream, next);
+                    else await MediaControl.SeekAsync(app, next); // outside the gate; never throws
                 }
             });
         }
@@ -288,7 +296,7 @@ internal sealed partial class Plugin
     /// Version 4 made Picture the System Volume dial's default style (SystemStyle); a System dial set up before keeps the
     /// style it had (Player, or Picture when Playing was Picture).
     /// </summary>
-    private const int SettingsVersion = 5;
+    private const int SettingsVersion = 6;
 
     private static bool UpgradeSettings(Ctx c)
     {
@@ -316,6 +324,8 @@ internal sealed partial class Plugin
             c.Settings["systemStyle"] = Str(c, "mediaStyle", "player") == "background" ? "picture" : "player";
         // v5: a new Game Volume dial lists your games while none runs; one from before keeps its No game screen.
         if (c.Settings.Count > 0 && version < 5 && c.Action == GameAction) c.Settings[NoGameKey] ??= "controller";
+        // v6: with a browser, a new App Volume dial opens the streams panel on hold and chooses a stream on press and turn.
+        if (c.Settings.Count > 0 && version < 6 && c.Action == AppAction) { c.Settings["holdAction"] ??= "mute"; c.Settings[StreamTurnKey] ??= "seek"; }
         c.Settings["v"] = SettingsVersion;
         return true;
     }
@@ -323,7 +333,8 @@ internal sealed partial class Plugin
     // Reset to defaults: the keys of each part of the settings pages. Clearing them brings back the defaults; "v" stays,
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
-        "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
+        "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices",
+        StreamTurnKey, StreamOthersKey, StreamBackKey };
     private static readonly string[] ResetLook = { "ring", "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
@@ -994,6 +1005,7 @@ internal sealed partial class Plugin
         "nextgame" => NextGame(c),
         "playpause" or "next" or "previous" => RunMedia(c, action),
         "fullscreen" => ToggleFullscreen(Str(c, "app", "")),
+        "streams" => OpenStreams(c),
         _ => Task.CompletedTask,
     };
 
@@ -1023,6 +1035,7 @@ internal sealed partial class Plugin
     {
         if (app.Length == 0) return;
         var playing = _media.GetValueOrDefault(app);
+        if (playing?.Stream is { } stream) { await StreamFullscreen(stream); return; }
         var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
         if (tab is { Selected: false })
         {
@@ -1207,8 +1220,10 @@ internal sealed partial class Plugin
     private async Task<MediaInfo?> FetchMedia(string app)
     {
         var info = await MediaControl.GetAsync(app);
+        StreamItem? item = null;
+        if (StreamingServices.IsBrowser(app)) (info, item) = HeardStream(app, info);
         // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
-        if (G.MutedRaces && StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
+        if (G.MutedRaces && StreamingServices.IsBrowser(app) && (info is not { Playing: true } || item is { Muted: true }) && MutedRace(app, info) is { } muted) (info, item) = (muted, null);
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
         var key = info.Title + "|" + info.Artist;
@@ -1221,7 +1236,8 @@ internal sealed partial class Plugin
             if (knownKey) { service = known.Service; tabName = known.Tab; }
             else service = null;
         }
-        if (!knownKey)
+        if (item?.Service is { } told) service = told; // no guessing between the open tabs
+        else if (!knownKey)
         {
             // Looked up once per thing that plays: the browser tab that plays it (by its name), wherever it is.
             if (StreamingServices.IsBrowser(app)) tabName = BrowserTabs.Find(app, info)?.Name;
@@ -1328,7 +1344,7 @@ internal sealed partial class Plugin
             var sessions = _audio.ForProcess(app).ToList();
             if (sessions.Count > 0) AudioSessions.SetMute(sessions, !AudioSessions.Muted(sessions));
         }
-        else if (await MediaControl.RunAsync(app, action) != null)
+        else if (StreamAct(_media.GetValueOrDefault(app)?.Stream, action) || await MediaControl.RunAsync(app, action) != null)
         {
             await Task.Delay(250);
             _media[app] = await FetchMedia(app);
@@ -1338,10 +1354,27 @@ internal sealed partial class Plugin
         await _launcher.MediaChanged(app);
     }
 
+    /// <summary>Play/pause, next or previous for a video the Chrome extension told about; false without one.</summary>
+    private bool StreamAct(StreamItem? stream, string action)
+    {
+        if (stream == null) return false;
+        if (action == "playpause") _streams.Play(stream, !stream.Playing);
+        else _streams.Skip(stream, action);
+        return true;
+    }
+
     private async Task RunMedia(Ctx c, string action)
     {
         var process = IsMediaDial(c) ? DialApp(c) : DialGame(c)?.ExePath is { } exe ? Path.GetFileNameWithoutExtension(exe) : "";
         if (process.Length == 0) return;
+        if (_media.GetValueOrDefault(process) is { Stream: { } stream })
+        {
+            StreamAct(stream, action);
+            await Task.Delay(250);
+            _media[process] = await FetchMedia(process);
+            await RenderDial(c);
+            return;
+        }
         if (_media.GetValueOrDefault(process) is { Muted: true } muted)
         {
             // A muted race stream has no media session for play/pause: the Now Playing extension's own key
@@ -1458,6 +1491,7 @@ internal sealed partial class Plugin
         var action = m["action"]?.GetValue<string>();
         var payload = m["payload"] as JsonObject;
 
+        if (await HandleStreams(ev, id, action, m, payload)) return;
         if (ev != null && id != null && LauncherKeys.Handles(action))
         {
             await _launcher.Handle(ev, id, action!, payload);
@@ -1471,6 +1505,7 @@ internal sealed partial class Plugin
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
                 Column = payload?["coordinates"]?["column"] is JsonValue col && col.TryGetValue<int>(out var cn) ? cn : 0,
+                Device = (string?)m["device"],
             };
             _contexts[id] = c;
             if (UpgradeSettings(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c)))
@@ -1555,9 +1590,11 @@ internal sealed partial class Plugin
             if (c.Overlay == Closing) c.Overlay = null;
         }
 
+        c.StreamUntil = pressed ? c.StreamUntil : DateTime.MinValue;
         if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
         if (ShelfMode(c)) { await ShelfTurn(c, ticks); return; }
 
+        if (pressed && await ChooseStream(c, ticks)) return;
         if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
         {
             await Seek(c, playing, ticks);
@@ -1694,6 +1731,7 @@ internal sealed partial class Plugin
     {
         var setting = Str(c, PanelArt.RingKey, "app");
         if (setting == "off") return (null, 1);
+        if (ChosenStream(c) is { } stream) return (PanelArt.RingColor(setting, stream.Color ?? "#FFFFFF"), 1);
         string? app = IsSystem(c) ? DialApp(c) : c.Action == AppAction ? Str(c, "app", "") : null;
         string? appColor = null;
         if (MediaFor(c) is { } m && app is { Length: > 0 })
@@ -1724,6 +1762,7 @@ internal sealed partial class Plugin
     {
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         if (IsSystem(c)) { await RenderSystem(c); return; }
+        if (await RenderChosenStream(c)) return;
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
         if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
@@ -1894,7 +1933,7 @@ internal sealed partial class Plugin
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
                 case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
-                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
+                    or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or StreamTurnKey or StreamOthersKey or StreamBackKey or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
                     perAction = true;
                     break;
@@ -2016,6 +2055,10 @@ internal sealed partial class Plugin
                 ["theme"] = Str(c, "theme", "standard"),
                 ["step"] = Str(c, "step", "5"),
                 ["seekStep"] = SeekStep(c).ToString(),
+                ["browser"] = StreamingServices.IsBrowser(Str(c, "app", "")),
+                [StreamTurnKey] = StreamTurn(c),
+                [StreamOthersKey] = Str(c, StreamOthersKey, "mute"),
+                [StreamBackKey] = Str(c, StreamBackKey, "60"),
                 ["singleAction"] = Gesture(c, "singleAction"),
                 ["doubleAction"] = Gesture(c, "doubleAction"),
                 ["tripleAction"] = Gesture(c, "tripleAction"),

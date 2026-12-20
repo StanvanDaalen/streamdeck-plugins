@@ -53,6 +53,9 @@ public sealed record MediaInfo(
     /// <summary>The media session's app id ("Chrome.UserData.Profile10"): which browser profile plays it.</summary>
     public string? Source { get; init; }
 
+    /// <summary>The video in the browser this is, when the Chrome extension told it and not Windows: it is controlled there.</summary>
+    internal StreamItem? Stream { get; init; }
+
     /// <summary>The album as reported; the Chrome extension puts the service's name here for TikTok.</summary>
     public string? Album { get; init; }
 }

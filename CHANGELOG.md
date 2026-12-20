@@ -7,10 +7,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Volume & Launcher**: several videos at once. With **Streams panel** on a gesture of App Volume (Hold for a new dial on a browser), the four dials of the Stream Deck + each become one of the videos in your browser, with its title, picture, own volume and mute. Turn: volume, click: play/pause, hold: mute. The key above a dial, or its screen, lets you hear only that video; hold it for fullscreen. More keys: back, mute all, pause all and jump to live. Swipe for more than four videos. **Choose stream** on press and turn keeps you on your own page and lets the sound jump from video to video. Needs version 1.8.0 of the Chrome extension: click **Reload** on it in `chrome://extensions`. Dials you already have keep their gestures; choose the new ones in their settings.
 
 ### Improved
 
 ### Fixed
+- **Volume & Launcher**: with videos on two services open, App Volume could show the title of one with the logo and color of the other (a YouTube title in Paramount+ blue). It now shows the video you hear, and play/pause, next, seeking and fullscreen go to that video.
 
 ## 1.1.106 (2026-12-19)
 

@@ -112,13 +112,13 @@
   </details>
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turn the dial<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
+  <div class="grp">Turn the dial<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip"><div><span>Seek</span><span>Rewinds or fast-forwards what plays</span></div><div class="browserOnly"><span>Choose stream</span><span>With two or more videos open: the sound jumps to the next one. With one video it seeks</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   <div class="row gameOnly"><label for="pressTurn">Press and turn</label>
     <select id="pressTurn"><option value="balance">Game / Discord balance</option><option value="none">Nothing</option></select></div>
-  <div class="row appOnly"><span class="lbl">Press and turn</span><span class="fixed">Seek</span>
+  <div class="row appOnly"><label for="appPressTurn">Press and turn</label><select id="appPressTurn" class="browserOnly"><option value="streams">Choose stream</option><option value="seek">Seek</option></select><span class="fixed notBrowser">Seek</span>
     <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   </div>
 
@@ -135,6 +135,15 @@
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
   </div>
+
+  <div class="appOnly"><div class="browserOnly">
+  <div class="grp">Streams<span class="info" tabindex="0">i<span class="tip"><div><span>Streams panel</span><span>Choose it under Hold or another gesture: every dial of the Stream Deck + becomes one of the videos in your browser. Swipe for more than four</span></div><div><span>On each dial</span><span>Turn: volume. Click: play / pause. Hold: mute</span></div><div><span>Key or screen</span><span>Hear only this one, and again: as it was. Hold: fullscreen</span></div><div><span>Upper keys</span><span>Back, mute all, pause all, to live</span></div><div><span>Needs</span><span>The Chrome extension, under Streaming</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Others<span class="info" tabindex="0">i<span class="tip">What happens to the other videos when you choose a stream with press and turn. A live stream is always muted, never paused.</span></span></span><div class="seg" data-group="streamOthers">
+    <button value="mute">Mute</button><button value="pause">Pause</button></div></div>
+  <div class="row"><label for="streamBack">Back after<span class="info" tabindex="0">i<span class="tip">The streams panel closes by itself when you have not touched it for this long, and when no videos are left.</span></span></label><select id="streamBack"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="0">Never</option></select></div>
+  </div>
+  </div></div>
 
   <div class="grp">Favorite volume<span class="info" tabindex="0">i<span class="tip">One favorite per game or app, shared by all its dials and keys.</span></span></div>
   <div class="grpbody">
@@ -214,7 +223,7 @@
   </div>
   <p class="warn hide" id="extensionNeeded">Chrome only reports the service's name: load the extension.</p>
   <details class="sub" id="extensionFold"><summary>Chrome extension</summary>
-    <p class="muted">Shows the episode and picture of Netflix and other services in Chrome.</p>
+    <p class="muted">Shows the episode and picture of Netflix and other services in Chrome, and gives every video its own volume for the streams panel.</p>
     <ol class="steps">
       <li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li>
       <li>Click <b>Load unpacked</b> and choose the folder below.</li>
@@ -340,6 +349,11 @@ function apply(p) {
   if (document.activeElement !== $('favorite')) $('favorite').value = p.favorite == null ? '' : p.favorite;
   $('step').value = p.step;
   $('seekStep').value = p.seekStep || '5';
+  $('appPressTurn').value = p.appPressTurn || 'seek';
+  $('streamBack').value = p.streamBack || '60';
+  document.querySelectorAll('.browserOnly').forEach(e => e.classList.toggle('hide', !p.browser));
+  document.querySelectorAll('.notBrowser').forEach(e => e.classList.toggle('hide', !!p.browser));
+  if (window.isAppDial) document.querySelectorAll('.gesture option[value="streams"]').forEach(o => o.hidden = !p.browser);
 
   const apps = [...new Set([...(p.apps || []), ...(p.app ? [p.app] : [])])];
   setApps(apps, p.app);
@@ -396,7 +410,7 @@ function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
 const GESTURES = [['mute', 'Mute'], ['micmute', 'Mute microphone'], ['window', 'Minimize / open'], ['close', 'Close'], ['favorite', 'Favorite volume'], ['none', 'Nothing']];
-const MEDIA = [['playpause', 'Play / pause'], ['next', 'Next track / episode'], ['previous', 'Previous track / restart'], ['fullscreen', 'Fullscreen on / off']];
+const MEDIA = [['playpause', 'Play / pause'], ['next', 'Next track / episode'], ['previous', 'Previous track / restart'], ['fullscreen', 'Fullscreen on / off'], ['streams', 'Streams panel']];
 function fillGestures(withMedia) {
   document.querySelectorAll('.gesture').forEach(s => {
     const list = (s.classList.contains('touch') ? [['dial', 'Same as the dial']] : []).concat(withMedia ? MEDIA.concat(GESTURES) : GESTURES);
@@ -455,6 +469,7 @@ $('copyExtension').addEventListener('click', () => {
 $('extensionFold').querySelector('summary').addEventListener('click', () => { extensionToggled = true; });
 $('startFavorite').addEventListener('change', () => send({ startFavorite: $('startFavorite').checked }));
 $('step').addEventListener('change', () => send({ step: $('step').value }));
+for (const k of ['appPressTurn', 'streamBack']) $(k).addEventListener('change', () => send({ [k]: $(k).value }));
 $('seekStep').addEventListener('change', () => send({ seekStep: $('seekStep').value }));
 
 // ---------- app picker ----------
