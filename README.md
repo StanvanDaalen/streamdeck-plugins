@@ -11,10 +11,10 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
 | [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
-| [Console for OBS](#console-for-obs) (was PlayStation 5 for OBS) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
+| [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
-| [F1 Race Control](#f1-race-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
+| [F1 Party Control](#f1-party-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 | [Video Snap](#video-snap-chrome-extension) | [VideoSnap](VideoSnap) folder | Chrome extension: a video on one side of the screen, the rest free |
 
 What is new or improved in each version is listed in [CHANGELOG.md](CHANGELOG.md) and with every [release](https://github.com/StanvanDaalen/streamdeck-plugins/releases).
@@ -31,7 +31,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
-**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console for OBS keeps everything in its own plugin folder.
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console Audio Dial keeps everything in its own plugin folder.
 
 If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
 
@@ -197,7 +197,9 @@ Controls Discord itself, through Discord's own link (the one Discord's official 
 - **Discord keys**: **Mute** (hold: deafen), **Deafen**, **Call** (joins the voice channel you choose and leaves it when you are in it; hold: leave), **Person** (their picture and volume; click mutes them for you, hold puts them back at 100%), **Voice Option** (noise suppression; or echo cancellation, automatic gain, push to talk) and **Text Channel** (opens the channel you choose; hold: show or hide Discord). A key shows what its click does: bright while on, dim while off. Every gesture of every key can be changed.
 - **Everything a gesture can do**: mute or deafen yourself, join or leave a call, leave any call, mute a person for you, put a person back at 100%, next person in the call, noise suppression, echo cancellation, automatic gain, push to talk or voice activity, open a text channel, show or hide Discord, or nothing.
 
-## Console for OBS
+<a id="console-for-obs"></a>
+
+## Console Audio Dial
 
 Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) in OBS through a capture card with pass-through.
 
@@ -221,7 +223,7 @@ Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spot
 - **Look**: a **Color ring** in the color of your lights (or off) and **Size** Panel or Full, like the other dials.
 - **Hue Lights** (key): a room or zone in the color its lights have now, with the brightness (can be hidden); dark with a line through the bulb when off. Press: on/off, double-press: next scene; click, double-click, triple-click and hold can each be changed.
 - **Hue Scene** (key): one scene, from the Hue app or your own, in its color and with its name (can be hidden). A white edge shows that it is on; **When it is on** sets whether pressing it again sets the scene again or turns the lights off.
-- **Hue bridge**: on a PC where F1 Race Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
+- **Hue bridge**: on a PC where F1 Party Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
 
 Settings are stored in `%APPDATA%\StanHue`.
 
@@ -236,11 +238,13 @@ Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses 
 - Not available in a stack: the dial's own **Hold** (and **Click + hold** of the Spotify dial), because hold goes to the next dial.
 - The stack remembers which dial was shown.
 
-## F1 Race Control
+<a id="f1-race-control"></a>
+
+## F1 Party Control
 
 For watching F1 with [MultiViewer](https://multiviewer.app/download) (required) and [Ultimate F1 Viewer](https://github.com/MRAJEKO/UF1-Viewer-with-F1MV/releases/latest) (optional). If either is missing, the plugin says so and offers the download page.
 
-- **F1 Race Control profile**: the plugin brings a ready profile for the Stream Deck + (8 keys and 4 dials), the Stream Deck (15 keys) and the Stream Deck XL (32 keys). Put the **F1 profile** key on your own page; the first press asks to install the profile for your Stream Deck and opens it. **Back** returns to the profile you came from. The profiles are built by `F1/profiles/make_profiles.py`.
+- **F1 profile**: the plugin brings a ready profile for the Stream Deck + (8 keys and 4 dials), the Stream Deck (15 keys) and the Stream Deck XL (32 keys). Put the **F1 profile** key on your own page; the first press asks to install the profile for your Stream Deck and opens it. **Back** returns to the profile you came from. The profiles are built by `F1/profiles/make_profiles.py`.
 - **With [F1 Party](https://github.com/Jeremy0538/f1party) installed**, the keys only tell F1 Party what to do: Race, Quali, Session and Close F1 open and close everything the way F1 Party's "Open with" says, and the Party key runs the watch party. Without F1 Party the plugin does it all itself, as below.
 - **Race** / **Quali**: opens your MultiViewer setup and Ultimate F1 Viewer layout with that name, for the live session or otherwise the latest replay. Fills onboards of drivers outside the top teams with the best of the rest and picks the drivers in battle mode. Optionally zooms the Live Timing to fill its window (setting "Fit Live Timing to its window", on by default).
 - **Session**: time or laps remaining; press for more pages (weather, wind, chance of rain, leader, fastest lap, safety cars and red flags). Without a running session it shows the next session with a countdown.

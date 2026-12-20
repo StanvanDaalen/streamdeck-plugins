@@ -1,12 +1,12 @@
 {
     "UUID": "com.stan.f1",
-    "Name": "F1 Race Control",
+    "Name": "F1 Party Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
     "Version": "1.33.0.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
-    "Category": "F1 Race Control",
+    "Category": "F1 Party Control",
     "CategoryIcon": "images/category",
     "CodePathWin": "bin/F1.exe",
     "PropertyInspectorPath": "pi.html",
@@ -358,7 +358,7 @@
         {
             "UUID": "com.stan.f1.profile",
             "Name": "F1 profile",
-            "Tooltip": "Press: opens the F1 Race Control profile on this Stream Deck (put this key on your own main page).",
+            "Tooltip": "Press: opens the F1 profile on this Stream Deck (put this key on your own main page).",
             "Icon": "images/action-profile",
             "Controllers": [
                 "Keypad"

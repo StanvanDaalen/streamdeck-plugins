@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-4 -4 32 32"><circle cx="12" cy="12" r="12" fill="#1ED760"/><path d="M6.2 9.3c3.9-1.2 8.3-.9 11.7 1.1M6.8 12.4c3.2-.9 6.8-.6 9.7 1M7.4 15.3c2.6-.7 5.3-.4 7.6.8" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"/></svg>
+<svg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg' width='40' height='40'><mask id='cut' mask-type='luminance' maskUnits='userSpaceOnUse' x='0' y='0' width='32' height='32'><rect width='32' height='32' fill='#fff'/><g fill="none" stroke="#000" stroke-linecap="round">
+<path d="M7.5 11.6 C12.8 9.5 19.5 10 24.7 13" stroke-width="2.15"/>
+<path d="M8.8 15.6 C13 14 18.1 14.3 22.4 16.3" stroke-width="1.85"/>
+<path d="M10.1 19.35 C13.3 18.18 17.15 18.32 20.3 19.7" stroke-width="1.55"/>
+</g><path fill="#000" stroke="#000" stroke-width="24" stroke-linejoin="round" transform="translate(21.3 21.3) scale(.088)" d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z"/></mask><circle cx='16' cy='16' r='13' fill='#fff' mask='url(#cut)'/><path fill="#fff" transform="translate(21.3 21.3) scale(.088)" d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z"/></svg>

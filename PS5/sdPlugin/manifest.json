@@ -1,12 +1,12 @@
-﻿{
+{
   "UUID": "com.stan.ps5",
-  "Name": "Console for OBS",
+  "Name": "Console Audio Dial",
   "Author": "Stan",
   "Description": "Hear your console (PlayStation, Xbox, Switch or another one) through OBS and a capture card: control the volume from a dial and see whether the console is on.",
   "Version": "1.5.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
-  "Category": "Console for OBS",
+  "Category": "Console Audio Dial",
   "CategoryIcon": "images/category",
   "CodePathWin": "bin/PS5.exe",
   "PropertyInspectorPath": "pi.html",

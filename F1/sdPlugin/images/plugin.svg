@@ -1,1 +1,15 @@
-<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'><rect x='1' y='1' width='142' height='142' rx='18' fill='#15151E' stroke='#38383F' stroke-width='1.5'/><path d='M62 1.75 H124 A18.25 18.25 0 0 1 142.25 20 V82' fill='none' stroke='#E10600' stroke-width='3.5' stroke-linecap='round'/><g transform='translate(72 62) scale(1)'><path d='M-46 -10 H-22 M-50 0 H-26 M-46 10 H-30' stroke='#FFFFFF' stroke-width='4' stroke-linecap='round'/><text x='12' y='17' font-family='Segoe UI Black, Segoe UI, Arial Black, sans-serif' font-size='50' font-weight='900' font-style='italic' text-anchor='middle' fill='#E10600' letter-spacing='-2'>F1</text></g><text x='72' y='124' font-family='Segoe UI Black, Segoe UI, Arial Black, sans-serif' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='#FFFFFF'>F1</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <mask id="cut" mask-type="luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="144" height="144">
+    <rect width="144" height="144" fill="white"/>
+    <path d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z" transform="translate(103 103) scale(.34)" fill="black" stroke="black" stroke-width="24" stroke-linejoin="round"/>
+  </mask>
+  <g mask="url(#cut)">
+    <rect x="7" y="7" width="125" height="125" rx="26" fill="#202020" stroke="#707070" stroke-width="1.5"/>
+    <g transform="translate(21 41) scale(.145)" fill="white" stroke="#202020" stroke-width="18" stroke-linejoin="round" paint-order="stroke">
+      <path d="M0 0H282V118H118V188H218V289.48H118V400H0Z"/>
+<path fill-rule="evenodd" d="M346 0H666V236H464V400H346Z M464 78H572V158H464Z"/>
+<path d="M311.1 0H376V400H258V124L174 162V62Z"/>
+    </g>
+  </g>
+  <path d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z" transform="translate(103 103) scale(.34)" fill="white"/>
+</svg>

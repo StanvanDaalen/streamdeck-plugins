@@ -1,4 +1,4 @@
-// Settings panel (pi.html) of F1 Race Control: one page for every key and dial, showing only what applies to it.
+// Settings panel (pi.html) of F1 Party Control: one page for every key and dial, showing only what applies to it.
 let ws, uuid, actionId = '', kind = '', hueToggled = false, isDial = false, dialSettings = {};
 const STORE = 'f1Section-';
 const $ = id => document.getElementById(id);
@@ -29,9 +29,9 @@ const HELP = {
     shows('A tick when the invite went out.'),
   back:
     ctl('Press', 'Back to the profile you came from.') +
-    shows('Part of the F1 Race Control profile; take it off if you don’t need it.'),
+    shows('Part of the F1 profile; take it off if you don’t need it.'),
   profile:
-    ctl('Press', 'Opens the F1 Race Control profile on this Stream Deck. The first time, Stream Deck asks to install it.') +
+    ctl('Press', 'Opens the F1 profile on this Stream Deck. The first time, Stream Deck asks to install it.') +
     shows('Put this key on your own main page.'),
   start:
     ctl('Press', 'Start together in F1 Party: the five start lights for the whole party, then everyone plays at the same moment. Not in a party yet: it starts one first. Only the host can start.') +

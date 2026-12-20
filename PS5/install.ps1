@@ -1,6 +1,6 @@
-﻿# Builds the Console for OBS plugin and installs it into Stream Deck on this PC.
+# Builds the Console Audio Dial plugin and installs it into Stream Deck on this PC.
 # Use -Publish to also put the update on GitHub through publish.ps1.
-param([string]$Message = 'Console for OBS updated', [switch]$Publish)
+param([string]$Message = 'Console Audio Dial updated', [switch]$Publish)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $target = "$env:APPDATA\Elgato\StreamDeck\Plugins\com.stan.ps5.sdPlugin"
