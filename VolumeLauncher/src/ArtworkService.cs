@@ -577,8 +577,7 @@ public static class Glyphs
         Func<int, Bitmap> game = s => Glyphs.Controller(s, Color.White);
         Func<int, Bitmap> app = s => Glyphs.Speaker(s, Color.White);
         Func<int, Bitmap> window = s => Glyphs.Window(s, Color.White);
-        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
-        Save("category", app, 28);
+        // The plugin and category logos are drawn files in the repo, not made here.
         Save("action-gamekey", game, 20);
         Save("action-appkey", window, 20);
         Save("action-game", game, 20);

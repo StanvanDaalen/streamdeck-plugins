@@ -9,7 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
-- **All plugins**: new logos. **F1 Party Control** is the new name of F1 Race Control, **Console Audio Dial** that of Console for OBS.
+- **All plugins**: new logos with a small S, also in the action list. **F1 Party Control** is the new name of F1 Race Control, **Console Audio Dial** that of Console for OBS.
 
 ### Fixed
 - **All plugins**: installing from the source no longer replaces the new logos with the old ones. Your own F1 logo is now only for the F1 Mode icons.

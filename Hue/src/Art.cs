@@ -227,8 +227,7 @@ internal static class Art
             using var a = make(s); a.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
             using var b = make(s * 2); b.Save(Path.Combine(dir, name + "@2x.png"), ImageFormat.Png);
         }
-        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
-        Save("category", s => Bulb(s, Color.White), 28);
+        // The plugin and category logos are drawn files in the repo, not made here.
         Save("action", s => Bulb(s, Color.White), 20);
         Save("action-scene", s => Icon(PalettePath, s, Color.White), 20);
         Bitmap Full(string url, int s) { using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); using var b = new Bitmap(ms); return new Bitmap(b, s, s); }
