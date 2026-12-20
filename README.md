@@ -11,7 +11,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial, with your own action for every click |
 | [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
-| [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `PlayStation5-OBS.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
+| [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 | [F1 Party Control](#f1-party-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
@@ -294,7 +294,7 @@ It is not in the releases; install it from the [VideoSnap](VideoSnap) folder (ne
 
 ## Building
 
-Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `PS5`, `Hue`, `DialStack` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `PS5` only with `-Publish`). `package.ps1` only creates the installers in `dist\`.
+Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `ConsoleAudioDial`, `Hue`, `DialStack` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `ConsoleAudioDial` only with `-Publish`). `package.ps1` only creates the installers in `dist\`.
 
 `Scarlett` uses a few files from `VolumeLauncher\src` (icons, image loading, the log), so both plugins look the same.
 

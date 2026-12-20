@@ -10,7 +10,7 @@ $plugins = @(
     @{ Project = 'Scarlett'; Id = 'com.stan.scarlett'; File = 'ScarlettSwitch' },
     @{ Project = 'Monitor'; Id = 'com.stan.monitor'; File = 'Monitor' },
     @{ Project = 'Spotify'; Id = 'com.stan.spotify'; File = 'BetterSpotifyDial' },
-    @{ Project = 'PS5'; Id = 'com.stan.ps5'; File = 'PlayStation5-OBS' },
+    @{ Project = 'ConsoleAudioDial'; Id = 'com.stan.ps5'; File = 'ConsoleAudioDial' },
     @{ Project = 'Discord'; Id = 'com.stan.discord'; File = 'DiscordControl' },
     @{ Project = 'Hue'; Id = 'com.stan.hue'; File = 'HueControl' },
     @{ Project = 'DialStack'; Id = 'com.stan.dialstack'; File = 'HoldDialStack' },

@@ -19,7 +19,7 @@
     <None Include="..\VolumeLauncher\sdPlugin\**\*" Exclude="..\VolumeLauncher\sdPlugin\chrome-extension\**" Link="children\com.stan.gamevolume\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Spotify\sdPlugin\**\*" Link="children\com.stan.spotify\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Discord\sdPlugin\**\*" Link="children\com.stan.discord\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\PS5\sdPlugin\**\*" Link="children\com.stan.ps5\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ConsoleAudioDial\sdPlugin\**\*" Link="children\com.stan.ps5\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\F1\sdPlugin\**\*" Exclude="..\F1\sdPlugin\profiles\**" Link="children\com.stan.f1\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Scarlett\sdPlugin\**\*" Link="children\com.stan.scarlett\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Hue\sdPlugin\**\*" Link="children\com.stan.hue\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

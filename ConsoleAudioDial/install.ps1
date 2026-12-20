@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $target = "$env:APPDATA\Elgato\StreamDeck\Plugins\com.stan.ps5.sdPlugin"
 
-dotnet build "$root\PS5.csproj" -c Release -o "$root\out" -v q --nologo
+dotnet build "$root\ConsoleAudioDial.csproj" -c Release -o "$root\out" -v q --nologo
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 Start-Process "$root\out\PS5.exe" -ArgumentList '--assets', "`"$root\sdPlugin\images`"" -Wait
 
