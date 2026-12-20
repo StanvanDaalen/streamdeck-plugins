@@ -13,6 +13,8 @@ namespace GameVolume;
 internal sealed class BrowserVideo
 {
     public required string Key, App;
+    /// <summary>The browser tab it is in (the key is "tab:frame").</summary>
+    public string Tab => Key.Split(':')[0];
     public string Host = "", Title = "", Artist = "", Album = "", Art = "", Page = "";
     public bool Playing, Muted, Live, CanSeek;
     public double Position, Duration, Rate;
@@ -50,13 +52,17 @@ internal sealed class BrowserVideos
     }
 
     private readonly List<(Connection From, BrowserVideo Video)> _videos = new();
-    private readonly Dictionary<string, (BrowserVideo Video, DateTime Until)> _shown = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Per browser the video its dial is for, since when (or the last press on the dial), and when it was last there.</summary>
+    private readonly Dictionary<string, (BrowserVideo Video, DateTime Since, DateTime Seen)> _shown = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What Windows says plays while no page told about it, and since when.</summary>
+    private readonly Dictionary<string, (string Title, DateTime Since)> _unknown = new(StringComparer.OrdinalIgnoreCase);
 
     // ---------- which one the dial is for ----------
 
     /// <summary>
-    /// The video that plays; of several the one you started or clicked last; with none playing the one that played last.
-    /// Muted videos are left out. A short pause (an advert, the next episode) does not change it.
+    /// The dial stays with its video, also while that is paused and another one plays on, until you start or click another
+    /// one that plays. Without a video yet: the one that plays (of several the one you started or clicked last), else the
+    /// one that played last. Muted videos are left out.
     /// </summary>
     public BrowserVideo? Best(string app)
     {
@@ -64,21 +70,43 @@ internal sealed class BrowserVideos
         lock (_videos)
         {
             var all = _videos.Where(v => v.Video.App.Equals(app, StringComparison.OrdinalIgnoreCase) && !v.Video.Muted).Select(v => v.Video).ToList();
-            _shown.TryGetValue(app, out var shown);
-            if (shown.Video is { } s && all.Contains(s) && !s.Playing && now < shown.Until) return s;
-            var best = all.Where(v => v.Playing).MaxBy(v => v.Used) ?? all.Where(v => v.Stopped > 0).MaxBy(v => v.Stopped);
-            if (best != null && best != shown.Video)
-                SettingsStore.Log($"video: {app} shows {best.Host} ({all.Count} open, {all.Count(v => v.Playing)} playing)");
-            if (best == null) _shown.Remove(app);
-            else if (best != shown.Video || best.Playing) _shown[app] = (best, now.AddSeconds(2));
+            var newest = all.Where(v => v.Playing).MaxBy(v => v.Used);
+            if (_shown.TryGetValue(app, out var shown))
+            {
+                // The next episode may load a new page: the video comes back in the same tab.
+                var s = all.Contains(shown.Video) ? shown.Video : all.Where(v => v.Tab == shown.Video.Tab).MaxBy(v => v.Playing);
+                var used = Math.Max(shown.Video.Used, (shown.Since - DateTime.UnixEpoch).TotalMilliseconds);
+                if (newest == null || newest == s || newest.Used <= used)
+                {
+                    if (s != null) { _shown[app] = (s, shown.Since, now); return s; }
+                    if (now - shown.Seen < TimeSpan.FromSeconds(15)) return shown.Video;
+                }
+            }
+            var best = newest ?? all.Where(v => v.Stopped > 0).MaxBy(v => v.Stopped);
+            if (best == null) { _shown.Remove(app); return null; }
+            SettingsStore.Log($"video: {app} shows {best.Host} ({all.Count} open, {all.Count(v => v.Playing)} playing)");
+            _shown[app] = (best, now, now);
             return best;
         }
     }
 
-    /// <summary>After a press on the dial it stays with this video for a moment, so a second press plays the same one again.</summary>
+    /// <summary>A press on the dial counts as using this video: what you clicked before it no longer takes over.</summary>
     public void Hold(BrowserVideo v)
     {
-        lock (_videos) _shown[v.App] = (v, DateTime.UtcNow.AddSeconds(10));
+        var now = DateTime.UtcNow;
+        lock (_videos) _shown[v.App] = (v, now, now);
+    }
+
+    /// <summary>Windows reports a playing video that no page told about: a site the extension does not run on, or another
+    /// browser profile. Only after a few seconds, as the title of a known video may be newer here or there.</summary>
+    private bool Unknown(string app, MediaInfo windows)
+    {
+        lock (_videos)
+        {
+            if (!windows.Playing || _videos.Any(v => v.Video.App.Equals(app, StringComparison.OrdinalIgnoreCase) && v.Video.Is(windows.Title))) { _unknown.Remove(app); return false; }
+            if (!_unknown.TryGetValue(app, out var u) || u.Title != windows.Title) _unknown[app] = u = (windows.Title, DateTime.UtcNow);
+            return DateTime.UtcNow - u.Since > TimeSpan.FromSeconds(3);
+        }
     }
 
     /// <summary>
@@ -89,8 +117,8 @@ internal sealed class BrowserVideos
     {
         if (Best(app) is not { } v) return (windows, null);
         if (windows != null && v.Is(windows.Title)) return (windows with { Playing = v.Playing, Video = v, PageTitle = v.Page }, v);
-        // A site the extension does not run on, or another browser profile.
-        if (!v.Playing && windows is null or { Playing: true }) return (windows, null);
+        // While this one is paused Chrome tells Windows about another video that plays: no reason to leave this one.
+        if (!v.Playing && (windows == null || Unknown(app, windows))) return (windows, null);
         return (Info(v), v);
     }
 
@@ -222,7 +250,7 @@ internal sealed class BrowserVideos
         {
             // After a lost connection the same tab comes back over a new one.
             int at = _videos.FindIndex(x => x.Video.Key == key && (x.From == from || x.From.Closed && x.From.App == from.App));
-            if (m["stream"] is not JsonObject s) { if (at >= 0) _videos.RemoveAt(at); return; }
+            if (m["stream"] is not JsonObject s) { if (at >= 0) { _videos[at].Video.Playing = false; _videos.RemoveAt(at); } return; }
             var v = at >= 0 ? _videos[at].Video : new BrowserVideo { Key = key, App = from.App };
             if (at >= 0) _videos[at] = (from, v); else _videos.Add((from, v));
             string host = Text(s, "host"), id = Text(s, "id");

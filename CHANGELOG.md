@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 ### Fixed
+- **Volume & Launcher**: App Volume stays with the video you paused, also while a video in another tab plays on. It only goes to another video once you start or click that one, or close this one. The next episode no longer makes it jump to another tab for a moment.
 
 ## 1.1.107 (2026-12-20)
 
