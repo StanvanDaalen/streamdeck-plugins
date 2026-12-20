@@ -1448,12 +1448,12 @@ internal sealed partial class Plugin
         catch (Exception e) { SettingsStore.Log("launch: " + e.Message); }
     }
 
-    private static string? LastGameTarget() => G.LastGameId == null ? null : LaunchTarget(G.LastGameId, G.LastGameExe);
+    private string? LastGameTarget() => G.LastGameId == null ? null : LaunchTarget(G.LastGameId, G.LastGameExe);
 
-    private static string? LaunchTarget(string id, string? exe)
+    private string? LaunchTarget(string id, string? exe)
     {
         if (id.StartsWith("steam:")) return "steam://rungameid/" + id[6..];
-        if (id.StartsWith("epic:")) return $"com.epicgames.launcher://apps/{id[5..]}?action=launch&silent=true";
+        if (id.StartsWith("epic:")) return _library.EpicLaunchTarget(id);
         if (id == GameLibrary.Minecraft.Id) return GameLibrary.Minecraft.IconExe;
         if (id == GameLibrary.MinecraftJava.Id) return GameLibrary.MinecraftJava.IconExe;
         return exe;

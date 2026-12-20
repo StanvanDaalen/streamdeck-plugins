@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace GameVolume;
 
 /// <param name="Edition">Which version of a game that is installed more than once (Minecraft: Lunar Client, Java, Bedrock), shown next to its name.</param>
-public sealed record GameEntry(string Id, string Name, string? InstallDir, string? SteamAppId, string? ExactExe = null, string? IconExe = null, string? Edition = null);
+public sealed record GameEntry(string Id, string Name, string? InstallDir, string? SteamAppId, string? ExactExe = null, string? IconExe = null, string? Edition = null, string? EpicLaunchId = null);
 
 public sealed class RunningGame
 {
@@ -52,7 +52,13 @@ public sealed class GameLibrary
     {
         var list = new List<GameEntry>();
         try { LoadSteam(list); } catch (Exception e) { SettingsStore.Log("steam: " + e.Message); }
-        try { LoadEpic(list); } catch (Exception e) { SettingsStore.Log("epic: " + e.Message); }
+        try { LoadEpicManifests(list); } catch (Exception e) { SettingsStore.Log("epic manifests: " + e.Message); }
+        try
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            LoadEpicInstallations(list, Path.Combine(local, "com.epicgames.eglv2"));
+        }
+        catch (Exception e) { SettingsStore.Log("epic installations: " + e.Message); }
         try { LoadXbox(list); } catch (Exception e) { SettingsStore.Log("xbox: " + e.Message); }
         list.Add(Minecraft);
         if (MinecraftJava.IconExe != null) list.Add(MinecraftJava);
@@ -132,7 +138,7 @@ public sealed class GameLibrary
         }
     }
 
-    private void LoadEpic(List<GameEntry> list)
+    private static void LoadEpicManifests(List<GameEntry> list)
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
         if (!Directory.Exists(dir)) return;
@@ -147,6 +153,79 @@ public sealed class GameLibrary
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(loc)) continue;
             list.Add(new GameEntry("epic:" + app, CleanName(name), WithSlash(loc), null));
         }
+    }
+
+    private static string? Text(JsonElement obj, string key) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
+
+    private static void LoadEpicInstallations(List<GameEntry> list, string root)
+    {
+        var file = Path.Combine(root, "installations.jsonl");
+        if (!File.Exists(file)) return;
+
+        var installations = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in File.ReadLines(file))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var row = doc.RootElement;
+                // The header has no installation ID. Later rows supersede earlier states of the same installation.
+                if (Text(row, "installationId") is { Length: > 0 } id)
+                    installations[id] = row.Clone();
+            }
+            catch (JsonException e) { SettingsStore.Log("epic installation record: " + e.Message); }
+        }
+
+        var catalogItems = default(JsonElement);
+        var catalog = Path.Combine(root, "cache", "prod", "catalog-cache.json");
+        try
+        {
+            if (File.Exists(catalog))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(catalog));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("items", out var items))
+                    catalogItems = items.Clone();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            SettingsStore.Log("epic catalog: " + e.Message);
+        }
+
+        foreach (var row in installations.Values)
+        {
+            if (!string.Equals(Text(row, "platform"), "Windows", StringComparison.OrdinalIgnoreCase)
+                || !row.TryGetProperty("complete", out var complete) || complete.ValueKind != JsonValueKind.True
+                || Text(row, "artifactId") is not { Length: > 0 } artifact
+                || Text(row, "dir") is not { Length: > 0 } dir || !Directory.Exists(dir))
+                continue;
+
+            var id = "epic:" + artifact;
+            var previous = list.FindIndex(e => e.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            var ns = Text(row, "namespace");
+            var itemId = Text(row, "itemId");
+            string? name = null;
+            if (itemId != null && catalogItems.ValueKind == JsonValueKind.Object
+                && catalogItems.TryGetProperty(itemId, out var cached) && cached.ValueKind == JsonValueKind.Object
+                && cached.TryGetProperty("item", out var item))
+                name = Text(item, "title");
+            name ??= previous >= 0 ? list[previous].Name : Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
+
+            var launchId = !string.IsNullOrEmpty(ns) && !string.IsNullOrEmpty(itemId)
+                ? $"{ns}:{itemId}:{artifact}" : artifact;
+            var entry = new GameEntry(previous >= 0 ? list[previous].Id : id, CleanName(name), WithSlash(dir), null, EpicLaunchId: launchId);
+            if (previous >= 0) list[previous] = entry;
+            else list.Add(entry);
+        }
+    }
+
+    public string EpicLaunchTarget(string id)
+    {
+        var launchId = _entries.FirstOrDefault(e => e.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.EpicLaunchId ?? id[5..];
+        return $"com.epicgames.launcher://apps/{Uri.EscapeDataString(launchId)}?action=launch&silent=true";
     }
 
     private void LoadXbox(List<GameEntry> list)
