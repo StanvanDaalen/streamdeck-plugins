@@ -103,9 +103,35 @@
   };
   const titleCase = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
 
+  // Placeholders the player sometimes shows instead of a name ("undefined" on the Race Centre's live stream).
+  const junk = s => !s || /^(undefined|null|nan|untitled)$/i.test(s);
+
+  // The race centre's own page: the event from its address (".../event/valencia/...") and the session that is on
+  // from its schedule ("MotoGP™ · Grand Prix · live"), or else the player's heading ("Grand Prix").
+  function motogpPage() {
+    const slug = (location.pathname.match(/\/event\/([a-z0-9-]+)\//i) || [])[1];
+    if (!slug) return null;
+    const event = `${titleCase(slug.replace(/-/g, ' '))} GP`;
+    let cls = '', name = '';
+    for (const btn of document.querySelectorAll('.race-centre-schedule__session-btn')) {
+      if (!/^live$/i.test(clean(btn.querySelector('.race-centre-schedule__schedule-status-text')?.textContent))) continue;
+      cls = clean(btn.querySelector('.race-centre-schedule__schedule-category')?.textContent).replace(/™/g, '');
+      name = clean(btn.querySelector('.race-centre-schedule__schedule-name')?.textContent);
+      break;
+    }
+    if (junk(name)) name = clean(document.querySelector('.video-player__title')?.textContent);
+    if (junk(name)) name = '';
+    // MotoGP calls its main race "Grand Prix"; on the dial that is the Race.
+    if (/^grand\s+prix$/i.test(name)) name = 'Race';
+    let session = name;
+    if (session && cls && !/^motogp$/i.test(cls)) session = `${cls} ${session}`; // Moto2 and Moto3 keep their class
+    return { title: session ? `${event} - ${session}` : event, artist: '', exact: true };
+  }
+
   function motogp() {
     const feed = clean(document.querySelector('.vjs-controlbar-top-title')?.textContent);
-    if (!feed) return null;
+    // The race centre's live player shows "undefined" (or a name without its parts): read the page instead.
+    if (junk(feed) || !feed.includes('_')) { const page = motogpPage(); if (page || junk(feed)) return page; }
     const [eventPart, cls = '', code = ''] = feed.split('_').map(clean);
     // Sponsors come before "Grand Prix": "MOTUL GRAND PRIX OF VALENCIA" -> "Valencia GP".
     const m = eventPart.match(/grand\s+prix\s+(?:of\s+)?(?:the\s+)?(.+)$/i) || eventPart.match(/^(.+?)\s+(?:grand\s+prix|gp)\b/i);
@@ -179,7 +205,7 @@
       // The plugin turns the text into the event (top), the session (below) and the country's flag; here the
       // page's titles are combined so both parts are in it, e.g. "Spanish Grand Prix" + "Race".
       const own = navigator.mediaSession.metadata && navigator.mediaSession.metadata !== ours ? clean(navigator.mediaSession.metadata.title) : '';
-      info.title = [...new Set([info.artist, info.title, own, usable(document.title)].filter(Boolean))].join(' - ');
+      info.title = [...new Set([info.artist, info.title, own, usable(document.title)].filter(s => s && !junk(s)))].join(' - ');
       info.artist = '';
       info.album = '';
     }

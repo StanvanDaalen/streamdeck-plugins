@@ -740,12 +740,19 @@ internal sealed class Plugin
                 && (title.Contains(reported.Title, StringComparison.OrdinalIgnoreCase) || reported.Title.Contains(title, StringComparison.OrdinalIgnoreCase)))
                 return null;
             if (System.Text.RegularExpressions.Regex.Match(page.Url, @"motogp\.com/.*/event/(?<e>[a-z-]+)/", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } ev)
+            {
+                // "Race Centre | MotoGP™" is only the page's name, and its "Race" is no session.
+                title = System.Text.RegularExpressions.Regex.Replace(title, @"^\s*Race\s*Cent(?:re|er)\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 title = $"{System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(ev.Groups["e"].Value.Replace('-', ' '))} GP - {title}";
+            }
             return new MediaInfo(title, "", true, TimeSpan.Zero, TimeSpan.Zero, null, null, null, false, false, false)
             { Muted = true, Window = page.Window };
         }
         return null;
     }
+
+    private static readonly System.Text.RegularExpressions.Regex JunkTitle = new(
+        @"^\s*(?:undefined|null|nan|untitled)?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>What the app plays, with its video service, tidied text and picture (episode still or flag).</summary>
     private async Task<MediaInfo?> FetchMedia(string app)
@@ -753,6 +760,9 @@ internal sealed class Plugin
         var info = await MediaControl.GetAsync(app);
         // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
         if (StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
+        // A player that names its stream "undefined" (MotoGP's Race Centre): the race from the page that plays it.
+        else if (StreamingServices.IsBrowser(app) && info != null && JunkTitle.IsMatch(info.Title) && MutedRace(app, null) is { } page)
+            info = info with { Title = page.Title, Artist = "", Window = page.Window };
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
         var key = info.Title + "|" + info.Artist;

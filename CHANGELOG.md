@@ -12,6 +12,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+- **Volume & Launcher**: MotoGP's Race Centre showed *Undefined* on the App Volume dial, without flag or session: its live player names the stream "undefined". The dial now takes the race from the page (for example *Valencia GP* with *Race* below, and the Spanish flag), and the session from the Race Centre's schedule (*Race* for the Grand Prix, *Moto2 Race*, *Warm Up*, …). Reload the extension in `chrome://extensions` after the update.
+
 ## 1.1.59 (2026-11-28)
 
 ### New
