@@ -450,7 +450,7 @@ public static class Art
                 output.Save(Path.Combine(dir, name + suffix + ".png"), ImageFormat.Png);
             }
         }
-        Save("plugin", 128, false, Color.White);
+        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
         Save("category", 28, false, Color.White);
         Save("action", 20, false, Color.White);
         Save("key", 72, true, Color.FromArgb(0x70, 0x70, 0x70));

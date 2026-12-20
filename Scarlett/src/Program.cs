@@ -890,7 +890,7 @@ internal sealed partial class Plugin
             return k;
         };
         var off = Color.FromArgb(0x70, 0x70, 0x70);
-        Save("plugin", s => Glyphs.Headphones(s, Color.White), 128);
+        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
         Save("category", s => Glyphs.Headphones(s, Color.White), 28);
         Save("action-output", s => Glyphs.Headphones(s, Color.White), 20);
         Save("action-speakers", s => Glyphs.Speakers(s, Color.White), 20);

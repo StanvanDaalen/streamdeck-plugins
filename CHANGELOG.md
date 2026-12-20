@@ -9,8 +9,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **All plugins**: new logos. **F1 Party Control** is the new name of F1 Race Control, **Console Audio Dial** that of Console for OBS.
 
 ### Fixed
+- **All plugins**: installing from the source no longer replaces the new logos with the old ones. Your own F1 logo is now only for the F1 Mode icons.
 - **Volume & Launcher**: App Volume stays with the video you paused, also while a video in another tab plays on. It only goes to another video once you start or click that one, or close this one. The next episode no longer makes it jump to another tab for a moment.
 
 ## 1.1.107 (2026-12-20)

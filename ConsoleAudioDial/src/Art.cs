@@ -157,11 +157,9 @@ public static class Art
             }
             b.Save(Path.Combine(dir, name), ImageFormat.Png);
         }
-        foreach (var (name, size) in new[] { ("plugin", 256), ("category", 28), ("action", 20) })
-        {
-            Save($"{name}.png", size, Color.White, name == "plugin");
-            Save($"{name}@2x.png", size * 2, Color.White, name == "plugin");
-        }
+        // The plugin and category logos are drawn files in the repo, not made here.
+        Save("action.png", 20, Color.White, false);
+        Save("action@2x.png", 40, Color.White, false);
         Save("key.png", 72, Color.White, true);
         Save("key@2x.png", 144, Color.White, true);
     }

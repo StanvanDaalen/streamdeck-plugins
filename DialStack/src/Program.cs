@@ -34,7 +34,8 @@ internal static class Program
             using (var g = System.Drawing.Graphics.FromImage(dial)) g.DrawImage(small, (size - small.Width) / 2, (size - small.Height) / 2, small.Width, small.Height);
             dial.Save(Path.Combine(dir, "dial" + suffix + ".png"), ImageFormat.Png);
         }
-        foreach (var (name, size) in new[] { ("plugin", 128), ("category", 28), ("action", 20) })
+        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
+        foreach (var (name, size) in new[] { ("category", 28), ("action", 20) })
             foreach (var (suffix, scale) in new[] { ("", 1), ("@2x", 2) })
             {
                 using var bmp = Svg.SvgDocument.FromSvg<Svg.SvgDocument>(svg).Draw(size * scale, size * scale);

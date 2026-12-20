@@ -227,7 +227,7 @@ internal static class Art
             using var a = make(s); a.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
             using var b = make(s * 2); b.Save(Path.Combine(dir, name + "@2x.png"), ImageFormat.Png);
         }
-        Save("plugin", s => Bulb(s, Color.White), 128);
+        // The plugin logo (plugin.png) is a drawn file in the repo, not made here.
         Save("category", s => Bulb(s, Color.White), 28);
         Save("action", s => Bulb(s, Color.White), 20);
         Save("action-scene", s => Icon(PalettePath, s, Color.White), 20);

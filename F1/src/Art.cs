@@ -176,7 +176,7 @@ public static class Art
 
     /// <summary>
     /// Local branding: when the user has their own logo in the settings folder, writes PNG versions of the
-    /// plugin, category, F1 Mode action and F1 Mode key images into an installed images folder and removes the
+    /// F1 Mode action and F1 Mode key images into an installed images folder and removes the
     /// matching SVGs, so Stream Deck shows that logo. Only for the installed copy; the repo keeps its own icons.
     /// </summary>
     public static int WriteBrandAssets(string dir)
@@ -186,15 +186,12 @@ public static class Art
         void Png(string name, byte[] png) => File.WriteAllBytes(Path.Combine(dir, name), png);
         byte[] Url(string? dataUrl) => dataUrl == null ? throw new InvalidOperationException("logo could not be drawn") : Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]);
 
-        Png("category.png", LogoIcon(file, 28)); Png("category@2x.png", LogoIcon(file, 56));
         Png("action-mode.png", LogoIcon(file, 20)); Png("action-mode@2x.png", LogoIcon(file, 40));
-        var plugin = Url(KeyWithLogo(""));   // the logo already says F1, so no label
-        Png("plugin.png", plugin); Png("plugin@2x.png", plugin);
         var mode = Url(KeyWithLogo("F1 Mode"));
         Png("key-mode.png", mode); Png("key-mode@2x.png", mode);
-        foreach (var n in new[] { "category", "action-mode", "plugin", "key-mode" })
+        foreach (var n in new[] { "action-mode", "key-mode" })
             File.Delete(Path.Combine(dir, n + ".svg"));
-        return 4;
+        return 2;
     }
 
     /// <summary>"F1" in heavy italic with speed lines, in the spirit of F1 graphics (not the trademarked logo).</summary>
@@ -463,8 +460,7 @@ public static class Art
     /// <summary>Static images written into the plugin folder at build time (name → svg).</summary>
     public static IEnumerable<(string Name, string Svg)> Assets()
     {
-        yield return ("plugin", Key(F1Mark(), "F1"));
-        yield return ("category", Icon(F1Mark(White), 28));   // white, like the other plugins in the action list
+        // The plugin and category logos are drawn files in the repo, not made here.
         foreach (var (name, glyph) in new[]
         {
             ("mode", F1Mark(White)), ("session", Tower()), ("flags", Flag(White)), ("zone", Bulb()), ("volume", Speaker()),
