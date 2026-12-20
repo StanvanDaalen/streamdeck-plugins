@@ -3,47 +3,24 @@
 <head>
 <meta charset="utf-8">
 <style>
-  body { margin: 0; padding: 8px 0; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
-  #top { padding: 0 12px; }
-  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .lbl, .row > label:first-child { flex: 0 0 96px; color: #9a9a9a; }
-  select { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
-  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  button:hover { background: #474747; }
-  button:disabled { opacity: .3; cursor: default; }
-  .row select + button { margin-left: 6px; }
-  .title { display: flex; align-items: center; margin: 2px 0 8px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
-  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 6px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; text-transform: none; letter-spacing: 0; }
-  .info:hover, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
-  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; cursor: default; }
-  .info:hover .tip, .info:focus .tip { display: block; }
-  /* One line per dial, in the order a hold goes through them; the bright one has its settings open below. */
-  .dial { display: flex; align-items: center; gap: 4px; margin: 3px 0; padding: 3px 4px 3px 8px; background: #353535; border-radius: 4px; cursor: pointer; }
-  .dial:hover { background: #3b3b3b; }
-  .dial.open { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
-  .dial .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dial .off { color: #c77; font-weight: 400; font-size: 11px; margin-right: 4px; }
-  .dial button { width: 22px; height: 20px; padding: 0; font-weight: 400; }
-  .dial small { font-size: 11px; opacity: .65; font-weight: 400; }
-  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 6px 0; }
-  .hide { display: none !important; }
-  #child { display: block; width: 100%; height: 400px; margin-top: 10px; border: 0; border-top: 1px solid #4a4a4a; }
+  /* The same lines, at the same place, as the settings of Stream Deck's own Dial Stack. */
+  body { margin: 0; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; user-select: none; }
+  .row { display: flex; align-items: center; height: 36px; }
+  .row.low { height: 26px; }
+  .row > span:first-child { flex: 0 0 93px; text-align: right; margin-right: 10px; color: #9a9a9a; }
+  .row b { font-weight: 400; color: #c0c0c0; margin-right: 4px; }
+  button { display: flex; padding: 0; border: 0; background: none; color: #a8a8a8; cursor: pointer; }
+  button:hover { color: #fff; }
+  label { display: flex; align-items: center; gap: 5px; color: #f0f0f0; cursor: pointer; }
+  input { width: 16px; height: 16px; margin: 0; accent-color: #2f7cf6; }
 </style>
 </head>
 <body>
-  <div id="top">
-    <div class="title">Dials in this stack<span class="info" tabindex="0">i<span class="tip">Hold the dial to go to the next one, in this order. Click, double-click, turning and touch work as on the dial itself. Click a dial here for its settings.</span></span></div>
-    <div id="dials"></div>
-    <p class="muted hide" id="empty">No dials yet. Add two or more.</p>
-    <div class="row"><label for="kind">Add a dial</label><select id="kind"></select><button id="add">Add</button></div>
-  </div>
-  <iframe id="child" class="hide"></iframe>
+  <div class="row"><span>Content:</span><b id="count">0 action(s)</b><button id="open" title="Open"><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="currentColor"/><path d="M5 9h7.5M9.3 5.8L12.5 9l-3.2 3.2" fill="none" stroke="#2d2d2d" stroke-width="1.8"/></svg></button></div>
+  <div class="row low"><span></span><label><input type="checkbox" id="icon" checked>Show Dial Stack icon</label></div>
 <script>
-let ws, uuid, info = '{}', state = { kinds: [], children: [], current: '' };
-let kindsShown = '', openId = null, socket = null, sizer = null;
+let ws, uuid, info = '{}', actionId = '', state = null, stacks = null, editor = null;
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let actionId = '';
 const send = payload => ws && ws.readyState === 1 && ws.send(JSON.stringify({ event: 'sendToPlugin', action: actionId, context: uuid, payload }));
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, inInfo, actionInfo) {
@@ -54,104 +31,31 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, inInfo, acti
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
-    if (m.payload.child) { if (m.payload.child === openId && socket) socket.receive(m.payload.msg); return; }
-    if (m.payload.children) { state = m.payload; render(); }
+    if (m.payload.child) { tell('fromDial', m.payload.child, m.payload.msg); return; }
+    if (m.payload.stacks) stacks = m.payload.stacks;
+    if (m.payload.children) {
+      state = m.payload;
+      $('count').textContent = state.children.length + ' action(s)';
+      $('icon').checked = state.showIcon !== 'off';
+    }
+    tell('refresh');
   };
 }
+$('icon').addEventListener('change', e => send({ cmd: 'showIcon', value: e.target.checked ? 'on' : 'off' }));
 
-// Which app an App Volume is for, so two of them can be told apart.
-const detail = c => c.settings && c.settings.app ? ` <small>· ${esc(c.settings.app)}</small>` : '';
-
-function render() {
-  const list = state.children;
-  $('dials').innerHTML = list.map((c, i) => `<div class="dial${c.id === openId ? ' open' : ''}" data-id="${esc(c.id)}"><span class="name">${i + 1}. ${esc(c.name)}${detail(c)}</span>`
-    + (c.running ? '' : '<span class="off">not running</span>')
-    + `<button data-to="${i - 1}" title="Move up"${i ? '' : ' disabled'}>↑</button><button data-to="${i + 1}" title="Move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button>`
-    + '<button data-del="1" title="Take out of the stack">✕</button></div>').join('');
-  $('empty').classList.toggle('hide', list.length > 1);
-  // Every dial that can be added; one whose plugin is not installed (or not running) can't be chosen.
-  const kinds = JSON.stringify(state.kinds);
-  if (kinds !== kindsShown) {
-    kindsShown = kinds;
-    const was = $('kind').value;
-    $('kind').innerHTML = state.kinds.map(k => `<option value="${esc(k.action)}"${k.running ? '' : ' disabled'}>${esc(k.name)}${k.running ? '' : ' (plugin not running)'}</option>`).join('');
-    $('kind').value = state.kinds.some(k => k.action === was && k.running) ? was : (state.kinds.find(k => k.running) || {}).action || '';
-    $('add').disabled = !$('kind').value;
-  }
-  if (!list.some(c => c.id === openId)) open(state.current);
-}
-
-$('dials').addEventListener('click', e => {
-  const id = e.target.closest('.dial')?.dataset.id, b = e.target.closest('button');
-  if (!id) return;
-  if (!b) { if (id !== openId) open(id); }
-  else if (b.dataset.del) {
-    // A second click within three seconds: its settings go with it.
-    if (b.dataset.sure) send({ cmd: 'remove', id });
-    else { b.dataset.sure = '1'; b.textContent = '?'; b.title = 'Click again: its settings are removed too'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '✕'; }, 3000); }
-  }
-  else send({ cmd: 'move', id, to: Number(b.dataset.to) });
+// The window with the stack (stack.html) works through stackApi: only this page is connected to Stream Deck.
+function tell(what, ...args) { try { if (editor && !editor.closed && editor[what]) editor[what](...args); } catch { } }
+window.stackApi = {
+  state: () => state && { ...state, stacks },
+  info: () => info,
+  send,
+  raw: text => ws.send(text), // a dial's "open this website"
+};
+$('open').addEventListener('click', () => {
+  send({ cmd: 'place' }); // the plugin puts the window over Stream Deck's, also when it is open already
+  if (editor && !editor.closed) { editor.focus(); return; }
+  editor = window.open('stack.html', 'holdDialStack', 'width=934,height=820');
 });
-$('add').addEventListener('click', () => { openId = null; send({ cmd: 'add', action: $('kind').value }); });
-
-// ---------- the settings panel of one dial: that plugin's own pi.html, with this page as its Stream Deck ----------
-
-class ChildSocket {
-  static OPEN = 1;
-  readyState = 1;
-  constructor() { socket = this; setTimeout(() => this.onopen && this.onopen({})); }
-  receive(msg) { this.onmessage && this.onmessage({ data: JSON.stringify(msg) }); }
-  close() { this.readyState = 3; }
-  send(text) {
-    const m = JSON.parse(text), c = state.children.find(x => x.id === this.id);
-    if (['setSettings', 'sendToPlugin', 'getGlobalSettings', 'setGlobalSettings'].includes(m.event)) {
-      if (m.event === 'setSettings' && c) c.settings = m.payload;
-      send({ cmd: 'child', id: this.id, msg: { event: m.event, payload: m.payload } });
-    }
-    else if (m.event === 'getSettings' && c) this.receive({ event: 'didReceiveSettings', payload: { settings: c.settings } });
-    else if (m.event === 'openUrl') ws.send(text);
-  }
-}
-
-function open(id) {
-  openId = id || null; socket = null;
-  if (sizer) { sizer.disconnect(); sizer = null; }
-  document.querySelectorAll('.dial').forEach(d => d.classList.toggle('open', d.dataset.id === openId));
-  const c = state.children.find(x => x.id === openId), old = $('child');
-  // A new frame each time, so nothing of the previous dial's panel stays behind.
-  const frame = document.createElement('iframe');
-  frame.id = 'child'; frame.classList.toggle('hide', !c);
-  if (c) {
-    frame.addEventListener('load', () => start(frame, c.id));
-    frame.src = `bin/children/${c.plugin}/${c.pi}`;
-  }
-  old.replaceWith(frame);
-}
-
-function start(frame, id) {
-  const c = state.children.find(x => x.id === id);
-  if (id !== openId || !c) return;
-  const win = frame.contentWindow, doc = frame.contentDocument;
-  win.WebSocket = class extends ChildSocket { id = id; };
-  send({ cmd: 'open', id });
-  win.connectElgatoStreamDeckSocket('0', 'stack', 'registerPropertyInspector', info,
-    JSON.stringify({ action: c.action, controller: 'Encoder', context: 'stack', payload: { settings: c.settings, controller: 'Encoder' } }));
-  // Hold goes to the next dial here, so the dial's own Hold (and Spotify's Click + hold) can't be chosen.
-  const css = doc.createElement('style');
-  css.textContent = '#hold, #holdAction, #pressHold, #holdSceneRow, #pressHoldPlRow, #pressHoldPlBtn, #pressClickHoldPlRow, .inStackGone { display: none !important; } .inStack { color: #8a8a8a; }';
-  doc.head.append(css);
-  for (const key of ['hold', 'holdAction', 'pressHold']) {
-    const sel = doc.getElementById(key);
-    if (!sel || sel.tagName !== 'SELECT') continue;
-    const note = doc.createElement('span');
-    note.className = 'inStack'; note.textContent = 'Next dial in the stack';
-    sel.after(note);
-  }
-  doc.getElementById('pressClickHold')?.closest('.row').classList.add('inStackGone');
-  doc.documentElement.style.overflowY = 'hidden';
-  const fit = () => { frame.style.height = Math.max(120, doc.body.offsetHeight + 24) + 'px'; };
-  sizer = new ResizeObserver(fit); sizer.observe(doc.body); fit();
-}
 </script>
 </body>
 </html>

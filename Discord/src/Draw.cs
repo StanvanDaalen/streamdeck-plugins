@@ -144,17 +144,20 @@ internal static partial class Program
     private const int HeaderBottom = 34;
 
     /// <summary>Where each picture sits on the 200x100 screen, below the header: up to 3 people large with their names, 4 or 5 on
-    /// one row (the selected one named), 6 to 10 on two rows (the 10th place says "+N" when more are in the call).</summary>
-    private static (List<Rectangle> Boxes, int Rows, bool Names) CallLayout(int people)
+    /// one row (the selected one named), 6 to 10 on two rows (the 10th place says "+N" when more are in the call). Everything,
+    /// names and selection mark included, stays clear of the color ring: in Panel size that runs 8 pixels higher.</summary>
+    private static (List<Rectangle> Boxes, int Rows, bool Names) CallLayout(int people, bool panel)
     {
         int slots = Math.Min(people, 10);
         bool names = slots <= 3;
         int rows = slots <= 5 ? 1 : 2, perRow = Math.Max(1, (slots + rows - 1) / rows);
-        int gap = names ? 22 : rows == 1 ? 9 : 7;
-        int size = names ? 38 : Math.Min(rows == 1 ? 38 : 27, (176 - (perRow - 1) * gap) / perRow);
-        int nameHeight = rows == 1 ? 14 : 0;
-        int block = rows * size + (rows - 1) * 6 + nameHeight;
-        int y0 = HeaderBottom + (96 - HeaderBottom - block) / 2;
+        int bottom = panel ? 88 : 96, largest = rows == 1 ? (panel ? 33 : 38) : panel ? 22 : 25;
+        int gap = names ? 60 - largest : rows == 1 ? 9 : 7;
+        int size = names ? largest : Math.Min(largest, ((panel ? 166 : 176) - (perRow - 1) * gap) / perRow);
+        // Below the pictures: the name with the selection mark under it, or only the mark.
+        int below = rows == 1 ? 20 : 5;
+        int block = rows * size + (rows - 1) * 6 + below;
+        int y0 = HeaderBottom + Math.Max(0, (bottom - HeaderBottom - block) / 2);
         var boxes = new List<Rectangle>();
         for (int i = 0; i < slots; i++)
         {
@@ -166,10 +169,10 @@ internal static partial class Program
     }
 
     /// <summary>The person whose picture is at this spot of the screen, if any.</summary>
-    private static string? HitPerson(int x, int y)
+    private static string? HitPerson(Ctx c, int x, int y)
     {
         var order = CallOrder();
-        var boxes = CallLayout(order.Count).Boxes;
+        var boxes = CallLayout(order.Count, PanelSize(c)).Boxes;
         for (int i = 0; i < boxes.Count; i++)
         {
             if (order.Count > 10 && i == 9) return null; // "+N"
@@ -181,14 +184,14 @@ internal static partial class Program
     }
 
     /// <summary>Everyone in the call: a header with the server's logo, the call's name and how many are in it, over a faint blur of
-    /// that logo; below, everyone side by side (you first) with a glowing ring around who talks, Discord's mute and deafen marks,
+    /// that logo; below, everyone side by side (you first) with a solid ring around who talks, Discord's mute and deafen marks,
     /// and the selected person named or marked.</summary>
     private static string CallCanvas(Ctx c, string? overlay)
     {
         var order = CallOrder();
         var me = DiscordRpc.UserId;
         var selected = Selected(c);
-        var (boxes, rows, names) = CallLayout(order.Count);
+        var (boxes, rows, names) = CallLayout(order.Count, PanelSize(c));
         int extra = order.Count > 10 ? order.Count - 9 : 0;
         var ring = ColorTranslator.FromHtml(TalkColor(c));
         var logo = DiscordRpc.GuildId is { } guild ? ServerLogos.Get(guild, DiscordRpc.GuildIcon) : null;
@@ -256,13 +259,6 @@ internal static partial class Program
                 bool mutedByMe = !isMe && m?.Muted == true;
                 bool talking = (DiscordRpc.Speaking(id) || id == _previewTalker) && !mutedByMe;
 
-                if (talking)
-                    for (int k = 3; k >= 1; k--)
-                    {
-                        // A soft glow first, the crisp ring comes after the picture.
-                        using var glow = new Pen(Color.FromArgb(28 * (4 - k), ring), 2.5f + k * 2.2f);
-                        g.DrawEllipse(glow, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
-                    }
                 DrawAvatar(g, id, avatar, name, box);
                 if (mutedByMe)
                 {
@@ -272,8 +268,11 @@ internal static partial class Program
                 }
                 if (talking)
                 {
-                    using var pen = new Pen(ring, 2.5f);
-                    g.DrawEllipse(pen, box.X - 2.5f, box.Y - 2.5f, size + 5, size + 5);
+                    // Like Discord: one solid line, no glow, with a thin dark gap between it and the picture.
+                    using var gap = new Pen(Color.FromArgb(0x14, 0x14, 0x14), 1.5f);
+                    g.DrawEllipse(gap, box.X - 0.25f, box.Y - 0.25f, size + 0.5f, size + 0.5f);
+                    using var pen = new Pen(ring, 2);
+                    g.DrawEllipse(pen, box.X - 2, box.Y - 2, size + 4, size + 4);
                 }
                 // Discord's marks bottom right: deafened (headphones), muted (microphone) or muted by you (speaker).
                 // Like Discord: muted by you (a grey microphone with a small "blocked" sign) comes first, then deafened, then muted, in red.
@@ -287,17 +286,17 @@ internal static partial class Program
                     using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
                     using var nameBrush = new SolidBrush(isSelected ? Color.White : Color.FromArgb(0x9A, 0x9A, 0x9A));
                     using var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                    float width = names ? size + 20 : size + 16;
-                    g.DrawString(isMe ? "You" : CleanName(name), nameFont, nameBrush, new RectangleF(box.X + size / 2f - width / 2, box.Bottom + 3, width, 14), fmt);
+                    float width = names ? 58 : size + 16;
+                    g.DrawString(isMe ? "You" : CleanName(name), nameFont, nameBrush, new RectangleF(box.X + size / 2f - width / 2, box.Bottom + 2, width, 16), fmt);
                     if (isSelected && names)
                     {
-                        using var pill = Pill(box.X + size * 0.3f, box.Bottom + 16.5f, size * 0.4f, 2.5f);
+                        using var pill = Pill(box.X + size * 0.3f, box.Bottom + 17.5f, size * 0.4f, 2);
                         g.FillPath(Brushes.White, pill);
                     }
                 }
                 else if (isSelected)
                 {
-                    using var pill = Pill(box.X + size * 0.28f, box.Bottom + 2.5f, size * 0.44f, 3);
+                    using var pill = Pill(box.X + size * 0.28f, box.Bottom + 3, size * 0.44f, 2);
                     g.FillPath(Brushes.White, pill);
                 }
             }

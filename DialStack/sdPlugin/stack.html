@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Hold Dial Stack</title>
+<style>
+  /* Made to look like an opened Dial Stack in Stream Deck: the stack, the settings below it, the actions at the right. */
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; user-select: none; overflow: hidden; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: #5c5c5c; border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  #left { flex: 1 1 572px; min-width: 0; display: flex; flex-direction: column; }
+  #right { flex: 0 1 360px; min-width: 240px; display: flex; flex-direction: column; border-left: 2px solid #1f1f1f; }
+  .hide { display: none !important; }
+
+  #back { display: flex; align-items: center; gap: 5px; height: 25px; margin: 34px 0 34px 56px; padding: 0; border: 0; background: none; color: #f0f0f0; font: 700 17px "Segoe UI", sans-serif; cursor: pointer; align-self: flex-start; }
+  #stack { flex: 1 1 408px; min-height: 120px; margin: 0 56px 8px; background: #282828; overflow-y: auto; position: relative; }
+  .item { display: flex; align-items: center; height: 40px; box-sizing: border-box; padding: 2px 22px 2px 3px; cursor: pointer; position: relative; }
+  .item.on { background: #007aff; color: #fff; }
+  .item .round { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .item .round img { width: 24px; height: 24px; object-fit: contain; }
+  .item .text { flex: 1; min-width: 0; align-self: flex-start; margin: 3px 0 0 6px; color: #f0f0f0; }
+  .item .text div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 15px; }
+  .item .text div + div { color: #a8a8a8; font-size: 11px; }
+  .item.on .text div + div { color: #dcebff; }
+  .item .grip { flex: none; width: 12px; height: 7px; border-top: 1px solid #b8b8b8; border-bottom: 1px solid #b8b8b8; position: relative; }
+  .item .grip::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; border-top: 1px solid #b8b8b8; }
+  .item.drag { opacity: .35; }
+  .item.before::before, .item.after::before { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: #007aff; z-index: 1; }
+  .item.on.before::before, .item.on.after::before { background: #fff; }
+  .item.before::before { top: 0; }
+  .item.after::before { bottom: 0; }
+  #drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9a9a9a; pointer-events: none; }
+  #stack.target { outline: 1px solid #007aff; }
+
+  #settings { flex: 0 1 310px; min-height: 180px; display: flex; flex-direction: column; border-top: 2px solid #1f1f1f; padding: 0 39px 10px; }
+  #head { flex: none; display: flex; align-items: center; height: 50px; border-bottom: 1px solid #454545; }
+  #head b { color: #f0f0f0; margin-right: 10px; }
+  #head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #trash { display: flex; align-items: center; gap: 5px; padding: 2px; border: 0; background: none; color: #a0a0a0; font: 11px "Segoe UI", sans-serif; cursor: pointer; }
+  #trash:hover { color: #fff; }
+  #trash.sure { color: #ff8a80; }
+  #body { flex: 1; min-height: 0; display: flex; padding-top: 14px; }
+  #side { flex: 0 0 116px; }
+  #screen { height: 52px; border: 2px solid #4a4a4a; border-radius: 6px; background: #1a1a1a; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  #screen img { width: 24px; height: 24px; object-fit: contain; }
+  .trigger { display: flex; align-items: center; gap: 6px; min-height: 30px; padding-left: 4px; color: #9a9a9a; line-height: 14px; }
+  .trigger svg { flex: none; width: 18px; height: 18px; fill: none; stroke: #b0b0b0; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #panel { flex: 1; min-width: 0; overflow-y: auto; }
+  #panel iframe { display: block; width: 100%; height: 300px; border: 0; }
+  .row { display: flex; align-items: center; height: 36px; }
+  .row.low { height: 26px; }
+  .row > span:first-child { flex: 0 0 93px; text-align: right; margin-right: 10px; color: #9a9a9a; }
+  label { display: flex; align-items: center; gap: 5px; color: #f0f0f0; cursor: pointer; }
+  input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #2f7cf6; }
+
+  #find { flex: none; height: 25px; margin: 14px 12px 14px 16px; padding: 0 8px 0 28px; border: 0; border-radius: 3px; outline: none; color: #d8d8d8; font: inherit;
+    background: #3d3d3d url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="%239a9a9a" stroke-width="1.3"><circle cx="6" cy="6" r="4"/><path d="M9 9l3.5 3.5"/></svg>') 9px 5px / 14px no-repeat; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; }
+  .cat { display: flex; align-items: center; height: 50px; box-sizing: border-box; border-top: 2px solid #232323; background: #2b2b2b; color: #f0f0f0; font-weight: 600; cursor: pointer; }
+  .cat .chev { flex: none; width: 7px; height: 7px; margin: 0 16px 0 18px; border-right: 1.3px solid #c0c0c0; border-bottom: 1.3px solid #c0c0c0; transform: rotate(45deg) translate(-2px, -2px); }
+  .cat.shut .chev { transform: rotate(-45deg); }
+  .cat img, .cat .noicon { flex: none; width: 24px; height: 24px; margin-right: 9px; object-fit: contain; }
+  .cat small { font-weight: 400; color: #8a8a8a; margin-left: 8px; }
+  .act { display: flex; align-items: center; min-height: 40px; box-sizing: border-box; padding: 4px 12px 4px 46px; background: #212121; color: #a8a8a8; cursor: grab; }
+  .act:hover { background: #333; color: #f0f0f0; }
+  .act img { flex: none; width: 18px; height: 18px; margin-right: 12px; object-fit: contain; opacity: .75; }
+  .act.off { cursor: default; opacity: .45; }
+  .act .two { min-width: 0; }
+  .act .two div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act .two div + div, .note { color: #7c7c7c; font-size: 11px; }
+  /* Only when the window could not be made as large as Stream Deck's. */
+  @media (max-width: 720px) {
+    #right { flex-basis: 210px; min-width: 0; }
+    #back { margin: 16px 0 14px 14px; }
+    #stack { margin: 0 14px 8px; }
+    #settings { padding: 0 14px 8px; }
+    #side { display: none; }
+  }
+  .note { background: #212121; padding: 8px 16px 12px 46px; line-height: 1.45; }
+</style>
+</head>
+<body>
+  <div id="left">
+    <button id="back" title="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12.5 11.5H5V2.5M1.8 5.4L5 2.2l3.2 3.2"/></svg>Hold Dial Stack</button>
+    <div id="stack"></div>
+    <div id="settings">
+      <div id="head"><b id="hCat"></b><span id="hName"></span><button id="trash"><i></i><svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="currentColor" stroke-width="1.1"><path d="M.5 3h13M4.5 3V1h5v2M2 3l.8 12h8.4L12 3M5.2 5.5l.3 7M8.8 5.5l-.3 7M7 5.5v7"/></svg></button></div>
+      <div id="body">
+        <div id="side"><div id="screen"></div><div id="triggers"></div></div>
+        <div id="panel">
+          <div id="own">
+            <div class="row"><span>Content:</span><b id="count" style="font-weight:400;color:#c0c0c0"></b></div>
+            <div class="row low"><span></span><label><input type="checkbox" id="icon">Show Dial Stack icon</label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="right">
+    <input id="find" type="search" placeholder="Search" spellcheck="false">
+    <div id="list"></div>
+  </div>
+<script>
+const api = window.opener && window.opener.stackApi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const send = p => api.send(p);
+let state = null, selected = null, drag = null, known = null, drawn = '', socket = null, sizer = null;
+const shut = new Set(['native']); // closed categories
+const kind = action => state.kinds.find(k => k.action === action) || {};
+const img = src => src ? `<img src="${esc(src)}" draggable="false">` : '';
+
+// ---------- the stack ----------
+
+function render() {
+  const now = api && api.state();
+  if (!now) return;
+  state = now;
+  // A dial that was just added is selected, as in Stream Deck.
+  const ids = state.children.map(c => c.id), added = known && ids.find(i => !known.includes(i));
+  known = ids;
+  if (added) select(added);
+  else if (selected && !ids.includes(selected)) select(null);
+  if (!drag) {
+    $('stack').innerHTML = state.children.map(c => {
+      const k = kind(c.action), sub = !c.running ? 'Plugin not running' : c.settings && c.settings.app ? c.settings.app : '';
+      return `<div class="item${c.id === selected ? ' on' : ''}" draggable="true" data-id="${esc(c.id)}"><span class="round">${img(k.dialIcon || k.icon)}</span>`
+        + `<span class="text"><div>${esc(k.category)}: ${esc(k.label)}</div>${sub ? `<div>${esc(sub)}</div>` : ''}</span><span class="grip"></span></div>`;
+    }).join('') + (state.children.length ? '' : '<div id="drop">Drag an action from the right and drop it here.</div>');
+  }
+  head();
+  list();
+}
+
+const ICONS = {
+  rotate: '<circle cx="8" cy="10" r="4"/><path d="M8 10l-1.5-2M2.5 10a5.5 5.5 0 0 1 11 0M15 8.5v4M13 10.5h4"/>',
+  push: '<circle cx="8" cy="5" r="3.5"/><path d="M6.5 13V5.5a1.5 1.5 0 0 1 3 0V10l3.5 1v3.5l-1.5 2.5H8L4.5 12.5z"/>',
+  touch: '<rect x="1.5" y="2" width="12" height="6" rx="1"/><path d="M8.5 13.5V7.5a1.3 1.3 0 0 1 2.6 0v3l3.4 1v3L13 17h-3.5l-3-3.5z"/>',
+  longTouch: '<rect x="5" y="2" width="12" height="6" rx="1"/><circle cx="4" cy="11" r="3"/><path d="M4 9.5V11h1.2M9.5 13.5V7.5a1.3 1.3 0 0 1 2.6 0v3l3.4 1v3L14 17h-3.5l-2-2.5"/>',
+};
+const HEAD = { rotate: 'Rotate', push: 'Push', touch: 'Touch', longTouch: 'LongTouch' };
+
+function head() {
+  const c = state.children.find(x => x.id === selected), k = c && kind(c.action);
+  $('hCat').textContent = (c ? k.category : 'Hold Dial Stack') + ':';
+  $('hName').textContent = c ? k.label : 'Hold Dial Stack';
+  $('trash').classList.toggle('hide', !c);
+  $('screen').innerHTML = img(c ? k.icon : 'images/action@2x.png');
+  const own = c ? c.triggers || {} : {}, base = c ? k.triggers || {} : { Push: 'Hold: switch to next action' };
+  $('triggers').innerHTML = Object.keys(ICONS).map(t => [t, own[t] || base[HEAD[t]]]).filter(t => t[1])
+    .map(([t, text]) => `<div class="trigger"><svg viewBox="0 0 18 18">${ICONS[t]}</svg><span>${esc(text)}</span></div>`).join('');
+  $('own').classList.toggle('hide', !!c);
+  $('count').textContent = state.children.length + ' action(s)';
+  $('icon').checked = state.showIcon !== 'off';
+}
+$('icon').addEventListener('change', e => send({ cmd: 'showIcon', value: e.target.checked ? 'on' : 'off' }));
+
+$('stack').addEventListener('click', e => { const i = e.target.closest('.item'); select(i ? i.dataset.id : null); render(); });
+let sure = 0;
+const calm = () => { clearTimeout(sure); sure = 0; $('trash').classList.remove('sure'); $('trash').firstChild.textContent = ''; };
+function remove() {
+  if (!selected) return;
+  // Unlike in Stream Deck there is no undo, so it takes a second click.
+  if (sure) { calm(); send({ cmd: 'remove', id: selected }); return; }
+  $('trash').classList.add('sure'); $('trash').firstChild.textContent = 'Click again to remove';
+  sure = setTimeout(calm, 3000);
+}
+$('trash').addEventListener('click', remove);
+document.addEventListener('keydown', e => { if (e.key === 'Delete' && e.target.tagName !== 'INPUT') remove(); });
+$('back').addEventListener('click', () => window.close());
+
+// ---------- the actions at the right ----------
+
+function list() {
+  const find = $('find').value.trim().toLowerCase();
+  const key = JSON.stringify([state.kinds, state.stacks, find, [...shut]]);
+  if (key === drawn || drag) return;
+  drawn = key;
+  const cats = new Map();
+  for (const k of state.kinds) {
+    if (find && !(k.category + ' ' + k.label + ' ' + k.name).toLowerCase().includes(find)) continue;
+    if (!cats.has(k.category)) cats.set(k.category, []);
+    cats.get(k.category).push(k);
+  }
+  const cat = (id, title, icon, body, note = '') => `<div class="cat${shut.has(id) && !find ? ' shut' : ''}" data-cat="${esc(id)}"><span class="chev"></span>${img(icon) || '<span class="noicon"></span>'}${esc(title)}${note}</div>` + (shut.has(id) && !find ? '' : body);
+  let html = [...cats].map(([name, kinds]) => cat(name, name, kinds[0].categoryIcon, kinds.map(k =>
+    `<div class="act${k.running ? '' : ' off'}" draggable="${!!k.running}" data-action="${esc(k.action)}">${img(k.icon)}<span class="two"><div>${esc(k.label)}</div>${k.running ? '' : '<div>Plugin not running</div>'}</span></div>`).join(''))).join('');
+  if (!find) {
+    const found = state.stacks || [];
+    html += cat('native', 'Copy from a Dial Stack', 'images/category@2x.png', found.map(f => {
+      const ok = f.dials.filter(d => d.known).length;
+      return `<div class="act${ok ? '' : ' off'}" draggable="${!!ok}" data-take="${esc(f.key)}"><span class="two"><div>${f.dials.map(d => esc(d.name)).join(' + ')}</div><div>${esc(f.where)}${ok < f.dials.length ? ` · only ${ok} of ${f.dials.length}` : ''}</div></span></div>`;
+    }).join('') + '<div class="note">The dials of a normal Dial Stack, with their settings. The original stays as it is.</div>', found.length ? `<small>${found.length}</small>` : '');
+  }
+  const top = $('list').scrollTop;
+  $('list').innerHTML = html;
+  $('list').scrollTop = top;
+}
+$('find').addEventListener('input', () => state && list());
+$('list').addEventListener('click', e => {
+  const c = e.target.closest('.cat');
+  if (!c) return;
+  shut.has(c.dataset.cat) ? shut.delete(c.dataset.cat) : shut.add(c.dataset.cat);
+  list();
+});
+const add = (d, at) => d.take ? send({ cmd: 'import', key: d.take, at }) : send({ cmd: 'add', action: d.action, at });
+$('list').addEventListener('dblclick', e => { const a = e.target.closest('.act:not(.off)'); if (a) add(a.dataset); });
+
+// ---------- dragging ----------
+
+// Where a drop would land: above or below the row under the pointer, or at the end.
+function place(e) {
+  const rows = [...$('stack').querySelectorAll('.item')];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i].getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) return { at: i, row: rows[i], cls: 'before' };
+  }
+  return { at: rows.length, row: rows[rows.length - 1], cls: 'after' };
+}
+const clear = () => { $('stack').classList.remove('target'); document.querySelectorAll('.before, .after').forEach(t => t.classList.remove('before', 'after')); };
+document.addEventListener('dragstart', e => {
+  const t = e.target.closest && e.target.closest('.item, .act');
+  if (!t) return;
+  drag = { ...t.dataset };
+  t.classList.add('drag');
+  e.dataTransfer.effectAllowed = drag.id ? 'move' : 'copy';
+  e.dataTransfer.setData('text/plain', '');
+});
+document.addEventListener('dragend', () => { drag = null; clear(); document.querySelectorAll('.drag').forEach(t => t.classList.remove('drag')); render(); });
+$('stack').addEventListener('dragover', e => {
+  if (!drag) return;
+  e.preventDefault(); clear();
+  if (!drag.id) $('stack').classList.add('target');
+  const p = place(e);
+  if (p.row) p.row.classList.add(p.cls);
+});
+$('stack').addEventListener('dragleave', e => { if (!$('stack').contains(e.relatedTarget)) clear(); });
+$('stack').addEventListener('drop', e => {
+  if (!drag) return;
+  e.preventDefault();
+  const { at } = place(e);
+  if (!drag.id) { add(drag, at); return; }
+  const from = state.children.findIndex(c => c.id === drag.id), to = at > from ? at - 1 : at;
+  if (from >= 0 && to !== from) send({ cmd: 'move', id: drag.id, to });
+});
+
+// ---------- the settings of the selected dial: that plugin's own pi.html, with this page as its Stream Deck ----------
+
+class DialSocket {
+  static OPEN = 1;
+  readyState = 1;
+  constructor() { socket = this; setTimeout(() => this.onopen && this.onopen({})); }
+  receive(msg) { this.onmessage && this.onmessage({ data: JSON.stringify(msg) }); }
+  close() { this.readyState = 3; }
+  send(text) {
+    const m = JSON.parse(text), c = state.children.find(x => x.id === this.id);
+    if (['setSettings', 'sendToPlugin', 'getGlobalSettings', 'setGlobalSettings'].includes(m.event)) {
+      if (m.event === 'setSettings' && c) c.settings = m.payload;
+      send({ cmd: 'child', id: this.id, msg: { event: m.event, payload: m.payload } });
+    }
+    else if (m.event === 'getSettings' && c) this.receive({ event: 'didReceiveSettings', payload: { settings: c.settings } });
+    else if (m.event === 'openUrl') api.raw(text);
+  }
+}
+
+function select(id) {
+  if (id === selected) return;
+  selected = id; socket = null; calm();
+  if (sizer) { sizer.disconnect(); sizer = null; }
+  // A new frame each time, so nothing of the previous dial's settings stays behind.
+  document.querySelector('#panel iframe')?.remove();
+  const c = state.children.find(x => x.id === id);
+  if (!c) { send({ cmd: 'close' }); return; }
+  const frame = document.createElement('iframe');
+  frame.addEventListener('load', () => start(frame, id));
+  frame.src = `bin/children/${c.plugin}/${c.pi}`;
+  $('panel').append(frame);
+}
+
+function start(frame, id) {
+  const c = state.children.find(x => x.id === id);
+  if (id !== selected || !c) return;
+  const win = frame.contentWindow, doc = frame.contentDocument;
+  win.WebSocket = class extends DialSocket { id = id; };
+  send({ cmd: 'open', id });
+  win.connectElgatoStreamDeckSocket('0', 'stack', 'registerPropertyInspector', api.info(),
+    JSON.stringify({ action: c.action, controller: 'Encoder', context: 'stack', payload: { settings: c.settings, controller: 'Encoder' } }));
+  // Hold goes to the next dial here, so the dial's own Hold (and Spotify's Click + hold) can't be chosen.
+  const css = doc.createElement('style');
+  css.textContent = '#hold, #holdAction, #pressHold, #holdSceneRow, #pressHoldPlRow, #pressHoldPlBtn, #pressClickHoldPlRow, .inStackGone { display: none !important; } .inStack { color: #8a8a8a; }';
+  doc.head.append(css);
+  for (const key of ['hold', 'holdAction', 'pressHold']) {
+    const sel = doc.getElementById(key);
+    if (!sel || sel.tagName !== 'SELECT') continue;
+    const note = doc.createElement('span');
+    note.className = 'inStack'; note.textContent = 'Switch to next action';
+    sel.after(note);
+  }
+  doc.getElementById('pressClickHold')?.closest('.row').classList.add('inStackGone');
+  doc.documentElement.style.overflowY = 'hidden';
+  const fit = () => { frame.style.height = Math.max(120, doc.body.offsetHeight + 24) + 'px'; };
+  sizer = new ResizeObserver(fit); sizer.observe(doc.body); fit();
+}
+
+// Called by the settings page in Stream Deck.
+window.refresh = render;
+window.fromDial = (id, msg) => { if (id === selected && socket) socket.receive(msg); };
+// Back from Stream Deck, where a Dial Stack may have been made or changed.
+window.addEventListener('focus', () => api && send({ cmd: 'stacks' }));
+window.addEventListener('beforeunload', () => { try { send({ cmd: 'close' }); } catch { } });
+// Without the settings page (another key or dial was selected) nothing can be changed here any more.
+setInterval(() => { try { if (window.opener && !window.opener.closed && window.opener.stackApi === api) return; } catch { } window.close(); }, 1000);
+if (api) { render(); send({ cmd: 'stacks' }); }
+</script>
+</body>
+</html>

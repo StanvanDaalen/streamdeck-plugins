@@ -362,7 +362,7 @@ function apply(p) {
         ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);
   $('helpLook').innerHTML = everyone
     ? rows([['Look editor', 'All look options in a window, with a preview of the dial; Apply puts them on the dial'],
-        ['Ring', 'Glows around who is talking, in the speaking color'], ['Red mark', 'Muted or deafened (speaker: muted by you)'],
+        ['Ring', 'Around who is talking, in the speaking color'], ['Red mark', 'Muted or deafened (speaker: muted by you)'],
         ['Dark picture', 'Someone you muted for yourself'], ['Dashed seat', 'Your place: you are not in that call yet, tap to join']])
     : rows([['Name', 'Lights up in the speaking color while they talk']]);
   if (window.lookWindow && !window.lookWindow.closed && window.lookWindow.refresh) window.lookWindow.refresh();

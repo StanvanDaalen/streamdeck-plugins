@@ -110,5 +110,39 @@ internal static partial class Program
         return 0;
     }
 
+    /// <summary>"--callsheet out.png": a call with 2 to 12 made-up people, Panel on the left and Full on the right, with someone talking.</summary>
+    private static int CallSheet(string path)
+    {
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        void Put(string name, object value) => typeof(DiscordRpc).GetProperty(name, any)!.SetValue(null, value);
+        var members = (System.Collections.Concurrent.ConcurrentDictionary<string, DiscordMember>)typeof(DiscordRpc).GetField("MembersById", any)!.GetValue(null)!;
+        Put("UserId", "p0"); Put("UserName", "You"); Put("ChannelName", "Het Grote Wiet Schuurtje");
+        var names = new[] { "You", "Jeremy", "Gijs", "Bo", "Lisa", "Tom", "Kai", "Noor", "Daan", "Sam", "Mo", "Puk" };
+        var counts = new[] { 1, 2, 3, 4, 5, 8, 12 };
+        const int k = 3;
+        using var sheet = new Bitmap(2 * (200 * k + 10), counts.Length * (100 * k + 10));
+        using var sg = Graphics.FromImage(sheet);
+        sg.Clear(Color.FromArgb(0x30, 0x30, 0x30));
+        sg.InterpolationMode = InterpolationMode.NearestNeighbor;
+        sg.PixelOffsetMode = PixelOffsetMode.Half;
+        for (int row = 0; row < counts.Length; row++)
+        {
+            members.Clear();
+            for (int i = 1; i < counts[row]; i++) members["p" + i] = new DiscordMember("p" + i, names[i], null, 100, false, i == 2, false);
+            _previewTalker = counts[row] > 1 ? "p1" : "p0";
+            for (int col = 0; col < 2; col++)
+            {
+                var c = new Ctx { Id = "x", Action = "x", Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["size"] = col == 0 ? "panel" : "full", ["sizeAt"] = "9999999999999" } };
+                if (counts[row] > 5) ChosenPerson["x"] = CallOrder()[7];
+                var url = CallCanvas(c, null);
+                using var dial = new Bitmap(new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])));
+                sg.DrawImage(dial, col * (200 * k + 10), row * (100 * k + 10), 200 * k, 100 * k);
+            }
+        }
+        _previewTalker = null;
+        sheet.Save(path, ImageFormat.Png);
+        return 0;
+    }
+
     [ThreadStatic] private static Graphics? _g;
 }

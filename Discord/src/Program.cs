@@ -52,6 +52,7 @@ internal static partial class Program
         if (Arg("--preview") is { } preview) return Preview(preview);
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
+        if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);
         Store.ResetLog();
         GameVolume.WindowPlacement.Logger = Store.Log;
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var reg = Arg("-registerEvent");

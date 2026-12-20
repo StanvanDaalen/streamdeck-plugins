@@ -21,11 +21,19 @@ internal static class Program
         return 0;
     }
 
-    /// <summary>Two dials behind each other, in white like the other plugins' icons.</summary>
+    /// <summary>A dial with more behind it, in white like the other plugins' icons.</summary>
     private static void WriteAssets(string dir)
     {
         const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><g fill=\"none\" stroke=\"#ffffff\" stroke-width=\"2\" stroke-linecap=\"round\">"
-            + "<circle cx=\"9\" cy=\"15\" r=\"6\"/><path d=\"M9 15V11.5\"/><path d=\"M10.2 5.2A6 6 0 1 1 18.8 13.8\"/></g></svg>";
+            + "<circle cx=\"8\" cy=\"12\" r=\"6\"/><path d=\"M8 12L5.4 9.4\"/><path d=\"M15.5 6.2A6.8 6.8 0 0 1 15.5 17.8\"/><path d=\"M19.5 6.2A6.8 6.8 0 0 1 19.5 17.8\"/></g></svg>";
+        // The picture in the round dial of Stream Deck's window: smaller, so it stays inside the circle.
+        foreach (var (suffix, size) in new[] { ("", 72), ("@2x", 144) })
+        {
+            using var small = Svg.SvgDocument.FromSvg<Svg.SvgDocument>(svg).Draw(size * 5 / 8, size * 5 / 8);
+            using var dial = new System.Drawing.Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = System.Drawing.Graphics.FromImage(dial)) g.DrawImage(small, (size - small.Width) / 2, (size - small.Height) / 2, small.Width, small.Height);
+            dial.Save(Path.Combine(dir, "dial" + suffix + ".png"), ImageFormat.Png);
+        }
         foreach (var (name, size) in new[] { ("plugin", 128), ("category", 28), ("action", 20) })
             foreach (var (suffix, scale) in new[] { ("", 1), ("@2x", 2) })
             {
@@ -68,6 +76,8 @@ internal sealed class Child
     public JsonObject Settings = new();
     public string? Layout;
     public JsonObject Items = new();
+    /// <summary>What turning, pressing and touching do now, when the dial told so.</summary>
+    public JsonObject? Triggers;
 }
 
 internal sealed class Stack
@@ -243,7 +253,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 StartLayout(child, layout);
                 if (!shown) return;
                 await SetLayout(s, child.Layout!);
-                if (child.Items.Count > 0) await SendAsync("setFeedback", s.Context, (JsonObject)child.Items.DeepClone());
+                await SendAsync("setFeedback", s.Context, Drawn(s, child));
                 break;
             case "setImage":
                 // A dial's image is the "icon" of its layout.
@@ -269,6 +279,12 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "sendToPropertyInspector":
             case "didReceiveGlobalSettings":
                 await ToChildPi(s, child, (JsonObject)m.DeepClone());
+                break;
+            case "setTriggerDescription":
+                if (payload == null) return;
+                // Stream Deck's names: rotate, push, touch, longTouch. An empty one means the text of the manifest.
+                child.Triggers = (JsonObject)payload.DeepClone();
+                await SendPi();
                 break;
             case "showAlert":
             case "showOk":
@@ -400,12 +416,23 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private Task SetLayout(Stack s, string layout) => SendAsync("setFeedbackLayout", s.Context, new JsonObject { ["layout"] = layout });
 
+    /// <summary>Everything on the screen of a dial, with the small stack icon over it when there is more than one.</summary>
+    private static JsonObject Drawn(Stack s, Child c)
+    {
+        var items = (JsonObject)c.Items.DeepClone();
+        if (!c.Layout!.StartsWith('$')) items["stackIcon"] = StackIcon(s);
+        return items;
+    }
+
+    private static JsonObject StackIcon(Stack s) =>
+        new() { ["enabled"] = s.Children.Count > 1 && !(s.Settings["showIcon"] is JsonValue v && v.TryGetValue<string>(out var on) && on == "off") };
+
     private async Task Show(Stack s)
     {
         if (s.Active is { Layout: { } layout } c)
         {
             await SetLayout(s, layout);
-            if (c.Items.Count > 0) await SendAsync("setFeedback", s.Context, (JsonObject)c.Items.DeepClone());
+            await SendAsync("setFeedback", s.Context, Drawn(s, c));
             return;
         }
         await SetLayout(s, "layouts/stack.json");
@@ -413,13 +440,16 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             ["title"] = s.Active?.Kind.Name ?? "Dial Stack",
             ["second"] = s.Active == null ? "Add dials in the settings" : _plugins.ContainsKey(s.Active.Kind.Plugin) ? "" : "Plugin not running",
+            ["stackIcon"] = StackIcon(s),
         });
     }
 
     // ---------- settings: {"current": 0, "children": [{"id", "action", "settings"}]} ----------
 
+    private static Kind? KindOf(string? action) => Kinds.FirstOrDefault(k => k.Action == action);
+
     private static Child? Make(Stack s, string? id, string? action, JsonObject? settings) =>
-        Kinds.FirstOrDefault(k => k.Action == action) is not { } kind || string.IsNullOrEmpty(id) ? null
+        KindOf(action) is not { } kind || string.IsNullOrEmpty(id) ? null
             : new Child { Id = id, Kind = kind, Context = StackLink.Prefix + s.Context + ":" + id, Settings = settings?.DeepClone() as JsonObject ?? new() };
 
     private static void Load(Stack s, JsonObject? settings)
@@ -459,10 +489,42 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             case "add":
                 if (Make(s, Guid.NewGuid().ToString("N")[..8], (string?)p["action"], null) is not { } added) break;
-                s.Children.Add(added);
+                int place = Math.Clamp((int?)p["at"] ?? s.Children.Count, 0, s.Children.Count);
+                s.Children.Insert(place, added);
                 Appear(s, added);
-                await Select(s, s.Children.Count - 1);
+                await Select(s, place);
                 return;
+            case "stacks":
+                await SendAsync("sendToPropertyInspector", s.Context, new JsonObject { ["stacks"] = new JsonArray(NativeStacks.Read().Select(n => (JsonNode)new JsonObject
+                {
+                    ["key"] = n.Key, ["where"] = n.Where,
+                    ["dials"] = new JsonArray(n.Dials.Select(d => (JsonNode)new JsonObject { ["name"] = KindOf(d.Action)?.Name ?? d.Name, ["action"] = d.Action, ["known"] = KindOf(d.Action) != null }).ToArray()),
+                }).ToArray()) });
+                return;
+            case "import":
+                if (NativeStacks.Read().FirstOrDefault(n => n.Key == (string?)p["key"]) is not { } source) break;
+                int first = Math.Clamp((int?)p["at"] ?? s.Children.Count, 0, s.Children.Count), next = first;
+                foreach (var d in source.Dials)
+                {
+                    var copy = (JsonObject)d.Settings.DeepClone();
+                    copy.Remove("dialId"); // it becomes a dial of its own, the original stays as it is
+                    if (Make(s, Guid.NewGuid().ToString("N")[..8], d.Action, copy) is not { } c) continue;
+                    s.Children.Insert(next++, c);
+                    Appear(s, c);
+                }
+                if (next > first) { await Select(s, first); return; }
+                break;
+            case "place":
+                StackWindow.Place();
+                return;
+            case "close":
+                OpenChildPi(s, null);
+                return;
+            case "showIcon":
+                s.Settings["showIcon"] = (string?)p["value"] == "off" ? "off" : "on";
+                await Save(s);
+                await Show(s);
+                break;
             case "remove" when at >= 0:
                 if (_piChild == id) OpenChildPi(s, null);
                 ToChild(s.Children[at], "willDisappear");
@@ -501,17 +563,54 @@ internal sealed class Plugin(int port, string uuid, string register)
         _piStack != s.Context || _piChild != c.Id ? Task.CompletedTask
             : SendAsync("sendToPropertyInspector", s.Context, new JsonObject { ["child"] = c.Id, ["msg"] = msg });
 
+    private static readonly Dictionary<string, JsonObject> Infos = new();
+
+    /// <summary>How Stream Deck shows this dial in its own lists, from this plugin's copy of the other plugin's manifest.</summary>
+    private static JsonObject Info(Kind k)
+    {
+        if (Infos.TryGetValue(k.Action, out var known)) return (JsonObject)known.DeepClone();
+        var info = new JsonObject { ["label"] = k.Name, ["category"] = k.Name, ["icon"] = "", ["categoryIcon"] = "", ["dialIcon"] = "" };
+        try
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "children", k.Plugin);
+            string Find(JsonNode? path)
+            {
+                if ((string?)path is not { } p) return "";
+                var end = new[] { "", ".svg", "@2x.png", ".png" }.FirstOrDefault(e => File.Exists(Path.Combine(dir, p + e)));
+                return end == null ? "" : $"bin/children/{k.Plugin}/{p}{end}";
+            }
+            var m = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "manifest.json")))!;
+            var action = m["Actions"]!.AsArray().First(x => (string?)x!["UUID"] == k.Action)!;
+            info["label"] = (string?)action["Name"] ?? k.Name;
+            info["category"] = (string?)m["Category"] ?? (string?)m["Name"] ?? k.Name;
+            info["icon"] = Find(action["Icon"]);
+            info["categoryIcon"] = Find(m["CategoryIcon"]);
+            info["dialIcon"] = Find(action["Encoder"]?["Icon"]) is { Length: > 0 } own ? own : Find(action["Icon"]);
+            info["triggers"] = action["Encoder"]?["TriggerDescription"]?.DeepClone();
+        }
+        catch (Exception e) { Log.Write($"manifest of {k.Name}: {e.Message}"); }
+        Infos[k.Action] = info;
+        return (JsonObject)info.DeepClone();
+    }
+
     private Task SendPi()
     {
         if (_piStack == null || !_stacks.TryGetValue(_piStack, out var s)) return Task.CompletedTask;
         return SendAsync("sendToPropertyInspector", s.Context, new JsonObject
         {
-            ["kinds"] = new JsonArray(Kinds.Select(k => (JsonNode)new JsonObject { ["action"] = k.Action, ["name"] = k.Name, ["running"] = _plugins.ContainsKey(k.Plugin) }).ToArray()),
+            ["kinds"] = new JsonArray(Kinds.Select(k =>
+            {
+                var info = Info(k);
+                info["action"] = k.Action; info["name"] = k.Name; info["running"] = _plugins.ContainsKey(k.Plugin);
+                return (JsonNode)info;
+            }).ToArray()),
             ["current"] = s.Active?.Id ?? "",
+            ["showIcon"] = (string?)s.Settings["showIcon"] ?? "on",
             ["children"] = new JsonArray(s.Children.Select(c => (JsonNode)new JsonObject
             {
                 ["id"] = c.Id, ["action"] = c.Kind.Action, ["plugin"] = c.Kind.Plugin, ["name"] = c.Kind.Name, ["pi"] = c.Kind.Pi,
                 ["running"] = _plugins.ContainsKey(c.Kind.Plugin), ["settings"] = c.Settings.DeepClone(),
+                ["triggers"] = c.Triggers?.DeepClone(),
             }).ToArray()),
         });
     }

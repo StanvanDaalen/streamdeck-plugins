@@ -3,7 +3,7 @@
   "Name": "Hold Dial Stack",
   "Author": "Stan",
   "Description": "Several dials on one dial: hold to go to the next one. Click, double-click, turn and touch keep working on the dial that is shown. For the dials of Stan's plugins: Volume & Launcher, Better Spotify Dial, Discord Control, Scarlett Switch, Hue Control, Console for OBS and F1 Race Control.",
-  "Version": "1.0.0.0",
+  "Version": "1.2.2.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Hold Dial Stack",
@@ -22,8 +22,8 @@
       "States": [{ "Image": "images/action" }],
       "Encoder": {
         "layout": "layouts/stack.json",
-        "Icon": "images/action",
-        "TriggerDescription": { "Rotate": "The dial that is shown", "Push": "Hold: next dial", "Touch": "The dial that is shown", "LongTouch": "The dial that is shown" }
+        "Icon": "images/dial",
+        "TriggerDescription": { "Push": "Hold: switch to next action" }
       }
     }
   ]

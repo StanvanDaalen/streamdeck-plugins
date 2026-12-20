@@ -31,4 +31,17 @@
   <Target Name="CopyLayoutPictures" BeforeTargets="Build">
     <Copy SourceFiles="@(LayoutPicture)" DestinationFiles="@(LayoutPicture->'$(MSBuildProjectDirectory)\sdPlugin\%(To)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
+  <!-- Every copied layout also gets the stack icon, which this plugin turns on. -->
+  <PropertyGroup>
+    <StackIconItem>"items": [ { "key": "stackIcon", "type": "pixmap", "rect": [166, 7, 26, 18], "zOrder": 650, "enabled": false, "value": "images/stack.svg" },</StackIconItem>
+  </PropertyGroup>
+  <Target Name="StackIconInBuild" AfterTargets="Build"><CallTarget Targets="AddStackIconBuild" /></Target>
+  <Target Name="AddStackIconBuild">
+    <ItemGroup><BuiltLayout Include="$(OutDir)children\*\layouts\*.json" /></ItemGroup>
+    <WriteLinesToFile File="%(BuiltLayout.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(BuiltLayout.FullPath)').Replace('&quot;items&quot;: [', $(StackIconItem)))" Condition="!$([System.IO.File]::ReadAllText('%(BuiltLayout.FullPath)').Contains('stackIcon'))" />
+  </Target>
+  <Target Name="AddStackIconPublish" AfterTargets="Publish">
+    <ItemGroup><PublishedLayout Include="$(PublishDir)children\*\layouts\*.json" /></ItemGroup>
+    <WriteLinesToFile File="%(PublishedLayout.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(PublishedLayout.FullPath)').Replace('&quot;items&quot;: [', $(StackIconItem)))" Condition="!$([System.IO.File]::ReadAllText('%(PublishedLayout.FullPath)').Contains('stackIcon'))" />
+  </Target>
 </Project>

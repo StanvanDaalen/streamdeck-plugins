@@ -9,8 +9,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **Discord Control**: the ring around who talks is one solid line, like in Discord itself, without the glow.
+- **Hold Dial Stack**: looks and works like Stream Deck's own Dial Stack. The arrow behind **Content** opens the stack, with the settings of the selected dial below it and all dials at the right; drag them into the stack and into the order you want. It opens right over the Stream Deck window, just as large.
+- **Hold Dial Stack**: a small stack icon in the corner of the screen shows that there are more dials behind this one. Turn it off with **Show Dial Stack icon**.
+- **Hold Dial Stack**: copy the dials of a normal Dial Stack, with all their settings (**Copy from a Dial Stack**, at the bottom of the list). The original stays as it is.
 
 ### Fixed
+- **Discord Control**: the names below the pictures no longer run into the color ring around the dial; with many people in the call the bottom row stays clear of it too.
 
 ## 1.1.106 (2026-12-19)
 

@@ -166,7 +166,7 @@ internal static partial class Program
     private static async Task<bool> TapPerson(Ctx c, int x, int y)
     {
         if (!CallView(c)) return false;
-        var id = HitPerson(x, y);
+        var id = HitPerson(c, x, y);
         if (id == null) return false;
         var now = DateTime.UtcNow;
         if (c.LastTapId == id && now - c.LastTapAt < DoubleTap)
