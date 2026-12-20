@@ -951,12 +951,30 @@ internal static class VideoWindow
         var seen = Seen(h);
         if (!Near(seen, part, 60)) return;
         Square(h);
-        if (Near(seen, part, 0) || IsZoomed(h) || _tried.Equals((h, seen))) return;
+        if (Near(seen, part, 0)) { Maximize(h, part); return; }
+        if (IsZoomed(h) || _tried.Equals((h, seen))) return;
         _tried = (h, seen); // an app with a smallest size of its own: once
         Beside(h, part);
     }
 
     private static string _tiled = "";
+    private static readonly HashSet<IntPtr> _maxed = [];
+
+    /// <summary>
+    /// Really maximized, when the work area is exactly that part: so without the line around it, as you know it. Once:
+    /// one you make smaller yourself stays so. The focus stays where it was.
+    /// </summary>
+    private static void Maximize(IntPtr h, RECT part)
+    {
+        if (IsZoomed(h) || _maxed.Contains(h) || IsHungAppWindow(h)) return;
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(_monitor, ref info) || !Near(info.Work, part, 0)) return; // Windows would give it more than this part
+        _maxed.Add(h);
+        var front = GetForegroundWindow();
+        ShowWindow(h, 3); // SW_MAXIMIZE; there is none without the focus
+        if (front != h && front != IntPtr.Zero && GetForegroundWindow() != front) Focus(front);
+        Program.Log(IsZoomed(h) ? "maximized beside it" : "not maximized");
+    }
 
     private static void Square(IntPtr h)
     {
@@ -968,9 +986,9 @@ internal static class VideoWindow
     }
 
     private static void Round() { foreach (var h in _square.ToArray()) Round(h); }
-    private static void Round(IntPtr h) 
+    private static void Round(IntPtr h)
     {
-        _square.Remove(h);
+        _square.Remove(h); _maxed.Remove(h);
         if (!IsWindow(h)) return;
         int usual = 0, line = -1; // DWMWA_COLOR_DEFAULT
         DwmSetWindowAttribute(h, 33, ref usual, 4);
@@ -1387,7 +1405,8 @@ internal static class VideoWindow
     /// <summary>Puts a normal window on a part of the monitor. False: it is larger than that, or did not move.</summary>
     private static bool Beside(IntPtr h, RECT part)
     {
-        if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 9); // restore, so it can move
+        if (IsIconic(h)) ShowWindow(h, 9); // restore, so it can move
+        else if (IsZoomed(h)) { ShowWindow(h, 4); _maxed.Remove(h); } // SW_SHOWNOACTIVATE: restored, without the focus
         // Windows have invisible borders: the visible edge has to land on the part. Windows gives the visible edge of a
         // window that just moved a moment late, so wait for a border that can be right.
         var border = new RECT();
