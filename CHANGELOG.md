@@ -7,10 +7,15 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Volume & Launcher**: **Side Video on / off** for every gesture of App Volume and App Key on a browser: the button of the separate Side Video extension, which puts the video on one side of an ultrawide monitor. Fullscreen and Minimize / open also work in one go on a video that is on the side. Needs version 1.10.0 of the Chrome extension: click **Reload** on it in `chrome://extensions` and refresh open tabs.
 
 ### Improved
+- **Volume & Launcher**: with several videos open in the browser, App Volume shows and controls the one that plays; of several the one you started or clicked last. Chrome gives Windows only one video, and not always that one. Needs version 1.10.0 of the Chrome extension.
+- **Volume & Launcher**: the dials keep reacting while a window goes fullscreen.
 
 ### Fixed
+- **Volume & Launcher**: a YouTube video no longer gets the logo and colour of another service that is open in another tab.
+- **Volume & Launcher**: the keys for the Chrome extension (Fullscreen, and sound and pause of a muted race stream) reach it, so Fullscreen is there at once instead of after more than a second.
 
 ## 1.1.106 (2026-12-19)
 

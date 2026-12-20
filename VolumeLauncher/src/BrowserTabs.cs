@@ -73,7 +73,7 @@ public static class BrowserTabs
 
     private static Tab? Search(string process, MediaInfo media)
     {
-        var title = (media.RawTitle ?? media.Title ?? "").Trim();
+        var title = media.WindowText;
         var services = media.Service?.TitleNames ?? Array.Empty<string>();
         _uia ??= new CUIAutomation();
         // Chrome's own tabs (class "Tab"), not tab-like parts of a web page such as YouTube's "All / Recent" chips.

@@ -365,7 +365,9 @@ public static class WindowControl
     /// </summary>
     public static async Task ToggleFullscreen(IntPtr hwnd, bool refocus = false, bool browser = false)
     {
-        bool Full() => Native.FillsMonitor(hwnd) && !Native.IsIconic(hwnd);
+        // A video that Side Video has on one side is fullscreen too, also when its window is smaller.
+        bool Full() => (Native.FillsMonitor(hwnd) || SideVideo.IsOn(hwnd)) && !Native.IsIconic(hwnd);
+        bool inSight = SideVideo.InSight(hwnd) && !refocus;
         bool full = Full();
         bool minimized = Native.IsIconic(hwnd);
         bool wasFront = Native.GetForegroundWindow() == hwnd && !refocus; // refocus: the caller just switched tabs
@@ -377,14 +379,15 @@ public static class WindowControl
             if (minimized) await Task.Delay(150); // its restore animation
             await Task.Delay(60);
             // Brought back already fullscreen (it was minimized while fullscreen): in front is all that was asked.
-            if (!wasFront && !refocus && Full()) return;
+            // Beside another window it was in sight all along: then the gesture is meant to end it.
+            if (!refocus && Full() && !inSight) return;
         }
         if (Native.GetForegroundWindow() != hwnd)
         {
             SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not come to the front");
             return; // never send keys to another window
         }
-        if (full && wasFront) { Native.Tap(0x1B); return; } // Esc
+        if (full && (wasFront || inSight)) { Native.Tap(0x1B); return; } // Esc
         // Activating may have tapped Alt, which puts Chrome's focus on its menu button; Esc puts it back on the page.
         if (!wasFront) { Native.Tap(0x1B); await Task.Delay(40); }
         var tries = browser
@@ -402,6 +405,41 @@ public static class WindowControl
             }
         }
         SettingsStore.Log($"fullscreen: '{Native.WindowTitle(hwnd)}' did not go fullscreen");
+    }
+
+    /// <summary>
+    /// The button of the Side Video extension in this window's player: the video to one side of the monitor, and back.
+    /// Returns false when nothing came of it (that extension is not there, or this page has no player).
+    /// </summary>
+    public static async Task<bool> ToggleSideVideo(IntPtr hwnd)
+    {
+        bool minimized = Native.IsIconic(hwnd), wasOn = SideVideo.IsOn(hwnd), wasFull = Native.FillsMonitor(hwnd), inSight = SideVideo.InSight(hwnd);
+        if (Native.GetForegroundWindow() != hwnd)
+        {
+            Activate(hwnd);
+            for (int i = 0; i < 20 && (Native.GetForegroundWindow() != hwnd || Native.IsIconic(hwnd)); i++) await Task.Delay(50);
+            await Task.Delay(minimized ? 210 : 60);
+            if (wasOn && !inSight) return true; // it was away behind something: back in sight is all that was asked
+            if (Native.GetForegroundWindow() != hwnd)
+            {
+                SettingsStore.Log($"side video: '{Native.WindowTitle(hwnd)}' did not come to the front");
+                return true; // never send keys to another window
+            }
+            // Activating may have tapped Alt, which puts Chrome's focus on its menu button. Esc would end fullscreen.
+            if (!wasOn && !wasFull) { Native.Tap(0x1B); await Task.Delay(40); }
+        }
+        if (wasOn) { Native.Tap(0x1B); return true; } // Esc: back at once, also without our extension
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Native.Chord(0x11, 0x12, 0x10, 0x56); // Ctrl+Alt+Shift+V
+        while (watch.ElapsedMilliseconds < 2000)
+        {
+            await Task.Delay(50);
+            if (Native.IsWindow(hwnd) && !SideVideo.IsOn(hwnd) && (wasFull || !Native.FillsMonitor(hwnd))) continue;
+            SettingsStore.Log($"side video: on after {watch.ElapsedMilliseconds} ms");
+            return true;
+        }
+        SettingsStore.Log($"side video: no answer from '{Native.WindowTitle(hwnd)}'");
+        return false;
     }
 
     public static void Activate(IntPtr hwnd)

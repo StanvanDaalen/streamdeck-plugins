@@ -31,6 +31,13 @@ public sealed record MediaInfo(
     /// <summary>The title exactly as the app reported it, before tidying (to find the browser tab that plays it).</summary>
     public string? RawTitle { get; init; }
 
+    /// <summary>The video in the browser this is, when the Chrome extension knows it, and the title of its page.</summary>
+    internal BrowserVideo? Video { get; init; }
+    public string? PageTitle { get; init; }
+
+    /// <summary>The text its browser tab or window has in its title.</summary>
+    public string WindowText => (PageTitle is { Length: > 1 } page ? StreamingServices.WithoutCount(page) : RawTitle ?? Title ?? "").Trim();
+
     /// <summary>Motorsport: the race weekend's country (ISO code, e.g. "es"), for its flag.</summary>
     public string? Country { get; init; }
 
@@ -146,6 +153,13 @@ public static class MediaControl
             ?? apps.FirstOrDefault(a => WindowAppIds(a).Contains(id));
         if (app != null) AppOfId[id] = app;
         return app;
+    }
+
+    /// <summary>The title of what Windows controls for this app now.</summary>
+    public static async Task<string?> TitleAsync(string process)
+    {
+        try { return await FindAsync(process) is { } session ? (await Wait(session.TryGetMediaPropertiesAsync())).Title : null; }
+        catch (Exception e) { SettingsStore.Log("media title: " + e.Message); return null; }
     }
 
     /// <summary>Runs the action and returns a short status for the dial, or null when the app plays no media.</summary>

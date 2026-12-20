@@ -396,7 +396,7 @@ function scoreRows() { for (const r of ['scoreColorRow', 'teamColorsRow']) $(r).
 $('pressTurn').addEventListener('change', () => send({ balance: $('pressTurn').value === 'balance' }));
 $('customTitle').addEventListener('input', () => send({ customTitle: $('customTitle').value }));
 const GESTURES = [['mute', 'Mute'], ['micmute', 'Mute microphone'], ['window', 'Minimize / open'], ['close', 'Close'], ['favorite', 'Favorite volume'], ['none', 'Nothing']];
-const MEDIA = [['playpause', 'Play / pause'], ['next', 'Next track / episode'], ['previous', 'Previous track / restart'], ['fullscreen', 'Fullscreen on / off']];
+const MEDIA = [['playpause', 'Play / pause'], ['next', 'Next track / episode'], ['previous', 'Previous track / restart'], ['fullscreen', 'Fullscreen on / off'], ['sidevideo', 'Side Video on / off']];
 function fillGestures(withMedia) {
   document.querySelectorAll('.gesture').forEach(s => {
     const list = (s.classList.contains('touch') ? [['dial', 'Same as the dial']] : []).concat(withMedia ? MEDIA.concat(GESTURES) : GESTURES);

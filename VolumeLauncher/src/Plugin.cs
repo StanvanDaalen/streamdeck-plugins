@@ -94,10 +94,11 @@ internal sealed partial class Plugin
             return;
         }
         var hwnd = restore ? c.MinimizedWindow
-            : tab?.Window ?? (playing != null ? WindowControl.FindWindow(app, playing.RawTitle ?? playing.Title ?? "") : IntPtr.Zero);
+            : tab?.Window ?? (playing != null ? WindowControl.FindWindow(app, playing.WindowText) : IntPtr.Zero);
         if (hwnd != IntPtr.Zero)
         {
-            if (Native.GetForegroundWindow() == hwnd && !Native.IsIconic(hwnd)) { WindowControl.Minimize(hwnd); c.MinimizedWindow = hwnd; }
+            // A video beside another window (Side Video) is in sight without the focus.
+            if ((Native.GetForegroundWindow() == hwnd || SideVideo.InSight(hwnd)) && !Native.IsIconic(hwnd)) { WindowControl.Minimize(hwnd); c.MinimizedWindow = hwnd; }
             else { WindowControl.Activate(hwnd); c.MinimizedWindow = IntPtr.Zero; }
             return;
         }
@@ -132,6 +133,7 @@ internal sealed partial class Plugin
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
+        _ = _videos.RunAsync();
         _ = Task.Run(MediaLoop);
         _ = _stack.RunAsync();
 
@@ -258,7 +260,8 @@ internal sealed partial class Plugin
                         c.SeekPending = false;
                         next = c.SeekTarget;
                     }
-                    await MediaControl.SeekAsync(app, next); // outside the gate; never throws
+                    if (await OtherVideo(app) is { } video) _videos.Seek(video, next);
+                    else await MediaControl.SeekAsync(app, next); // outside the gate; never throws
                 }
             });
         }
@@ -994,6 +997,7 @@ internal sealed partial class Plugin
         "nextgame" => NextGame(c),
         "playpause" or "next" or "previous" => RunMedia(c, action),
         "fullscreen" => ToggleFullscreen(Str(c, "app", "")),
+        "sidevideo" => ToggleSideVideo(c),
         _ => Task.CompletedTask,
     };
 
@@ -1018,11 +1022,33 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = muted == null ? "showAlert" : "showOk", ["context"] = c.Id });
     }
 
-    /// <summary>Fullscreen on/off for what the app plays: the window (browser tab) showing it, otherwise the app's window.</summary>
-    private async Task ToggleFullscreen(string app)
+    private int _windowBusy;
+
+    /// <summary>
+    /// Work on a window that waits for the app to react: beside the gate, so the dials keep turning meanwhile. A second
+    /// press during it is left out, as it would only undo the first.
+    /// </summary>
+    private Task OnWindow(Func<Task> work)
     {
-        if (app.Length == 0) return;
+        if (Interlocked.Exchange(ref _windowBusy, 1) == 1) return Task.CompletedTask;
+        _ = Task.Run(async () =>
+        {
+            try { await work(); }
+            catch (Exception e) { SettingsStore.Log("window: " + e.Message); }
+            finally { Volatile.Write(ref _windowBusy, 0); }
+        });
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Fullscreen on/off for what the app plays: the window (browser tab) showing it, otherwise the app's window.</summary>
+    private Task ToggleFullscreen(string app)
+    {
         var playing = _media.GetValueOrDefault(app);
+        return app.Length == 0 ? Task.CompletedTask : OnWindow(() => ToggleFullscreen(app, playing));
+    }
+
+    private static async Task ToggleFullscreen(string app, MediaInfo? playing)
+    {
         var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
         if (tab is { Selected: false })
         {
@@ -1034,8 +1060,41 @@ internal sealed partial class Plugin
             return;
         }
         // The tab's title carries what the service reported (before tidying), e.g. "FBI" in "Watch FBI Season 5 …".
-        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.RawTitle ?? playing?.Title ?? "");
+        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.WindowText ?? "");
         if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd, browser: StreamingServices.IsBrowser(app));
+    }
+
+    private async Task ToggleSideVideo(Ctx c)
+    {
+        var app = Str(c, "app", "");
+        if (!StreamingServices.IsBrowser(app)) { await ShowOverlay(c, "Browser only"); return; }
+        var playing = _media.GetValueOrDefault(app);
+        await OnWindow(async () =>
+        {
+            if (await ToggleSideVideo(app, playing) is { } problem)
+                await WithGate(() => _contexts.ContainsKey(c.Id) ? ShowOverlay(c, problem) : Task.CompletedTask);
+        });
+    }
+
+    /// <summary>The Side Video extension for what the browser plays; the problem when nothing came of it.</summary>
+    private static async Task<string?> ToggleSideVideo(string app, MediaInfo? playing)
+    {
+        var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
+        if (tab is { Selected: false })
+        {
+            WindowControl.Activate(tab.Window);
+            tab.Select();
+            await Task.Delay(250);
+        }
+        var title = playing?.WindowText ?? "";
+        // Without a window with that title: the one that has its video on the side already.
+        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, title);
+        if (tab == null && (title.Length < 2 || !Native.WindowTitle(hwnd).Contains(title, StringComparison.OrdinalIgnoreCase))
+            && WindowControl.AppWindows(app).FirstOrDefault(SideVideo.IsOn) is var on && on != IntPtr.Zero) hwnd = on;
+        if (hwnd == IntPtr.Zero) return "No video";
+        if (await WindowControl.ToggleSideVideo(hwnd)) return null;
+        // Side Video refuses a second video where there is no room for it.
+        return WindowControl.AppWindows(app).Any(w => w != hwnd && SideVideo.IsOn(w)) ? "No room" : "No Side Video";
     }
 
     // ---------- the game a Game Volume dial controls: its chosen game, or the game in front ----------
@@ -1207,8 +1266,10 @@ internal sealed partial class Plugin
     private async Task<MediaInfo?> FetchMedia(string app)
     {
         var info = await MediaControl.GetAsync(app);
+        BrowserVideo? video = null;
+        if (StreamingServices.IsBrowser(app)) (info, video) = _videos.Choose(app, info);
         // Nothing playing with sound, but a race player open in front: that muted stream is what you watch.
-        if (G.MutedRaces && StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) info = muted;
+        if (G.MutedRaces && StreamingServices.IsBrowser(app) && info is not { Playing: true } && MutedRace(app, info) is { } muted) (info, video) = (muted, null);
         if (info == null) return null;
         info = info with { RawTitle = info.Title };
         var key = info.Title + "|" + info.Artist;
@@ -1221,7 +1282,9 @@ internal sealed partial class Plugin
             if (knownKey) { service = known.Service; tabName = known.Tab; }
             else service = null;
         }
-        if (!knownKey)
+        // The page said where it is: no guessing between the open tabs.
+        if (video?.Service is { } told) (service, tabName) = (told, video.Page.Length > 0 ? video.Page : null);
+        else if (!knownKey)
         {
             // Looked up once per thing that plays: the browser tab that plays it (by its name), wherever it is.
             if (StreamingServices.IsBrowser(app)) tabName = BrowserTabs.Find(app, info)?.Name;
@@ -1233,7 +1296,7 @@ internal sealed partial class Plugin
         // A browser that reports only the service's name ("Netflix", "(3) Disney+") is a sign the Chrome extension is
         // not loaded in that browser profile; anything else playing clears the sign.
         if (StreamingServices.IsBrowser(app))
-            ChromeExtension.Report(!service.VideoSite && !service.Motorsport && info.Artist.Length == 0
+            ChromeExtension.Report(video == null && !service.VideoSite && !service.Motorsport && info.Artist.Length == 0
                 && service.TitleNames.Any(n => n.Equals(StreamingServices.WithoutCount(info.Title), StringComparison.OrdinalIgnoreCase)), info.Source);
         info = StreamingServices.Tidy(StreamingServices.FromTab(app, info, service, tabName), service) with { Service = service };
         // The episode's original name instead of the service's translation (Disney+ in Dutch: "Stagiaire in de
@@ -1319,16 +1382,35 @@ internal sealed partial class Plugin
         return info;
     }
 
+    private readonly BrowserVideos _videos = new();
+
+    /// <summary>The browser video the dial shows when Windows' controls are for another one; null when they are for this one.</summary>
+    private async Task<BrowserVideo?> OtherVideo(string app)
+    {
+        if (_media.GetValueOrDefault(app)?.Video is not { } video) return null;
+        _videos.Hold(video);
+        return video.Is(await MediaControl.TitleAsync(app)) ? null : video;
+    }
+
+    /// <summary>Play/pause, next or previous for what the dial shows; null when there is nothing.</summary>
+    private async Task<string?> RunOn(string app, string action)
+    {
+        if (await OtherVideo(app) is not { } video) return await MediaControl.RunAsync(app, action);
+        _videos.Act(video, action);
+        return "";
+    }
+
     /// <summary>An App Key's gesture: play/pause, next, previous, mute or fullscreen for its app. Its dials follow at once.</summary>
     private async Task KeyAppAction(string app, string action)
     {
         if (action == "fullscreen") { await ToggleFullscreen(app); return; }
+        if (action == "sidevideo") { var playing = _media.GetValueOrDefault(app); if (StreamingServices.IsBrowser(app)) await OnWindow(() => ToggleSideVideo(app, playing)); return; }
         if (action == "mute")
         {
             var sessions = _audio.ForProcess(app).ToList();
             if (sessions.Count > 0) AudioSessions.SetMute(sessions, !AudioSessions.Muted(sessions));
         }
-        else if (await MediaControl.RunAsync(app, action) != null)
+        else if (await RunOn(app, action) != null)
         {
             await Task.Delay(250);
             _media[app] = await FetchMedia(app);
@@ -1349,7 +1431,7 @@ internal sealed partial class Plugin
             if (action == "playpause") await MutedStreamKey(c, process, muted, 0x4B);
             return;
         }
-        var status = await MediaControl.RunAsync(process, action);
+        var status = await RunOn(process, action);
         if (status != null && IsMediaDial(c) && MediaStyle(c) != "off")
         {
             // The media screen shows the result itself (play/pause icon, new title): refresh it right away.
