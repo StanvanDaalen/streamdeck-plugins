@@ -15,6 +15,8 @@
     <Compile Include="src\**\*.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- Asks VPN Control for a country before a service opens. -->
+    <Compile Include="..\VPN\shared\VpnLink.cs" Link="Shared\VpnLink.cs" />
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />

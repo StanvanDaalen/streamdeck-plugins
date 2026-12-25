@@ -164,6 +164,12 @@ public static class StreamingServices
         return tab != null ? m with { Title = tab } : m;
     }
 
+    /// <summary>The same by the title of its own page, for Continue Watching.</summary>
+    public static MediaInfo FromPage(MediaInfo m, string page) =>
+        m.Artist.Length == 0 && m.Title.Trim() is { Length: > 1 } reported && !Regex.IsMatch(reported, Code, RegexOptions.IgnoreCase)
+            && page.Length > reported.Length && page.Contains(reported, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(page, Code, RegexOptions.IgnoreCase)
+            ? m with { Title = page.Trim() } : m;
+
     // The service's name as the title's first or last part: "… - Paramount+", "… | Netflix", "Disney+ | …".
     private static StreamingService? Signed(string text) =>
         text.Length == 0 ? null : All.FirstOrDefault(s => s.TitleNames.Any(n =>

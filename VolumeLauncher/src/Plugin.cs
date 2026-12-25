@@ -40,6 +40,8 @@ internal sealed class Ctx
     public int UpSeq;
     /// <summary>Color ring: what was last sent for the "ring" item, and for which layout.</summary>
     public string? RingSent, RingLayout;
+    /// <summary>A Continue Watching dial that shows what plays (PluginWatch.cs); its settings are not these.</summary>
+    public bool Guest;
 }
 
 internal sealed partial class Plugin
@@ -119,6 +121,7 @@ internal sealed partial class Plugin
         _launcher = new LauncherKeys(_library, _detector, _art, SendAsync, WithGate, OnLauncherLogo,
             app => _media.GetValueOrDefault(app), app => _audio.ForProcess(app).ToList() is { Count: > 0 } s && AudioSessions.Muted(s), KeyAppAction);
         _watch = new WatchKeys(SendAsync, WithGate, _videos, app => _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app));
+        _watch.Follow = FollowWatch;
         WatchHistory.Load();
         Trackers.Start();
         Trackers.Changed += () => _ = WithGate(_watch.TrackersChanged);
@@ -200,7 +203,7 @@ internal sealed partial class Plugin
             {
                 apps = _contexts.Values.Where(c => c.Action == AppAction && MediaStyle(c) != "off")
                     .Select(c => Str(c, "app", "")).Where(a => a.Length > 0)
-                    .Concat(_launcher.MediaApps()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    .Concat(_launcher.MediaApps()).Concat(WatchApps()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 system = _contexts.Values.Any(c => IsVolumeSystem(c) && MediaStyle(c) != "off");
                 audible = _audio.All.Select(x => x.Process).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 return Task.CompletedTask;
@@ -234,6 +237,7 @@ internal sealed partial class Plugin
             {
                 _systemApp = systemApp;
                 await RenderSystemAll();
+                await FollowWatch();
             });
         }
     }
@@ -266,7 +270,8 @@ internal sealed partial class Plugin
                         c.SeekPending = false;
                         next = c.SeekTarget;
                     }
-                    if (await OtherVideo(app) is { } video) _videos.Seek(video, next);
+                    if (_media.GetValueOrDefault(app)?.Video is { OwnTime: true } own) _videos.Seek(own, next);
+                    else if (await OtherVideo(app) is { } video) _videos.Seek(video, next);
                     else await MediaControl.SeekAsync(app, next); // outside the gate; never throws
                 }
             });
@@ -627,6 +632,9 @@ internal sealed partial class Plugin
         var show = Indicators(c);
         var (appColor, appBadge) = AppIdentity(DialApp(c), m);
         var layout = style == "background" && show.Logo && appBadge != null ? "layouts/media-background-logo.json" : $"layouts/media-{style}.json";
+        // Stream Deck hides an item called "title" where the title of the action is off, as for Continue Watching. Its
+        // layouts/watch-*.json are the same as media-*.json with that item called "episode": change both.
+        if (c.Guest) layout = layout.Replace("media-", "watch-");
         if (c.Layout != layout)
         {
             c.Layout = layout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
@@ -755,6 +763,7 @@ internal sealed partial class Plugin
                 ? new() { ["value"] = KeyMedia.EpisodeTag(code), ["opacity"] = 1 }
                 : new() { ["value"] = "images/media/panel.svg", ["opacity"] = 0 };
 
+        if (c.Guest && items.Remove("title", out var episode)) items["episode"] = episode;
         var payload = new JsonObject();
         foreach (var (key, value) in items)
         {
@@ -831,7 +840,7 @@ internal sealed partial class Plugin
         if (DialSize.Version != _dialSizeSeen)
         {
             _dialSizeSeen = DialSize.Version;
-            foreach (var d in _contexts.Values.Where(x => x.Encoder).ToList())
+            foreach (var d in _contexts.Values.Where(x => x.Encoder && !x.Guest).ToList())
                 if (TakeLook(d))
                 {
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
@@ -993,7 +1002,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => IsSystem(c) ? PerformSystem(c, action)
+    private Task Perform(Ctx c, string action) => action == "series" ? BrowseWatch(c) : IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
@@ -1555,8 +1564,14 @@ internal sealed partial class Plugin
 
         if (ev != null && id != null && WatchKeys.Handles(action))
         {
-            await _watch.Handle(ev, id, action!, payload);
-            return;
+            if (ev is "dialRotate" or "dialDown" or "dialUp" or "touchTap" or "stackCancel" && _contexts.GetValueOrDefault(id) is { Guest: true }) { }
+            else
+            {
+                if (ev is "willAppear" or "willDisappear") _contexts.Remove(id);
+                await _watch.Handle(ev, id, action!, payload);
+                await FollowWatch();
+                return;
+            }
         }
 
         if (ev == "willAppear" && id != null && action != null)
@@ -1762,6 +1777,7 @@ internal sealed partial class Plugin
     /// <summary>Draws a dial, then its color ring (Look → Color ring) over whatever look it has.</summary>
     private async Task RenderDial(Ctx c)
     {
+        if (c.Guest && MediaFor(c) == null) return; // FollowWatch gives the dial back
         await RenderDialLook(c);
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         await SendRing(c);

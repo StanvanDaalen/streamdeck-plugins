@@ -1,0 +1,294 @@
+{
+  "id": "gv-media-player-watch",
+  "items": [
+    { "key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "images/black.svg", "opacity": 0, "zOrder": 0 },
+    {
+      "key": "cover",
+      "type": "pixmap",
+      "rect": [
+        12,
+        12,
+        40,
+        40
+      ],
+      "zOrder": 10
+    },
+    { "key": "episodeTag", "type": "pixmap", "rect": [12, 12, 40, 13], "value": "", "opacity": 0, "zOrder": 14 },
+    {
+      "key": "episode",
+      "type": "text",
+      "rect": [
+        60,
+        12,
+        134,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "zOrder": 11
+    },
+    {
+      "key": "artist",
+      "type": "text",
+      "rect": [
+        60,
+        32,
+        134,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0.7,
+      "zOrder": 12
+    },
+    {
+      "key": "time",
+      "type": "text",
+      "rect": [
+        12,
+        57,
+        50,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "alignment": "left",
+      "zOrder": 26
+    },
+    {
+      "key": "duration",
+      "type": "text",
+      "rect": [
+        134,
+        57,
+        50,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "alignment": "right",
+      "zOrder": 26
+    },
+    {
+      "key": "prevIcon",
+      "type": "pixmap",
+      "rect": [
+        56,
+        56,
+        24,
+        24
+      ],
+      "zOrder": 47
+    },
+    {
+      "key": "playIcon",
+      "type": "pixmap",
+      "rect": [
+        86,
+        60,
+        24,
+        24
+      ],
+      "zOrder": 48
+    },
+    {
+      "key": "nextIcon",
+      "type": "pixmap",
+      "rect": [
+        116,
+        56,
+        24,
+        24
+      ],
+      "zOrder": 49
+    },
+    {
+      "key": "progress",
+      "type": "bar",
+      "subtype": 4,
+      "border_w": 0,
+      "bar_h": 8,
+      "bar_bg_c": "#4D4D4D",
+      "bar_fill_c": "#FFFFFF",
+      "rect": [
+        12,
+        83,
+        176,
+        8
+      ],
+      "value": 0,
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "opacity": 0.8,
+      "zOrder": 30
+    },
+    {
+      "key": "volumeIcon",
+      "type": "pixmap",
+      "rect": [
+        12,
+        57,
+        20,
+        20
+      ],
+      "opacity": 0,
+      "zOrder": 61
+    },
+    {
+      "key": "volumeLevel",
+      "type": "text",
+      "rect": [
+        134,
+        57,
+        50,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "alignment": "right",
+      "opacity": 0,
+      "zOrder": 62
+    },
+    {
+      "key": "volumeBar",
+      "type": "bar",
+      "subtype": 4,
+      "border_w": 0,
+      "bar_h": 8,
+      "bar_bg_c": "#4D4D4D",
+      "bar_fill_c": "#FFFFFF",
+      "rect": [
+        12,
+        83,
+        176,
+        8
+      ],
+      "value": 0,
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "opacity": 0,
+      "zOrder": 63
+    },
+    {
+      "key": "badge",
+      "type": "pixmap",
+      "rect": [
+        38,
+        38,
+        18,
+        18
+      ],
+      "opacity": 0,
+      "zOrder": 15
+    },
+    {
+      "key": "scoreHome",
+      "type": "text",
+      "rect": [
+        60,
+        12,
+        18,
+        20
+      ],
+      "font": {
+        "size": 17,
+        "weight": 800
+      },
+      "text-overflow": "fade",
+      "alignment": "center",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "homeName",
+      "type": "text",
+      "rect": [
+        88,
+        12,
+        106,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "scoreAway",
+      "type": "text",
+      "rect": [
+        60,
+        32,
+        18,
+        20
+      ],
+      "font": {
+        "size": 17,
+        "weight": 800
+      },
+      "text-overflow": "fade",
+      "alignment": "center",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "awayName",
+      "type": "text",
+      "rect": [
+        88,
+        32,
+        106,
+        20
+      ],
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "text-overflow": "fade",
+      "alignment": "left",
+      "opacity": 0,
+      "zOrder": 13
+    },
+    {
+      "key": "service",
+      "type": "text",
+      "rect": [
+        106,
+        57,
+        78,
+        20
+      ],
+      "font": {
+        "size": 13,
+        "weight": 600
+      },
+      "alignment": "right",
+      "zOrder": 27,
+      "opacity": 0,
+      "value": ""
+    },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
+  ]
+}

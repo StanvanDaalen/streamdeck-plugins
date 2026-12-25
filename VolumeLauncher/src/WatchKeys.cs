@@ -31,13 +31,27 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         public DateTime AtUntil;
         public CancellationTokenSource? Hold;
         public bool Down;
+        /// <summary>The Plugin shows what plays on this dial now, as on an App Volume dial (PluginWatch.cs).</summary>
+        public bool Now;
+        /// <summary>Something plays that this dial could show.</summary>
+        public bool Plays;
+        /// <summary>Your series instead of what plays, until then.</summary>
+        public DateTime BrowseUntil;
+        /// <summary>You opened another series: what played then. Something else that plays ends the list at once.</summary>
+        public string? Waiting;
+        public DateTime? PausedAt;
+        /// <summary>What plays (title and series).</summary>
+        public string? Playing;
+        /// <summary>The same as the extension knows it, and whether it stood still since you opened a series.</summary>
+        public BrowserVideo? Video;
+        public bool Stopped;
     }
 
     private readonly Dictionary<string, Ctx> _all = new();
 
     // Keep in step with DEFAULTS in watch.html.
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "continue", "hold" => "service", "look" => "row", _ => "" };
+        : key switch { "click" => "continue", "hold" => "service", "look" => "row", PanelArt.RingKey => "app", "now" => "on", _ => "" };
     private static bool YouTube(Ctx c) => c.Settings["youtube"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
     private static List<Watched> ListFor(Ctx c) => c.Settings["trackers"] is JsonValue v && v.TryGetValue<bool>(out var b) && !b
@@ -56,6 +70,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         if (ev == "willAppear")
         {
             var added = _all[id] = new Ctx { Id = id, Dial = action == DialAction, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            if (added.Dial && Adopt(added)) await Save(added);
             await Render(added);
             return;
         }
@@ -65,33 +80,75 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             case "willDisappear": c.Hold?.Cancel(); _all.Remove(id); break;
             case "didReceiveSettings":
                 c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
-                (c.At, c.Drawn) = (null, null);
+                (c.At, c.Drawn, c.Sent) = (null, null, null);
+                if (c.Dial && Adopt(c)) await Save(c);
                 await Render(c);
+                if (_pi == id) await TellPi();
                 break;
-            case "propertyInspectorDidAppear": _pi = id; await TellPi(); break;
+            case "propertyInspectorDidAppear": _pi = id; await TellPi(); _ = Task.Run(AskCountries); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
             case "sendToPlugin" when payload is not null && (string?)payload["tracker"] is { } tracker:
                 if ((string?)payload["login"] is { } login) Trackers.Login(tracker, login);
                 else Trackers.Logout(tracker);
                 break;
-            case "dialRotate": await Turn(c, payload?["ticks"]?.GetValue<int>() ?? 0); break;
+            case "sendToPlugin" when payload is not null && (string?)payload["vpn"] is { } service:
+                if ((string?)payload["country"] is { Length: 2 } country) SettingsStore.Current.ServiceVpn[service] = country;
+                else SettingsStore.Current.ServiceVpn.Remove(service);
+                SettingsStore.MarkDirty();
+                await TellPi();
+                break;
+            case "dialRotate":
+                if (payload?["pressed"]?.GetValue<bool>() == true) { c.Hold?.Cancel(); c.Down = false; } // no click after it
+                await Turn(c, payload?["ticks"]?.GetValue<int>() ?? 0);
+                break;
             case "dialDown" or "keyDown": Press(c); break;
             case "dialUp" or "keyUp":
                 c.Hold?.Cancel();
                 if (c.Down) { c.Down = false; await Do(c, Str(c, "click")); }
                 break;
             case "stackCancel": c.Hold?.Cancel(); c.Down = false; break; // this press went to the next dial of a stack
+            case "touchTap" when c.Plays && (payload?["hold"]?.GetValue<bool>() ?? false): (c.BrowseUntil, c.Waiting) = (default, null); await Follow(); break;
             case "touchTap": await Do(c, Str(c, payload?["hold"]?.GetValue<bool>() == true ? "hold" : "click")); break;
         }
     }
 
+    /// <summary>Its own id, and the look picked on another dial with "Same look on". True when the settings changed.</summary>
+    private static bool Adopt(Ctx c)
+    {
+        bool changed = DialSize.EnsureId(c.Settings);
+        if (DialSize.TakeLook(c.Settings) is not { } look) return changed;
+        if (DialSize.Text(look, "ring") is { } ring) c.Settings[PanelArt.RingKey] = ring;
+        if (DialSize.Text(look, "style") is { } style) c.Settings["nowStyle"] = style == "picture" ? "background" : "player";
+        foreach (var k in new[] { "accentPlay", "accentTimeline", "accentLogo" })
+            if (DialSize.Flag(look, k) is { } b) c.Settings[k] = b;
+        return true;
+    }
+
+    private Task Save(Ctx c) => send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+
     private string? _pi;
+    /// <summary>The countries VPN Control offers; null when it does not run.</summary>
+    private JsonArray? _countries;
+
+    private async Task AskCountries()
+    {
+        try
+        {
+            var found = (await StanVpnLink.VpnLink.Ask(new JsonObject { ["countries"] = true }, 5))?["countries"]?.DeepClone() as JsonArray;
+            await withGate(async () => { _countries = found; await TellPi(); });
+        }
+        catch (Exception e) { SettingsStore.Log("vpn countries: " + e.Message); }
+    }
 
     public async Task TrackersChanged() { await TellPi(); await RenderAll(); }
 
     private async Task TellPi()
     {
-        if (_pi != null) await send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = _pi, ["payload"] = new JsonObject { ["trackers"] = Trackers.State() } });
+        if (_pi != null) await send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = _pi, ["payload"] = new JsonObject { ["trackers"] = Trackers.State(), ["dialSize"] = DialSize.Effective(_all.GetValueOrDefault(_pi)?.Settings), ["vpn"] = new JsonObject
+        {
+            ["countries"] = _countries?.DeepClone(),
+            ["services"] = new JsonObject(SettingsStore.Current.ServiceVpn.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Value))),
+        } } });
     }
 
     private async Task Turn(Ctx c, int ticks)
@@ -100,6 +157,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         if (count == 0) return;
         c.At = ListFor(c)[Math.Clamp(index + ticks, 0, count - 1)].Key;
         c.AtUntil = DateTime.UtcNow.AddSeconds(20); // then back to what you watched last
+        if (c.BrowseUntil > DateTime.UtcNow) (c.BrowseUntil, c.Waiting) = (c.AtUntil, null);
         await Render(c);
     }
 
@@ -112,6 +170,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         {
             if (!c.Down || timer.IsCancellationRequested) return;
             c.Down = false;
+            // Your series while something plays: holding goes back to that.
+            if (c.Plays) { (c.BrowseUntil, c.Waiting) = (default, null); await Follow(); return; }
             await Do(c, Str(c, "hold"));
         }));
     }
@@ -119,10 +179,17 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     private async Task Do(Ctx c, string what)
     {
         var (item, _, _) = Current(c);
+        if (c.Dial && item != null && what is ("continue" or "service"))
+        {
+            // Stays on the series you chose until it plays.
+            c.At = item.Key;
+            c.AtUntil = c.BrowseUntil = DateTime.UtcNow.AddMinutes(2);
+            (c.Waiting, c.Stopped) = (c.Playing ?? "", !c.Plays);
+        }
         switch (what)
         {
             case "continue" when item != null:
-                _ = Task.Run(() => Continue(item)); // finding the tab may take a second: keys keep answering
+                _ = Task.Run(() => Continue(item, c.Id)); // finding the tab may take a second: keys keep answering
                 break;
             case "imdb" when item != null:
                 _ = Task.Run(async () =>
@@ -133,10 +200,10 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                         : "https://www.imdb.com/find/?s=tt&q=" + Uri.EscapeDataString(item.Series.Length > 0 ? item.Series : item.Title), item.App);
                 });
                 break;
-            case "service" when item is { FromTracker: true }: Open(item.Url, null); break;
+            case "service" when item is { FromTracker: true }: _ = Task.Run(() => OpenTracked(item, true, c.Id)); break;
             case "service" or "continue":
                 // Nothing watched there yet: the service itself.
-                if (WatchHistory.Home(item?.Service ?? Str(c, "service")) is { } home) Open(home, item?.App);
+                if (WatchHistory.Home(item?.Service ?? Str(c, "service")) is { } home) _ = Task.Run(() => OpenService(home, item?.Service ?? Str(c, "service"), item?.App, c.Id));
                 else await send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
                 break;
             case "remove" when item is { FromTracker: false }:
@@ -146,34 +213,141 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         }
     }
 
-    private void Continue(Watched w)
+    /// <summary>The series that plays pauses when you open another one.</summary>
+    private void PauseOthers(BrowserVideo? not)
     {
+        foreach (var v in videos.Playing()) if (v.Key != not?.Key && v.Service is { VideoSite: false }) videos.Act(v, "playpause");
+    }
+
+    // ---------- what plays now, shown by the Plugin (PluginWatch.cs) ----------
+
+    /// <summary>Looks again whether a dial shows your series or what plays; set by the Plugin.</summary>
+    public Func<Task> Follow { get; set; } = () => Task.CompletedTask;
+
+    public bool Any => _all.Values.Any(c => c.Dial && Str(c, "now") == "on");
+
+    /// <summary>Per dial: what plays that it may show (null: nothing), and then whether it should.</summary>
+    public IEnumerable<(string Id, JsonObject Settings, string? App)> Dials(Func<string, bool, (string App, MediaInfo Info)?> find)
+    {
+        foreach (var c in _all.Values.Where(c => c.Dial).ToList())
+        {
+            var found = Str(c, "now") == "on" ? find(Str(c, "service"), YouTube(c)) : null;
+            // Paused for long: you stopped watching.
+            c.PausedAt = found is { Info.Playing: false } ? c.PausedAt ?? DateTime.UtcNow : null;
+            if (c.PausedAt is { } since && DateTime.UtcNow - since > TimeSpan.FromMinutes(10)) found = null;
+            c.Plays = found != null;
+            c.Playing = found is { } f ? f.Info.Title + "|" + f.Info.Artist : null;
+            c.Video = found?.Info.Video;
+            // Something else plays, or the same again: what you opened may be what was paused.
+            if (found is not { Info.Playing: true }) c.Stopped = true;
+            else if (c.Waiting != null && (c.Stopped || c.Playing != c.Waiting)) (c.BrowseUntil, c.Waiting) = (default, null);
+            yield return (c.Id, c.Settings, c.BrowseUntil > DateTime.UtcNow ? null : found?.App);
+        }
+    }
+
+    /// <summary>The Plugin takes the dial over.</summary>
+    public void Hand(string id)
+    {
+        if (!_all.TryGetValue(id, out var c)) return;
+        c.Hold?.Cancel();
+        (c.Now, c.Down, c.At, c.Waiting) = (true, false, null, null);
+    }
+
+    /// <summary>And gives it back: your series again.</summary>
+    public async Task Back(string id)
+    {
+        if (!_all.TryGetValue(id, out var c)) return;
+        (c.Now, c.Drawn, c.Sent) = (false, null, null);
+        await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["payload"] = new JsonObject { ["layout"] = "layouts/watch.json" } });
+        await Render(c);
+    }
+
+    /// <summary>Your series while something plays: the dial goes back to that after a while without turning.</summary>
+    public void Browse(string id)
+    {
+        if (_all.TryGetValue(id, out var c)) (c.BrowseUntil, c.Waiting) = (DateTime.UtcNow.AddSeconds(20), null);
+    }
+
+    private int _connecting;
+
+    /// <summary>The VPN on in the country set for this service. False when that failed: the service would not work, so it stays closed.</summary>
+    private async Task<bool> VpnFirst(string service, string id)
+    {
+        if (SettingsStore.Current.ServiceVpn.GetValueOrDefault(service) is not { Length: 2 } country) return true;
+        if (Interlocked.Exchange(ref _connecting, 1) == 1) return false; // a second press while it connects
+        try
+        {
+            var answer = await StanVpnLink.VpnLink.Ask(new JsonObject { ["use"] = country }, 90);
+            var error = answer == null ? "VPN Control does not answer" : (string?)answer["error"];
+            if (error == null) return true;
+            SettingsStore.Log($"vpn {country} for {service}: {error}");
+            await send(new JsonObject { ["event"] = "showAlert", ["context"] = id });
+            return false;
+        }
+        finally { _connecting = 0; }
+    }
+
+    private async Task OpenService(string url, string service, string? app, string id)
+    {
+        try
+        {
+            if (!await VpnFirst(service, id)) return;
+            PauseOthers(null);
+            // The VPN is for Chrome only.
+            Open(url, SettingsStore.Current.ServiceVpn.ContainsKey(service) ? "chrome" : app);
+        }
+        catch (Exception e) { SettingsStore.Log("open service: " + e.Message); }
+    }
+
+    /// <summary>A series from your tracker: its page at the streaming service (or that service itself), else the tracker's page.</summary>
+    private async Task OpenTracked(Watched w, bool home, string id)
+    {
+        string site = "";
+        try { site = await EpisodeArt.OfficialSite(w.Series); } catch (Exception e) { SettingsStore.Log("site: " + e.Message); }
+        if (WatchHistory.PageOf(site, SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US") is not { } page) { Open(w.Url, null); return; }
+        await OpenService(home ? WatchHistory.Home(page.Service)! : page.Url, page.Service, null, id);
+    }
+
+    private async Task Continue(Watched w, string id)
+    {
+        if (w.FromTracker) { await OpenTracked(w, false, id); return; }
         try
         {
             if (videos.At(w.App, w.Url) is { } open && w.Info is { } service)
             {
+                // The one the dial can show already: back to it at once.
+                await withGate(() =>
+                {
+                    if (_all.TryGetValue(id, out var c) && c.Video?.Key == open.Key) (c.BrowseUntil, c.Waiting) = (default, null);
+                    return Follow();
+                });
                 var info = new MediaInfo(open.Title, open.Artist, open.Playing, TimeSpan.Zero, TimeSpan.Zero, null, null, null, false, false, false)
                     { PageTitle = open.Page, Service = service };
                 if (BrowserTabs.Find(w.App, info) is { } tab)
                 {
+                    if (!open.Playing && !await VpnFirst(w.Service, id)) return;
+                    PauseOthers(open);
                     WindowControl.Activate(tab.Window);
                     if (!tab.Selected) tab.Select();
                     if (!open.Playing) videos.Act(open, "playpause");
                     return;
                 }
+                if (open.Playing) return; // its tab can't be found, but it plays: no second one
             }
         }
         catch (Exception e) { SettingsStore.Log("continue: " + e.Message); }
-        Open(WatchHistory.ContinueUrl(w), w.App);
+        await OpenService(WatchHistory.ContinueUrl(w), w.Service, w.App, id);
     }
 
     /// <summary>In the browser it was watched in, as you are logged in there; otherwise the default one.</summary>
     private void Open(string url, string? app)
     {
+        if (SettingsStore.Testing) { SettingsStore.Log($"open {url} in {app}"); return; } // a test never opens your browser
         try
         {
             if (app is { Length: > 0 } && exeOf(app) is { } exe && File.Exists(exe))
                 Process.Start(new ProcessStartInfo(exe) { ArgumentList = { url }, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
+            else if (app == "chrome") Process.Start(new ProcessStartInfo("chrome.exe") { ArgumentList = { url }, UseShellExecute = true });
             else Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception e) { SettingsStore.Log("open page: " + e.Message); }
@@ -182,7 +356,30 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     // ---------- drawing ----------
 
     /// <summary>Now and then: how far you are, pictures that have loaded, and the dial back to the first.</summary>
-    public async Task RenderAll() { foreach (var c in _all.Values.ToList()) await Render(c); }
+    public async Task RenderAll()
+    {
+        bool looks = _looks != DialSize.Version; // the size or look was set for all dials, here or in another plugin
+        _looks = DialSize.Version;
+        foreach (var c in _all.Values.ToList())
+        {
+            if (looks && c.Dial && Adopt(c)) await Save(c);
+            await Render(c);
+        }
+        if (looks) await TellPi();
+    }
+
+    private int _looks;
+
+    /// <summary>The service it plays on; for a series from your tracker by its official site, once that is known.</summary>
+    private static StreamingService? ServiceOf(Watched? w)
+    {
+        if (w is not { FromTracker: true }) return w?.Info;
+        var page = WatchHistory.PageOf(EpisodeArt.TryOfficialSite(w.Series), SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US");
+        return page is { } p ? StreamingServices.All.FirstOrDefault(s => s.Id == p.Service) : null;
+    }
+
+    private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+    private static readonly Rectangle FullScreen = new(0, 0, 200, 100);
 
     private static (string? Cover, string? Backdrop) Picture(Watched w)
     {
@@ -231,6 +428,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
 
     private async Task Render(Ctx c)
     {
+        if (c.Now) return;
         var (w, index, count) = Current(c);
         if (!c.Dial)
         {
@@ -240,47 +438,92 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             await send(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
             return;
         }
+        bool panel = DialSize.IsPanel(c.Settings);
+        var ring = PanelArt.RingColor(Str(c, PanelArt.RingKey), ServiceOf(w)?.Color ?? "#FFFFFF");
         if (Str(c, "look") == "row")
         {
             var list = ListFor(c);
-            c.First = Math.Clamp(c.First, Math.Max(0, index - Shown + 1), index); // the frame walks; the row only moves at its ends
-            c.First = Math.Clamp(c.First, 0, Math.Max(0, count - Shown));
-            var shown = list.Skip(c.First).Take(Shown).ToList();
+            int fits = Shown(panel);
+            c.First = Math.Clamp(c.First, Math.Max(0, index - fits + 1), index); // the frame walks; the row only moves at its ends
+            c.First = Math.Clamp(c.First, 0, Math.Max(0, count - fits));
+            var shown = list.Skip(c.First).Take(fits).ToList();
             var posters = shown.Select(x => EpisodeArt.Poster(x.Series, x.Art)).ToList();
-            var now = string.Join("|", shown.Select((x, i) => x.Key + (posters[i] != null))) + $"|{index}|{c.First}|{count}|{w?.Position:0}|{string.Join("/", w == null ? default : Names(w))}";
+            var now = string.Join("|", shown.Select((x, i) => x.Key + (posters[i] != null))) + $"|{panel}|{ring}|{index}|{c.First}|{count}|{w?.Position:0}|{string.Join("/", w == null ? default : Names(w))}";
             if (now == c.Drawn) return;
             c.Drawn = now;
-            await send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject
-            {
-                ["backdrop"] = new JsonObject { ["value"] = Row(shown, posters, index - c.First, c.First > 0, c.First + Shown < count) },
-                ["title"] = new JsonObject { ["value"] = "" }, ["below"] = new JsonObject { ["value"] = "" }, ["place"] = new JsonObject { ["value"] = "" },
-                ["left"] = new JsonObject { ["value"] = "" }, ["badge"] = new JsonObject { ["opacity"] = 0 }, ["progress"] = new JsonObject { ["opacity"] = 0 },
-            } });
+            await send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = RowFeedback(shown, posters, index - c.First, c.First > 0, c.First + fits < count, panel, ring) });
             return;
         }
-        var feedback = DialFeedback(w, index, count);
+        var feedback = DialFeedback(w, index, count, panel, ring);
         var json = feedback.ToJsonString();
         if (json == c.Sent) return;
         c.Sent = json;
         await send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = feedback });
     }
 
-    private const int Shown = 5;
+    /// <summary>Diagnostic (--watch-test): both looks, in the panel and on the whole screen.</summary>
+    internal static async Task LookTest(string dir, string? strip)
+    {
+        var list = new List<Watched>
+        {
+            new() { Service = "trakt", Series = "FBI", Title = "Pilot", Season = 1, Episode = 1 },
+            new() { Service = "paramount", Series = "NCIS: Origins", Title = "Enter Sandman", Season = 1, Episode = 1, Position = 1500, Duration = 2600 },
+            new() { Service = "trakt", Series = "Ghosts", Title = "Hello!", Season = 1, Episode = 2 },
+            new() { Service = "netflix", Series = "Stranger Things", Title = "Holly Jolly", Season = 1, Episode = 3, Position = 700, Duration = 3000 },
+            new() { Service = "trakt", Series = "NCIS", Title = "Yankee White", Season = 1, Episode = 1 },
+        };
+        for (int i = 0; i < 60 && list.Any(w => EpisodeArt.Poster(w.Series, w.Art) == null || EpisodeArt.TryGet(w.Series, w.Season, w.Episode, w.Title) == null || Badge(ServiceOf(w)) == null); i++) await Task.Delay(250);
+        using var back = strip == null ? null : new Bitmap(strip);
+        using var sized = back == null ? null : new Bitmap(back, 800, 100);
+        foreach (int at in new[] { 0, 1 })
+            foreach (bool panel in new[] { true, false })
+                foreach (bool row in new[] { true, false })
+                {
+                    var ring = PanelArt.RingColor("app", ServiceOf(list[at])?.Color ?? "#FFFFFF");
+                    var six = panel ? list.Append(list[3]).ToList() : list;
+                    var items = row ? RowFeedback(six, six.Select(w => EpisodeArt.Poster(w.Series, w.Art)).ToList(), at, true, true, panel, ring) : DialFeedback(list[at], at, list.Count, panel, ring);
+                    using var dial = LayoutPainter.Paint(Environment.GetEnvironmentVariable("GAMEVOLUME_PLUGIN") ?? PluginDir, "layouts/watch.json", items.ToDictionary(x => x.Key, x => x.Value));
+                    using var sheet = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+                    using (var g = ArtworkService.HighQuality(sheet))
+                    {
+                        g.Clear(Color.FromArgb(20, 20, 20));
+                        if (sized != null) g.DrawImage(sized, new Rectangle(0, 0, 400, 200), new Rectangle(0, 0, 200, 100), GraphicsUnit.Pixel);
+                        g.DrawImage(dial, new Rectangle(0, 0, 400, 200));
+                    }
+                    sheet.Save(Path.Combine(dir, $"{at}-{(row ? "row" : "large")}-{(panel ? "panel" : "full")}.png"), ImageFormat.Png);
+                }
+    }
 
-    /// <summary>Posters next to each other with a frame around the chosen one, and its name and episode below.</summary>
-    private static string Row(List<Watched> shown, List<Bitmap?> posters, int at, bool before, bool after)
+    /// <summary>How many posters fill the width.</summary>
+    private static int Shown(bool panel) => panel ? 6 : 5;
+
+    internal static JsonObject RowFeedback(List<Watched> shown, List<Bitmap?> posters, int at, bool before, bool after, bool panel, string? ring) => new()
+    {
+        ["backdrop"] = new JsonObject { ["value"] = Row(shown, posters, at, before, after, panel) },
+        ["name"] = new JsonObject { ["value"] = "" }, ["below"] = new JsonObject { ["value"] = "" }, ["place"] = new JsonObject { ["value"] = "" },
+        ["left"] = new JsonObject { ["value"] = "" }, ["badge"] = new JsonObject { ["opacity"] = 0 }, ["progress"] = new JsonObject { ["opacity"] = 0 },
+        ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(ring, panel) },
+    };
+
+    /// <summary>Posters next to each other with a frame around the chosen one, and its name and episode below. In the panel of the
+    /// touch strip background (which shows through), or on the whole screen.</summary>
+    private static string Row(List<Watched> shown, List<Bitmap?> posters, int at, bool before, bool after, bool panel)
     {
         using var b = new Bitmap(400, 200, PixelFormat.Format32bppArgb); // twice the size: sharp on the screen
         using (var g = ArtworkService.HighQuality(b))
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            g.Clear(Color.Black);
+            g.Clear(panel ? Color.Transparent : Color.Black);
+            // Twice the screen: the panel is x 12-388, y 16-184.
+            // The posters keep the same distance to the edge at the left, the top and the right; nothing sticks out of them.
+            float x0 = panel ? 24 : 16, top0 = panel ? 28 : 16, wide = panel ? 54 : 66, high = panel ? 80 : 98;
+            float step = (400 - 2 * x0 - wide) / (Shown(panel) - 1), middleY = top0 + high / 2, textX = x0, textEnd = 400 - x0, topY = panel ? 112 : 120, lineY = panel ? 145 : 156;
             using var fit = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center };
             using var middle = new StringFormat(fit) { Alignment = StringAlignment.Center, FormatFlags = 0, Trimming = StringTrimming.EllipsisWord };
             using var small = new Font("Segoe UI Semibold", 15, GraphicsUnit.Pixel);
             for (int i = 0; i < shown.Count; i++)
             {
-                var r = new RectangleF(14 + i * 76, 8, 68, 104);
+                var r = new RectangleF(x0 + i * step, top0, wide, high);
                 using var shape = Box(r, 8);
                 if (posters[i] is { } p)
                     lock (p)
@@ -304,7 +547,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 }
                 else
                 {
-                    using var frame = Box(RectangleF.Inflate(r, 4, 4), 11);
+                    using var frame = Box(RectangleF.Inflate(r, -2, -2), 6.5f); // inside the poster's own edge
                     using var pen = new Pen(Color.White, 4);
                     g.DrawPath(pen, frame);
                 }
@@ -312,26 +555,26 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 {
                     float done = (float)Math.Clamp(w.Position / w.Duration, 0, 1);
                     using var back = new SolidBrush(Color.FromArgb(200, 40, 40, 40));
-                    using var bar = new SolidBrush(ColorTranslator.FromHtml(w.Info?.Color ?? "#FFFFFF"));
+                    using var bar = new SolidBrush(ColorTranslator.FromHtml(ServiceOf(w)?.Color ?? "#FFFFFF"));
                     g.FillRectangle(back, r.X + 6, r.Bottom - 12, r.Width - 12, 6);
                     g.FillRectangle(bar, r.X + 6, r.Bottom - 12, (r.Width - 12) * done, 6);
                 }
             }
             // More to the left or right.
-            if (before) g.FillPolygon(Brushes.White, new[] { new PointF(1, 60), new PointF(7, 53), new PointF(7, 67) });
-            if (after) g.FillPolygon(Brushes.White, new[] { new PointF(399, 60), new PointF(393, 53), new PointF(393, 67) });
-            using var big = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel);
-            using var line = new Font("Segoe UI", 25, GraphicsUnit.Pixel);
+            if (before && at > 0) g.FillPolygon(Brushes.White, new[] { new PointF(x0 + 7, middleY), new PointF(x0 + 16, middleY - 9), new PointF(x0 + 16, middleY + 9) });
+            if (after && at < shown.Count - 1) g.FillPolygon(Brushes.White, new[] { new PointF(393 - x0, middleY), new PointF(384 - x0, middleY - 9), new PointF(384 - x0, middleY + 9) });
+            using var big = new Font("Segoe UI Semibold", panel ? 28 : 30, GraphicsUnit.Pixel);
+            using var line = new Font("Segoe UI", panel ? 23 : 25, GraphicsUnit.Pixel);
             using var grey = new SolidBrush(Color.FromArgb(185, 185, 185));
             if (shown.Count == 0) { g.DrawString("Nothing watched yet", big, Brushes.White, new RectangleF(0, 0, 400, 200), new StringFormat(fit) { Alignment = StringAlignment.Center }); return ArtworkService.DataUrl(b); }
             var item = shown[at];
             var (top, below) = Names(item);
-            g.DrawString(top, big, Brushes.White, new RectangleF(12, 122, 378, 38), fit);
+            g.DrawString(top, big, Brushes.White, new RectangleF(textX, topY, textEnd - textX, 38), fit);
             var left = item.Duration > 1 ? KeyMedia.TimeLeft(new MediaInfo("", "", true, TimeSpan.FromSeconds(item.Position), TimeSpan.FromSeconds(item.Duration), null, null, null, false, false, false)) ?? "" : "";
             float space = left.Length > 0 ? g.MeasureString(left, line, 400, fit).Width : 0;
-            if (space > 0) g.DrawString(left, line, Brushes.White, new RectangleF(388 - space, 160, space + 4, 34), fit);
+            if (space > 0) g.DrawString(left, line, Brushes.White, new RectangleF(textEnd - space, lineY, space + 4, 32), fit);
             if (item is { Series.Length: > 0, Episode: { } e } && SettingsStore.Current.EpisodeNumber) below = (item.Season is { } s ? $"S{s}\u00B7E{e}" : $"E{e}") + "  " + below;
-            g.DrawString(below, line, grey, new RectangleF(12, 160, 364 - space, 34), fit);
+            g.DrawString(below, line, grey, new RectangleF(textX, lineY, textEnd - textX - 12 - space, 32), fit);
         }
         return ArtworkService.DataUrl(b);
     }
@@ -348,24 +591,26 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         return p;
     }
 
-    internal static JsonObject DialFeedback(Watched? w, int index, int count)
+    internal static JsonObject DialFeedback(Watched? w, int index, int count, bool panel, string? ring)
     {
         var (top, below) = w == null ? ("Nothing watched yet", "") : Names(w);
         if (w is { Series.Length: > 0, Episode: { } e } && SettingsStore.Current.EpisodeNumber) below = (w.Season is { } s ? $"S{s}\u00B7E{e}" : $"E{e}") + "  " + below;
         bool timeline = w is { Duration: > 1 };
         var left = !timeline ? "" : KeyMedia.TimeLeft(new MediaInfo("", "", true, TimeSpan.FromSeconds(w!.Position), TimeSpan.FromSeconds(w.Duration), null, null, null, false, false, false)) ?? "";
+        var backdrop = (w == null ? null : Picture(w).Backdrop) ?? "images/black.svg";
         return new JsonObject
         {
-            ["backdrop"] = new JsonObject { ["value"] = w == null ? "images/black.svg" : Picture(w).Backdrop ?? "images/black.svg" },
-            ["title"] = new JsonObject { ["value"] = top },
+            ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(ring, panel) },
+            ["backdrop"] = new JsonObject { ["value"] = panel ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
+            ["name"] = new JsonObject { ["value"] = top },
             ["below"] = new JsonObject { ["value"] = below },
-            ["badge"] = new JsonObject { ["value"] = Badge(w?.Info) ?? "", ["opacity"] = w == null ? 0 : 1 },
+            ["badge"] = new JsonObject { ["value"] = Badge(ServiceOf(w)) ?? "", ["opacity"] = ServiceOf(w) == null ? 0 : 1 },
             ["place"] = new JsonObject { ["value"] = count > 1 ? $"{index + 1} / {count}" : "" },
             ["left"] = new JsonObject { ["value"] = left },
             ["progress"] = new JsonObject
             {
                 ["value"] = timeline ? (int)Math.Clamp(w!.Position / w.Duration * 100, 0, 100) : 0,
-                ["bar_fill_c"] = w?.Info?.Color ?? "#FFFFFF", ["opacity"] = timeline ? 1 : 0,
+                ["bar_fill_c"] = ServiceOf(w)?.Color ?? "#FFFFFF", ["opacity"] = timeline ? 1 : 0,
             },
         };
     }

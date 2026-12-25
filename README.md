@@ -136,11 +136,13 @@ A key with the icon and name of one app.
 
 The series, films and videos you were watching in the browser, newest first, with the episode, its picture, the time left and a progress bar.
 
-- **Look** (dial): all series as a row of posters, with a frame that goes along it, or one large.
+- **Look** (dial): all series as a row of posters, with a frame that goes along it, or one large. **Size** Panel or Full and a **Color ring** in the color of the service (or off), like the other dials.
 - **Turn** (dial): choose a series. After 20 seconds it goes back to the one you watched last.
 - **Click**: go on where you left off. A tab that still has it open comes to the front; otherwise its page opens in the browser you watched it in.
 - **Hold**: open the service. Click and Hold can also open it on IMDb, remove it from the list, or do nothing.
+- **While watching** (dial): shows what plays and controls it, like an App Volume dial. Turn for the volume, press and turn to seek, click for play/pause, double-click for the next episode. **Tap the screen** or **hold** goes to your series; choose one and click, or hold again to go back (it also does after 20 seconds). Opening another series pauses the one that plays. After ten minutes of pause, or when the tab closes, your series come back. All of it can be changed or turned off.
 - **Service**: all services, or only one, such as a Netflix key next to a Disney+ key. YouTube is left out of "All services" unless you tick it.
+- **VPN first**: a country per service, for services that only work there (Paramount+: United States). [VPN Control](#vpn-control) connects Chrome first, then the service opens in Chrome. When connecting fails it stays closed and the key shows a warning. The VPN stays on until you turn it off or choose another country.
 
 Something counts after half a minute of playing. Live TV, sport and TikTok are left out, and there is one entry per series. It needs the Chrome extension *Stream Deck Now Playing*, version 1.11.0 or newer. The list is kept on your PC, in `%APPDATA%\StanGameVolume\watched.json`; only trackers you connect get what you finish. Disney+ does not tell how far you are, so it has no time left.
 
@@ -153,7 +155,7 @@ Something counts after half a minute of playing. Live TV, sport and TikTok are l
 | TVmaze | series | no | your email address there |
 | IMDb | no: IMDb lets no app do that | no | nothing: **Open on IMDb** opens the page |
 
-You log in on their own page. Something is marked when you played it to 85%, and not when you only jumped to the end. For Disney+ the plugin goes by how long it played. Without a connection it is passed on later. The logins are kept encrypted for your Windows account in `trackers.dat`. TV Time stopped in 2026 and Letterboxd gives no access to personal projects.
+A series from Trakt or Simkl that you did not watch in this browser yet opens on its own page at the streaming service, as far as TVmaze knows it (CBS series: Paramount+, when that has United States under **VPN first**); otherwise at the tracker. You log in on their own page. Something is marked when you played it to 85%, and not when you only jumped to the end. For Disney+ the plugin goes by how long it played. Without a connection it is passed on later. The logins are kept encrypted for your Windows account in `trackers.dat`. TV Time stopped in 2026 and Letterboxd gives no access to personal projects.
 
 Volume & Launcher uses Trakt but is not endorsed or certified by Trakt.
 

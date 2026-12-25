@@ -74,6 +74,14 @@ public static class EpisodeArt
             ids.ValueKind == JsonValueKind.Object ? Int(ids, "thetvdb") ?? 0 : 0, s, n);
     }
 
+    /// <summary>The series' own page, as TVmaze lists it ("https://www.cbs.com/shows/fbi/"); empty when it has none or there is no connection.</summary>
+    public static async Task<string> OfficialSite(string series) =>
+        series.Length > 0 && await Shows.GetOrAdd(series, FindShowSafe) is { } show ? Text(show, "officialSite") : "";
+
+    /// <summary>The same when it is in already; otherwise starts looking it up and returns an empty text for now.</summary>
+    public static string TryOfficialSite(string series) =>
+        series.Length > 0 && Shows.GetOrAdd(series, FindShowSafe) is { IsCompletedSuccessfully: true, Result: { } show } ? Text(show, "officialSite") : "";
+
     /// <summary>How long the episode is, once known.</summary>
     public static int? Minutes(string series, int? season, int? episode, string title)
     {

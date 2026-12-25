@@ -56,6 +56,21 @@ internal static class Program
                 File.WriteAllBytes(Path.Combine(lookDir, $"{++n} {title}.png"), Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]));
             return 0;
         }
+        if (Arg("--watch-test") is { } watchDir)
+        {
+            // Diagnostic: the Continue Watching dial in every look, on a copy of the touch strip background (--strip).
+            Directory.CreateDirectory(watchDir);
+            await WatchKeys.LookTest(watchDir, Arg("--strip"));
+            return 0;
+        }
+        if (Arg("--page-test") is { } pageOut)
+        {
+            // Diagnostic: where series from a tracker open (--series "FBI|NCIS"), with Paramount+ through the United States.
+            var pages = new List<string>();
+            foreach (var x in (Arg("--series") ?? "").Split('|')) pages.Add($"{x}: {WatchHistory.PageOf(await EpisodeArt.OfficialSite(x), true)}");
+            File.WriteAllLines(pageOut, pages);
+            return 0;
+        }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }
         if (Arg("--muted-test") is { } mutedOut)
         {

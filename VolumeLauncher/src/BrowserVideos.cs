@@ -19,6 +19,8 @@ internal sealed class BrowserVideo
     /// <summary>The address of the tab, for Continue Watching.</summary>
     public string Url = "";
     public bool Playing, Muted, Live, CanSeek;
+    /// <summary>The site counts the episode, not the whole file as Windows does (Paramount+ has half a minute in front).</summary>
+    public bool OwnTime;
     public double Position, Duration, Rate;
     public DateTime PositionAt;
     /// <summary>When you last started or clicked it, and when it last played (Unix time in ms; 0 = never).</summary>
@@ -118,19 +120,28 @@ internal sealed class BrowserVideos
     public (MediaInfo? Info, BrowserVideo? Video) Choose(string app, MediaInfo? windows)
     {
         if (Best(app) is not { } v) return (windows, null);
-        if (windows != null && v.Is(windows.Title)) return (windows with { Playing = v.Playing, Video = v, PageTitle = v.Page }, v);
+        if (windows != null && v.Is(windows.Title))
+        {
+            var info = windows with { Playing = v.Playing, Video = v, PageTitle = v.Page };
+            return (v.OwnTime ? info with { Position = At(v), Duration = TimeSpan.FromSeconds(v.Duration) } : info, v);
+        }
         // While this one is paused Chrome tells Windows about another video that plays: no reason to leave this one.
-        if (!v.Playing && (windows == null || Unknown(app, windows))) return (windows, null);
+        // A series paused just now stays, so the Continue Watching dial can go on with it when Windows forgot it.
+        bool series = KeepPaused && windows == null && v.Service is { VideoSite: false } s && WatchHistory.Counted(s)
+            && DateTime.UtcNow - DateTime.UnixEpoch.AddMilliseconds(v.Stopped) < TimeSpan.FromMinutes(10);
+        if (!v.Playing && !series && (windows == null || Unknown(app, windows))) return (windows, null);
         return (Info(v), v);
     }
+
+    private static TimeSpan At(BrowserVideo v) =>
+        TimeSpan.FromSeconds(Math.Min(v.Position + (v.Playing ? (DateTime.UtcNow - v.PositionAt).TotalSeconds * v.Rate : 0), v.Duration));
 
     /// <summary>In the form Windows reports media, so the dial shows it the same way.</summary>
     private static MediaInfo Info(BrowserVideo v)
     {
-        var position = v.Position + (v.Playing ? (DateTime.UtcNow - v.PositionAt).TotalSeconds * v.Rate : 0);
         var (cover, backdrop, dim) = SettingsStore.Current.EpisodeArt ? Picture(v.Art) : default;
         bool timeline = !v.Live && v.Duration > 0;
-        return new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, timeline ? TimeSpan.FromSeconds(Math.Min(position, v.Duration)) : TimeSpan.Zero,
+        return new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, timeline ? At(v) : TimeSpan.Zero,
             v.Live ? TimeSpan.FromTicks(-1) : TimeSpan.FromSeconds(v.Duration), cover, backdrop, dim, !v.Live, !v.Live, v.CanSeek && timeline)
         { Album = v.Album, Video = v, PageTitle = v.Page, Guide = v.Album.StartsWith("guide:", StringComparison.Ordinal) ? v.Album[6..] : null };
     }
@@ -138,6 +149,15 @@ internal sealed class BrowserVideos
     public void Act(BrowserVideo v, string action) => Tell(v, action == "playpause" ? new JsonObject { ["play"] = !v.Playing } : new JsonObject { ["skip"] = action });
 
     public void Seek(BrowserVideo v, TimeSpan position) => Tell(v, new JsonObject { ["seek"] = position.TotalSeconds });
+
+    /// <summary>A Continue Watching dial shows what plays.</summary>
+    public bool KeepPaused { get; set; }
+
+    /// <summary>The browsers with a video open that the extension told about.</summary>
+    public List<string> Apps() { lock (_videos) return _videos.Select(v => v.Video.App).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); }
+
+    /// <summary>Every video that plays now.</summary>
+    public List<BrowserVideo> Playing() { lock (_videos) return _videos.Select(v => v.Video).Where(v => v.Playing && !v.Live).ToList(); }
 
     /// <summary>The video open in this browser on this page (WatchHistory.cs), or null.</summary>
     public BrowserVideo? At(string app, string page)
@@ -269,6 +289,7 @@ internal sealed class BrowserVideos
             v.Art = id.Length > 0 ? $"https://i.ytimg.com/vi/{Uri.EscapeDataString(id)}/mqdefault.jpg" : Text(s, "art");
             (v.Playing, v.Muted, v.Live, v.CanSeek) = (Flag(s, "playing"), Flag(s, "muted"), Flag(s, "live"), Flag(s, "canSeek"));
             (v.Position, v.Duration, v.Rate, v.PositionAt) = (Number(s, "position"), Number(s, "duration"), Number(s, "rate"), DateTime.UtcNow);
+            v.OwnTime = Flag(s, "ownTime") && v.Duration > 0;
             (v.Used, v.Stopped) = (Number(s, "used", 1e14), Number(s, "stopped", 1e14));
             v.Service = StreamingServices.ForUrl(host) ?? (host.Contains("youtube", StringComparison.Ordinal) ? StreamingServices.YouTube : null);
             v.Url = Text(s, "url");

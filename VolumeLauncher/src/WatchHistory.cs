@@ -90,9 +90,12 @@ internal static class WatchHistory
     /// <summary>A tab told about its video (on every change, and every 15 seconds).</summary>
     public static void Saw(BrowserVideo v) => Saw(v, DateTime.UtcNow);
 
+    /// <summary>Not live TV, sport or TikTok: those have nothing to continue.</summary>
+    internal static bool Counted(StreamingService s) => !s.Motorsport && s.Id is not ("tiktok" or "ziggo" or "espn" or "kpn" or "odido");
+
     internal static void Saw(BrowserVideo v, DateTime now)
     {
-        if (v.Service is not { } service || v.Live || service.Motorsport || service.Id is "tiktok" or "ziggo" or "espn" or "kpn" or "odido") return;
+        if (v.Service is not { } service || v.Live || !Counted(service)) return;
         if (PlayPage(service, v.Url) is not { } url) return;
         bool news = false;
         lock (Lock)
@@ -105,8 +108,10 @@ internal static class WatchHistory
             (seen.At, seen.Playing) = (now, v.Playing);
             if (seen.Played < Counts) return;
 
-            var m = StreamingServices.Tidy(new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, TimeSpan.Zero, TimeSpan.Zero,
-                null, null, null, false, false, false), service);
+            var told = new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, TimeSpan.Zero, TimeSpan.Zero,
+                null, null, null, false, false, false);
+            // Paramount+ names only the series; its tab says "Watch FBI Season 5 Episode 10: Second Life".
+            var m = StreamingServices.Tidy(service.VideoSite ? told : StreamingServices.FromPage(told, v.Page), service);
             // Only the service's name: the page did not say what plays.
             if (m.Title.Length == 0 || service.TitleNames.Any(n => n.Equals(m.Title, StringComparison.OrdinalIgnoreCase))) return;
             // "S2:E5" also stands apart from the title (Netflix).
@@ -167,6 +172,16 @@ internal static class WatchHistory
     /// <summary>The address to go on: YouTube is told where you were, the other services remember that themselves.</summary>
     public static string ContinueUrl(Watched w) =>
         w.Service == "youtube" && w.Position > 10 && w.Position < w.Duration - 20 ? $"{w.Url}&t={(int)w.Position}s" : w.Url;
+
+    /// <summary>The service and the page there of a series you did not watch in this browser yet, by its official site; null when that is no service here.</summary>
+    internal static (string Service, string Url)? PageOf(string officialSite, bool american)
+    {
+        if (!Uri.TryCreate(officialSite, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http") || u.AbsolutePath.Length < 2) return null;
+        // CBS series are on the American Paramount+, under the same name.
+        if (Regex.Match(u.Host + u.AbsolutePath, @"^(?:www\.)?cbs\.com/shows/([\w-]+)/?$") is { Success: true } cbs)
+            return american ? ("paramount", $"https://www.paramountplus.com/shows/{cbs.Groups[1].Value}/") : null;
+        return StreamingServices.ForUrl(u.Host) is { VideoSite: false } s && Homes.ContainsKey(s.Id) ? (s.Id, $"https://{u.Host}{u.PathAndQuery}") : null;
+    }
 
     private static readonly Dictionary<string, string> Homes = new()
     {

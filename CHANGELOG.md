@@ -8,10 +8,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 - **VPN Control**: the icon in Chrome has a full menu: on and off, the five countries you used last and all others with a search field, **Pause** for 5 minutes up to an hour, another server, and the VPN off for the site you are on. While paused the dial shows how long. Chrome takes it when it starts again (extension 2.1.1).
+- **Volume & Launcher**: while you watch, the Continue Watching dial shows what plays and controls it, like an App Volume dial: picture or player, timeline, volume, seek, play/pause and next. Tap the screen or hold to go to your series and choose another one; hold to go back. Opening another series pauses the one that plays.
+- **Volume & Launcher**: Continue Watching can turn the VPN on before it opens a service: under **VPN first** you choose the country per service, such as United States for Paramount+. The service opens once Chrome is connected. Needs VPN Control 1.5.
 
 ### Improved
+- **Volume & Launcher**: Continue Watching has calmer posters with the same space on every side, and clearer settings: parts that fold, and one box per tracker that shows only what you have to do.
+- **Volume & Launcher**: the Continue Watching dial looks like the other dials: **Size** Panel (inside the panel of your touch strip background) or Full, and a **Color ring** in the color of the streaming service. Series from your tracker show the logo of their service too.
+- **Volume & Launcher**: a series from your Trakt or Simkl list now opens at its streaming service instead of at the tracker, when TVmaze knows its page there. CBS series (FBI, NCIS, Ghosts) open at Paramount+ when that has United States under **VPN first**.
 
 ### Fixed
+- **Volume & Launcher**: the time and length on Paramount+ are those of the episode, as in its own player (they were about half a minute more). Needs Now Playing extension 1.11.3: reload it in chrome://extensions.
+- **Volume & Launcher**: Continue Watching knows the episode on Paramount+, so it shows it and trackers can mark it.
 - **VPN Control**: the NordVPN extension no longer says *Incompatible extension found* after an update of this VPN. Install the NordVPN extension after Stream Deck VPN (remove it and add it again if it was there first). A new version of Stream Deck VPN now comes in when Chrome starts (extension 2.0.3).
 
 ## 1.1.111 (2026-12-25)
