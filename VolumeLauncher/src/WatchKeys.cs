@@ -13,7 +13,8 @@ namespace GameVolume;
 /// </summary>
 internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Task> withGate, BrowserVideos videos, Func<string, string?> exeOf)
 {
-    private const string KeyAction = "com.stan.gamevolume.watchkey", DialAction = "com.stan.gamevolume.watch";
+    public const string DialAction = "com.stan.gamevolume.watch";
+    private const string KeyAction = "com.stan.gamevolume.watchkey";
 
     public static bool Handles(string? action) => action is KeyAction or DialAction;
 
@@ -45,6 +46,9 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         /// <summary>The same as the extension knows it, and whether it stood still since you opened a series.</summary>
         public BrowserVideo? Video;
         public bool Stopped;
+        /// <summary>An App Volume dial that shows your series for a while (PluginApps.cs): what holding it does, and until when.</summary>
+        public Func<Task>? Back;
+        public DateTime LentUntil;
     }
 
     private readonly Dictionary<string, Ctx> _all = new();
@@ -75,6 +79,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             return;
         }
         if (!_all.TryGetValue(id, out var c)) return;
+        if (c.Back != null) c.LentUntil = DateTime.UtcNow + LentFor;
         switch (ev)
         {
             case "willDisappear": c.Hold?.Cancel(); _all.Remove(id); break;
@@ -107,6 +112,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 if (c.Down) { c.Down = false; await Do(c, Str(c, "click")); }
                 break;
             case "stackCancel": c.Hold?.Cancel(); c.Down = false; break; // this press went to the next dial of a stack
+            case "touchTap" when c.Back is { } back && (payload?["hold"]?.GetValue<bool>() ?? false): await back(); break;
             case "touchTap" when c.Plays && (payload?["hold"]?.GetValue<bool>() ?? false): (c.BrowseUntil, c.Waiting) = (default, null); await Follow(); break;
             case "touchTap": await Do(c, Str(c, payload?["hold"]?.GetValue<bool>() == true ? "hold" : "click")); break;
         }
@@ -170,6 +176,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         {
             if (!c.Down || timer.IsCancellationRequested) return;
             c.Down = false;
+            if (c.Back is { } back) { await back(); return; }
             // Your series while something plays: holding goes back to that.
             if (c.Plays) { (c.BrowseUntil, c.Waiting) = (default, null); await Follow(); return; }
             await Do(c, Str(c, "hold"));
@@ -185,6 +192,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             c.At = item.Key;
             c.AtUntil = c.BrowseUntil = DateTime.UtcNow.AddMinutes(2);
             (c.Waiting, c.Stopped) = (c.Playing ?? "", !c.Plays);
+            if (c.Back != null) c.LentUntil = c.AtUntil;
         }
         switch (what)
         {
@@ -229,7 +237,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     /// <summary>Per dial: what plays that it may show (null: nothing), and then whether it should.</summary>
     public IEnumerable<(string Id, JsonObject Settings, string? App)> Dials(Func<string, bool, (string App, MediaInfo Info)?> find)
     {
-        foreach (var c in _all.Values.Where(c => c.Dial).ToList())
+        foreach (var c in _all.Values.Where(c => c.Dial && c.Back == null).ToList())
         {
             var found = Str(c, "now") == "on" ? find(Str(c, "service"), YouTube(c)) : null;
             // Paused for long: you stopped watching.
@@ -266,6 +274,42 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     public void Browse(string id)
     {
         if (_all.TryGetValue(id, out var c)) (c.BrowseUntil, c.Waiting) = (DateTime.UtcNow.AddSeconds(20), null);
+    }
+
+    // ---------- your series on an App Volume dial, from its app row (PluginApps.cs) ----------
+
+    private static readonly TimeSpan LentFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>Shows your series on this dial and takes its turns and presses, until <see cref="Return"/>.</summary>
+    public async Task Lend(string id, JsonObject settings, Func<Task> back)
+    {
+        var c = _all[id] = new Ctx { Id = id, Dial = true, Settings = settings, Back = back, LentUntil = DateTime.UtcNow + LentFor };
+        await Back(id);
+        await Render(c);
+    }
+
+    public void Return(string id)
+    {
+        if (!_all.Remove(id, out var c)) return;
+        c.Hold?.Cancel();
+        c.Down = false;
+    }
+
+    /// <summary>Used not long ago, or opening a series.</summary>
+    public bool Lent(string id) => _all.TryGetValue(id, out var c) && DateTime.UtcNow < c.LentUntil;
+
+    public static bool NeedsVpn(string service) => SettingsStore.Current.ServiceVpn.ContainsKey(service);
+
+    /// <summary>An app of the row: its tab when it has one open, else its page; the VPN first when that is set for it.</summary>
+    public async Task OpenTile(string service, string url, string app, Func<bool> toTab, string id)
+    {
+        try
+        {
+            if (!await VpnFirst(service, id)) return;
+            PauseOthers(null);
+            if (!toTab()) Open(url, NeedsVpn(service) ? "chrome" : app);
+        }
+        catch (Exception e) { SettingsStore.Log("open app: " + e.Message); }
     }
 
     private int _connecting;
@@ -362,7 +406,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         _looks = DialSize.Version;
         foreach (var c in _all.Values.ToList())
         {
-            if (looks && c.Dial && Adopt(c)) await Save(c);
+            if (looks && c.Dial && c.Back == null && Adopt(c)) await Save(c);
             await Render(c);
         }
         if (looks) await TellPi();
@@ -579,7 +623,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         return ArtworkService.DataUrl(b);
     }
 
-    private static GraphicsPath Box(RectangleF r, float radius)
+    internal static GraphicsPath Box(RectangleF r, float radius)
     {
         float d = radius * 2;
         var p = new GraphicsPath();

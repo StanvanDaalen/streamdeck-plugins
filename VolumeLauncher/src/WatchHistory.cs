@@ -192,5 +192,12 @@ internal static class WatchHistory
 
     /// <summary>The services you can choose on a key.</summary>
     public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Homes.ContainsKey(s.Id));
+    /// <summary>Its first page; also of the services that have nothing to continue.</summary>
+    public static string? Start(string service) => Home(service) ?? service switch
+    {
+        "twitch" => "https://www.twitch.tv", "tiktok" => "https://www.tiktok.com", "f1tv" => "https://f1tv.formula1.com", "motogp" => "https://www.motogp.com",
+        "wec" => "https://fiawec.tv", "ziggo" => "https://www.ziggogo.tv", "espn" => "https://www.espn.nl", "kpn" => "https://tv.kpn.com", "odido" => "https://tv.odido.nl",
+        _ => null,
+    };
     public static string? Home(string service) => Homes.TryGetValue(service, out var h) ? "https://" + h : null;
 }

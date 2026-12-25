@@ -42,6 +42,15 @@ internal sealed class Ctx
     public string? RingSent, RingLayout;
     /// <summary>A Continue Watching dial that shows what plays (PluginWatch.cs); its settings are not these.</summary>
     public bool Guest;
+    /// <summary>The app row of App Volume (PluginApps.cs): the tile it stands on and until when.</summary>
+    public string? Tile;
+    public DateTime TileUntil;
+    /// <summary>Your apps, or your series, although something plays or is paused: until when, and what that was.</summary>
+    public DateTime BrowseUntil;
+    public string? BrowsePlayed;
+    public bool BrowseStopped;
+    /// <summary>Your series are on this dial now: WatchKeys draws it and takes its turns and presses.</summary>
+    public bool Series;
 }
 
 internal sealed partial class Plugin
@@ -338,7 +347,7 @@ internal sealed partial class Plugin
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
         "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
-    private static readonly string[] ResetLook = { "ring", "display", "theme", "mediaStyle", "idleStyle", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
+    private static readonly string[] ResetLook = { "ring", "display", "theme", "mediaStyle", "idleStyle", "idleBefore", "appTiles", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
     private static bool ResetPart(JsonObject settings, string part)
@@ -592,6 +601,7 @@ internal sealed partial class Plugin
     private static string IdleStyle(Ctx c) => Str(c, "idleStyle", "") switch
     {
         var s when s is "player" or "picture" or "classic" => s,
+        "apps" when StreamingServices.IsBrowser(Str(c, "app", "")) => "apps",
         _ => Str(c, "mediaStyle", "player") == "background" ? "picture" : "player",
     };
 
@@ -887,7 +897,7 @@ internal sealed partial class Plugin
             else
             {
                 c.Settings["mediaStyle"] = style == "picture" ? "background" : "player";
-                c.Settings["idleStyle"] = DeviceLook.Style(style);
+                if (Str(c, "idleStyle", "") != "apps") c.Settings["idleStyle"] = DeviceLook.Style(style);
             }
         }
         if (DialSize.Text(look, "ring") is { } ring) c.Settings["ring"] = ring;
@@ -961,6 +971,14 @@ internal sealed partial class Plugin
             await ShelfStart(c);
             return;
         }
+        if (AppsMode(c))
+        {
+            c.ClickTimer?.Cancel();
+            c.ClickTimer = null;
+            c.Clicks = 0;
+            await OpenTile(c);
+            return;
+        }
         if (AppClosed(c))
         {
             c.ClickTimer?.Cancel();
@@ -1002,7 +1020,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => action == "series" ? BrowseWatch(c) : IsSystem(c) ? PerformSystem(c, action)
+    private Task Perform(Ctx c, string action) => action == "series" ? BrowseWatch(c) : action == "apps" ? BrowseApps(c) : IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
@@ -1281,6 +1299,9 @@ internal sealed partial class Plugin
     /// <summary>What the app plays, with its video service, tidied text and picture (episode still or flag).</summary>
     private async Task<MediaInfo?> FetchMedia(string app)
     {
+        // A test beside the installed plugin says itself what plays: "title|playing" or "title|paused" in media.txt.
+        if (SettingsStore.Testing && Path.Combine(SettingsStore.Dir, "media.txt") is var fake && File.Exists(fake))
+            return (await File.ReadAllTextAsync(fake)).Trim().Split('|') is [{ Length: > 0 } title, var how] ? SampleMedia with { Title = title, Playing = how == "playing" } : null;
         var info = await MediaControl.GetAsync(app);
         BrowserVideo? video = null;
         if (StreamingServices.IsBrowser(app)) (info, video) = _videos.Choose(app, info);
@@ -1562,6 +1583,13 @@ internal sealed partial class Plugin
             return;
         }
 
+        if (ev != null && id != null && _contexts.GetValueOrDefault(id) is { Series: true } lent)
+        {
+            if (ev is "dialRotate" or "dialDown" or "dialUp" or "touchTap" or "stackCancel") { await _watch.Handle(ev, id, WatchKeys.DialAction, payload); return; }
+            if (ev is "willAppear" or "willDisappear") _watch.Return(id);
+            else if (ev == "didReceiveSettings") LeaveSeries(lent); // drawn again with the new settings
+        }
+
         if (ev != null && id != null && WatchKeys.Handles(action))
         {
             if (ev is "dialRotate" or "dialDown" or "dialUp" or "touchTap" or "stackCancel" && _contexts.GetValueOrDefault(id) is { Guest: true }) { }
@@ -1625,6 +1653,7 @@ internal sealed partial class Plugin
                 if (ShelfMode(ctx)) { if (payload?["hold"]?.GetValue<bool>() != true) await ShelfTap(ctx, payload); }
                 else if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
+                else if (AppsMode(ctx)) await OnClick(ctx);
                 else if (await SystemSplitTap(ctx, payload)) { }
                 else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
                 else await OnClick(ctx);
@@ -1667,8 +1696,10 @@ internal sealed partial class Plugin
 
         if (IsVolumeSystem(c)) { await RotateSystem(c, ticks, pressed); return; }
         if (ShelfMode(c)) { await ShelfTurn(c, ticks); return; }
+        bool apps = AppsMode(c);
+        if (apps && !pressed) { await TurnApps(c, ticks); return; }
 
-        if (pressed && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
+        if (pressed && !apps && MediaFor(c) is { CanSeek: true, HasTimeline: true } playing)
         {
             await Seek(c, playing, ticks);
             return;
@@ -1688,6 +1719,7 @@ internal sealed partial class Plugin
             var preset = Math.Clamp(G.AppVolumes.GetValueOrDefault(quietApp, 1f) + ticks * Step(c) / 100f, 0f, 1f);
             G.AppVolumes[quietApp] = MathF.Round(preset * 100f) / 100f;
             SettingsStore.MarkDirty();
+            if (apps) c.VolumeUntil = DateTime.UtcNow + VolumeShown;
             await RenderDial(c);
             return;
         }
@@ -1698,6 +1730,7 @@ internal sealed partial class Plugin
         RememberVolume(c, v);
         if (c.Action == AppAction && Str(c, "app", "") is { Length: > 0 } turnedApp) { G.AppVolumes[turnedApp] = v; SettingsStore.MarkDirty(); }
         ShowVolumeBriefly(c);
+        if (apps) c.VolumeUntil = DateTime.UtcNow + VolumeShown;
         await RenderDial(c);
     }
 
@@ -1778,6 +1811,7 @@ internal sealed partial class Plugin
     private async Task RenderDial(Ctx c)
     {
         if (c.Guest && MediaFor(c) == null) return; // FollowWatch gives the dial back
+        if (c.Series && SeriesStay(c)) return;
         await RenderDialLook(c);
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         await SendRing(c);
@@ -1805,6 +1839,7 @@ internal sealed partial class Plugin
     {
         var setting = Str(c, PanelArt.RingKey, "app");
         if (setting == "off") return (null, 1);
+        if (AppsMode(c)) return (PanelArt.RingColor(setting, TileOf(c).Color ?? "#FFFFFF"), 1);
         string? app = IsSystem(c) ? DialApp(c) : c.Action == AppAction ? Str(c, "app", "") : null;
         string? appColor = null;
         if (MediaFor(c) is { } m && app is { Length: > 0 })
@@ -1835,6 +1870,7 @@ internal sealed partial class Plugin
     {
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         if (IsSystem(c)) { await RenderSystem(c); return; }
+        if (AppsMode(c)) { await RenderApps(c); return; }
         if (AppClosed(c)) { await RenderClosed(c); return; }
         if (MediaFor(c) is { } media) { await RenderMedia(c, media); return; }
         if (c.Action == AppAction && IdleStyle(c) != "classic" && Str(c, "app", "").Length > 0) { await RenderIdle(c); return; }
@@ -2003,7 +2039,7 @@ internal sealed partial class Plugin
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c, p["look"] as JsonObject)); perAction = true; break;
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
-                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "idleBefore" or "appTiles" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -2078,6 +2114,7 @@ internal sealed partial class Plugin
 
         if (artChanged) foreach (var x in _contexts.Values) { x.ArtId = null; x.KeyHash = null; x.LastJson = null; }
         c.LastJson = null; c.KeyHash = null;
+        if (perAction && c.Series) LeaveSeries(c);
         await RenderAllAsync();
         await SendPi(c);
     }
@@ -2118,6 +2155,9 @@ internal sealed partial class Plugin
                 [PanelArt.SettingKey] = InPanel(c) ? "panel" : "full",
                 ["mediaStyle"] = MediaStyle(c),
                 ["idleStyle"] = IdleStyle(c),
+                ["idleBefore"] = Str(c, "idleBefore", ""),
+                ["tiles"] = TilesForPi(c),
+                ["browser"] = StreamingServices.IsBrowser(Str(c, "app", "")),
                 ["gameStyle"] = GameStyle(c),
                 ["glow"] = Str(c, PictureArt.GlowKey, "white"),
                 [PanelArt.RingKey] = Str(c, PanelArt.RingKey, "app"),
