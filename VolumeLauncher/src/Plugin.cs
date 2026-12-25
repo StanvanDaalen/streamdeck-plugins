@@ -1020,7 +1020,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => action == "series" ? BrowseWatch(c) : action == "apps" ? BrowseApps(c) : IsSystem(c) ? PerformSystem(c, action)
+    private Task Perform(Ctx c, string action) => action == "series" ? c.Guest ? BrowseWatch(c) : ShowSeries(c) : action == "apps" ? BrowseApps(c) : IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {

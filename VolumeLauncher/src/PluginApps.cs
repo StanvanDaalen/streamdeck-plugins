@@ -166,8 +166,11 @@ internal sealed partial class Plugin
 
     // ---------- the tile Series ----------
 
+    /// <summary>From the tile, or at once with the gesture Show series. Holding goes back to where you were: the apps or the player.</summary>
     private async Task ShowSeries(Ctx c)
     {
+        if (c.Action != AppAction || c.Series || !StreamingServices.IsBrowser(Str(c, "app", ""))) return;
+        bool fromApps = AppsMode(c);
         var settings = new JsonObject { ["look"] = "row", ["now"] = "off", ["click"] = "continue" };
         foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey })
             if (c.Settings[key] is { } v) settings[key] = v.DeepClone();
@@ -179,7 +182,7 @@ internal sealed partial class Plugin
             LeaveSeries(c);
             c.HoldFired = true; // letting go is no click
             (c.Tile, c.TileUntil) = (SeriesTile, DateTime.UtcNow.AddSeconds(20));
-            if (MediaFor(c) != null) c.BrowseUntil = c.TileUntil; // the apps first, then what plays
+            c.BrowseUntil = fromApps && MediaFor(c) != null ? c.TileUntil : default;
             await RenderDial(c);
         });
     }

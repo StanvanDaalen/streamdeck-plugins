@@ -185,7 +185,7 @@
   </details>
 
   <details class="section browserOnly hide" id="secApps" open><summary><span class="sumTitle">Apps<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Go through the apps</span></div><div><span>Click, tap</span><span>Open the app: its tab when it has one open, otherwise its page</span></div><div><span>Press and turn</span><span>Volume</span></div><div><span>Series</span><span>Your series on this dial, like Continue Watching. Click goes on where you left off, holding goes back to the apps</span></div><div><span>VPN first</span><span>As set in Continue Watching, such as United States for Paramount+</span></div></span></span></span></summary>
-  <div class="row"><label class="check"><input type="checkbox" id="showApps">Show while nothing plays</label><span class="info left" tabindex="0">i<span class="tip">Also after ten minutes of pause and while the browser is closed. To see the apps while something plays, choose Show apps for one of the gestures under Controls.</span></span></div>
+  <div class="row"><label class="check"><input type="checkbox" id="showApps">Show while nothing plays</label><span class="info left" tabindex="0">i<span class="tip">Also after ten minutes of pause and while the browser is closed. To see the apps while something plays, choose Show apps for one of the gestures under Controls; Show series goes straight to your series.</span></span></div>
   <div id="appsBox">
   <div class="row"><div class="tiles" id="tiles"></div></div>
   <div class="grp">Add a website</div>
@@ -487,11 +487,13 @@ let tileList = [], tileAll = [], tileDrag = null, idleNow = '', idleBefore = '';
 function showTiles(p) {
   window.isBrowser = !!(window.isAppDial && p.browser);
   $('secApps').classList.toggle('hide', !window.isBrowser);
-  // "Show apps" is only a gesture of a browser's dial.
+  // "Show apps" and "Show series" are only gestures of a browser's dial.
   document.querySelectorAll('.gesture').forEach(s => {
-    const have = s.querySelector('option[value="apps"]');
-    if (window.isBrowser && !have) s.insertAdjacentHTML('beforeend', '<option value="apps">Show apps</option>');
-    else if (!window.isBrowser && have) have.remove();
+    for (const [value, text] of [['apps', 'Show apps'], ['series', 'Show series']]) {
+      const have = s.querySelector(`option[value="${value}"]`);
+      if (window.isBrowser && !have) s.insertAdjacentHTML('beforeend', `<option value="${value}">${text}</option>`);
+      else if (!window.isBrowser && have) have.remove();
+    }
   });
   if (!window.isBrowser) return;
   idleNow = p.idleStyle; idleBefore = p.idleBefore || '';
