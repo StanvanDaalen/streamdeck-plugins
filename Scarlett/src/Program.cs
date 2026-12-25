@@ -146,6 +146,7 @@ internal sealed partial class Plugin
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = WatchDialSize();
+        _ = StanRemote.Remote.Serve("scarlett", OnRemote, SettingsStore.Log);
         _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
@@ -380,6 +381,23 @@ internal sealed partial class Plugin
             case "headphones": await Press(HeadphonesAction, c.Id); break;
             case "mute": _masterVolume.ToggleMute(); await RenderAsync(c); break;
         }
+    }
+
+    /// <summary>The Setup key: to the speakers or the headphones.</summary>
+    private async Task<JsonObject> OnRemote(JsonObject m)
+    {
+        var reply = new JsonObject();
+        await WithGate(async () =>
+        {
+            if ((string?)m["cmd"] == "list") { reply["ok"] = true; return; }
+            EnsureStarted();
+            // Just started: it first looks for the Scarlett.
+            for (int i = 0; i < 20 && _outputs.Status == LinkStatus.NoDevice; i++) await Task.Delay(100);
+            _outputs.Set((string?)m["output"] == "speakers" ? Output.Speakers : Output.Headphones);
+            if (_outputs.Status == LinkStatus.Ready) reply["ok"] = true; else reply["error"] = "the Scarlett is not ready (" + _outputs.Status + ")";
+        });
+        if (reply.Count == 0) reply["error"] = "failed, see the log";
+        return reply;
     }
 
     private async Task Press(string action, string context)

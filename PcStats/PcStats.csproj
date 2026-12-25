@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>StanPcStats</AssemblyName>
+    <RootNamespace>PcStats</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <!-- Look → Size (Panel | Full) and the color ring, shared with the other dials. -->
+    <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
+    <!-- Lets the Hold Dial Stack plugin show this dial. -->
+    <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <PackageReference Include="Svg" Version="3.4.8" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+  </ItemGroup>
+</Project>

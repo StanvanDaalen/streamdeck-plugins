@@ -1,0 +1,339 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using GameVolume;
+using StanRemote;
+
+namespace SetupKey;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        // Stream Deck starts us inside the plugin folder; anything we launch would keep it locked. Work from the user folder.
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        WindowPlacement.Logger = Log.Write;
+        if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        Store.Load();
+        if (args.Contains("--console"))
+        {
+            // Diagnostic, without Stream Deck: lines "save Name", "apply Name", "only Name" (STAN_SETUP_DIR: another folder).
+            _ = Chrome.Serve();
+            while (await Console.In.ReadLineAsync() is { } line)
+            {
+                var name = line[(line.IndexOf(' ') + 1)..];
+                var s = Store.All.FirstOrDefault(x => x.Name == name);
+                if (line.StartsWith("save "))
+                {
+                    if (s == null) Store.All.Add(s = new SavedSetup { Name = name });
+                    foreach (var m in await Runner.Save(s)) Console.WriteLine("no tabs: " + m);
+                    var url = Art.Key(s, Art.Screens(), true, true);
+                    File.WriteAllBytes(Path.Combine(Store.Dir, "key.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+                }
+                else if (s != null) foreach (var problem in await Runner.Apply(s, line.StartsWith("only "))) Console.WriteLine(problem);
+                Console.WriteLine("done");
+            }
+            return 0;
+        }
+
+        var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
+        if (port == null || uuid == null || register == null) return 1;
+        try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
+        catch (Exception e) { Log.Write("fatal: " + e); return 1; }
+        return 0;
+    }
+}
+
+internal sealed class Ctx
+{
+    public required string Id { get; init; }
+    public JsonObject Settings { get; set; } = new();
+    public string? Image;
+    public bool Pressed, HoldFired;
+    public int Count, Seq;
+    public DateTime LastUp = DateTime.MinValue;
+}
+
+/// <summary>The Setup key: your windows, the tabs of each Chrome window and your devices, saved and put back with one press.</summary>
+internal sealed class Plugin(int port, string uuid, string register)
+{
+    private readonly ClientWebSocket _ws = new();
+    private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
+    private readonly Dictionary<string, Ctx> _contexts = new();
+    private List<Art.Screen> _screens = new();
+    private string? _pi, _active, _busy;
+    private int _step;
+    /// <summary>What the last save or press had to say, for the panel.</summary>
+    private string _message = "";
+
+    public async Task RunAsync()
+    {
+        Chrome.Sync();
+        _screens = Art.Screens();
+        Chrome.Changed += () => _ = WithGate(SendPi);
+        _ = Chrome.Serve();
+        await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
+        await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
+        _ = WatchScreens();
+
+        var buffer = new byte[1 << 16];
+        using var ms = new MemoryStream();
+        while (_ws.State == WebSocketState.Open)
+        {
+            ms.SetLength(0);
+            WebSocketReceiveResult r;
+            do
+            {
+                r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (r.MessageType == WebSocketMessageType.Close) return;
+                ms.Write(buffer, 0, r.Count);
+            } while (!r.EndOfMessage);
+            var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            await WithGate(() => HandleAsync(m));
+        }
+    }
+
+    private async Task WithGate(Func<Task> f)
+    {
+        await _gate.WaitAsync();
+        try { await f(); }
+        catch (Exception e) { Log.Write("error: " + e); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task SendAsync(JsonObject msg)
+    {
+        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
+        await _sendLock.WaitAsync();
+        try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { _sendLock.Release(); }
+    }
+
+    /// <summary>A monitor that goes on or off changes the picture on the keys.</summary>
+    private async Task WatchScreens()
+    {
+        while (_ws.State == WebSocketState.Open)
+        {
+            await Task.Delay(5000);
+            if (_contexts.Count == 0) continue;
+            var now = Art.Screens();
+            if (now.Count == 0 || now.SequenceEqual(_screens)) continue;
+            await WithGate(async () => { _screens = now; await RenderAll(); });
+        }
+    }
+
+    private static string Str(Ctx c, string key, string fallback) =>
+        c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
+
+    // Keep in step with DEFAULTS in pi.html.
+    private static string Gesture(Ctx c, string key) => Str(c, key, key switch { "press1" => "apply", "hold" => "windows", _ => "none" });
+
+    private static SavedSetup? SetupOf(Ctx c) => Store.Find(Str(c, "setup", ""));
+
+    private async Task HandleAsync(JsonObject m)
+    {
+        var ev = (string?)m["event"];
+        var id = (string?)m["context"];
+        var payload = m["payload"] as JsonObject;
+        if (id == null) return;
+        if (ev == "willAppear")
+        {
+            var c = _contexts[id] = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            await RenderAsync(c);
+            return;
+        }
+        if (ev == "willDisappear") { _contexts.Remove(id); return; }
+        if (!_contexts.TryGetValue(id, out var ctx)) return;
+        switch (ev)
+        {
+            case "didReceiveSettings":
+                ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                await RenderAsync(ctx);
+                await SendPi();
+                break;
+            case "keyDown": OnDown(ctx); break;
+            case "keyUp": OnUp(ctx); break;
+            case "propertyInspectorDidAppear": _pi = id; _message = ""; await SendPi(); break;
+            case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
+            case "sendToPlugin": await OnPi(ctx, payload ?? new()); break;
+        }
+    }
+
+    // ---------- pressing ----------
+
+    private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500);
+
+    private void OnDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.HoldFired = false;
+        if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
+        c.Count++;
+        int seq = ++c.Seq;
+        if (c.Count == 1 && Gesture(c, "hold") != "none")
+            _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(() =>
+            {
+                if (c.Seq == seq && c.Pressed) { c.HoldFired = true; Do(c, Gesture(c, "hold")); }
+                return Task.CompletedTask;
+            }));
+    }
+
+    private void OnUp(Ctx c)
+    {
+        c.Pressed = false;
+        c.LastUp = DateTime.UtcNow;
+        int seq = ++c.Seq;
+        if (c.HoldFired) { c.Count = 0; return; }
+        if (c.Count >= 2 || Gesture(c, "press2") == "none") { var k = c.Count >= 2 && Gesture(c, "press2") != "none" ? "press2" : "press1"; c.Count = 0; Do(c, Gesture(c, k)); return; }
+        _ = Task.Delay(ClickWindow).ContinueWith(_ => WithGate(() =>
+        {
+            if (c.Seq == seq && !c.Pressed) { c.Count = 0; Do(c, Gesture(c, "press1")); }
+            return Task.CompletedTask;
+        }));
+    }
+
+    private void Do(Ctx c, string what)
+    {
+        if (what == "none" || _busy != null) return;
+        if (SetupOf(c) is not { } setup) { _ = Tell(c, false); return; }
+        _busy = setup.Id;
+        _ = Task.Run(() => Work(c, setup, what));
+    }
+
+    /// <summary>Runs beside the gate, so keys keep answering while apps start.</summary>
+    private async Task Work(Ctx c, SavedSetup setup, string what)
+    {
+        using var stop = new CancellationTokenSource();
+        var light = Blink(stop.Token);
+        var said = new List<string>();
+        bool ok = true;
+        try
+        {
+            if (what == "save") said = (await Runner.Save(setup)).Select(p => $"No tabs saved for Chrome {p}: load the extension there").ToList();
+            else said = await Runner.Apply(setup, what == "windows");
+        }
+        catch (Exception e) { Log.Write("error: " + e); said.Add(e.Message); ok = false; }
+        stop.Cancel();
+        await light;
+        await WithGate(async () =>
+        {
+            _busy = null;
+            if (what != "save") _active = setup.Id;
+            _message = said.Count > 0 ? string.Join("\n", said.Distinct()) : what == "save" ? "Saved" : "";
+            await RenderAll();
+            if (!ok || said.Count > 0) await Tell(c, false); else if (what == "save") await Tell(c, true);
+            await SendPi();
+        });
+    }
+
+    private async Task Blink(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            await WithGate(async () => { _step++; await RenderAll(); });
+            try { await Task.Delay(300, stop); } catch (OperationCanceledException) { }
+        }
+    }
+
+    private Task Tell(Ctx c, bool ok) => SendAsync(new JsonObject { ["event"] = ok ? "showOk" : "showAlert", ["context"] = c.Id });
+
+    // ---------- drawing ----------
+
+    private async Task RenderAll() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
+
+    private async Task RenderAsync(Ctx c)
+    {
+        var s = SetupOf(c);
+        var image = Art.Key(s, _screens, s != null && s.Id == _active, Str(c, "showName", "on") == "on", s != null && s.Id == _busy ? _step : -1);
+        if (image == c.Image) return;
+        c.Image = image;
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+    }
+
+    // ---------- settings panel ----------
+
+    private async Task OnPi(Ctx c, JsonObject p)
+    {
+        var setup = SetupOf(c);
+        string S(string k) => p[k] is JsonValue v && v.TryGetValue<string>(out var x) ? x : "";
+        var cmd = S("cmd");
+        // While a setup is being put back, its windows are read: no changes then.
+        if (_busy != null && cmd != "status") { await SendPi(); return; }
+        switch (cmd)
+        {
+            case "new":
+                setup = new SavedSetup { Name = $"Setup {Store.All.Count + 1}", Color = Colors[Store.All.Count % Colors.Length] };
+                Store.All.Add(setup);
+                c.Settings["setup"] = setup.Id;
+                await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+                Do(c, "save");
+                break;
+            case "save": Do(c, "save"); break;
+            case "delete" when setup != null:
+                Store.All.Remove(setup);
+                Store.Save();
+                break;
+            case "edit" when setup != null:
+                if (S("name").Trim() is { Length: > 0 } name) setup.Name = name;
+                if (System.Text.RegularExpressions.Regex.IsMatch(S("color"), "^#[0-9A-Fa-f]{6}$")) setup.Color = S("color");
+                if (S("others") is "leave" or "minimize") setup.Others = S("others");
+                if (p["start"] is { } start) setup.Start = (bool)start;
+                if (p["lights"] != null) setup.Devices.Lights = S("lights");
+                if (p["room"] != null) setup.Devices.Room = S("room");
+                if (p["sound"] != null) setup.Devices.Sound = S("sound");
+                if (p["monitor"] != null) { setup.Devices.Monitor = S("monitor"); setup.Devices.Input = (int?)p["input"] ?? 0; }
+                Store.Save();
+                break;
+            case "window" when setup?.Windows.FirstOrDefault(w => w.Id == S("id")) is { } w:
+                if (p["on"] is { } on) w.On = (bool)on;
+                if (p["remove"] != null) setup.Windows.Remove(w);
+                if ((int?)p["removeTab"] is { } t && t >= 0 && t < w.Tabs.Count) w.Tabs.RemoveAt(t);
+                Store.Save();
+                break;
+            case "folder":
+                Chrome.Sync();
+                Desk.Run("explorer.exe", new[] { Chrome.Folder });
+                break;
+        }
+        await RenderAll();
+        await SendPi();
+    }
+
+    private static readonly string[] Colors = { "#4C8DFF", "#A66BFF", "#2FC27A", "#FF8A3D", "#FF5C7A", "#25BFD0" };
+
+    private async Task SendPi()
+    {
+        if (_pi == null || !_contexts.TryGetValue(_pi, out var c)) return;
+        var context = _pi;
+        var setup = SetupOf(c);
+        JsonObject? Show(SavedSetup? s) => s == null ? null : new JsonObject
+        {
+            ["id"] = s.Id, ["name"] = s.Name, ["color"] = s.Color, ["start"] = s.Start, ["others"] = s.Others,
+            ["lights"] = s.Devices.Lights, ["room"] = s.Devices.Room, ["sound"] = s.Devices.Sound, ["monitor"] = s.Devices.Monitor, ["input"] = s.Devices.Input,
+            ["windows"] = new JsonArray(s.Windows.Select(w => (JsonNode)new JsonObject
+            {
+                ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind == "folder" ? w.Folder : w.Title, ["screen"] = w.Place.MonitorName,
+                ["tabs"] = new JsonArray(w.Tabs.Select(t => (JsonNode)new JsonObject { ["title"] = t.Title, ["url"] = t.Url }).ToArray()),
+            }).ToArray()),
+        };
+        var used = Desk.Windows().Where(w => w.Kind == "chrome").Select(w => w.Profile).Concat(Store.All.SelectMany(s => s.Windows).Where(w => w.Kind == "chrome").Select(w => w.Profile)).ToHashSet();
+        var payload = new JsonObject
+        {
+            ["setups"] = new JsonArray(Store.All.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["name"] = s.Name }).ToArray()),
+            ["setup"] = Show(setup), ["busy"] = _busy != null, ["message"] = _message,
+            ["profiles"] = new JsonArray(used.Order().Select(p => (JsonNode)new JsonObject
+                { ["name"] = Chrome.Profiles().GetValueOrDefault(p) ?? p, ["folder"] = p, ["connected"] = Chrome.Connected(p) }).ToArray()),
+        };
+        await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["payload"] = payload });
+        // The other plugins may need a moment to answer: their choices follow.
+        _ = Task.Run(async () =>
+        {
+            var hue = Remote.Ask("hue", new JsonObject { ["cmd"] = "list" }, 6);
+            var monitor = Remote.Ask("monitor", new JsonObject { ["cmd"] = "list" }, 6);
+            var sound = Remote.Ask("scarlett", new JsonObject { ["cmd"] = "list" }, 6);
+            await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context,
+                ["payload"] = new JsonObject { ["devices"] = new JsonObject { ["hue"] = await hue, ["monitor"] = await monitor, ["sound"] = await sound } } });
+        });
+    }
+}

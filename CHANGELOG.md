@@ -7,8 +7,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Setup**: a new plugin with one key for your whole desk. Save what is open now: every window and its place on each monitor, the tabs of each Chrome window (with pinned tabs and tab groups), and if you like a Hue scene, the Scarlett output and a monitor input. Press the key to get it all back: closed apps start, missing tabs open, and nothing opens twice. Hold it to only put open windows back in place. The tabs need the Chrome extension that comes with it.
+- **PC Stats**: a new plugin that shows how your PC is doing, on a key or a dial: temperature, load and speed of CPU and graphics card, video memory, power, fan, FPS, memory, download, upload, ping and disk, with a graph of the last minute. Click for more numbers, such as the apps that use the most.
 
 ### Improved
+- **Monitor**, **Scarlett Switch**, **Hue Control**: the Setup key can switch them.
 
 ### Fixed
 

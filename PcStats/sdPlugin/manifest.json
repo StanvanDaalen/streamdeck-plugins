@@ -1,0 +1,39 @@
+{
+  "UUID": "com.stan.pcstats",
+  "Name": "PC Stats",
+  "Author": "Stan",
+  "Description": "How your PC is doing on Stream Deck keys and a Stream Deck + dial: temperature, load and speed of CPU and graphics card, FPS, memory, download, upload, ping and disk, with a graph of the last minute.",
+  "Version": "1.1.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "PC Stats",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanPcStats.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.pcstats.dial",
+      "Name": "PC Stats Dial",
+      "Tooltip": "Temperature, load, FPS and more. Turn: next stat. Click: more numbers. Hold: Task Manager. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/action" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/action",
+        "TriggerDescription": { "Rotate": "Next stat", "Push": "More numbers", "Touch": "More numbers", "LongTouch": "Task Manager" }
+      }
+    },
+    {
+      "UUID": "com.stan.pcstats.key",
+      "Name": "PC Stats Key",
+      "Tooltip": "One stat with its graph, or up to four in a list. Click: more numbers. Double-click: next stat. Hold: Task Manager. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}

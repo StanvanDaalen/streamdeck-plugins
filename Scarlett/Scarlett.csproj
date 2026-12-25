@@ -13,6 +13,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Lets the Setup key switch this device. -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <!-- Icons, image loading, the icon library and the log are shared with Volume & Launcher. -->
     <Compile Include="..\VolumeLauncher\src\ArtworkService.cs" Link="Shared\ArtworkService.cs" />
     <Compile Include="..\VolumeLauncher\src\Icons.cs" Link="Shared\Icons.cs" />

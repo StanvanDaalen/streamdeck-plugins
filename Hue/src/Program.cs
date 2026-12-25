@@ -129,6 +129,7 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = PollLoop();
         _ = _stack.RunAsync();
+        _ = StanRemote.Remote.Serve("hue", OnRemote, Log.Write);
         _ = WatchDialSize();
 
         var buffer = new byte[1 << 16];
@@ -498,6 +499,33 @@ internal sealed class Plugin
                 break;
         }
         if (!_bridge.Online) await Alert(c);
+    }
+
+    /// <summary>The Setup key: the rooms and scenes there are, a scene, or the lights off.</summary>
+    private async Task<JsonObject> OnRemote(JsonObject m)
+    {
+        var reply = new JsonObject();
+        await WithGate(async () =>
+        {
+            if (!_bridge.Paired) { reply["error"] = "not connected to a bridge"; return; }
+            if (_bridge.Groups.Count == 0) await LoadSetup();
+            if ((string?)m["cmd"] == "list")
+            {
+                var names = _bridge.Groups.ToDictionary(g => g.Id, g => g.Name);
+                reply["rooms"] = new JsonArray(_bridge.Groups.OrderBy(g => g.Name).Select(g => (JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray());
+                reply["scenes"] = new JsonArray(AllScenes().Select(s => (JsonNode)new JsonObject
+                    { ["id"] = s.Id, ["name"] = s.Name, ["room"] = s.Group is { } r ? names.GetValueOrDefault(r) ?? "" : "" }).ToArray());
+                return;
+            }
+            var scene = (string?)m["cmd"] == "scene" ? FindScene((string?)m["scene"]) : null;
+            if ((string?)m["cmd"] == "scene" && scene == null) { reply["error"] = "the scene no longer exists"; return; }
+            var room = scene?.Group ?? (string?)m["room"];
+            if ((_bridge.Groups.FirstOrDefault(g => g.Id == room) ?? AutoGroup(_bridge)) is not { } group) { reply["error"] = "no rooms found"; return; }
+            if (scene != null) await Recall(group, scene); else await SetOn(group, Room(group), false);
+            if (_bridge.Online) reply["ok"] = true; else reply["error"] = "the bridge is offline";
+        });
+        if (reply.Count == 0) reply["error"] = "failed, see the log";
+        return reply;
     }
 
     private async Task SetOn(Group g, RoomView r, bool on)

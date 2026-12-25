@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>StanSetup</AssemblyName>
+    <RootNamespace>SetupKey</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <!-- The connected monitors, with an id that stays the same across reboots. -->
+    <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
+    <!-- Asks Monitor, Scarlett Switch and Hue Control to switch something. -->
+    <Compile Include="shared\Remote.cs" Link="Shared\Remote.cs" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,7 @@
   "Name": "Hue Control",
   "Author": "Stan",
   "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, or one scene. Dial: turn for brightness, press and turn for scenes, and your own actions for click, double-click, triple-click, hold, tap and long touch.",
-  "Version": "1.2.0.0",
+  "Version": "1.3.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Hue Control",
