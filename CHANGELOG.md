@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 ### Fixed
+- **VPN Control**: the NordVPN extension no longer says *Incompatible extension found* after an update of this VPN. Install the NordVPN extension after Stream Deck VPN (remove it and add it again if it was there first). A new version of Stream Deck VPN now comes in when Chrome starts (extension 2.0.3).
 
 ## 1.1.111 (2026-12-25)
 

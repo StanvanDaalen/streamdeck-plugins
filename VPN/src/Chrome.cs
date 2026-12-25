@@ -22,23 +22,14 @@ internal static class Chrome
     /// <summary>Follows from "key" in the extension's manifest. Only this extension may connect: any web page can try.</summary>
     private const string ExtensionId = "hclmhdbkaoamalmbmedliagmhecemnpb";
 
-    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stream Deck VPN");
+    public static readonly string Folder = Store.Testing ? Path.Combine(Store.Dir, "extension") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stream Deck VPN");
 
-    /// <summary>The version that belongs to this plugin.</summary>
-    private static readonly string Newest = ReadVersion();
-    private static string ReadVersion()
-    {
-        try { return (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "chrome-extension", "manifest.json")))?["version"] ?? ""; }
-        catch { return ""; }
-    }
-
-    /// <summary>Version 1.0 has to be reloaded by hand once; later ones do that themselves.</summary>
+    /// <summary>Version 1.0 has to be reloaded by hand once; later ones are renewed when Chrome starts (see Sync).</summary>
     public static bool Old => State is { Version: "" };
 
     private sealed class Link(WebSocket ws)
     {
         public ChromeState? State;
-        public bool Reloaded;
         private readonly Dictionary<int, TaskCompletionSource<string?>> _waiting = new();
         private readonly SemaphoreSlim _one = new(1, 1);
         private int _n;
@@ -162,11 +153,6 @@ internal static class Chrome
                 if (m["status"] is JsonObject s)
                 {
                     link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["blocked"]!, (string?)s["version"] ?? "");
-                    if (link.State.Version.Length > 0 && link.State.Version != Newest && !link.Reloaded && !Store.Testing)
-                    {
-                        link.Reloaded = true;
-                        _ = link.Ask(new JsonObject { ["cmd"] = "reload" });
-                    }
                     Changed?.Invoke();
                 }
                 else if (m["off"] != null) SwitchedOff?.Invoke();
@@ -181,21 +167,37 @@ internal static class Chrome
         }
     }
 
-    /// <summary>Copies the extension to its own folder, which stays when the plugin is updated.</summary>
+    /// <summary>
+    /// Copies the extension to its own folder, which stays when the plugin is updated. Chrome takes a new version when it
+    /// starts. The extension is not told to reload: Chrome lets the extension that was installed or reloaded last control
+    /// the connection, so after a reload the NordVPN extension would say "Incompatible extension found" again. Chrome keeps
+    /// running the old code as long as the background file has the same name, so that name carries the version here.
+    /// </summary>
     public static void Sync()
     {
         try
         {
             var source = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "chrome-extension"));
             if (!Directory.Exists(source)) return;
-            Directory.CreateDirectory(Folder);
+            var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(source, "manifest.json")))!;
+            var background = $"background-{(string)manifest["version"]!}.js";
+            manifest["background"]!["service_worker"] = background;
             foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             {
-                var target = Path.Combine(Folder, Path.GetRelativePath(source, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(file))) File.Copy(file, target, true);
+                var name = Path.GetRelativePath(source, file);
+                if (name != "manifest.json") Put(name == "background.js" ? background : name, File.ReadAllBytes(file));
             }
+            // Last, so that it never names a file that is not there yet.
+            Put("manifest.json", Encoding.UTF8.GetBytes(manifest.ToJsonString(new() { WriteIndented = true })));
+            foreach (var old in Directory.GetFiles(Folder, "background*.js")) if (Path.GetFileName(old) != background) File.Delete(old);
         }
         catch (Exception e) { Store.Log("extension: " + e.Message); }
+    }
+
+    private static void Put(string name, byte[] content)
+    {
+        var target = Path.Combine(Folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(content)) File.WriteAllBytes(target, content);
     }
 }

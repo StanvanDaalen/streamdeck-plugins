@@ -49,7 +49,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     public async Task RunAsync()
     {
-        if (!Store.Testing) Chrome.Sync();
+        Chrome.Sync();
         Login.Load();
         PanelArt.Log = Store.Log;
         DialSize.Logger = Store.Log;
