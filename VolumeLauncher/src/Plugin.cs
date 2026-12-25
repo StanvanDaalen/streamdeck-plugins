@@ -45,6 +45,7 @@ internal sealed class Ctx
     /// <summary>The app row of App Volume (PluginApps.cs): the tile it stands on and until when.</summary>
     public string? Tile;
     public DateTime TileUntil;
+    public readonly RowMotion Motion = new();
     /// <summary>Your apps, or your series, although something plays or is paused: until when, and what that was.</summary>
     public DateTime BrowseUntil;
     public string? BrowsePlayed;
@@ -1839,7 +1840,7 @@ internal sealed partial class Plugin
     {
         var setting = Str(c, PanelArt.RingKey, "app");
         if (setting == "off") return (null, 1);
-        if (AppsMode(c)) return (PanelArt.RingColor(setting, TileOf(c).Color ?? "#FFFFFF"), 1);
+        if (AppsMode(c)) return (null, 1); // part of the row itself, as its color fades (RowMotion)
         string? app = IsSystem(c) ? DialApp(c) : c.Action == AppAction ? Str(c, "app", "") : null;
         string? appColor = null;
         if (MediaFor(c) is { } m && app is { Length: > 0 })

@@ -27,6 +27,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         /// <summary>The row of posters: the one at the left, and what is drawn now.</summary>
         public int First;
         public string? Drawn;
+        public readonly RowMotion Motion = new();
         /// <summary>The dial: the series it stands on (by its key, so a new one on top does not move it), and until when.</summary>
         public string? At;
         public DateTime AtUntil;
@@ -266,6 +267,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     {
         if (!_all.TryGetValue(id, out var c)) return;
         (c.Now, c.Drawn, c.Sent) = (false, null, null);
+        c.Motion.Reset();
         await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["payload"] = new JsonObject { ["layout"] = "layouts/watch.json" } });
         await Render(c);
     }
@@ -490,12 +492,20 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             int fits = Shown(panel);
             c.First = Math.Clamp(c.First, Math.Max(0, index - fits + 1), index); // the frame walks; the row only moves at its ends
             c.First = Math.Clamp(c.First, 0, Math.Max(0, count - fits));
-            var shown = list.Skip(c.First).Take(fits).ToList();
-            var posters = shown.Select(x => EpisodeArt.Poster(x.Series, x.Art)).ToList();
-            var now = string.Join("|", shown.Select((x, i) => x.Key + (posters[i] != null))) + $"|{panel}|{ring}|{index}|{c.First}|{count}|{w?.Position:0}|{string.Join("/", w == null ? default : Names(w))}";
+            c.Motion.Aim(index, c.First, ring);
+            c.Motion.Run(withGate, async () =>
+            {
+                if (_all.GetValueOrDefault(c.Id) != c || c.Now) return false;
+                await Render(c);
+                return true;
+            });
+            // Those in view, and while the row moves the ones that come and go.
+            int from = (int)MathF.Floor(c.Motion.First), to = Math.Min(count, (int)MathF.Ceiling(c.Motion.First) + fits);
+            var posters = list.Select((x, i) => i >= from && i < to ? EpisodeArt.Poster(x.Series, x.Art) : null).ToList();
+            var now = string.Join("|", list.Select((x, i) => i >= from && i < to ? x.Key + (posters[i] != null) : "")) + $"|{panel}|{c.Motion.State}|{index}|{c.First}|{count}|{w?.Position:0}|{string.Join("/", w == null ? default : Names(w))}";
             if (now == c.Drawn) return;
             c.Drawn = now;
-            await send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = RowFeedback(shown, posters, index - c.First, c.First > 0, c.First + fits < count, panel, ring) });
+            await send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = RowFeedback(list, posters, index, c.First, c.Motion, panel) });
             return;
         }
         var feedback = DialFeedback(w, index, count, panel, ring);
@@ -525,7 +535,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 {
                     var ring = PanelArt.RingColor("app", ServiceOf(list[at])?.Color ?? "#FFFFFF");
                     var six = panel ? list.Append(list[3]).ToList() : list;
-                    var items = row ? RowFeedback(six, six.Select(w => EpisodeArt.Poster(w.Series, w.Art)).ToList(), at, true, true, panel, ring) : DialFeedback(list[at], at, list.Count, panel, ring);
+                    var items = row ? RowFeedback(six, six.Select(w => EpisodeArt.Poster(w.Series, w.Art)).ToList(), at, 0, Still(at, ring), panel) : DialFeedback(list[at], at, list.Count, panel, ring);
                     using var dial = LayoutPainter.Paint(Environment.GetEnvironmentVariable("GAMEVOLUME_PLUGIN") ?? PluginDir, "layouts/watch.json", items.ToDictionary(x => x.Key, x => x.Value));
                     using var sheet = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
                     using (var g = ArtworkService.HighQuality(sheet))
@@ -541,17 +551,24 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     /// <summary>How many posters fill the width.</summary>
     private static int Shown(bool panel) => panel ? 6 : 5;
 
-    internal static JsonObject RowFeedback(List<Watched> shown, List<Bitmap?> posters, int at, bool before, bool after, bool panel, string? ring) => new()
+    private static RowMotion Still(int at, string? ring)
     {
-        ["backdrop"] = new JsonObject { ["value"] = Row(shown, posters, at, before, after, panel) },
+        var m = new RowMotion();
+        m.Aim(at, 0, ring);
+        return m;
+    }
+
+    internal static JsonObject RowFeedback(List<Watched> list, List<Bitmap?> posters, int at, int first, RowMotion motion, bool panel) => new()
+    {
+        ["backdrop"] = new JsonObject { ["value"] = Row(list, posters, at, first, motion, panel) },
         ["name"] = new JsonObject { ["value"] = "" }, ["below"] = new JsonObject { ["value"] = "" }, ["place"] = new JsonObject { ["value"] = "" },
         ["left"] = new JsonObject { ["value"] = "" }, ["badge"] = new JsonObject { ["opacity"] = 0 }, ["progress"] = new JsonObject { ["opacity"] = 0 },
-        ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(ring, panel) },
+        ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(null, panel) }, // part of the row itself, as its color fades
     };
 
     /// <summary>Posters next to each other with a frame around the chosen one, and its name and episode below. In the panel of the
     /// touch strip background (which shows through), or on the whole screen.</summary>
-    private static string Row(List<Watched> shown, List<Bitmap?> posters, int at, bool before, bool after, bool panel)
+    private static string Row(List<Watched> list, List<Bitmap?> posters, int at, int first, RowMotion motion, bool panel)
     {
         using var b = new Bitmap(400, 200, PixelFormat.Format32bppArgb); // twice the size: sharp on the screen
         using (var g = ArtworkService.HighQuality(b))
@@ -565,9 +582,11 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             using var fit = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center };
             using var middle = new StringFormat(fit) { Alignment = StringAlignment.Center, FormatFlags = 0, Trimming = StringTrimming.EllipsisWord };
             using var small = new Font("Segoe UI Semibold", 15, GraphicsUnit.Pixel);
-            for (int i = 0; i < shown.Count; i++)
+            int fits = Shown(panel);
+            g.SetClip(new RectangleF(x0 - 1, 0, 402 - 2 * x0, 200));
+            for (int i = (int)MathF.Floor(motion.First); i < Math.Min(list.Count, (int)MathF.Ceiling(motion.First) + fits); i++)
             {
-                var r = new RectangleF(x0 + i * step, top0, wide, high);
+                var r = new RectangleF(x0 + (i - motion.First) * step, top0, wide, high);
                 using var shape = Box(r, 8);
                 if (posters[i] is { } p)
                     lock (p)
@@ -582,20 +601,11 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 {
                     using var dark = new SolidBrush(Color.FromArgb(48, 48, 48));
                     g.FillPath(dark, shape);
-                    g.DrawString(shown[i].Series.Length > 0 ? shown[i].Series : shown[i].Title, small, Brushes.Gainsboro, RectangleF.Inflate(r, -4, -4), middle);
+                    g.DrawString(list[i].Series.Length > 0 ? list[i].Series : list[i].Title, small, Brushes.Gainsboro, RectangleF.Inflate(r, -4, -4), middle);
                 }
-                if (i != at)
-                {
-                    using var dim = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
-                    g.FillPath(dim, shape);
-                }
-                else
-                {
-                    using var frame = Box(RectangleF.Inflate(r, -2, -2), 6.5f); // inside the poster's own edge
-                    using var pen = new Pen(Color.White, 4);
-                    g.DrawPath(pen, frame);
-                }
-                if (shown[i] is { Duration: > 1 } w)
+                using var dim = new SolidBrush(Color.FromArgb((int)(140 * (1 - motion.Chosen(i))), 0, 0, 0));
+                g.FillPath(dim, shape);
+                if (list[i] is { Duration: > 1 } w)
                 {
                     float done = (float)Math.Clamp(w.Position / w.Duration, 0, 1);
                     using var back = new SolidBrush(Color.FromArgb(200, 40, 40, 40));
@@ -604,19 +614,29 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                     g.FillRectangle(bar, r.X + 6, r.Bottom - 12, (r.Width - 12) * done, 6);
                 }
             }
+            if (list.Count > 0)
+            {
+                // Inside the poster's own edge.
+                using var frame = Box(new RectangleF(x0 + (motion.At - motion.First) * step + 2, top0 + 2, wide - 4, high - 4), 6.5f);
+                using var pen = new Pen(Color.White, 4);
+                g.DrawPath(pen, frame);
+            }
+            g.ResetClip();
+            motion.DrawRing(g, panel);
             // More to the left or right.
-            if (before && at > 0) g.FillPolygon(Brushes.White, new[] { new PointF(x0 + 7, middleY), new PointF(x0 + 16, middleY - 9), new PointF(x0 + 16, middleY + 9) });
-            if (after && at < shown.Count - 1) g.FillPolygon(Brushes.White, new[] { new PointF(393 - x0, middleY), new PointF(384 - x0, middleY - 9), new PointF(384 - x0, middleY + 9) });
+            if (first > 0 && at > first) g.FillPolygon(Brushes.White, new[] { new PointF(x0 + 7, middleY), new PointF(x0 + 16, middleY - 9), new PointF(x0 + 16, middleY + 9) });
+            if (first + fits < list.Count && at < first + fits - 1) g.FillPolygon(Brushes.White, new[] { new PointF(393 - x0, middleY), new PointF(384 - x0, middleY - 9), new PointF(384 - x0, middleY + 9) });
             using var big = new Font("Segoe UI Semibold", panel ? 28 : 30, GraphicsUnit.Pixel);
             using var line = new Font("Segoe UI", panel ? 23 : 25, GraphicsUnit.Pixel);
-            using var grey = new SolidBrush(Color.FromArgb(185, 185, 185));
-            if (shown.Count == 0) { g.DrawString("Nothing watched yet", big, Brushes.White, new RectangleF(0, 0, 400, 200), new StringFormat(fit) { Alignment = StringAlignment.Center }); return ArtworkService.DataUrl(b); }
-            var item = shown[at];
+            using var grey = new SolidBrush(Color.FromArgb((int)(255 * motion.Text), 185, 185, 185));
+            using var white = new SolidBrush(Color.FromArgb((int)(255 * motion.Text), Color.White));
+            if (list.Count == 0) { g.DrawString("Nothing watched yet", big, Brushes.White, new RectangleF(0, 0, 400, 200), new StringFormat(fit) { Alignment = StringAlignment.Center }); return ArtworkService.DataUrl(b); }
+            var item = list[at];
             var (top, below) = Names(item);
-            g.DrawString(top, big, Brushes.White, new RectangleF(textX, topY, textEnd - textX, 38), fit);
+            g.DrawString(top, big, white, new RectangleF(textX, topY, textEnd - textX, 38), fit);
             var left = item.Duration > 1 ? KeyMedia.TimeLeft(new MediaInfo("", "", true, TimeSpan.FromSeconds(item.Position), TimeSpan.FromSeconds(item.Duration), null, null, null, false, false, false)) ?? "" : "";
             float space = left.Length > 0 ? g.MeasureString(left, line, 400, fit).Width : 0;
-            if (space > 0) g.DrawString(left, line, Brushes.White, new RectangleF(textEnd - space, lineY, space + 4, 32), fit);
+            if (space > 0) g.DrawString(left, line, white, new RectangleF(textEnd - space, lineY, space + 4, 32), fit);
             if (item is { Series.Length: > 0, Episode: { } e } && SettingsStore.Current.EpisodeNumber) below = (item.Season is { } s ? $"S{s}\u00B7E{e}" : $"E{e}") + "  " + below;
             g.DrawString(below, line, grey, new RectangleF(textX, lineY, textEnd - textX - 12 - space, 32), fit);
         }

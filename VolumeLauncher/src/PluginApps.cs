@@ -212,6 +212,7 @@ internal sealed partial class Plugin
         if (c.Layout != AppsLayout)
         {
             c.Layout = AppsLayout; c.ArtId = null; c.LastJson = null; c.MediaSent.Clear();
+            c.Motion.Reset();
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = AppsLayout } });
         }
         var tiles = TilesOf(c);
@@ -229,14 +230,24 @@ internal sealed partial class Plugin
 
         bool panel = InPanel(c);
         var logos = tiles.Select(LogoOf).ToList();
-        var state = $"{string.Join('|', tiles.Select((t, i) => t.Id + (logos[i] != null)))}#{at}#{line}#{volume}#{muted}#{panel}";
+        // The chosen tile stays in view with one next to it, where there is one.
+        int first = Math.Clamp(at - AppsShown + 2, 0, Math.Max(0, tiles.Count - AppsShown));
+        c.Motion.Aim(at, first, PanelArt.RingColor(Str(c, PanelArt.RingKey, "app"), tiles[at].Color ?? "#FFFFFF"));
+        if (c.Preview == null)
+            c.Motion.Run(WithGate, async () =>
+            {
+                if (_contexts.GetValueOrDefault(c.Id) != c || c.Series || c.Layout != AppsLayout) return false;
+                await RenderDial(c);
+                return true;
+            });
+        var state = $"{string.Join('|', tiles.Select((t, i) => t.Id + (logos[i] != null)))}#{at}#{line}#{volume}#{muted}#{panel}#{c.Motion.State}";
         if (state == c.LastJson) return;
         c.LastJson = state;
         await SendAsync(new JsonObject
         {
             ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject
             {
-                ["backdrop"] = new JsonObject { ["value"] = AppRow(tiles, logos, at, line, volume, muted, panel) },
+                ["backdrop"] = new JsonObject { ["value"] = AppRow(tiles, logos, at, first, c.Motion, line, volume, muted, panel) },
                 ["name"] = new JsonObject { ["value"] = "" }, ["below"] = new JsonObject { ["value"] = "" }, ["place"] = new JsonObject { ["value"] = "" },
                 ["left"] = new JsonObject { ["value"] = "" }, ["badge"] = new JsonObject { ["opacity"] = 0 }, ["progress"] = new JsonObject { ["opacity"] = 0 },
             },
@@ -250,7 +261,7 @@ internal sealed partial class Plugin
         ? BrowserTabs.HostOf(t.Url) is { } host ? ServiceLogos.Site(host, G.EpisodeArt) : null : ServiceLogos.Tile(t.Id, G.EpisodeArt);
 
     /// <summary>The tiles with a frame around the chosen one, its name and a line below; at most six, then the row moves along.</summary>
-    private static string AppRow(List<AppTile> tiles, List<Bitmap?> logos, int at, string line, (int Level, bool Muted)? volume, bool muted, bool panel)
+    private static string AppRow(List<AppTile> tiles, List<Bitmap?> logos, int at, int first, RowMotion motion, string line, (int Level, bool Muted)? volume, bool muted, bool panel)
     {
         using var b = new Bitmap(400, 200, PixelFormat.Format32bppArgb); // twice the size: sharp on the screen
         using (var g = ArtworkService.HighQuality(b))
@@ -259,27 +270,22 @@ internal sealed partial class Plugin
             g.Clear(panel ? Color.Transparent : Color.Black);
             // The same edges as the posters of Continue Watching: the panel is x 12-388, y 16-184.
             float x0 = panel ? 24 : 16, y0 = panel ? 30 : 18, size = panel ? 54 : 56, step = (400 - 2 * x0 - size) / (AppsShown - 1);
-            // The chosen tile stays in view with one next to it, where there is one.
-            int first = Math.Clamp(at - AppsShown + 2, 0, Math.Max(0, tiles.Count - AppsShown));
             int last = Math.Min(tiles.Count, first + AppsShown);
-            for (int i = first; i < last; i++)
+            // While the row moves, tiles come and go at its ends.
+            g.SetClip(new RectangleF(x0 - 1, 0, 402 - 2 * x0, 200));
+            for (int i = (int)MathF.Floor(motion.First); i < Math.Min(tiles.Count, (int)MathF.Ceiling(motion.First) + AppsShown); i++)
             {
-                var r = new RectangleF(x0 + (i - first) * step, y0, size, size);
+                var r = new RectangleF(x0 + (i - motion.First) * step, y0, size, size);
                 using var shape = WatchKeys.Box(r, 10);
                 using (var fill = new SolidBrush(ColorTranslator.FromHtml(tiles[i].Color ?? "#4A4A4A"))) g.FillPath(fill, shape);
                 Logo(g, tiles[i], logos[i], r);
-                if (i == at)
-                {
-                    using var frame = WatchKeys.Box(RectangleF.Inflate(r, -2, -2), 8.5f);
-                    using var pen = new Pen(Color.White, 4);
-                    g.DrawPath(pen, frame);
-                }
-                else
-                {
-                    using var dim = new SolidBrush(Color.FromArgb(125, 0, 0, 0));
-                    g.FillPath(dim, shape);
-                }
+                using var dim = new SolidBrush(Color.FromArgb((int)(125 * (1 - motion.Chosen(i))), 0, 0, 0));
+                g.FillPath(dim, shape);
             }
+            using (var frame = WatchKeys.Box(new RectangleF(x0 + (motion.At - motion.First) * step + 2, y0 + 2, size - 4, size - 4), 8.5f))
+            using (var pen = new Pen(Color.White, 4)) g.DrawPath(pen, frame);
+            g.ResetClip();
+            motion.DrawRing(g, panel);
             float middle = y0 + size / 2;
             if (first > 0) g.FillPolygon(Brushes.White, new[] { new PointF(x0 - 7, middle), new PointF(x0 - 2, middle - 5), new PointF(x0 - 2, middle + 5) });
             if (last < tiles.Count) g.FillPolygon(Brushes.White, new[] { new PointF(407 - x0, middle), new PointF(402 - x0, middle - 5), new PointF(402 - x0, middle + 5) });
@@ -288,7 +294,8 @@ internal sealed partial class Plugin
             using var right = new StringFormat(fit) { Alignment = StringAlignment.Far };
             using var big = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel);
             using var small = new Font("Segoe UI", 24, GraphicsUnit.Pixel);
-            using var grey = new SolidBrush(Color.FromArgb(185, 185, 185));
+            using var grey = new SolidBrush(Color.FromArgb((int)(255 * motion.Text), 185, 185, 185));
+            using var white = new SolidBrush(Color.FromArgb((int)(255 * motion.Text), Color.White));
             float nameY = panel ? 94 : 88, lineY = panel ? 136 : 140, wide = 400 - 2 * x0;
             if (volume is { } v)
             {
@@ -305,7 +312,7 @@ internal sealed partial class Plugin
             }
             else
             {
-                g.DrawString(tiles[at].Name, big, Brushes.White, new RectangleF(x0, nameY, wide, 40), fit);
+                g.DrawString(tiles[at].Name, big, white, new RectangleF(x0, nameY, wide, 40), fit);
                 g.DrawString(line, small, grey, new RectangleF(x0, lineY, wide - (muted ? 60 : 0), 34), fit);
                 if (muted) g.DrawString("Mute", small, grey, new RectangleF(x0, lineY, wide, 34), right);
             }

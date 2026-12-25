@@ -10,6 +10,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: App Volume on a browser can show your streaming apps while nothing plays: YouTube, Paramount+, HBO Max, Disney+, Twitch and more next to each other. Turn to choose, click or tap to open; it goes to the tab when one is open, and turns the VPN on first where you set that. The tile **Series** shows your series on the same dial. Turn it on under **Apps**, where you choose the tiles, drag them into your order and add websites of your own. The new gestures **Show apps** and **Show series** bring up the apps, or your series at once, while something plays.
 
 ### Improved
+- **Volume & Launcher**: turning through your apps or series (also on Continue Watching) moves smoothly: the frame glides to the next one, the row moves along and the color ring fades to the new color.
 
 ### Fixed
 
