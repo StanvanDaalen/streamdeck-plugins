@@ -12,8 +12,18 @@ namespace StanSpotify;
 internal sealed record MediaState(
     bool HasSession, bool Playing, string Title, string Artist, string? Artwork,
     TimeSpan Position, TimeSpan Duration, bool? Shuffle, MediaPlaybackAutoRepeatMode? Repeat, bool CanSeek,
-    string? Backdrop = null, string? BackdropDim = null)
+    string? Backdrop = null, string? BackdropDim = null, string? KeyCover = null, DateTime At = default)
 {
+    /// <summary>Where the song is this moment (the state itself is read twice a second).</summary>
+    public TimeSpan Now
+    {
+        get
+        {
+            var p = Playing && At != default ? Position + (DateTime.UtcNow - At) : Position;
+            return Duration > TimeSpan.Zero && p > Duration ? Duration : p;
+        }
+    }
+
     public static readonly MediaState Empty = new(false, false, "", "", null, TimeSpan.Zero, TimeSpan.Zero, null, null, false);
 }
 
@@ -23,7 +33,7 @@ internal sealed class SpotifyMedia
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
     private string _trackKey = "";
-    private string? _artwork, _backdrop, _backdropDim;
+    private string? _artwork, _backdrop, _backdropDim, _keyCover;
     private string _title = "", _artist = "";
 
     public MediaState State { get; private set; } = MediaState.Empty;
@@ -61,7 +71,7 @@ internal sealed class SpotifyMedia
                 _trackKey = key;
                 _title = props.Title ?? "";
                 _artist = props.Artist ?? "";
-                (_artwork, _backdrop, _backdropDim) = await LoadArtwork(props.Thumbnail);
+                (_artwork, _backdrop, _backdropDim, _keyCover) = await LoadArtwork(props.Thumbnail);
             }
 
             bool playing = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -73,7 +83,7 @@ internal sealed class SpotifyMedia
 
             State = new MediaState(true, playing, _title, _artist, _artwork, position, duration,
                 playback.IsShuffleActive, playback.AutoRepeatMode, playback.Controls.IsPlaybackPositionEnabled,
-                _backdrop, _backdropDim);
+                _backdrop, _backdropDim, _keyCover, DateTime.UtcNow);
         }
         catch (Exception e)
         {
@@ -84,9 +94,9 @@ internal sealed class SpotifyMedia
         }
     }
 
-    private static async Task<(string?, string?, string?)> LoadArtwork(Windows.Storage.Streams.IRandomAccessStreamReference? thumb)
+    private static async Task<(string?, string?, string?, string?)> LoadArtwork(Windows.Storage.Streams.IRandomAccessStreamReference? thumb)
     {
-        if (thumb == null) return (null, null, null);
+        if (thumb == null) return (null, null, null, null);
         try
         {
             using var stream = await Wait(thumb.OpenReadAsync());
@@ -108,9 +118,9 @@ internal sealed class SpotifyMedia
             }
             // The Picture style: the cover over the whole screen, darkened so white text stays readable,
             // and an even darker version while the volume shows.
-            return (DataUrl(bmp), Backdrop(src, crop, 150), Backdrop(src, crop, 215));
+            return (DataUrl(bmp), Backdrop(src, crop, 150), Backdrop(src, crop, 215), Square(src, crop));
         }
-        catch (Exception e) { Log.Write("artwork: " + e.Message); return (null, null, null); }
+        catch (Exception e) { Log.Write("artwork: " + e.Message); return (null, null, null, null); }
     }
 
     /// <summary>A picture (playlist cover) as a square with rounded corners, size × size, as a data URL.</summary>
@@ -142,6 +152,19 @@ internal sealed class SpotifyMedia
         using var ms = new MemoryStream();
         bmp.Save(ms, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    /// <summary>The whole cover for a key.</summary>
+    private static string Square(Bitmap src, Rectangle crop)
+    {
+        using var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(src, new Rectangle(0, 0, 144, 144), crop, GraphicsUnit.Pixel);
+        }
+        return DataUrl(bmp);
     }
 
     private static string Backdrop(Bitmap src, Rectangle square, int shadeAlpha)
@@ -186,6 +209,7 @@ internal sealed class SpotifyMedia
 
     public async Task PlayPause() { if (_session != null) await Wait(_session.TryTogglePlayPauseAsync()); }
     public async Task Play() { if (_session != null) await Wait(_session.TryPlayAsync()); }
+    public async Task Pause() { if (_session != null) await Wait(_session.TryPauseAsync()); }
     public async Task Next() { if (_session != null) await Wait(_session.TrySkipNextAsync()); }
     public async Task Previous() { if (_session != null) await Wait(_session.TrySkipPreviousAsync()); }
 

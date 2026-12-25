@@ -9,6 +9,9 @@ namespace StanSpotify;
 internal sealed class Ctx
 {
     public required string Id { get; init; }
+    public required string Action { get; init; }
+    public bool IsKey { get; init; }
+    public string Device { get; init; } = "";
     public JsonObject Settings { get; set; } = new();
     public readonly Dictionary<string, string> Sent = new();
 
@@ -23,7 +26,10 @@ internal sealed class Ctx
 
     // "Show playlists": the dial shows the playlist list until a choice, hold, or 15 s without use.
     public bool Browse;
-    public int BrowseIndex;
+    /// <summary>The list: playlists, queue, songs (of <see cref="BrowseUri"/>), search or devices.</summary>
+    public string BrowseKind = "playlists", BrowseUri = "";
+    /// <summary>The chosen line; -1: where the list starts.</summary>
+    public int BrowseIndex = -1;
     public DateTime BrowseUntil;
     /// <summary>The gesture that opened "Show playlists": doing it again closes the list without playing.</summary>
     public string BrowseGesture = "";
@@ -33,6 +39,10 @@ internal sealed class Ctx
     // Hold + turn = seek: the screen shows where the track will be right away.
     public TimeSpan SeekTarget;
     public DateTime SeekUntil = DateTime.MinValue;
+
+    // Lyrics: the line turned to, until a moment after the last turn.
+    public int? ScrollLine;
+    public DateTime ScrollUntil;
 
     public string? Layout;
     /// <summary>The dial's place on the touch strip (0–3), for the Look window's previews on your own background.</summary>
@@ -146,6 +156,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         await SendAsync(new JsonObject { ["event"] = "getGlobalSettings", ["context"] = _uuid });
         _ = Task.Run(TickLoop);
+        _ = Task.Run(LyricsLoop);
         _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
@@ -193,11 +204,18 @@ internal sealed partial class Plugin
             await WithGate(async () =>
             {
                 DuckLeftover.Check();
+                await CheckSleep();
+                _lyricsShown = _contexts.Values.Any(ShowsLyrics);
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
                 CheckLiked();
                 foreach (var c in _contexts.Values)
-                    if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil) { c.Browse = false; c.Seq++; }
+                    if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil)
+                    {
+                        // A dial that always shows a list goes back to its start; the others back to the player.
+                        if (FixedList(c) != null) { if (c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1; }
+                        else { c.Browse = false; c.Seq++; }
+                    }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
                 // Size set for all dials (here or in another plugin): the open settings page shows it too.
                 DialSize.Refresh();
@@ -205,7 +223,7 @@ internal sealed partial class Plugin
                 {
                     _dialSizeSeen = DialSize.Version;
                     foreach (var d in _contexts.Values.ToList())
-                        if (TakeLook(d))
+                        if (!d.IsKey && TakeLook(d))
                         {
                             await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
                             d.Sent.Clear();
@@ -398,6 +416,7 @@ internal sealed partial class Plugin
             {
                 ["loggedIn"] = _api.LoggedIn,
                 ["loggingIn"] = _api.LoggingIn,
+                ["canEdit"] = _api.CanEditPlaylists,
                 ["name"] = _api.Name,
                 ["clientId"] = _api.ClientId,
                 ["message"] = _api.StatusMessage ?? message,
@@ -407,10 +426,10 @@ internal sealed partial class Plugin
         if (playlists && _api.LoggedIn)
         {
             var arr = new JsonArray();
-            foreach (var (name, uri, image) in await _api.Playlists()) arr.Add(new JsonObject { ["name"] = name, ["uri"] = uri, ["image"] = image });
+            foreach (var (name, uri, image, own) in await _api.Playlists()) arr.Add(new JsonObject { ["name"] = name, ["uri"] = uri, ["image"] = image, ["own"] = own });
             payload["playlists"] = arr;
         }
-        await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction, ["payload"] = payload });
+        await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["payload"] = payload });
     }
 
     private int _dialSizeSeen;
@@ -421,7 +440,7 @@ internal sealed partial class Plugin
         if (!_contexts.TryGetValue(context, out var c)) return;
         await SendAsync(new JsonObject
         {
-            ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+            ["event"] = "sendToPropertyInspector", ["context"] = context,
             ["payload"] = new JsonObject { ["dialSize"] = DialSize.Effective(c.Settings), ["monitors"] = WindowPlacement.Panel(c.Settings)["monitors"]!.DeepClone() },
         });
     }
@@ -441,6 +460,11 @@ internal sealed partial class Plugin
                 await SendAccountAsync(context, playlists: (bool?)p["playlists"] ?? false);
                 await SendSizeAsync(context);
                 break;
+            case "devices":
+                var devices = new JsonArray();
+                foreach (var d in (ApiOn ? await _api.Devices() : null) ?? new()) devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name });
+                await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["payload"] = new JsonObject { ["devices"] = devices } });
+                break;
             case "sizeAll":
                 if (_contexts.TryGetValue(context, out var from))
                 {
@@ -455,7 +479,7 @@ internal sealed partial class Plugin
                 if (p["draft"] is not JsonObject draft || !_contexts.TryGetValue(context, out var dial)) break;
                 await SendAsync(new JsonObject
                 {
-                    ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+                    ["event"] = "sendToPropertyInspector", ["context"] = context,
                     ["payload"] = new JsonObject { ["lookPreviews"] = await LookPreviews(dial, draft) },
                 });
                 break;
@@ -472,6 +496,7 @@ internal sealed partial class Plugin
             case "logout":
                 _api.Logout();
                 _index.Clear(); // another account may log in
+                await WithGate(() => { _lists.Clear(); _inPlaylist.Clear(); return Task.CompletedTask; });
                 await SendAccountAsync(context);
                 await WithGate(async () =>
                 {
@@ -485,7 +510,7 @@ internal sealed partial class Plugin
                 var (name, image) = uri == null ? (null, null) : await SpotifyApi.PublicInfo(uri);
                 await SendAsync(new JsonObject
                 {
-                    ["event"] = "sendToPropertyInspector", ["context"] = context, ["action"] = PlayerAction,
+                    ["event"] = "sendToPropertyInspector", ["context"] = context,
                     ["payload"] = new JsonObject { ["resolved"] = new JsonObject { ["uri"] = uri, ["name"] = name ?? "Playlist", ["image"] = image, ["link"] = link } },
                 });
                 break;
@@ -585,11 +610,13 @@ internal sealed partial class Plugin
         return list;
     }
 
-    private async Task StartBrowse(Ctx c)
+    private async Task StartBrowse(Ctx c, string kind = "playlists", string uri = "")
     {
+        if (kind != "playlists" || c.BrowseKind != kind) c.BrowseIndex = -1;
         c.Browse = true;
+        c.BrowseKind = kind;
+        c.BrowseUri = uri;
         c.Seq++; c.Count = 0; c.Taps = 0;
-        c.BrowseIndex = Math.Clamp(c.BrowseIndex, 0, PlaylistList().Count - 1);
         c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
         await RenderAsync(c);
     }
@@ -597,20 +624,20 @@ internal sealed partial class Plugin
     private async Task EndBrowse(Ctx c, bool play)
     {
         if (!c.Browse) return;
-        c.Browse = false;
         c.Seq++;
+        var list = ListOf(c).Items;
+        int index = IndexOf(c, list);
+        if (FixedList(c) == null) c.Browse = false;
+        else if (!play || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
         await RenderAsync(c);
         if (!play) return;
-        var list = PlaylistList();
-        var uri = list[Math.Clamp(c.BrowseIndex, 0, list.Count - 1)].Uri;
-        Log.Write("show playlists: play " + uri);
-        if (!SpotifyMedia.IsRunning)
+        if (!SpotifyMedia.IsRunning && c.BrowseKind != "devices")
         {
             SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
             if (!await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12))) return;
             await Task.Delay(1500);
         }
-        await PlayPlaylistAsync(c, uri);
+        await PlayItemAsync(c, list, index);
         await Task.Delay(400);
         await _media.RefreshAsync();
         await RenderAsync(c);
@@ -618,8 +645,9 @@ internal sealed partial class Plugin
 
     private async Task BrowseRotate(Ctx c, int ticks)
     {
-        int count = PlaylistList().Count;
-        c.BrowseIndex = Math.Clamp(c.BrowseIndex + ticks, 0, count - 1);
+        var list = ListOf(c).Items;
+        if (list.Count == 0) return;
+        c.BrowseIndex = Math.Clamp(IndexOf(c, list) + ticks, 0, list.Count - 1);
         c.BrowseUntil = DateTime.UtcNow + BrowseIdle;
         await RenderAsync(c);
     }
@@ -699,7 +727,8 @@ internal sealed partial class Plugin
     // ---------- settings ----------
 
     private static string Str(Ctx c, string key) =>
-        c.Settings[key] is JsonValue v && v.TryGetValue(out string? s) && s != null ? s : Defaults.GetValueOrDefault(key, "");
+        c.Settings[key] is JsonValue v && v.TryGetValue(out string? s) && s != null ? s
+        : ActionDefaults.GetValueOrDefault(c.Action)?.GetValueOrDefault(key) ?? Defaults.GetValueOrDefault(key, "");
 
     /// <summary>Hold + turn: "seek" (default) or "other" (whatever plain turning does not do).</summary>
     private static bool PressSeeks(Ctx c) =>
@@ -710,7 +739,7 @@ internal sealed partial class Plugin
     /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of <see cref="DialSize.Shared"/>.</summary>
     private static JsonObject SharedLook(Ctx c, JsonObject? draft)
     {
-        var t = new Ctx { Id = c.Id, Settings = (JsonObject)c.Settings.DeepClone() };
+        var t = new Ctx { Id = c.Id, Action = c.Action, Settings = (JsonObject)c.Settings.DeepClone() };
         if (draft != null) foreach (var (k, v) in draft) if (v is JsonValue) t.Settings[k] = v.DeepClone();
         var (play, timeline, logo, _) = Indicators(t);
         return new JsonObject
@@ -775,6 +804,9 @@ internal sealed partial class Plugin
 
     // ---------- events ----------
 
+    /// <summary>Settings a dial needs before it is used; true when they changed and must be saved.</summary>
+    private static bool Prepare(Ctx c) => !c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings));
+
     private async Task HandleAsync(JsonObject msg)
     {
         var ev = (string?)msg["event"];
@@ -807,10 +839,12 @@ internal sealed partial class Plugin
                 await SendAsync(new JsonObject { ["event"] = "setGlobalSettings", ["context"] = _uuid, ["payload"] = payload.DeepClone() });
                 return;
             case "willAppear":
-                if ((string?)msg["action"] != PlayerAction) return;
-                var c = new Ctx { Id = context, Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
+                if ((string?)msg["action"] is not { } action || !action.StartsWith(Prefix, StringComparison.Ordinal)) return;
+                bool key = (string?)payload?["controller"] == "Keypad";
+                var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
                 _contexts[context] = c;
-                if (PinDefaults(c.Settings) | DialSize.EnsureId(c.Settings) | TakeLook(c))
+                if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
+                if (Prepare(c) | (!key && TakeLook(c)))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await _media.RefreshAsync();
                 await RenderAsync(c);
@@ -825,12 +859,15 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
-                if (PinDefaults(ctx.Settings) | DialSize.EnsureId(ctx.Settings))
+                if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
+                if (Prepare(ctx))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
                 await RenderAsync(ctx);
                 if (context == _piContext) await SendSizeAsync(context);
                 break;
+            case "keyDown": await KeyDown(ctx); break;
+            case "keyUp": await KeyUp(ctx); break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
             case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
             case "stackCancel":
@@ -933,6 +970,8 @@ internal sealed partial class Plugin
             if (c.VolumeUntil == DateTime.MaxValue) c.VolumeUntil = DateTime.UtcNow;
         }
         if (c.Pressed) c.Turned = true;
+        var turn = c.Action == LyricsAction && !c.Pressed ? Str(c, "turn") : "";
+        if (turn == "scroll") { await ScrollLyrics(c, ticks); return; }
         if (c.Pressed && PressSeeks(c))
         {
             var s = _media.State;
@@ -948,7 +987,7 @@ internal sealed partial class Plugin
             await RenderAsync(c);
             return;
         }
-        bool volume = PreferVolume(c) != c.Pressed;
+        bool volume = turn.Length > 0 ? turn == "volume" : PreferVolume(c) != c.Pressed;
         if (volume)
         {
             if (!SpotifyMedia.IsRunning) return;
@@ -971,16 +1010,38 @@ internal sealed partial class Plugin
     {
         if (action is "" or "none" or "showVolume" or "sides") return;
         Log.Write("action: " + action);
-        if (action == "showPlaylists") { c.BrowseGesture = gesture; await StartBrowse(c); return; }
+        if (gesture is "press1" or "touch" && ShowsLyrics(c) && await JumpToLine(c)) return;
+        switch (action)
+        {
+            case "showPlaylists" or "showQueue" or "showSongs" or "showDevices" when !c.IsKey:
+                c.BrowseGesture = gesture;
+                await StartBrowse(c, action switch { "showQueue" => "queue", "showSongs" => "songs", "showDevices" => "devices", _ => "playlists" }, PlaylistOf(c, gesture));
+                return;
+            case "showLyrics" when c.Action == PlayerAction:
+                if (!_lyricsOn.Remove(c.Id)) _lyricsOn.Add(c.Id);
+                _lyricsShown = _contexts.Values.Any(ShowsLyrics);
+                await RenderAsync(c);
+                return;
+            case "sleep":
+                ToggleSleep(Number(c, gesture + "Minutes", 30), "stop");
+                await SendAsync(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
+                await RenderAll();
+                return;
+            case "item" when c.Action == DeviceAction:
+                await PressItemAsync(c);
+                await RenderAsync(c);
+                return;
+        }
 
         if (!SpotifyMedia.IsRunning)
         {
             // Like the official plugin: anything wakes Spotify up; play/pause also starts the music.
             SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
-            if (action is "playPause" or "playlist" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
+            if (action is "playPause" or "play" or "playlist" or "collection" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
             {
                 await Task.Delay(1500);
                 if (action == "playlist") await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
+                else if (action == "collection") await PlayPlaylistAsync(c, CollectionOf(c));
                 else await _media.Play();
             }
             return;
@@ -990,6 +1051,20 @@ internal sealed partial class Plugin
         switch (action)
         {
             case "playPause": await _media.PlayPause(); break;
+            case "play": await _media.Play(); break;
+            case "pause": await _media.Pause(); break;
+            case "seekForward" or "seekBack":
+                var at = _media.State;
+                if (!at.CanSeek || at.Duration <= TimeSpan.Zero) break;
+                var to = at.Now + TimeSpan.FromSeconds(action == "seekBack" ? -SeekStep(c) : SeekStep(c));
+                await _media.Seek(to < TimeSpan.Zero ? TimeSpan.Zero : to >= at.Duration ? at.Duration - TimeSpan.FromSeconds(1) : to);
+                break;
+            case "addTo":
+                bool added = await ToggleInPlaylistAsync(c.Action == AddToAction ? Str(c, "playlist") : Str(c, gesture + "Playlist"));
+                if (!added || !c.IsKey) await SendAsync(new JsonObject { ["event"] = added ? "showOk" : "showAlert", ["context"] = c.Id });
+                break;
+            case "collection": await PlayPlaylistAsync(c, CollectionOf(c)); break;
+            case "item": await PressItemAsync(c); break;
             case "next": await _media.Next(); break;
             case "previous": await _media.Previous(); break;
             case "shuffle": await _media.ToggleShuffle(); break;
@@ -998,7 +1073,8 @@ internal sealed partial class Plugin
                 // With the account: through the Web API. Without: Spotify's own shortcut for "Save to Liked Songs"
                 // (it toggles: a second time removes the song again).
                 bool liked = ApiOn ? await ToggleLikedAsync() : SpotifyWindow.SendShortcut(0x42, alt: true, shift: true);
-                await SendAsync(new JsonObject { ["event"] = liked ? "showOk" : "showAlert", ["context"] = c.Id });
+                if (!liked || c.Action != LikeAction || !ApiOn) // the Like key shows it itself, with the account
+                    await SendAsync(new JsonObject { ["event"] = liked ? "showOk" : "showAlert", ["context"] = c.Id });
                 break;
             case "volumeUp": await ChangeVolume(c, Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "volumeDown": await ChangeVolume(c, -Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
@@ -1022,29 +1098,27 @@ internal sealed partial class Plugin
 
     private async Task RenderBrowse(Ctx c)
     {
-        const string layout = "layouts/browse.json";
-        if (c.Layout != layout)
-        {
-            c.Layout = layout;
-            c.Sent.Clear();
-            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
-        }
-        var list = PlaylistList();
-        int i = Math.Clamp(c.BrowseIndex, 0, list.Count - 1);
+        await UseLayout(c, "layouts/browse.json");
+        var (list, empty) = ListOf(c);
+        int i = IndexOf(c, list);
         Func<Task> loaded = () => WithGate(async () => { if (c.Browse) await RenderAsync(c); });
-        string Cover(int n) => PlaylistCovers.Get(list[n].Uri, list[n].Image, loaded) ?? Icons.Get("noArtwork");
-        // A wheel: the previous playlist small above, the chosen one larger in the middle, the next one small below.
+        string Cover(int n) => c.BrowseKind == "devices" ? "imgs/glyphs/device.svg" : PlaylistCovers.Get(list[n], loaded) ?? Icons.Get("noArtwork");
+        string sub = list.Count == 0 ? c.BrowseKind == "songs" ? Str(c, "uriName") : ""
+            : c.BrowseKind == "queue" && i == 0 ? "Playing now"
+            : list[i].Sub.Length > 0 ? list[i].Sub : $"{i + 1} / {list.Count}";
+        // A wheel: the previous one small above, the chosen one larger in the middle, the next one small below.
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
         var items = new Dictionary<string, JsonObject>
         {
             ["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
             ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
-            ["cover"] = new() { ["value"] = Cover(i) },
-            ["name"] = new() { ["value"] = list[i].Name },
-            ["position"] = new() { ["value"] = $"{i + 1} / {list.Count}" },
+            ["cover"] = new() { ["value"] = list.Count > 0 ? Cover(i) : Icons.Get("noArtwork") },
+            ["name"] = new() { ["value"] = list.Count > 0 ? list[i].Name : empty },
+            ["position"] = new() { ["value"] = sub },
             ["nextCover"] = new() { ["value"] = hasNext ? Cover(i + 1) : "imgs/black.svg", ["opacity"] = hasNext ? 0.45 : 0 },
             ["nextName"] = new() { ["value"] = hasNext ? list[i + 1].Name : "" },
+            ["ring"] = new() { ["value"] = PanelArt.Ring(FixedList(c) != null ? RingColor(c) : null, DialSize.IsPanel(c.Settings), 1f) },
         };
         await SendChanged(c, items);
     }
@@ -1129,7 +1203,9 @@ internal sealed partial class Plugin
     private async Task RenderAsync(Ctx c)
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
+        if (c.IsKey) { await RenderKey(c); return; }
         if (c.Browse) { await RenderBrowse(c); return; }
+        if (ShowsLyrics(c)) { await RenderLyrics(c); return; }
         var s = _media.State;
         bool running = SpotifyMedia.IsRunning;
         bool showVolume = running && DateTime.UtcNow < c.VolumeUntil;

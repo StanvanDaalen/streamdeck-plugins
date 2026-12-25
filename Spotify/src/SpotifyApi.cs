@@ -14,12 +14,13 @@ namespace StanSpotify;
 /// Gives the liked state of the current song, liking without keyboard shortcuts, the user's playlists and
 /// starting a playlist. The refresh token is kept encrypted for this Windows user (DPAPI).
 /// </summary>
-internal sealed class SpotifyApi
+internal sealed partial class SpotifyApi
 {
     public const int Port = 8971;
     public const string RedirectUri = "http://127.0.0.1:8971/callback";
     private const string Scopes = "user-library-read user-library-modify playlist-read-private playlist-read-collaborative " +
-                                  "user-read-currently-playing user-read-playback-state user-modify-playback-state";
+                                  "user-read-currently-playing user-read-playback-state user-modify-playback-state " +
+                                  "playlist-modify-public playlist-modify-private";
     private const string Api = "https://api.spotify.com/v1";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -241,6 +242,7 @@ internal sealed class SpotifyApi
     {
         _access = (string?)t["access_token"];
         _expires = DateTime.UtcNow.AddSeconds(((int?)t["expires_in"] ?? 3600) - 60);
+        if ((string?)t["scope"] is { } scope) _scope = scope;
         if ((string?)t["refresh_token"] is { } r) _refresh = r; // Spotify may hand out a new refresh token
     }
 
@@ -288,7 +290,10 @@ internal sealed class SpotifyApi
             }
             if (!r.IsSuccessStatusCode) { Log.Write($"api {method} {path}: {LastStatus} {Trim(text)}"); return null; }
             if (_cooldown.Delay != TimeSpan.Zero) { _cooldown.Reset(); SaveCooldown(); }
-            return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
+            if (text.Length == 0) return new JsonObject();
+            // Player commands may answer with plain text instead of JSON: that is a success too.
+            try { return JsonNode.Parse(text) ?? new JsonObject(); }
+            catch (System.Text.Json.JsonException) when (method != HttpMethod.Get) { return new JsonObject(); }
         }
         catch (Exception e) { LastStatus = 0; Log.Write($"api {method} {path}: {e.Message}"); return null; }
         finally { _requestLock.Release(); }
@@ -376,7 +381,7 @@ internal sealed class SpotifyApi
         var bare = System.Text.RegularExpressions.Regex.Replace(title, @"\s*(\((feat|ft|with)\.?[^)]*\)|\[[^\]]*\]|\s-\s.*)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
         if (bare.Length == 0) bare = title;
         var q = Uri.EscapeDataString($"track:{bare} artist:{firstArtist}");
-        var n = await Get($"/search?type=track&limit=20&q={q}");
+        var n = await Get($"/search?type=track&limit=10&q={q}");
         if (n?["tracks"]?["items"] is not JsonArray items) return list;
         foreach (var t in items)
         {
@@ -407,15 +412,16 @@ internal sealed class SpotifyApi
         return await Send(method, "/me/library", new JsonObject { ["uris"] = new JsonArray(uri) }) != null;
     }
 
-    public async Task<List<(string Name, string Uri, string? Image)>> Playlists()
+    public async Task<List<(string Name, string Uri, string? Image, bool Own)>> Playlists()
     {
-        var list = new List<(string, string, string?)>();
+        var list = new List<(string, string, string?, bool)>();
         for (int offset = 0; offset < 500; offset += 50)
         {
             var n = await Get($"/me/playlists?limit=50&offset={offset}");
             if (n?["items"] is not JsonArray items) break;
             foreach (var p in items)
-                if ((string?)p?["uri"] is { } uri) list.Add(((string?)p["name"] ?? "Playlist", uri, Image(p["images"])));
+                if ((string?)p?["uri"] is { } uri) list.Add(((string?)p["name"] ?? "Playlist", uri, Image(p["images"]),
+                    (bool?)p["collaborative"] == true || _userId != null && (string?)p["owner"]?["id"] == _userId));
             if (items.Count < 50) break;
         }
         return list;
@@ -434,19 +440,23 @@ internal sealed class SpotifyApi
     /// <summary>Starts a playlist (or "liked" for Liked Songs). False when Spotify has no active device or refuses.</summary>
     public async Task<bool> Play(string uri)
     {
-        if (uri == "liked")
+        if (await ContextUri(uri) is not { } context) return false;
+        return await PlayBody(new JsonObject { ["context_uri"] = context });
+    }
+
+    /// <summary>"liked" as the address Spotify's servers use for Liked Songs; other addresses as they are.</summary>
+    private async Task<string?> ContextUri(string uri)
+    {
+        if (uri != "liked") return uri;
+        if (_userId == null)
         {
-            if (_userId == null)
-            {
-                var me = await Get("/me");
-                _userId = (string?)me?["id"];
-                Name = (string?)me?["display_name"] ?? _userId;
-                if (_userId == null) return false;
-                Save();
-            }
-            uri = $"spotify:user:{_userId}:collection";
+            var me = await Get("/me");
+            _userId = (string?)me?["id"];
+            Name = (string?)me?["display_name"] ?? _userId;
+            if (_userId == null) return null;
+            Save();
         }
-        return await Send(HttpMethod.Put, "/me/player/play", new JsonObject { ["context_uri"] = uri }) != null;
+        return $"spotify:user:{_userId}:collection";
     }
 
     /// <summary>Name and cover of a playlist from its link, without login (Spotify's public oEmbed).</summary>
@@ -475,12 +485,15 @@ internal static class PlaylistCovers
     private static readonly HashSet<string> Loading = new();
 
     /// <summary>The cover now, or null while it loads (then <paramref name="loaded"/> runs).</summary>
-    public static string? Get(string uri, string? imageUrl, Func<Task> loaded)
+    public static string? Get(ListItem item, Func<Task> loaded, int size = 76)
     {
-        if (uri == "liked") return "imgs/liked-songs.svg";
+        if (item.Uri == "liked") return "imgs/liked-songs.svg";
+        if (item.Uri.Length == 0) return null;
+        string uri = item.CoverKey + "|" + size;
         lock (Cache)
         {
             if (Cache.TryGetValue(uri, out var v)) return v;
+            if (Cache.Count > 400) Cache.Clear(); // queue and search covers come and go
             if (!Loading.Add(uri)) return null;
         }
         _ = Task.Run(async () =>
@@ -488,11 +501,11 @@ internal static class PlaylistCovers
             string? cover = null;
             try
             {
-                var url = string.IsNullOrEmpty(imageUrl) ? (await SpotifyApi.PublicInfo(uri)).Image : imageUrl;
+                var url = string.IsNullOrEmpty(item.Image) ? (await SpotifyApi.PublicInfo(item.Uri)).Image : item.Image;
                 if (url != null && await SpotifyApi.Download(url) is { } bytes)
                 {
                     using var ms = new MemoryStream(bytes);
-                    cover = SpotifyMedia.Cover(ms, 76);
+                    cover = SpotifyMedia.Cover(ms, size);
                 }
             }
             finally

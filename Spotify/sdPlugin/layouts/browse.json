@@ -113,6 +113,7 @@
       "value": "",
       "opacity": 0.45,
       "zOrder": 16
-    }
+    },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101 }
   ]
 }

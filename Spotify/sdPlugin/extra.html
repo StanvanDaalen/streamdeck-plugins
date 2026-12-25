@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  h5 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: #c8c8c8; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { padding: 2px 0; }
+  details.section[open] > summary + h5 { margin-top: 6px; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px; margin-left: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .all { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #1ED760; }
+  .pl { display: flex; align-items: center; margin: 4px 0; padding: 3px 6px; background: #353535; border-radius: 3px; }
+  .pl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl button { padding: 0 7px; margin-left: 4px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #1ED760; }
+  ol.muted { padding-left: 18px; } ol.muted li { margin: 3px 0; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  /* Groups inside Controls: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  /* Playlists…: behind a gesture that shows or plays playlists, opens the window to choose them in. */
+  .row button.plBtn { flex: none; margin-left: 6px; padding: 3px 8px; }
+  a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
+  .side { margin-left: 6px; flex: none; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .plainHelp { color: #b8b8b8; line-height: 1.5; margin: 4px 0 10px; }
+</style>
+</head>
+<body>
+<div id="main"></div>
+<details id="accountBox" class="section"><summary><span class="sumTitle">Spotify login</span><span class="sumState" id="accountSummary">· off</span></summary>
+  <div class="row"><span class="lbl">Use login</span><div class="seg" id="account"><button value="0">Off</button><button value="1">On</button></div></div>
+  <p class="muted" id="accountOff">Needs Spotify Premium. One login for all keys and dials of this plugin.</p>
+  <div id="accountOn" class="hide">
+    <div class="row"><span class="lbl">Status</span><span id="accountStatus" class="status">Not logged in</span></div>
+    <div class="row" id="clientRow"><label for="clientId">Client ID</label><input type="text" id="clientId" placeholder="From your app at developer.spotify.com" spellcheck="false"></div>
+    <div class="row"><span class="lbl"></span><button id="login">Log in</button><button id="logout" class="hide">Log out</button></div>
+    <p class="muted hide" id="accountMsg"></p>
+    <details id="guide"><summary>How to get a Client ID (2 minutes)</summary>
+      <ol class="muted">
+        <li>Open the <a href="#" id="dashLink">Spotify Developer Dashboard</a> and log in with your Spotify account (Premium).</li>
+        <li><b>Create app</b>: any name and description. Redirect URI: <code id="redirect">http://127.0.0.1:8971/callback</code> (click <b>Add</b>). Tick <b>Web API</b>, accept and save.</li>
+        <li>Copy the <b>Client ID</b> of the app into the field above and click <b>Log in</b>. Allow access in the browser.</li>
+      </ol>
+    </details>
+  </div>
+</details>
+<script>
+// The settings of every key and dial besides the player dial (pi.html). SCHEMA says per action what to show.
+const $ = id => document.getElementById(id);
+const PLAYER_ACTIONS = [
+  ['none', 'Nothing'], ['playPause', 'Play / pause'], ['next', 'Next track'], ['previous', 'Previous track'],
+  ['volumeUp', 'Volume up'], ['volumeDown', 'Volume down'], ['mute', 'Mute'], ['shuffle', 'Shuffle on/off'],
+  ['repeat', 'Repeat: off / playlist / song'], ['seekForward', 'Seek forward'], ['seekBack', 'Seek back'],
+  ['like', 'Add to Liked Songs'], ['window', 'Show / hide Spotify'], ['sleep', 'Sleep timer (30 min) on/off'],
+];
+const STEPS = [[1, '1%'], [2, '2%'], [3, '3%'], [5, '5%'], [10, '10%']];
+const SEEK = [[5, '5 sec'], [10, '10 sec'], [15, '15 sec'], [30, '30 sec'], [60, '60 sec']];
+const MINUTES = [5, 10, 15, 20, 30, 45, 60, 90, 120].map(n => [n, n < 60 ? n + ' min' : n / 60 + ' hour' + (n > 60 ? 's' : '')]);
+const NAME = { key: 'showName', label: 'Name', type: 'check', text: 'Show the name' };
+const LOOK = [
+  { key: 'ring', label: 'Color ring', type: 'check', text: 'Ring in Spotify green', on: 'app', off: 'off' },
+  { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']],
+    tip: '<div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div>' },
+];
+const PRESS = [
+  { key: 'press1', label: 'Click', type: 'select', options: PLAYER_ACTIONS },
+  { key: 'press2', label: 'Double-click', type: 'select', options: PLAYER_ACTIONS },
+  { key: 'press3', label: 'Triple-click', type: 'select', options: PLAYER_ACTIONS },
+  { key: 'pressHold', label: 'Hold', type: 'select', options: PLAYER_ACTIONS },
+];
+// Which rows each action has. login: works only with the Spotify login. dial / key: only there.
+const SCHEMA = {
+  lyrics: { groups: [
+    ['Turn the dial', [{ key: 'turn', label: 'Turn', type: 'select', options: [['scroll', 'Scroll the lyrics'], ['volume', 'Volume'], ['track', 'Previous / next']],
+      tip: 'After scrolling, a click goes to that line. Lyrics dials next to each other show the text as one wide display; give each its own Turn.' },
+      { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.turn === 'volume' }], 'dial'],
+    ['Press', PRESS],
+    ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
+    ['Look', [{ key: 'align', label: 'Text', type: 'seg', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
+      { key: 'spread', label: 'Other lines', type: 'seg', options: [[false, 'Close'], [true, 'At the edge']], tip: 'Where the previous and next line stand: next to the line that is sung, or at the top and bottom of the screen.' },
+      { key: 'look', label: 'Background', type: 'seg', options: [['player', 'None'], ['picture', 'Cover']], tip: 'The cover shows on a single Lyrics dial, not on a wide display.' }, ...LOOK], 'dial'],
+  ], note: 'Lyrics come from lrclib.net, which gets the title, artist and length of the song. Not every song has them.' },
+  queue: { login: true, groups: [
+    ['Key', [{ key: 'position', label: 'Shows', type: 'select', number: true, options: [[1, 'Next song'], [2, 'Second song'], [3, 'Third song'], [4, 'Fourth song'], [5, 'Fifth song']] }, NAME], 'key'],
+    ['Look', LOOK, 'dial']], dialHelp: 'Turn to go through the queue. Click or tap to play from there; hold to go back to the next song.' },
+  nowplaying: { groups: [['Press', PRESS], ['Look', [{ ...NAME, text: 'Show title and artist' }, { key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' },
+    { key: 'showLiked', label: 'Liked mark', type: 'check', text: 'Green check for Liked Songs', when: () => apiOn() }]]] },
+  playback: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['playPause', 'Play / pause'], ['play', 'Play'], ['pause', 'Pause'], ['next', 'Next track'], ['previous', 'Previous track'], ['seekForward', 'Seek forward'], ['seekBack', 'Seek back']] },
+    { key: 'seekStep', label: 'Step', type: 'select', number: true, options: SEEK, when: s => s.command.startsWith('seek') }]]] },
+  like: { help: 'Adds the song to your Liked Songs, or removes it. With the Spotify login the key is green while the song is in there; without it Spotify comes to the front for a moment.' },
+  addto: { login: true, edit: true, groups: [['Press', [{ key: 'playlist', label: 'Playlist', type: 'own' }, NAME]]], keyHelp: 'Click adds the song, or removes it when it is in there. Only your own playlists.' },
+  collection: { groups: [['Plays', [{ key: 'uri', label: 'Playlist', type: 'collection' }, { type: 'link' }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial']],
+    dialHelp: 'Turn to go through the songs. Click or tap to play from there. Spotify only gives the songs of your own playlists, albums, podcasts and Liked Songs; anything else plays from the start. Needs the Spotify login.' },
+  search: { login: true, groups: [['Search', [{ key: 'searchText', label: 'Search for', type: 'text', placeholder: 'lofi beats' },
+    { key: 'searchType', label: 'Kind', type: 'select', options: [['track', 'Songs'], ['playlist', 'Playlists'], ['album', 'Albums'], ['artist', 'Artists'], ['show', 'Podcasts'], ['episode', 'Episodes'], ['audiobook', 'Audiobooks']] }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial']],
+    dialHelp: 'Turn to go through the results. Click or tap to play.', keyHelp: 'Click plays the first result; with songs, the other results after it.' },
+  shuffle: { help: 'Turns shuffle on or off. Green while it is on.' },
+  repeat: { help: 'Goes through off, playlist and song. Green while it is on.' },
+  volume: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['volumeUp', 'Volume up'], ['volumeDown', 'Volume down'], ['mute', 'Mute']], tip: 'Hold to keep going.' },
+    { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.command !== 'mute' },
+    { key: 'volumeOf', label: 'Volume via', type: 'seg', options: [['windows', 'Windows mixer'], ['spotify', 'Spotify app']], when: () => apiOn() }]]] },
+  sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
+    { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]]] },
+  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Only devices that are on and have Spotify open are listed.' }], 'key'], ['Look', LOOK, 'dial']],
+    dialHelp: 'Turn to choose a device. Click or tap to move the music there.' },
+  window: { help: 'Brings the Spotify window to the front, or minimizes it.' },
+};
+// Keep in step with ActionDefaults and Defaults in the plugin.
+const DEFAULTS = {
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, spread: false },
+  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left', look: 'player' },
+  nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
+  playback: { command: 'playPause' }, volume: { command: 'volumeUp' }, search: { searchType: 'track', searchText: '' },
+  sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },
+};
+let ws, uuid, action = '', dial = false, settings = {}, globalSettings = {}, account = { loggedIn: false }, mine = [], devices = [], dialSize = 'panel', linkMsg = '', accountToggled = false;
+const accountOn = () => !!globalSettings.account, apiOn = () => accountOn() && account.loggedIn;
+const all = () => ({ ...DEFAULTS.common, ...DEFAULTS[action], ...settings, size: dialSize });
+const send = o => ws?.send(JSON.stringify(o));
+const toPlugin = payload => send({ event: 'sendToPlugin', action: 'com.stan.spotify.' + action, context: uuid, payload });
+function save(change) {
+  Object.assign(settings, change);
+  if (change.size) { dialSize = change.size; settings.sizeAt = String(Date.now()); }
+  send({ event: 'setSettings', context: uuid, payload: settings });
+  render();
+}
+function saveGlobal() { send({ event: 'setGlobalSettings', context: uuid, payload: globalSettings }); render(); }
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function info(html) { const i = el('span', 'info', 'i'); i.tabIndex = 0; const t = el('span', 'tip'); t.innerHTML = html; i.append(t); return i; }
+
+function select(options, current, change) {
+  const s = el('select');
+  for (const [v, t] of options) s.add(new Option(t, v));
+  if (!options.some(([v]) => String(v) === String(current))) s.add(new Option('Choose…', current ?? ''));
+  s.value = String(current ?? '');
+  s.addEventListener('change', () => change(s.value));
+  return s;
+}
+
+function row(f, s) {
+  const r = el('div', 'row'), l = el('span', 'lbl', f.label || '');
+  if (f.tip) l.append(info(f.tip));
+  r.append(l);
+  const v = s[f.key];
+  switch (f.type) {
+    case 'select': r.append(select(f.options, v, x => save({ [f.key]: f.number ? Number(x) : x }))); break;
+    case 'seg': {
+      const seg = el('div', 'seg');
+      for (const [o, t] of f.options) { const b = el('button', o === v ? 'on' : '', t); b.addEventListener('click', () => save({ [f.key]: o })); seg.append(b); }
+      r.append(seg); break;
+    }
+    case 'check': {
+      const c = el('label', 'check'), i = el('input'); i.type = 'checkbox'; i.checked = f.on ? v !== f.off : !!v;
+      i.addEventListener('change', () => save({ [f.key]: f.on ? (i.checked ? f.on : f.off) : i.checked }));
+      c.append(i, f.text); r.append(c); break;
+    }
+    case 'text': {
+      const i = el('input'); i.type = 'text'; i.value = v || ''; i.placeholder = f.placeholder || ''; i.spellcheck = false;
+      i.addEventListener('change', () => save({ [f.key]: i.value.trim() })); r.append(i); break;
+    }
+    case 'own': {
+      const list = mine.filter(p => p.own).map(p => [p.uri, p.name]);
+      if (v && !list.some(([u]) => u === v)) list.push([v, settings.playlistName || 'Playlist']);
+      r.append(select(list, v || '', x => save({ playlist: x, playlistName: (list.find(([u]) => u === x) || [])[1] || '' }))); break;
+    }
+    case 'collection': {
+      const known = [...(globalSettings.playlists || []), ...mine], seen = new Set(['liked']);
+      const list = [['liked', 'Liked Songs']];
+      for (const p of known) if (!seen.has(p.uri)) { seen.add(p.uri); list.push([p.uri, p.name]); }
+      if (!seen.has(v)) list.push([v, settings.uriName || 'Playlist']);
+      r.append(select(list, v, x => { const p = known.find(p => p.uri === x); save({ uri: x, uriName: p ? p.name : x === settings.uri ? settings.uriName : 'Liked Songs', uriImage: p?.image || '' }); })); break;
+    }
+    case 'link': {
+      const i = el('input'); i.type = 'text'; i.placeholder = 'Or paste a playlist, album or artist link'; i.spellcheck = false;
+      i.addEventListener('change', () => { linkMsg = ''; if (i.value.trim()) toPlugin({ cmd: 'resolve', link: i.value.trim() }); }); r.append(i); break;
+    }
+    case 'device': {
+      const list = devices.map(d => [d.id, d.name]);
+      if (v && !list.some(([u]) => u === v)) list.push([v, (settings.deviceName || 'Device') + ' (off)']);
+      r.append(select(list, v || '', x => save({ deviceId: x, deviceName: (devices.find(d => d.id === x) || {}).name || settings.deviceName || '' })));
+      const b = el('button', '', '↻'); b.title = 'Look again'; b.addEventListener('click', () => toPlugin({ cmd: 'devices' })); r.append(b); break;
+    }
+  }
+  return r;
+}
+
+function render() {
+  const plan = SCHEMA[action], s = all(), main = $('main');
+  if (!plan) return;
+  if (main.contains(document.activeElement) && document.activeElement.type === 'text') { renderAccount(plan); return; } // still typing
+  main.innerHTML = '';
+  const help = plan.help || (dial ? plan.dialHelp : plan.keyHelp);
+  if (help) main.append(el('p', 'plainHelp', help));
+  if (plan.login && !apiOn()) main.append(el('p', 'muted', 'Log in under Spotify login first.'));
+  else if (plan.edit && account.canEdit === false) main.append(el('p', 'muted', 'Changing playlists is a new permission: log out and log in again below, once.'));
+  for (const [title, rows, only] of plan.groups || []) {
+    if (only && only !== (dial ? 'dial' : 'key')) continue;
+    main.append(el('h4', main.querySelector('h4') || help ? '' : 'first', title));
+    for (const f of rows) {
+      if (f.only && f.only !== (dial ? 'dial' : 'key') || f.when && !f.when(s)) continue;
+      main.append(row(f, s));
+      if (f.type === 'link' && linkMsg) main.append(el('p', 'muted', linkMsg));
+    }
+  }
+  if (plan.note) main.append(el('p', 'muted', plan.note));
+  renderAccount(plan);
+}
+
+function renderAccount(plan) {
+  // Actions that never use the login don't show it.
+  $('accountBox').classList.toggle('hide', ['shuffle', 'repeat', 'sleep', 'window', 'playback'].includes(action));
+  $('account').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (accountOn() ? '1' : '0')));
+  $('accountOff').classList.toggle('hide', accountOn());
+  $('accountOn').classList.toggle('hide', !accountOn());
+  $('accountStatus').textContent = account.loggedIn ? 'Logged in as ' + (account.name || 'you') : account.loggingIn ? 'Waiting for the browser…' : 'Not logged in';
+  $('accountStatus').classList.toggle('ok', !!account.loggedIn);
+  $('accountSummary').textContent = '· ' + (!accountOn() ? 'off' : account.loggedIn ? (account.name || 'logged in') : 'not logged in');
+  $('accountSummary').classList.toggle('ok', apiOn());
+  if (!accountToggled) $('accountBox').open = (plan.login && !apiOn()) || (accountOn() && !account.loggedIn) || (plan.edit && account.canEdit === false);
+  $('clientRow').classList.toggle('hide', !!account.loggedIn);
+  $('login').classList.toggle('hide', !!account.loggedIn);
+  $('logout').classList.toggle('hide', !account.loggedIn);
+  if (document.activeElement !== $('clientId')) $('clientId').value = globalSettings.clientId || account.clientId || '';
+  if (account.redirectUri) $('redirect').textContent = account.redirectUri;
+  $('accountMsg').textContent = account.message || '';
+  $('accountMsg').classList.toggle('hide', !account.message);
+}
+
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+$('accountBox').querySelector('summary').addEventListener('click', () => { accountToggled = true; });
+$('account').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  globalSettings.account = b.value === '1'; saveGlobal();
+  if (globalSettings.account) toPlugin({ cmd: 'status', playlists: true });
+}));
+$('clientId').addEventListener('change', e => { globalSettings.clientId = e.target.value.trim(); saveGlobal(); });
+$('login').addEventListener('click', () => { globalSettings.clientId = $('clientId').value.trim(); saveGlobal(); toPlugin({ cmd: 'login', clientId: globalSettings.clientId }); });
+$('logout').addEventListener('click', () => { mine = []; toPlugin({ cmd: 'logout' }); });
+$('dashLink').addEventListener('click', e => { e.preventDefault(); send({ event: 'openUrl', payload: { url: 'https://developer.spotify.com/dashboard' } }); });
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, inInfo, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    action = a.action.split('.').pop();
+    dial = (a.payload.controller || a.controller) === 'Encoder';
+    settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    send({ event: registerEvent, uuid });
+    send({ event: 'getGlobalSettings', context: uuid });
+    toPlugin({ cmd: 'status', playlists: ['addto', 'collection'].includes(action) });
+    if (action === 'device') toPlugin({ cmd: 'devices' });
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data), p = m.payload || {};
+    if (m.event === 'didReceiveSettings') settings = p.settings || {};
+    if (m.event === 'didReceiveGlobalSettings') globalSettings = p.settings || {};
+    if (m.event === 'sendToPropertyInspector') {
+      if (p.account) account = p.account;
+      if (Array.isArray(p.playlists)) mine = p.playlists;
+      if (Array.isArray(p.devices)) devices = p.devices;
+      if (p.dialSize) dialSize = p.dialSize;
+      if (p.resolved) {
+        const r = p.resolved;
+        linkMsg = r.uri ? '' : 'That is not a Spotify link. Copy it in Spotify with Share → Copy link.';
+        if (r.uri) { document.activeElement?.blur(); save({ uri: r.uri, uriName: r.name, uriImage: r.image || '' }); return; }
+      }
+    }
+    render();
+  };
+}
+</script>
+</body>
+</html>
