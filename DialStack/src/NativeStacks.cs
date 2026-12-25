@@ -3,11 +3,12 @@ using System.Text.Json.Nodes;
 namespace DialStack;
 
 internal sealed record NativeDial(string Action, string Name, JsonObject Settings);
+internal sealed record UsedDial(string Action, string Name, string Plugin, string PluginName);
 internal sealed record NativeStack(string Key, string Where, List<NativeDial> Dials);
 
 /// <summary>
 /// Stream Deck's own Dial Stacks, read from its profiles, so their dials can be taken over with all their settings.
-/// Only reads; the original stack stays as it is. A dial of another maker is listed, but can't be taken over.
+/// Only reads; the original stack stays as it is.
 /// </summary>
 internal static class NativeStacks
 {
@@ -39,6 +40,20 @@ internal static class NativeStacks
             }
         }
         return found.OrderBy(f => f.Where, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Every kind of dial that is on a dial or in a Dial Stack somewhere, with the plugin it belongs to.</summary>
+    public static List<UsedDial> Dials()
+    {
+        var found = new Dictionary<string, UsedDial>();
+        if (!Directory.Exists(Root)) return [];
+        foreach (var file in Directory.EnumerateFiles(Root, "manifest.json", SearchOption.AllDirectories))
+            foreach (var c in (Json(file)?["Controllers"] as JsonArray ?? new()).OfType<JsonObject>().Where(c => (string?)c["Type"] == "Encoder"))
+                foreach (var (_, a) in c["Actions"] as JsonObject ?? new())
+                    foreach (var d in (a?["Actions"] as JsonArray ?? new()).Prepend(a?.DeepClone()).OfType<JsonObject>())
+                        if ((string?)d["UUID"] is { } id && (string?)d["Plugin"]?["UUID"] is { } plugin)
+                            found.TryAdd(id, new(id, (string?)d["Name"] ?? id, plugin, (string?)d["Plugin"]?["Name"] ?? plugin));
+        return found.Values.ToList();
     }
 
     private static JsonObject? Json(string path)

@@ -78,6 +78,7 @@
     #settings { padding: 0 14px 8px; }
     #side { display: none; }
   }
+  .none { color: #9a9a9a; line-height: 1.45; padding: 6px 14px; }
   .note { background: #212121; padding: 8px 16px 12px 46px; line-height: 1.45; }
 </style>
 </head>
@@ -109,7 +110,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const send = p => api.send(p);
 let state = null, selected = null, drag = null, known = null, drawn = '', socket = null, sizer = null;
 const shut = new Set(['native']); // closed categories
-const kind = action => state.kinds.find(k => k.action === action) || {};
+// A dial whose plugin was removed is not in the list any more, but still in the stack.
+const kind = action => state.kinds.find(k => k.action === action) || (state.children.find(c => c.action === action) || {}).info || {};
 const img = src => src ? `<img src="${esc(src)}" draggable="false">` : '';
 
 // ---------- the stack ----------
@@ -187,6 +189,7 @@ function list() {
   const cat = (id, title, icon, body, note = '') => `<div class="cat${shut.has(id) && !find ? ' shut' : ''}" data-cat="${esc(id)}"><span class="chev"></span>${img(icon) || '<span class="noicon"></span>'}${esc(title)}${note}</div>` + (shut.has(id) && !find ? '' : body);
   let html = [...cats].map(([name, kinds]) => cat(name, name, kinds[0].categoryIcon, kinds.map(k =>
     `<div class="act${k.running ? '' : ' off'}" draggable="${!!k.running}" data-action="${esc(k.action)}">${img(k.icon)}<span class="two"><div>${esc(k.label)}</div>${k.running ? '' : '<div>Plugin not running</div>'}</span></div>`).join(''))).join('');
+  if (!find) html += '<div class="note">Missing a dial? Its plugin may keep its list of dials to itself. Put that dial once on a dial or in a normal Dial Stack, then it is here too.</div>';
   if (!find) {
     const found = state.stacks || [];
     html += cat('native', 'Copy from a Dial Stack', 'images/category@2x.png', found.map(f => {
@@ -248,19 +251,21 @@ $('stack').addEventListener('drop', e => {
 
 // ---------- the settings of the selected dial: that plugin's own pi.html, with this page as its Stream Deck ----------
 
-class DialSocket {
-  static OPEN = 1;
-  readyState = 1;
-  constructor() { socket = this; setTimeout(() => this.onopen && this.onopen({})); }
-  receive(msg) { this.onmessage && this.onmessage({ data: JSON.stringify(msg) }); }
+class DialSocket extends EventTarget {
+  static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+  CONNECTING = 0; OPEN = 1; CLOSING = 2; CLOSED = 3;
+  readyState = 0;
+  constructor() { super(); socket = this; setTimeout(() => { this.readyState = 1; this.tell(new Event('open')); }); }
+  tell(e) { this['on' + e.type] && this['on' + e.type](e); this.dispatchEvent(e); }
+  receive(msg) { this.tell(new MessageEvent('message', { data: JSON.stringify(msg) })); }
   close() { this.readyState = 3; }
   send(text) {
     const m = JSON.parse(text), c = state.children.find(x => x.id === this.id);
     if (['setSettings', 'sendToPlugin', 'getGlobalSettings', 'setGlobalSettings'].includes(m.event)) {
       if (m.event === 'setSettings' && c) c.settings = m.payload;
-      send({ cmd: 'child', id: this.id, msg: { event: m.event, payload: m.payload } });
+      send({ cmd: 'child', id: this.id, msg: { event: m.event, payload: m.payload, id: m.id } });
     }
-    else if (m.event === 'getSettings' && c) this.receive({ event: 'didReceiveSettings', payload: { settings: c.settings } });
+    else if (m.event === 'getSettings' && c) this.receive({ event: 'didReceiveSettings', id: m.id, action: c.action, context: c.context, device: c.device, payload: { settings: c.settings, controller: 'Encoder', coordinates: c.coordinates, isInMultiAction: false } });
     else if (m.event === 'openUrl') api.raw(text);
   }
 }
@@ -270,21 +275,36 @@ function select(id) {
   selected = id; socket = null; calm();
   if (sizer) { sizer.disconnect(); sizer = null; }
   // A new frame each time, so nothing of the previous dial's settings stays behind.
-  document.querySelector('#panel iframe')?.remove();
+  document.querySelectorAll('#panel iframe, #panel .none').forEach(f => f.remove());
   const c = state.children.find(x => x.id === id);
   if (!c) { send({ cmd: 'close' }); return; }
+  if (!c.pi) { noPanel(); send({ cmd: 'open', id }); return; }
   const frame = document.createElement('iframe');
   frame.addEventListener('load', () => start(frame, id));
-  frame.src = `bin/children/${c.plugin}/${c.pi}`;
+  frame.src = c.pi;
   $('panel').append(frame);
+}
+
+function noPanel() {
+  const note = document.createElement('div');
+  note.className = 'none';
+  note.textContent = 'The settings of this dial can\'t be shown here. Set it up in a normal Dial Stack, then drag that in from "Copy from a Dial Stack".';
+  $('panel').append(note);
 }
 
 function start(frame, id) {
   const c = state.children.find(x => x.id === id);
   if (id !== selected || !c) return;
   const win = frame.contentWindow, doc = frame.contentDocument;
+  if (!doc || !win.connectElgatoStreamDeckSocket) { frame.remove(); noPanel(); send({ cmd: 'open', id }); return; }
   win.WebSocket = class extends DialSocket { id = id; };
   send({ cmd: 'open', id });
+  if (c.other) {
+    fitPanel(frame, doc);
+    win.connectElgatoStreamDeckSocket('0', c.context, 'registerPropertyInspector', api.info(),
+      JSON.stringify({ action: c.action, context: c.context, device: c.device, payload: { settings: c.settings, controller: 'Encoder', coordinates: c.coordinates, isInMultiAction: false } }));
+    return;
+  }
   win.connectElgatoStreamDeckSocket('0', 'stack', 'registerPropertyInspector', api.info(),
     JSON.stringify({ action: c.action, controller: 'Encoder', context: 'stack', payload: { settings: c.settings, controller: 'Encoder' } }));
   // Hold goes to the next dial here, so the dial's own Hold (and Spotify's Click + hold) can't be chosen.
@@ -299,6 +319,10 @@ function start(frame, id) {
     sel.after(note);
   }
   doc.getElementById('pressClickHold')?.closest('.row').classList.add('inStackGone');
+  fitPanel(frame, doc);
+}
+
+function fitPanel(frame, doc) {
   doc.documentElement.style.overflowY = 'hidden';
   const fit = () => { frame.style.height = Math.max(120, doc.body.offsetHeight + 24) + 'px'; };
   sizer = new ResizeObserver(fit); sizer.observe(doc.body); fit();

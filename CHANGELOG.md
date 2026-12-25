@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.109 (2026-12-25)
+
+### New
+- **Hold Dial Stack**: takes the dials of all your plugins, also those of other makers, with their own settings. The dials of a normal Dial Stack can now be copied whatever plugin they are from.
+
 ## 1.1.108 (2026-12-25)
 
 ### Improved

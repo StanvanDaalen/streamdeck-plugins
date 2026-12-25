@@ -16,7 +16,7 @@ internal static class Program
         if (Arg("--assets") is { } dir) { WriteAssets(dir); return 0; }
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
-        try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
+        try { await new Plugin(int.Parse(port), uuid, register, Arg("-info") ?? "{}").RunAsync(); }
         catch (Exception e) { Log.Write("fatal: " + e); return 1; }
         return 0;
     }
@@ -66,7 +66,12 @@ internal static class Log
 
 /// <summary>A dial that can be in a stack: its action, the plugin it belongs to, its name, and from that plugin's
 /// manifest the layout it starts with, its icon for the screen (only used by layouts with an "icon") and its settings panel.</summary>
-internal sealed record Kind(string Action, string Plugin, string Name, string Layout, string? Icon = null, string Pi = "pi.html");
+internal sealed record Kind(string Action, string Plugin, string Name, string Layout, string? Icon = null, string Pi = "pi.html")
+{
+    /// <summary>Of another maker: runs through <see cref="PluginHost"/>. An empty layout means it has to be guessed.</summary>
+    public bool Other { get; init; }
+    public JsonObject? Info { get; init; }
+}
 
 /// <summary>One dial in a stack, with what it last drew, so it is back at once when you return to it.</summary>
 internal sealed class Child
@@ -79,6 +84,8 @@ internal sealed class Child
     public JsonObject Items = new();
     /// <summary>What turning, pressing and touching do now, when the dial told so.</summary>
     public JsonObject? Triggers;
+    /// <summary>The plugin chose the layout itself, so there is nothing to guess.</summary>
+    public bool Chosen;
 }
 
 internal sealed class Stack
@@ -91,6 +98,8 @@ internal sealed class Stack
     public int Current;
     /// <summary>The child that got the press that is going on; null after it became a hold.</summary>
     public Child? Pressed;
+    /// <summary>A press that another maker's dial has not been told yet: it can't take one back when it becomes a hold.</summary>
+    public JsonObject? Waiting;
     public int Press;
     public Child? Active => Children.Count == 0 ? null : Children[Math.Clamp(Current, 0, Children.Count - 1)];
 }
@@ -98,11 +107,12 @@ internal sealed class Stack
 /// <summary>
 /// Hold Dial Stack: Stream Deck's own stack uses every press to go to the next dial. This one only uses a hold and
 /// passes the rest on to the dial that is shown. The dials stay in their own plugins, which connect through
-/// <see cref="StackLink"/> and get the events Stream Deck would send.
+/// <see cref="StackLink"/> and get the events Stream Deck would send. Plugins of other makers don't know this one:
+/// of those a second copy runs, with this plugin as its Stream Deck (<see cref="PluginHost"/>).
 /// </summary>
-internal sealed class Plugin(int port, string uuid, string register)
+internal sealed class Plugin(int port, string uuid, string register, string info)
 {
-    private static readonly Kind[] Kinds =
+    private static readonly Kind[] OwnKinds =
     [
         new("com.stan.gamevolume.app", "com.stan.gamevolume", "App Volume", "layouts/icon.json"),
         new("com.stan.gamevolume.game", "com.stan.gamevolume", "Game Volume", "layouts/icon.json"),
@@ -122,13 +132,17 @@ internal sealed class Plugin(int port, string uuid, string register)
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
     private readonly Dictionary<string, Stack> _stacks = new();
-    private readonly Dictionary<string, JsonPipe> _plugins = new();
+    private readonly Dictionary<string, Action<JsonObject>> _plugins = new();
+    private readonly Dictionary<string, PluginHost> _hosts = new();
+    private readonly Dictionary<string, JsonObject> _devices = new();
+    private static List<Kind> _kinds = [.. OwnKinds];
     private string? _piStack, _piChild;
 
     public async Task RunAsync()
     {
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
+        await WithGate(() => { FindKinds(); return Task.CompletedTask; });
         _ = AcceptPlugins();
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -190,6 +204,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private async Task ServePlugin(JsonPipe pipe)
     {
         string? name = null;
+        Action<JsonObject> send = pipe.Send;
         try
         {
             await pipe.RunAsync(m => WithGate(async () =>
@@ -197,44 +212,140 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if ((string?)m["event"] == "hello")
                 {
                     name = (string)m["plugin"]!;
-                    _plugins[name] = pipe;
-                    Log.Write("connected: " + name);
-                    foreach (var s in _stacks.Values)
-                        foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) Appear(s, c);
-                    await SendPi();
+                    await Connected(name, send);
                 }
                 else await FromChild(m);
             }));
         }
         catch (Exception e) { Log.Write($"{name}: {e.Message}"); }
-        await WithGate(async () =>
-        {
-            if (name == null || _plugins.GetValueOrDefault(name) != pipe) return;
-            _plugins.Remove(name);
-            Log.Write("gone: " + name);
-            foreach (var s in _stacks.Values)
-            {
-                foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) { c.Layout = null; c.Items = new(); }
-                if (s.Active?.Kind.Plugin == name) await Show(s);
-            }
-            await SendPi();
-        });
+        await WithGate(() => name == null || _plugins.GetValueOrDefault(name) != send ? Task.CompletedTask : Gone(name));
     }
+
+    private async Task Connected(string name, Action<JsonObject> send)
+    {
+        _plugins[name] = send;
+        Log.Write("connected: " + name);
+        foreach (var s in _stacks.Values)
+        {
+            foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) Appear(s, c);
+            if (s.Active is { Kind.Other: true } now && now.Kind.Plugin == name) await Show(s);
+        }
+        await SendPi();
+    }
+
+    private async Task Gone(string name)
+    {
+        _plugins.Remove(name);
+        Log.Write("gone: " + name);
+        foreach (var s in _stacks.Values)
+        {
+            foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) { c.Layout = null; c.Items = new(); c.Chosen = false; }
+            if (s.Active?.Kind.Plugin == name) await Show(s);
+        }
+        await SendPi();
+    }
+
+    // ---------- plugins of other makers ----------
+
+    private static void FindKinds()
+    {
+        try { _kinds = [.. OwnKinds, .. OtherPlugins.Find(OwnKinds.Select(k => k.Plugin).ToHashSet())]; }
+        catch (Exception e) { Log.Write("dials: " + e.Message); }
+    }
+
+    /// <summary>Starts the plugin of a dial when it isn't there yet.</summary>
+    private void NeedHost(string plugin)
+    {
+        if (_hosts.TryGetValue(plugin, out var known) && !known.Failed) return;
+        var host = _hosts[plugin] = new PluginHost(plugin, int.TryParse(Environment.GetEnvironmentVariable("STAN_DIALSTACK_DECKPORT"), out var real) ? real : port, info, (h, m) => WithGate(() => FromHost(h, m)), (h, on) => WithGate(async () =>
+        {
+            if (_hosts.GetValueOrDefault(plugin) != h) return;
+            if (!on) { await Gone(plugin); return; }
+            foreach (var d in _devices.Values) h.Send((JsonObject)d.DeepClone());
+            await Connected(plugin, h.Send);
+        }));
+        host.Start();
+    }
+
+    /// <summary>Stops the plugins no visible stack has used for a while; another page may show the same dial again.</summary>
+    private void DropHosts() => _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ => WithGate(() =>
+    {
+        foreach (var (plugin, host) in _hosts.ToList())
+        {
+            if (_stacks.Values.Any(s => s.Children.Any(c => c.Kind.Plugin == plugin))) continue;
+            _hosts.Remove(plugin);
+            _plugins.Remove(plugin);
+            host.Stop();
+        }
+        return Task.CompletedTask;
+    }));
+
+    /// <summary>What such a plugin sends to its Stream Deck. The rest is the same as for the dials that connect themselves.</summary>
+    private async Task FromHost(PluginHost host, JsonObject m)
+    {
+        var id = m["context"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+        var (s, child) = _stacks.Values.SelectMany(x => x.Children.Select(c => (x, c))).FirstOrDefault(x => x.c.Context == id);
+        switch ((string?)m["event"])
+        {
+            case "getGlobalSettings":
+                host.Send(Reply(m, GlobalsMessage(host.Plugin)));
+                break;
+            case "setGlobalSettings":
+                OtherPlugins.SaveGlobals(host.Plugin, m["payload"] as JsonObject ?? new());
+                if (_piStack != null && _stacks.TryGetValue(_piStack, out var open) && open.Children.FirstOrDefault(c => c.Id == _piChild) is { } shown && shown.Kind.Plugin == host.Plugin)
+                    await ToChildPi(open, shown, GlobalsMessage(host.Plugin));
+                break;
+            case "getSettings" when child != null:
+                host.Send(Reply(m, new JsonObject
+                {
+                    ["event"] = "didReceiveSettings", ["action"] = child.Kind.Action, ["context"] = child.Context, ["device"] = s.Device, ["payload"] = About(s, child),
+                }));
+                break;
+            case "openUrl":
+                await SendAsync(new JsonObject { ["event"] = "openUrl", ["payload"] = m["payload"]?.DeepClone() });
+                break;
+            case "logMessage":
+                Log.Write($"{host.Plugin}: {m["payload"]?["message"]}");
+                break;
+            default:
+                if (child?.Kind.Plugin == host.Plugin) await FromChild(m);
+                break;
+        }
+    }
+
+    private static JsonObject GlobalsMessage(string plugin) =>
+        new() { ["event"] = "didReceiveGlobalSettings", ["payload"] = new JsonObject { ["settings"] = OtherPlugins.Globals(plugin) } };
+
+    /// <summary>A question can have an id, which has to be in the answer.</summary>
+    private static JsonObject Reply(JsonObject question, JsonObject answer)
+    {
+        if (question["id"] is { } id) answer["id"] = id.DeepClone();
+        return answer;
+    }
+
+    private static JsonObject About(Stack s, Child c) => new()
+    {
+        ["settings"] = c.Settings.DeepClone(), ["controller"] = "Encoder", ["coordinates"] = s.Coordinates?.DeepClone(), ["isInMultiAction"] = false, ["resources"] = new JsonObject(),
+    };
 
     private void ToChild(Child c, string ev, JsonObject? payload = null, string? device = null)
     {
         var m = new JsonObject { ["event"] = ev, ["context"] = c.Context, ["action"] = c.Kind.Action };
         if (device != null) m["device"] = device;
         if (payload != null) m["payload"] = payload;
-        _plugins.GetValueOrDefault(c.Kind.Plugin)?.Send(m);
+        _plugins.GetValueOrDefault(c.Kind.Plugin)?.Invoke(m);
     }
 
     private void Appear(Stack s, Child c)
     {
-        ToChild(c, "willAppear", new JsonObject
+        if (c.Kind.Other)
         {
-            ["settings"] = c.Settings.DeepClone(), ["controller"] = "Encoder", ["coordinates"] = s.Coordinates?.DeepClone(), ["isInMultiAction"] = false,
-        }, s.Device);
+            NeedHost(c.Kind.Plugin);
+            if (!_plugins.ContainsKey(c.Kind.Plugin)) return; // comes back here when it has started
+            // Stream Deck shows the name and the icon until the dial draws something.
+            if (c.Layout == null) StartLayout(c, c.Kind.Layout == "" ? "$X1" : c.Kind.Layout);
+        }
+        ToChild(c, "willAppear", About(s, c), s.Device);
         if (_piStack == s.Context && _piChild == c.Id) ToChild(c, "propertyInspectorDidAppear");
     }
 
@@ -251,6 +362,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "setFeedbackLayout":
                 if ((string?)payload?["layout"] is not { } layout) return;
                 // Own layouts come from this plugin's copy of that plugin's files; "$A1" and the like are Stream Deck's.
+                child.Chosen = true;
                 StartLayout(child, layout);
                 if (!shown) return;
                 await SetLayout(s, child.Layout!);
@@ -259,16 +371,27 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "setImage":
                 // A dial's image is the "icon" of its layout.
                 if (payload?["image"] is not JsonValue image) return;
+                if (child.Kind.Other && child.Items.ContainsKey("icon1")) return;
                 payload = new JsonObject { ["icon"] = image.DeepClone() };
+                goto case "setFeedback";
+            case "setTitle":
+                if (!child.Kind.Other) return;
+                payload = new JsonObject { ["title"] = (string?)payload?["title"] is { Length: > 0 } title ? title : child.Kind.Name };
                 goto case "setFeedback";
             case "setFeedback":
                 if (payload == null) return;
                 payload = (JsonObject)payload.DeepClone();
-                OwnPictures(payload, child.Kind.Plugin);
+                if (child.Kind.Other) OtherPictures(payload, child.Kind.Plugin); else OwnPictures(payload, child.Kind.Plugin);
                 // Without a layout of its own choice a dial has the one from its manifest.
                 bool first = child.Layout == null;
                 if (first) StartLayout(child, child.Kind.Layout);
                 foreach (var (key, value) in payload) Merge(child.Items, key, value);
+                if (child.Kind is { Other: true, Layout: "" } && !child.Chosen
+                    && OtherPlugins.Layout(child.Kind.Plugin, OtherPlugins.Guess(child.Kind.Plugin, child.Kind.Action, child.Items.Select(i => i.Key).ToList()))?.Path is { } fits && fits != child.Layout)
+                {
+                    child.Layout = fits;
+                    first = true;
+                }
                 if (!shown) return;
                 if (first) await Show(s); else await SendAsync("setFeedback", s.Context, payload);
                 break;
@@ -296,9 +419,25 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private static void StartLayout(Child c, string layout)
     {
+        if (c.Kind.Other)
+        {
+            var (path, keys) = OtherPlugins.Layout(c.Kind.Plugin, layout) ?? ("$X1", ["title", "icon"]);
+            c.Layout = path;
+            c.Items = new();
+            if (keys.Contains("title")) c.Items["title"] = c.Kind.Name;
+            if (keys.Contains("icon") && OtherPlugins.Picture(c.Kind.Plugin, c.Kind.Icon) is { } icon) c.Items["icon"] = icon;
+            return;
+        }
         c.Layout = layout.StartsWith('$') ? layout : $"bin/children/{c.Kind.Plugin}/{layout}";
         c.Items = new();
         if (c.Kind.Icon != null) c.Items["icon"] = $"bin/children/{c.Kind.Plugin}/{c.Kind.Icon}";
+    }
+
+    private static void OtherPictures(JsonObject items, string plugin)
+    {
+        foreach (var key in items.Select(i => i.Key).ToList())
+            if (items[key] is JsonValue v && v.TryGetValue<string>(out var path)) { if (OtherPlugins.Picture(plugin, path) is { } mine) items[key] = mine; }
+            else if (items[key] is JsonObject item && item["value"] is JsonValue iv && iv.TryGetValue<string>(out path) && OtherPlugins.Picture(plugin, path) is { } mine2) item["value"] = mine2;
     }
 
     /// <summary>Pictures from the other plugin's own folder are in this plugin's copy of its files.</summary>
@@ -327,6 +466,14 @@ internal sealed class Plugin(int port, string uuid, string register)
         var ev = (string?)m["event"];
         var id = (string?)m["context"];
         var payload = m["payload"] as JsonObject;
+        if (ev is "deviceDidConnect" or "deviceDidDisconnect" or "deviceDidChange" or "systemDidWakeUp")
+        {
+            if ((string?)m["device"] is { } device)
+                if (ev == "deviceDidDisconnect") _devices.Remove(device);
+                else if (ev == "deviceDidConnect") _devices[device] = m;
+            foreach (var h in _hosts.Values) h.Send((JsonObject)m.DeepClone());
+            return;
+        }
         if (id == null) return;
         if (ev == "willAppear")
         {
@@ -343,6 +490,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 foreach (var c in s.Children) ToChild(c, "willDisappear");
                 s.Press++;
                 _stacks.Remove(id);
+                DropHosts();
                 break;
             case "didReceiveSettings":
                 // Only a change from outside (an undo in Stream Deck): our own saves are already here.
@@ -360,6 +508,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 break;
             case "dialUp":
                 s.Press++;
+                TellPress(s);
                 if (s.Pressed is { } held) ToChild(held, "dialUp", payload?.DeepClone() as JsonObject);
                 s.Pressed = null;
                 break;
@@ -368,6 +517,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 {
                     s.Press++; // press and turn belongs to the dial: no hold any more
                     if (s.Pressed == null) break; // already went to the next dial: turning does nothing until you let go
+                    TellPress(s);
                 }
                 if (s.Active is { } turned) ToChild(turned, "dialRotate", payload?.DeepClone() as JsonObject);
                 break;
@@ -376,6 +526,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 break;
             case "propertyInspectorDidAppear":
                 _piStack = id; _piChild = null;
+                FindKinds();
                 await SendPi();
                 break;
             case "propertyInspectorDidDisappear":
@@ -390,19 +541,30 @@ internal sealed class Plugin(int port, string uuid, string register)
         }
     }
 
-    /// <summary>The dial gets the press at once; when it turns out to be a hold it is taken back and the stack moves on.</summary>
+    private void TellPress(Stack s)
+    {
+        if (s.Waiting is { } payload && s.Pressed is { } child) ToChild(child, "dialDown", payload);
+        s.Waiting = null;
+    }
+
+    /// <summary>
+    /// The dial gets the press at once; when it turns out to be a hold it is taken back and the stack moves on. A dial of
+    /// another maker gets it when it is sure: when the dial is let go or turned.
+    /// </summary>
     private void OnDown(Stack s, JsonObject? payload)
     {
         int press = ++s.Press;
         s.Pressed = s.Active;
         if (s.Pressed is not { } child) return;
-        ToChild(child, "dialDown", payload?.DeepClone() as JsonObject);
+        s.Waiting = child.Kind.Other && s.Children.Count > 1 ? payload?.DeepClone() as JsonObject ?? new() : null;
+        if (s.Waiting == null) ToChild(child, "dialDown", payload?.DeepClone() as JsonObject);
         if (s.Children.Count < 2) return;
         _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
         {
             if (s.Press != press || s.Pressed != child || !_stacks.ContainsValue(s)) return;
             s.Pressed = null;
-            ToChild(child, "stackCancel");
+            s.Waiting = null;
+            if (!child.Kind.Other) ToChild(child, "stackCancel");
             await Select(s, (s.Current + 1) % s.Children.Count);
         }));
     }
@@ -440,35 +602,48 @@ internal sealed class Plugin(int port, string uuid, string register)
         await SendAsync("setFeedback", s.Context, new JsonObject
         {
             ["title"] = s.Active?.Kind.Name ?? "Dial Stack",
-            ["second"] = s.Active == null ? "Add dials in the settings" : _plugins.ContainsKey(s.Active.Kind.Plugin) ? "" : "Plugin not running",
+            ["second"] = s.Active == null ? "Add dials in the settings" : _plugins.ContainsKey(s.Active.Kind.Plugin) ? ""
+                : s.Active.Kind.Other && Installed(s.Active.Kind) ? "Starting…" : "Plugin not running",
             ["stackIcon"] = StackIcon(s),
         });
     }
 
     // ---------- settings: {"current": 0, "children": [{"id", "action", "settings"}]} ----------
 
-    private static Kind? KindOf(string? action) => Kinds.FirstOrDefault(k => k.Action == action);
+    private static Kind? KindOf(string? action) => _kinds.FirstOrDefault(k => k.Action == action);
 
-    private static Child? Make(Stack s, string? id, string? action, JsonObject? settings) =>
-        KindOf(action) is not { } kind || string.IsNullOrEmpty(id) ? null
-            : new Child { Id = id, Kind = kind, Context = StackLink.Prefix + s.Context + ":" + id, Settings = settings?.DeepClone() as JsonObject ?? new() };
+    private bool Installed(Kind k) => k.Other ? Directory.Exists(OtherPlugins.Dir(k.Plugin)) && _hosts.GetValueOrDefault(k.Plugin)?.Failed != true : _plugins.ContainsKey(k.Plugin);
+
+    private static Child? Make(Stack s, string? id, string? action, JsonObject? settings, string? plugin = null, string? name = null)
+    {
+        // A dial whose plugin is not installed now keeps its place and its settings.
+        var kind = KindOf(action) ?? (action != null && plugin != null ? OtherPlugins.Get(plugin, action, name) : null);
+        if (kind == null || string.IsNullOrEmpty(id)) return null;
+        var context = StackLink.Prefix + s.Context + ":" + id;
+        // Other makers may expect what Stream Deck gives: letters and digits.
+        if (kind.Other) context = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(context)))[..32];
+        return new Child { Id = id, Kind = kind, Context = context, Settings = settings?.DeepClone() as JsonObject ?? new() };
+    }
 
     private static void Load(Stack s, JsonObject? settings)
     {
         s.Settings = settings?.DeepClone() as JsonObject ?? new();
         s.Children = (s.Settings["children"] as JsonArray ?? new()).OfType<JsonObject>()
-            .Select(c => Make(s, (string?)c["id"], (string?)c["action"], c["settings"] as JsonObject)).OfType<Child>().ToList();
+            .Select(c => Make(s, (string?)c["id"], (string?)c["action"], c["settings"] as JsonObject, (string?)c["plugin"], (string?)c["name"])).OfType<Child>().ToList();
         s.Current = s.Settings["current"] is JsonValue v && v.TryGetValue<int>(out var n) ? Math.Clamp(n, 0, Math.Max(0, s.Children.Count - 1)) : 0;
         s.Pressed = null;
+        s.Waiting = null;
         s.Press++;
     }
 
     private Task Save(Stack s)
     {
         s.Settings["current"] = s.Current;
-        s.Settings["children"] = new JsonArray(s.Children.Select(c => (JsonNode)new JsonObject
+        s.Settings["children"] = new JsonArray(s.Children.Select(c =>
         {
-            ["id"] = c.Id, ["action"] = c.Kind.Action, ["settings"] = c.Settings.DeepClone(),
+            var saved = new JsonObject { ["id"] = c.Id, ["action"] = c.Kind.Action, ["settings"] = c.Settings.DeepClone() };
+            if (c.Kind.Other) { saved["plugin"] = c.Kind.Plugin; saved["name"] = c.Kind.Name; }
+            return (JsonNode)saved;
         }).ToArray());
         return SendAsync("setSettings", s.Context, (JsonObject)s.Settings.DeepClone());
     }
@@ -496,6 +671,8 @@ internal sealed class Plugin(int port, string uuid, string register)
                 await Select(s, place);
                 return;
             case "stacks":
+                FindKinds();
+                await SendPi();
                 await SendAsync("sendToPropertyInspector", s.Context, new JsonObject { ["stacks"] = new JsonArray(NativeStacks.Read().Select(n => (JsonNode)new JsonObject
                 {
                     ["key"] = n.Key, ["where"] = n.Where,
@@ -508,7 +685,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 foreach (var d in source.Dials)
                 {
                     var copy = (JsonObject)d.Settings.DeepClone();
-                    copy.Remove("dialId"); // it becomes a dial of its own, the original stays as it is
+                    if (KindOf(d.Action)?.Other == false) copy.Remove("dialId"); // it becomes a dial of its own, the original stays as it is
                     if (Make(s, Guid.NewGuid().ToString("N")[..8], d.Action, copy) is not { } c) continue;
                     s.Children.Insert(next++, c);
                     Appear(s, c);
@@ -530,6 +707,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (_piChild == id) OpenChildPi(s, null);
                 ToChild(s.Children[at], "willDisappear");
                 s.Children.RemoveAt(at);
+                DropHosts();
                 await Select(s, Math.Clamp(s.Current > at ? s.Current - 1 : s.Current, 0, Math.Max(0, s.Children.Count - 1)));
                 return;
             case "move" when at >= 0:
@@ -550,8 +728,14 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if ((string?)msg["event"] == "setSettings")
                 {
                     s.Children[at].Settings = msg["payload"]?.DeepClone() as JsonObject ?? new();
-                    ToChild(s.Children[at], "didReceiveSettings", new JsonObject { ["settings"] = s.Children[at].Settings.DeepClone() });
+                    ToChild(s.Children[at], "didReceiveSettings", About(s, s.Children[at]), s.Device);
                     await Save(s);
+                }
+                else if (s.Children[at].Kind.Other && (string?)msg["event"] is "getGlobalSettings" or "setGlobalSettings")
+                {
+                    if ((string?)msg["event"] == "getGlobalSettings") { await ToChildPi(s, s.Children[at], Reply(msg, GlobalsMessage(s.Children[at].Kind.Plugin))); return; }
+                    OtherPlugins.SaveGlobals(s.Children[at].Kind.Plugin, msg["payload"] as JsonObject ?? new());
+                    ToChild(s.Children[at], "didReceiveGlobalSettings", (JsonObject)GlobalsMessage(s.Children[at].Kind.Plugin)["payload"]!.DeepClone());
                 }
                 else if ((string?)msg["event"] is "sendToPlugin" or "getGlobalSettings" or "setGlobalSettings")
                     ToChild(s.Children[at], (string)msg["event"]!, msg["payload"]?.DeepClone() as JsonObject ?? new());
@@ -569,6 +753,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     /// <summary>How Stream Deck shows this dial in its own lists, from this plugin's copy of the other plugin's manifest.</summary>
     private static JsonObject Info(Kind k)
     {
+        if (k.Info != null) return (JsonObject)k.Info.DeepClone();
         if (Infos.TryGetValue(k.Action, out var known)) return (JsonObject)known.DeepClone();
         var info = new JsonObject { ["label"] = k.Name, ["category"] = k.Name, ["icon"] = "", ["categoryIcon"] = "", ["dialIcon"] = "" };
         try
@@ -599,18 +784,18 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (_piStack == null || !_stacks.TryGetValue(_piStack, out var s)) return Task.CompletedTask;
         return SendAsync("sendToPropertyInspector", s.Context, new JsonObject
         {
-            ["kinds"] = new JsonArray(Kinds.Select(k =>
+            ["kinds"] = new JsonArray(_kinds.Select(k =>
             {
                 var info = Info(k);
-                info["action"] = k.Action; info["name"] = k.Name; info["running"] = _plugins.ContainsKey(k.Plugin);
+                info["action"] = k.Action; info["name"] = k.Name; info["running"] = Installed(k);
                 return (JsonNode)info;
             }).ToArray()),
             ["current"] = s.Active?.Id ?? "",
             ["showIcon"] = (string?)s.Settings["showIcon"] ?? "on",
             ["children"] = new JsonArray(s.Children.Select(c => (JsonNode)new JsonObject
             {
-                ["id"] = c.Id, ["action"] = c.Kind.Action, ["plugin"] = c.Kind.Plugin, ["name"] = c.Kind.Name, ["pi"] = c.Kind.Pi,
-                ["running"] = _plugins.ContainsKey(c.Kind.Plugin), ["settings"] = c.Settings.DeepClone(),
+                ["id"] = c.Id, ["action"] = c.Kind.Action, ["plugin"] = c.Kind.Plugin, ["name"] = c.Kind.Name, ["pi"] = !c.Kind.Other ? $"bin/children/{c.Kind.Plugin}/{c.Kind.Pi}" : c.Kind.Pi == "" ? "" : OtherPlugins.Page(c.Kind.Plugin, c.Kind.Pi),
+                ["running"] = Installed(c.Kind), ["other"] = c.Kind.Other, ["info"] = Info(c.Kind), ["context"] = c.Context, ["device"] = s.Device, ["coordinates"] = s.Coordinates?.DeepClone(), ["settings"] = c.Settings.DeepClone(),
                 ["triggers"] = c.Triggers?.DeepClone(),
             }).ToArray()),
         });
