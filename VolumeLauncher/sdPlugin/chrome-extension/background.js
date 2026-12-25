@@ -1,15 +1,22 @@
 // Passes the videos in the open tabs on to the Stream Deck plugin on this PC, and its play/pause, jumps and skips back to
 // that one tab. Only connects while there is a video; nothing leaves this PC.
-const PLUGIN = 'ws://127.0.0.1:38619/';
+const PLUGIN = '127.0.0.1:38619/';
 const streams = new Map(); // "tab:frame" -> what plays there
-let ws = null, ping = null, retry = null;
+let ws = null, ping = null, retry = null, looking = false;
 
 const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 
-function connect() {
-  if (ws || !streams.size) return;
+// Chrome lists every WebSocket that finds nobody as an error of this extension, and no code can catch that. A plain
+// request that fails is not listed, so that one looks first whether the plugin runs (it answers 403).
+async function connect() {
+  if (ws || looking || !streams.size) return;
   clearTimeout(retry);
-  const s = ws = new WebSocket(PLUGIN);
+  looking = true;
+  const there = await fetch('http://' + PLUGIN, { cache: 'no-store' }).then(() => true, () => false);
+  looking = false;
+  if (!there) { retry = setTimeout(connect, 3000); return; } // Stream Deck or the plugin is not running, or restarting
+  if (!streams.size) return;
+  const s = ws = new WebSocket('ws://' + PLUGIN);
   s.onopen = () => {
     for (const [key, stream] of streams) send({ key, stream });
     clearInterval(ping);
@@ -24,7 +31,7 @@ function connect() {
     if (ws !== s) return;
     ws = null;
     clearInterval(ping);
-    retry = setTimeout(connect, 3000); // Stream Deck or the plugin is restarting
+    retry = setTimeout(connect, 3000);
   };
 }
 

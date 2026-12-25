@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Chrome extensions** (Now Playing, VPN, Video Snap): new white icons in the style of the plugin logos, with the small S on the extensions page and without it on the toolbar.
 
 ### Fixed
+- **Volume & Launcher**: the Now Playing extension no longer fills Chrome's error list while Stream Deck or the plugin is closed or restarting (extension 1.11.2).
 
 ## 1.1.110 (2026-12-25)
 
