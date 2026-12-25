@@ -18,6 +18,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Fixed
 - **Volume & Launcher**: the Now Playing extension no longer fills Chrome's error list while Stream Deck or the plugin is closed or restarting (extension 1.11.2).
 - **VPN Control**: the same for its Chrome extension (2.0.2).
+- **VPN Control**: it uses the same server of a country again, as NordVPN counts every server as a device and stops at ten. When a server refuses the login it tries another one, and it says so when there are too many devices. When the VPN cannot come back on after a restart, Chrome goes back to your normal connection instead of opening no pages, and the plugin tries again later.
 
 ## 1.1.110 (2026-12-25)
 

@@ -19,6 +19,8 @@ internal static class Relay
     public static string? Server;
     /// <summary>The server refused the login at the last connection.</summary>
     public static bool Refused;
+    /// <summary>NordVPN: too many devices at the same time. It counts every server you were just on as one.</summary>
+    public static bool Limit;
 
     // A test runs its own server.
     private static readonly string? Test = Store.Testing ? Environment.GetEnvironmentVariable("STAN_VPN_SERVER") : null;
@@ -90,7 +92,9 @@ internal static class Relay
                 if (answer == null) { await Say(from, "502 Bad Gateway"); return; }
                 if (answer.Split(' ', 3) is [_, "407", ..])
                 {
+                    if (!Refused) Store.Log("refused: " + string.Join(" | ", answer.Split("\r\n").Take(12))); // why, as far as the server says
                     Refused = true;
+                    Limit = answer.Contains("session_limit_reached", StringComparison.OrdinalIgnoreCase);
                     await Say(from, "502 Bad Gateway"); // never the question itself: Chrome would show a login window
                     return;
                 }
@@ -136,10 +140,12 @@ internal static class Relay
         return (null, []);
     }
 
+    public const string TooMany = "Too many devices";
+
     /// <summary>Whether the internet is reached through NordVPN this way. Null when it is, otherwise what went wrong.</summary>
     public static async Task<string?> Check()
     {
-        Refused = false;
+        Refused = Limit = false;
         using var http = new HttpClient(new SocketsHttpHandler { Proxy = new WebProxy("127.0.0.1", Port), UseProxy = true }) { Timeout = TimeSpan.FromSeconds(15) };
         try
         {
@@ -149,7 +155,7 @@ internal static class Relay
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             Store.Log($"check {Server}: {e.Message}");
-            return Refused ? "Login refused" : "No connection";
+            return Limit ? TooMany : Refused ? "Login refused" : "No connection";
         }
     }
 }

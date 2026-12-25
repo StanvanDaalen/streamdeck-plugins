@@ -269,7 +269,7 @@ The token is used once, to ask NordVPN for the login of the connection, and is t
 
 The official **NordVPN extension can stay installed**. Chrome lets one extension at a time control the connection, and the one installed last goes first: normally this one. If it says *NordVPN is on*, disconnect in the NordVPN extension.
 
-Chrome's connections go through the plugin on your PC (`127.0.0.1:38623`), which passes them on encrypted to the NordVPN server. When Stream Deck closes, Chrome goes back to your normal connection after about 15 seconds, **without VPN**; the VPN comes back on with Stream Deck. Until then pages do not open. Click the extension's icon for sites that should keep your normal connection. When a server does not answer, the plugin tries another; if none works, Chrome keeps the connection it had.
+Chrome's connections go through the plugin on your PC (`127.0.0.1:38623`), which passes them on encrypted to the NordVPN server. When Stream Deck closes, Chrome goes back to your normal connection after about 15 seconds, **without VPN**; the VPN comes back on with Stream Deck. Until then pages do not open. Click the extension's icon for sites that should keep your normal connection. For each country the plugin keeps using the same server, until you choose **Connect to another server**: NordVPN counts every server as a device, and *Too many devices* means that its limit is reached. That goes away by itself after a while, or when you disconnect NordVPN on another device. When a server does not answer, the plugin tries another; if none works, Chrome keeps the connection it had.
 
 Not affiliated with NordVPN. The list of countries and servers comes from NordVPN's public API, the flags from flagcdn.com.
 

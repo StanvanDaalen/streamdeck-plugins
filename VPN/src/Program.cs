@@ -45,6 +45,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private readonly Dictionary<string, Ctx> _all = new();
     private string? _pi, _busy, _error, _errorAt;
     private DateTime _errorUntil, _resumeAt;
+    private int _resumeTries;
 
     public async Task RunAsync()
     {
@@ -80,7 +81,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         }
     }
 
-    private async Task Tick() { while (true) { await Task.Delay(1000); await WithGate(RenderAll); } } // an error or a turned dial goes back
+    private async Task Tick() { while (true) { await Task.Delay(1000); await WithGate(async () => { await Resume(); await RenderAll(); }); } } // an error or a turned dial goes back
 
     private async Task WithGate(Func<Task> f)
     {
@@ -189,14 +190,14 @@ internal sealed class Plugin(int port, string uuid, string register)
         bool here = Chrome.State is { On: true } s && s.Country == code;
         bool off = what == "off" || what == "toggle" && here;
         if (!off && !Login.Ready) { if (!Login.Waiting) Login.Start(); await RenderAll(); return; }
-        if (off && Chrome.State is not { On: true }) return;
+        if (off && Chrome.State is not { On: true }) { Store.On = ""; return; } // also no longer tries to come back on
         _busy = off ? "off" : code;
         _error = null;
         await RenderAll();
-        _ = Task.Run(() => Work(code, off)); // beside the gate: keys and dials keep answering
+        _ = Task.Run(() => Work(code, off, what == "new")); // beside the gate: keys and dials keep answering
     }
 
-    private async Task Work(string code, bool off)
+    private async Task Work(string code, bool off, bool other = false)
     {
         string? error;
         try
@@ -212,19 +213,24 @@ internal sealed class Plugin(int port, string uuid, string register)
             {
                 var before = Relay.Server;
                 error = null;
-                // A server can be full or down: up to three.
+                // A server can be full, down or refuse a login that others accept: up to three.
                 for (int i = 0; i < 3; i++)
                 {
-                    var host = await Nord.Server(Nord.Find(code), Relay.Server ?? before);
+                    var host = i == 0 && !other && Store.Server(code) is { } known ? known : await Nord.Server(Nord.Find(code), Relay.Server ?? before);
                     Relay.Server = host;
                     error = await Relay.Check();
                     Store.Log($"{code} {host}: {error ?? "works"}");
-                    if (error is null or "Login refused") break;
+                    if (error == null) Store.SetServer(code, host);
+                    if (error is null or Relay.TooMany) break; // yet another server would only add to it
                 }
                 error ??= await Chrome.Tell(() => new JsonObject { ["cmd"] = "on", ["country"] = code });
                 // Never leaves Chrome behind a server that does not work.
-                if (error == null) Store.On = code;
-                else Relay.Server = before;
+                if (error == null) (Store.On, _resumeTries) = (code, 0);
+                else
+                {
+                    Relay.Server = before;
+                    if (before == null && Chrome.State is { On: true }) await Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+                }
             }
         }
         catch (InvalidOperationException e) { error = e.Message; }
@@ -238,13 +244,13 @@ internal sealed class Plugin(int port, string uuid, string register)
         });
     }
 
-    /// <summary>Chrome opened, or this plugin started: on again when it was on.</summary>
+    /// <summary>Chrome opened, or this plugin started: on again when it was on. When that fails it tries again, less often each time.</summary>
     private Task Resume()
     {
         if (_busy != null || Relay.Server != null || Chrome.State is not { Version.Length: > 0 } || DateTime.UtcNow < _resumeAt) return Task.CompletedTask;
         if (Store.On is { Length: 2 } code && Login.Ready)
         {
-            _resumeAt = DateTime.UtcNow.AddSeconds(30);
+            _resumeAt = DateTime.UtcNow.AddSeconds(Math.Min(600, 30 << Math.Min(_resumeTries++, 5)));
             _busy = code;
             _error = null;
             _ = Task.Run(() => Work(code, false));

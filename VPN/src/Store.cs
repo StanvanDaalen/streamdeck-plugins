@@ -35,6 +35,17 @@ internal static class Store
         set { try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "on.txt"), value); } catch (Exception e) { Log("on: " + e.Message); } }
     }
 
+    /// <summary>The server that last worked, per country. Used again, as every other server counts as one more device at NordVPN.</summary>
+    public static string? Server(string code)
+    {
+        try { return File.ReadAllText(Path.Combine(Dir, "server-" + code + ".txt")).Trim() is { Length: > 0 } s && s.EndsWith(".proxy.nordvpn.com", StringComparison.Ordinal) ? s : null; } catch { return null; }
+    }
+
+    public static void SetServer(string code, string? host)
+    {
+        try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "server-" + code + ".txt"), host ?? ""); } catch (Exception e) { Log("server: " + e.Message); }
+    }
+
     public static void Log(string msg)
     {
         lock (Lock)
