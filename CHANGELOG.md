@@ -9,6 +9,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+
+### Fixed
+
+## 1.1.111 (2026-12-25)
+
+### Improved
 - **VPN Control**: logging in is much easier: press the key, copy an access token in your Nord Account, done. It also works next to the official NordVPN extension, which can stay installed. The login is no longer kept in Chrome, the extension no longer needs access to all sites, and the VPN comes back on after a restart. Click **Reload** on Stream Deck VPN in `chrome://extensions` once; later updates go by themselves.
 - **VPN Control**: the dial now looks like the other dials: a panel on your touch strip background with the flag beside the name (or large behind it: **Picture**), a color ring (green while connected, white while off), and your flags at the bottom, the one that is on underlined in green. **Style**, **Color ring** and **Size** are in the settings. The list of countries opens with **Edit**; you drag them into your order.
 - **VPN Control**: on the key you choose between **Last used** and **One country**, and only then pick the country.
@@ -18,7 +24,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Fixed
 - **Volume & Launcher**: the Now Playing extension no longer fills Chrome's error list while Stream Deck or the plugin is closed or restarting (extension 1.11.2).
 - **VPN Control**: the same for its Chrome extension (2.0.2).
-- **VPN Control**: it uses the same server of a country again, as NordVPN counts every server as a device and stops at ten. When a server refuses the login it tries another one, and it says so when there are too many devices. When the VPN cannot come back on after a restart, Chrome goes back to your normal connection instead of opening no pages, and the plugin tries again later.
+- **VPN Control**: it uses the same server of a country again, as NordVPN allows a limited number of sessions and seems to count every server as one. When a server refuses the login it tries another one, and it says so when there are too many devices. When the VPN cannot come back on after a restart, Chrome goes back to your normal connection instead of opening no pages, and the plugin tries again later.
 
 ## 1.1.110 (2026-12-25)
 
