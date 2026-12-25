@@ -1,0 +1,181 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace GameVolume;
+
+/// <summary>What you last watched of one series, or a film or video.</summary>
+public sealed class Watched
+{
+    public string Service { get; set; } = "";
+    /// <summary>The series (YouTube: the channel); empty for a film.</summary>
+    public string Series { get; set; } = "";
+    public string Title { get; set; } = "";
+    public int? Season { get; set; }
+    public int? Episode { get; set; }
+    public string Url { get; set; } = "";
+    public string Art { get; set; } = "";
+    /// <summary>The browser it played in ("chrome").</summary>
+    public string App { get; set; } = "";
+    /// <summary>In seconds; 0 when the site does not tell (Disney+).</summary>
+    public double Position { get; set; }
+    public double Duration { get; set; }
+    public DateTime At { get; set; }
+    /// <summary>Watched to the end and passed on to your trackers.</summary>
+    public bool Marked { get; set; }
+
+    internal Watched Copy() => (Watched)MemberwiseClone();
+    /// <summary>From your Trakt or Simkl list, not watched in this browser.</summary>
+    internal bool FromTracker => Service is "trakt" or "simkl";
+
+    internal StreamingService? Info => StreamingServices.All.FirstOrDefault(s => s.Id == Service);
+
+    /// <summary>One entry per series, so a new episode takes the place of the one before.</summary>
+    internal string Key => Service + "|" + (Series.Length > 0 && Info is { VideoSite: false } ? Series : Title).ToLowerInvariant();
+}
+
+/// <summary>
+/// Remembers what you watch in the browser, for the Continue Watching key and dial. Fed by the Chrome extension
+/// (BrowserVideos.cs); kept in %APPDATA%\StanGameVolume\watched.json on this PC only. Something counts after half a minute
+/// of playing. Live TV, sport and TikTok have nothing to continue, so they are left out.
+/// </summary>
+internal static class WatchHistory
+{
+    private const int Most = 60;
+    private static readonly TimeSpan Counts = TimeSpan.FromSeconds(30);
+    private static string FilePath => Path.Combine(SettingsStore.Dir, "watched.json");
+
+    private sealed class Seen { public string What = ""; public TimeSpan Played; public DateTime At; public bool Playing; }
+
+    private static readonly object Lock = new();
+    private static readonly Dictionary<string, Seen> Open = new();
+    private static List<Watched> _all = new();
+    private static DateTime _saved;
+
+    /// <summary>Another series or episode came on top: the keys and dials draw again.</summary>
+    public static event Action? Changed;
+
+    public static void Load()
+    {
+        try { if (File.Exists(FilePath)) lock (Lock) _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception e)
+        {
+            SettingsStore.Log("watched load: " + e.Message);
+            try { File.Copy(FilePath, FilePath + ".unreadable", true); } catch { } // never lost under a new, empty list
+        }
+    }
+
+    /// <summary>Newest first. <paramref name="service"/>: one service, or empty for all (YouTube only when asked for).</summary>
+    public static List<Watched> List(string service, bool youtube)
+    {
+        lock (Lock)
+            return _all.Where(w => service.Length > 0 ? w.Service == service : youtube || w.Service != "youtube").OrderByDescending(w => w.At).ToList();
+    }
+
+    /// <summary>The same with the next episodes of your trackers, for series you did not watch in this browser.</summary>
+    public static List<Watched> ListWithTrackers(string service, bool youtube)
+    {
+        var list = List(service, youtube);
+        if (service.Length > 0) return list;
+        var have = list.Select(w => w.Series).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        list.AddRange(Trackers.UpNext().Where(w => have.Add(w.Series)));
+        return list.OrderByDescending(w => w.At).ToList();
+    }
+
+    public static void Remove(Watched w)
+    {
+        lock (Lock) { _all.RemoveAll(x => x.Key == w.Key); Save(); }
+        Changed?.Invoke();
+    }
+
+    /// <summary>A tab told about its video (on every change, and every 15 seconds).</summary>
+    public static void Saw(BrowserVideo v) => Saw(v, DateTime.UtcNow);
+
+    internal static void Saw(BrowserVideo v, DateTime now)
+    {
+        if (v.Service is not { } service || v.Live || service.Motorsport || service.Id is "tiktok" or "ziggo" or "espn" or "kpn" or "odido") return;
+        if (PlayPage(service, v.Url) is not { } url) return;
+        bool news = false;
+        lock (Lock)
+        {
+            if (Open.Count > 200) Open.Clear();
+            var what = url + "|" + v.Title + "|" + v.Artist;
+            if (!Open.TryGetValue(v.Key, out var seen) || seen.What != what) Open[v.Key] = seen = new Seen { What = what, At = now };
+            // Told at least every 15 seconds while it plays; a longer gap (the PC slept) is not watching.
+            else if (seen.Playing) seen.Played += TimeSpan.FromSeconds(Math.Min((now - seen.At).TotalSeconds, 20));
+            (seen.At, seen.Playing) = (now, v.Playing);
+            if (seen.Played < Counts) return;
+
+            var m = StreamingServices.Tidy(new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, TimeSpan.Zero, TimeSpan.Zero,
+                null, null, null, false, false, false), service);
+            // Only the service's name: the page did not say what plays.
+            if (m.Title.Length == 0 || service.TitleNames.Any(n => n.Equals(m.Title, StringComparison.OrdinalIgnoreCase))) return;
+            // "S2:E5" also stands apart from the title (Netflix).
+            var code = Regex.Match(v.Album, @"^S(\d+):E(\d+)$");
+            var w = new Watched
+            {
+                Service = service.Id, Series = v.Artist.Length == 0 && code.Success ? "" : m.Artist, Title = m.Title,
+                Season = m.Season ?? (code.Success ? int.Parse(code.Groups[1].Value) : null),
+                Episode = m.Episode ?? (code.Success ? int.Parse(code.Groups[2].Value) : null),
+                Url = url, Art = v.Art, App = v.App, Position = v.Position, Duration = v.Duration, At = now,
+            };
+            var old = _all.FirstOrDefault(x => x.Key == w.Key);
+            w.Marked = old is { Marked: true } && old.Url == w.Url && old.Title == w.Title;
+            var top = _all.MaxBy(x => x.At);
+            // A paused video in another tab says something now and then: that does not bring it back on top.
+            if (old != null && !v.Playing && old != top) return;
+            news = old == null || old != top || old.Url != w.Url || old.Title != w.Title;
+            if (old != null) _all.Remove(old);
+            _all.Add(w);
+            bool marked = w.Marked;
+            Trackers.Progress(w, seen.Played);
+            if (_all.Count > Most) _all = _all.OrderByDescending(x => x.At).Take(Most).ToList();
+            if (news || w.Marked != marked || !v.Playing || now - _saved > TimeSpan.FromMinutes(1)) Save();
+        }
+        if (news) Changed?.Invoke();
+    }
+
+    private static void Save()
+    {
+        _saved = DateTime.UtcNow;
+        try
+        {
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_all, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, FilePath, true);
+        }
+        catch (Exception e) { SettingsStore.Log("watched save: " + e.Message); }
+    }
+
+    // On these sites a trailer also plays on the home page: only the player's own address can be continued.
+    private static readonly Dictionary<string, Regex> Players = new()
+    {
+        ["netflix"] = new(@"^/watch/\d+"), ["disney"] = new(@"/(play|video)/"), ["hbomax"] = new(@"/(video|watch|play)/"), ["youtube"] = new(@"^/watch$"),
+    };
+
+    /// <summary>The address to open again, without what only counted for this visit; null when this page plays nothing to continue.</summary>
+    internal static string? PlayPage(StreamingService service, string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https" || u.UserInfo.Length > 0 || u.AbsolutePath.Length < 2) return null;
+        if (StreamingServices.ForUrl(u.Host)?.Id != service.Id) return null;
+        if (Players.TryGetValue(service.Id, out var player) && !player.IsMatch(u.AbsolutePath)) return null;
+        var page = $"https://{u.Host}{u.AbsolutePath}";
+        if (service.Id != "youtube") return page;
+        var id = Regex.Match(u.Query, @"[?&]v=([\w-]{11})(&|$)");
+        return id.Success ? page + "?v=" + id.Groups[1].Value : null;
+    }
+
+    /// <summary>The address to go on: YouTube is told where you were, the other services remember that themselves.</summary>
+    public static string ContinueUrl(Watched w) =>
+        w.Service == "youtube" && w.Position > 10 && w.Position < w.Duration - 20 ? $"{w.Url}&t={(int)w.Position}s" : w.Url;
+
+    private static readonly Dictionary<string, string> Homes = new()
+    {
+        ["youtube"] = "www.youtube.com", ["netflix"] = "www.netflix.com/browse", ["hbomax"] = "play.hbomax.com", ["paramount"] = "www.paramountplus.com",
+        ["viaplay"] = "viaplay.nl", ["videoland"] = "v2.videoland.com", ["skyshowtime"] = "www.skyshowtime.com/watch/home", ["disney"] = "www.disneyplus.com/home",
+        ["appletv"] = "tv.apple.com", ["prime"] = "www.primevideo.com",
+    };
+
+    /// <summary>The services you can choose on a key.</summary>
+    public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Homes.ContainsKey(s.Id));
+    public static string? Home(string service) => Homes.TryGetValue(service, out var h) ? "https://" + h : null;
+}

@@ -13,6 +13,7 @@ $plugins = @(
     @{ Project = 'ConsoleAudioDial'; Id = 'com.stan.ps5'; File = 'ConsoleAudioDial' },
     @{ Project = 'Discord'; Id = 'com.stan.discord'; File = 'DiscordControl' },
     @{ Project = 'Hue'; Id = 'com.stan.hue'; File = 'HueControl' },
+    @{ Project = 'VPN'; Id = 'com.stan.vpn'; File = 'VPNControl' },
     @{ Project = 'DialStack'; Id = 'com.stan.dialstack'; File = 'HoldDialStack' },
     # F1 also runs on Linux under OpenDeck: its package carries a linux-x64 build in bin-linux as well
     # (sdPlugin\manifest.linux.json points OpenDeck there; Stream Deck itself only reads manifest.json).

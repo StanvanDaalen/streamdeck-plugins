@@ -2,8 +2,8 @@
   "UUID": "com.stan.gamevolume",
   "Name": "Volume & Launcher",
   "Author": "Stan",
-  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, and keys for the Windows volume, output device and microphone. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.28.2.0",
+  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and a key and dial to continue the series you were watching. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
+  "Version": "3.29.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -102,6 +102,30 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-mickey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.watch",
+      "Name": "Continue Watching",
+      "Tooltip": "Dial with the series and films you were watching in the browser. Turn: choose one. Click: go on where you left off.",
+      "Icon": "images/action-watch",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/key-watch", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/watch.json",
+        "Icon": "images/action-watch",
+        "TriggerDescription": { "Rotate": "Choose a series", "Push": "Continue watching", "Touch": "Continue watching", "LongTouch": "Hold" }
+      }
+    },
+    {
+      "UUID": "com.stan.gamevolume.watchkey",
+      "Name": "Continue Watching Key",
+      "Tooltip": "Key with what you watched last, on any service or on one you choose. Click: go on where you left off. Hold: open the service.",
+      "Icon": "images/action-watch",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-watch", "ShowTitle": false }]
     }
   ]
 }

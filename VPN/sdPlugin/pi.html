@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
+  .file input { display: none; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  /* App picker: a list inside the panel. Stream Deck draws a long native drop-down empty, so no <select> here. */
+  .picker { flex: 1; min-width: 0; }
+  .pickbtn { width: 100%; margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; cursor: pointer; }
+  .pickbtn::after { content: '\25BE'; float: right; color: #9a9a9a; }
+  .picklist { margin-top: 4px; background: #333; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px; }
+  .picklist input { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .pickitems { max-height: 180px; overflow-y: auto; margin-top: 4px; }
+  .pickitem { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pickitem:hover { background: #4a4a4a; }
+  .pickitem.on { color: #fff; background: #3a5a8a; }
+  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
+  .path { word-break: break-all; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  #libPanel iframe { height: 440px; }
+  /* Few settings: plain headings, nothing folds. */
+  h2 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  h2.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .own { margin: 4px 0; background: #353535; border-radius: 3px; }
+  .own div { display: flex; align-items: center; gap: 6px; padding: 3px 6px; } .own div + div { border-top: 1px solid #2d2d2d; }
+  .own span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .own button { padding: 0 6px; margin: 0; } .own button:disabled { opacity: .3; cursor: default; }
+</style>
+</head>
+<body>
+  <h2 class="first">General<span class="info" tabindex="0">i<span class="tip">Only Chrome goes through the VPN. Games, other apps and this PC's own network keep their normal connection.</span></span></h2>
+  <div class="row key"><label for="country">Country</label><div class="picker" id="country"></div></div>
+  <div class="dial"><div class="row"><span class="lbl">Countries</span><span class="fixed" id="count"></span></div>
+    <div class="own" id="own"></div>
+    <div class="row"><span class="lbl">Add</span><div class="picker" id="add"></div></div></div>
+  <h2>Controls</h2>
+  <div class="row dial"><span class="lbl">Turn</span><span class="fixed">Choose a country</span></div>
+  <div class="row"><label for="click">Click</label><select id="click"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
+  <div class="key"><h2>Look</h2>
+  <div class="row"><span class="lbl">Name</span><div class="seg" id="showName"><button value="off">Off</button><button value="on">On</button></div></div></div>
+  <h2>NordVPN login<span class="sumState" id="state"></span></h2>
+  <p class="warn hide" id="blocked">Another extension controls Chrome's connection. Turn off the NordVPN extension in chrome://extensions.</p>
+  <ol class="steps"><li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder below.</li><li>Turn off the NordVPN extension, if you have it.</li><li>Click the <b>Stream Deck VPN</b> icon in Chrome and fill in your NordVPN service credentials.</li></ol>
+  <button id="folder">Open the folder</button>
+<script>
+const $ = id => document.getElementById(id);
+let ws, context, action, settings = {}, state = { countries: [], usual: [] }, dial = false;
+const defaults = () => ({ country: '', click: 'toggle', hold: dial ? 'off' : 'new', showName: 'on' }); // keep in step with Program.cs
+function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
+  const a = JSON.parse(actionInfo);
+  context = uuid; action = a.action; settings = a.payload.settings || {}; dial = action.endsWith('.dial');
+  for (const e of document.querySelectorAll('.dial')) e.classList.toggle('hide', !dial);
+  for (const e of document.querySelectorAll('.key')) e.classList.toggle('hide', dial);
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); send({ cmd: 'status' }); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') settings = m.payload.settings || {};
+    else if (m.event === 'sendToPropertyInspector') state = m.payload;
+    else return;
+    render();
+  };
+  render();
+}
+const send = payload => ws.send(JSON.stringify({ event: 'sendToPlugin', action, context, payload }));
+function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// A list inside the panel with a search field: Stream Deck draws a long native drop-down empty.
+function picker(box, pick) {
+  const button = el('button', { className: 'pickbtn', type: 'button' }), search = el('input', { placeholder: 'Search countries' }), items = el('div', { className: 'pickitems' });
+  const list = el('div', { className: 'picklist hide' }, search, items);
+  let options = [];
+  const draw = () => {
+    const q = search.value.trim().toLowerCase(), found = options.filter(o => o[1].toLowerCase().includes(q));
+    items.replaceChildren(...found.map(([v, t]) => el('div', { className: 'pickitem', textContent: t, onclick: () => { list.classList.add('hide'); pick(v); } })));
+    if (!found.length) items.append(el('div', { className: 'muted', textContent: state.countries.length ? 'No country found' : 'Loading the countries…' }));
+  };
+  button.onclick = () => { list.classList.toggle('hide'); if (!list.classList.contains('hide')) { search.value = ''; draw(); search.focus(); } };
+  search.oninput = draw;
+  search.onkeydown = e => { if (e.key === 'Escape') list.classList.add('hide'); if (e.key === 'Enter') items.querySelector('.pickitem')?.click(); };
+  box.append(button, list);
+  return (text, all) => { button.textContent = text; const news = JSON.stringify(all) !== JSON.stringify(options); options = all; if (news && !list.classList.contains('hide')) draw(); };
+}
+const showCountry = picker($('country'), v => set('country', v)), showAdd = picker($('add'), v => set('countries', [...own(), v]));
+const own = () => settings.countries?.length ? settings.countries : state.usual;
+const nameOf = code => state.countries.find(c => c.code === code)?.name || code;
+function render() {
+  const s = { ...defaults(), ...settings };
+  const all = state.countries.map(c => [c.code, c.name]);
+  showCountry(s.country ? nameOf(s.country) : 'Last used', [['', 'Last used'], ...all]);
+  $('click').value = s.click; $('hold').value = s.hold;
+  for (const b of $('showName').children) b.classList.toggle('on', b.value === s.showName);
+  const mine = own();
+  $('count').textContent = mine.length + ' on this dial';
+  showAdd('Choose a country…', all.filter(c => !mine.includes(c[0])));
+  $('own').replaceChildren(...mine.map((code, i) => el('div', {}, el('span', { textContent: nameOf(code) }),
+    el('button', { textContent: '↑', title: 'Move up', disabled: i === 0, onclick: () => { const x = [...mine]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; set('countries', x); } }),
+    el('button', { textContent: '↓', title: 'Move down', disabled: i === mine.length - 1, onclick: () => { const x = [...mine]; [x[i + 1], x[i]] = [x[i], x[i + 1]]; set('countries', x); } }),
+    el('button', { textContent: '✕', title: 'Remove', disabled: mine.length === 1, onclick: () => set('countries', mine.filter(x => x !== code)) }))));
+  $('state').textContent = !state.connected ? '\u00a0· extension not connected' : !state.login ? '\u00a0· not logged in' : '\u00a0· ready';
+  $('state').classList.toggle('ok', !!(state.connected && state.login));
+  $('blocked').classList.toggle('hide', !state.blocked);
+}
+for (const k of ['click', 'hold']) $(k).onchange = e => { e.target.blur(); set(k, e.target.value); };
+$('showName').onclick = e => e.target.value && set('showName', e.target.value);
+$('folder').onclick = () => send({ cmd: 'folder' });
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon && !e.target.closest('.tip')) icon.classList.toggle('open');
+});
+</script>
+</body>
+</html>

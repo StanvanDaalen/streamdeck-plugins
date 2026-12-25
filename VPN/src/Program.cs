@@ -1,0 +1,251 @@
+using System.Diagnostics;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace VpnControl;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        // Stream Deck starts us inside the plugin folder; Chrome, started by us, would keep it locked. Work from the user folder.
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
+        if (port == null || uuid == null || register == null) return 1;
+        try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
+        catch (Exception e) { Store.Log("fatal: " + e); return 1; }
+        return 0;
+    }
+}
+
+internal sealed class Ctx
+{
+    public required string Id { get; init; }
+    public bool Dial;
+    public JsonObject Settings = new();
+    public string? Sent;
+    /// <summary>The dial: the country it stands on, and until when; then back to the one in use.</summary>
+    public string? At;
+    public DateTime AtUntil;
+    /// <summary>The country at the left of the row.</summary>
+    public int First;
+    public bool Down;
+    public CancellationTokenSource? Hold;
+}
+
+/// <summary>NordVPN for Chrome on a key or dial. The extension does the work; this chooses the server and shows the state.</summary>
+internal sealed class Plugin(int port, string uuid, string register)
+{
+    private readonly ClientWebSocket _ws = new();
+    private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
+    private readonly Dictionary<string, Ctx> _all = new();
+    private string? _pi, _busy, _error, _errorAt, _host;
+    private DateTime _errorUntil;
+
+    public async Task RunAsync()
+    {
+        Chrome.Sync();
+        Chrome.Changed += () => _ = WithGate(async () => { if (Chrome.State is { On: true } s && s.Country.Length == 2) Store.Last = s.Country; await RenderAll(); await SendPi(); });
+        Nord.FlagLoaded += () => _ = WithGate(RenderAll);
+        _ = Chrome.Serve();
+        await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
+        await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
+        _ = Nord.LoadCountries().ContinueWith(_ => WithGate(async () => { await RenderAll(); await SendPi(); }));
+        _ = Tick();
+
+        var buffer = new byte[1 << 16];
+        using var ms = new MemoryStream();
+        while (_ws.State == WebSocketState.Open)
+        {
+            ms.SetLength(0);
+            WebSocketReceiveResult r;
+            do
+            {
+                r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (r.MessageType == WebSocketMessageType.Close) return;
+                ms.Write(buffer, 0, r.Count);
+            } while (!r.EndOfMessage);
+            var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            await WithGate(() => HandleAsync(m));
+        }
+    }
+
+    private async Task Tick() { while (true) { await Task.Delay(1000); await WithGate(RenderAll); } } // an error or a turned dial goes back
+
+    private async Task WithGate(Func<Task> f)
+    {
+        await _gate.WaitAsync();
+        try { await f(); }
+        catch (Exception e) { Store.Log("error: " + e); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task SendAsync(JsonObject msg)
+    {
+        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
+        await _sendLock.WaitAsync();
+        try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { _sendLock.Release(); }
+    }
+
+    // ---------- settings; keep the defaults in step with DEFAULTS in pi.html ----------
+
+    private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
+
+    private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
+        : key switch { "click" => "toggle", "hold" => c.Dial ? "off" : "new", "showName" => "on", _ => "" };
+
+    private static List<Country> ListFor(Ctx c)
+    {
+        var codes = (c.Settings["countries"] as JsonArray)?.Select(x => (string?)x ?? "").Where(x => x.Length == 2).ToArray() is { Length: > 0 } own ? own : Usual;
+        // Your own list, in your order. The country Chrome is on now is there too, so you can always see and turn it off.
+        var now = Chrome.State is { On: true, Country.Length: 2 } s ? new[] { s.Country } : [];
+        return codes.Concat(now).Distinct().Select(Nord.Find).ToList();
+    }
+
+    private static string CountryOf(Ctx c) => c.Dial ? c.At != null && DateTime.UtcNow < c.AtUntil ? c.At : ListFor(c) is var list && list.Any(x => x.Code == Store.Last) ? Store.Last : list[0].Code
+        : Str(c, "country") is { Length: 2 } own ? own : Store.Last;
+
+    // ---------- events ----------
+
+    private async Task HandleAsync(JsonObject m)
+    {
+        var ev = (string?)m["event"];
+        var id = (string?)m["context"];
+        var payload = m["payload"] as JsonObject;
+        if (id == null) return;
+        if (ev == "willAppear")
+        {
+            var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            await Render(added);
+            return;
+        }
+        if (!_all.TryGetValue(id, out var c)) return;
+        switch (ev)
+        {
+            case "willDisappear": c.Hold?.Cancel(); _all.Remove(id); break;
+            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(); await Render(c); break;
+            case "dialRotate":
+                var list = ListFor(c);
+                int at = Math.Max(0, list.FindIndex(x => x.Code == CountryOf(c)));
+                c.At = list[Math.Clamp(at + ((int?)payload?["ticks"] ?? 0), 0, list.Count - 1)].Code;
+                c.AtUntil = DateTime.UtcNow.AddSeconds(15);
+                await Render(c);
+                break;
+            case "dialDown" or "keyDown": Press(c); break;
+            case "dialUp" or "keyUp":
+                c.Hold?.Cancel();
+                if (c.Down) { c.Down = false; await Do(c, Str(c, "click")); }
+                break;
+            case "touchTap": await Do(c, Str(c, (bool?)payload?["hold"] == true ? "hold" : "click")); break;
+            case "propertyInspectorDidAppear": _pi = id; await SendPi(); break;
+            case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
+            case "sendToPlugin":
+                if ((string?)payload?["cmd"] == "folder") { Chrome.Sync(); Process.Start("explorer.exe", $"\"{Chrome.Folder}\""); }
+                else await SendPi();
+                break;
+        }
+    }
+
+    private void Press(Ctx c)
+    {
+        c.Down = true;
+        c.Hold?.Cancel();
+        var timer = c.Hold = new CancellationTokenSource();
+        _ = Task.Delay(600, timer.Token).ContinueWith(t => t.IsCanceled ? Task.CompletedTask : WithGate(async () =>
+        {
+            if (!c.Down || timer.IsCancellationRequested) return;
+            c.Down = false;
+            await Do(c, Str(c, "hold"));
+        }));
+    }
+
+    private async Task Do(Ctx c, string what)
+    {
+        if (what == "none" || _busy != null) return;
+        var code = CountryOf(c);
+        bool here = Chrome.State is { On: true } s && s.Country == code;
+        bool off = what == "off" || what == "toggle" && here;
+        if (off && Chrome.State is not { On: true }) return;
+        _busy = off ? "off" : code;
+        _error = null;
+        await RenderAll();
+        _ = Task.Run(() => Work(code, off)); // beside the gate: keys and dials keep answering
+    }
+
+    private async Task Work(string code, bool off)
+    {
+        string? error;
+        try
+        {
+            if (off) error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+            else if (!await Chrome.Ready()) error = "No extension";
+            else
+            {
+                var host = await Nord.Server(Nord.Find(code), _host);
+                error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "connect", ["host"] = host, ["country"] = code });
+                if (error == null) _host = host;
+                Store.Log($"{code} {host}: {error ?? "connected"}");
+            }
+        }
+        catch (InvalidOperationException e) { error = e.Message; }
+        catch (Exception e) { Store.Log("error: " + e); error = "Failed"; }
+        await WithGate(async () =>
+        {
+            _busy = null;
+            (_error, _errorAt, _errorUntil) = (error, code, DateTime.UtcNow.AddSeconds(6));
+            if (error == null && !off) { Store.Last = code; foreach (var c in _all.Values) c.At = null; }
+            await RenderAll();
+        });
+    }
+
+    // ---------- drawing ----------
+
+    private async Task RenderAll() { foreach (var c in _all.Values.ToList()) await Render(c); }
+
+    private (Look Look, string Text) StateOf(string code)
+    {
+        var s = Chrome.State;
+        bool on = s is { On: true } && s.Country == code;
+        if (_busy != null && (_busy == code || _busy == "off" && on)) return (Look.Busy, _busy == "off" ? "Disconnecting" : "Connecting");
+        if (_error != null && _errorAt == code && DateTime.UtcNow < _errorUntil) return (Look.Error, _error);
+        return on ? (Look.On, "Connected") : (Look.Off, s == null ? "Chrome closed" : !s.Login ? "Log in first" : s.On ? "Click to switch" : "Off");
+    }
+
+    private async Task Render(Ctx c)
+    {
+        var code = CountryOf(c);
+        var (look, text) = StateOf(code);
+        string image;
+        if (c.Dial)
+        {
+            var list = ListFor(c);
+            image = Art.Dial(list, Math.Max(0, list.FindIndex(x => x.Code == code)), ref c.First, look, text);
+        }
+        else image = Art.Key(Nord.Find(code), look, look == Look.Error ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
+        if (image == c.Sent) return;
+        c.Sent = image;
+        await SendAsync(c.Dial
+            ? new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["canvas"] = new JsonObject { ["value"] = image } } }
+            : new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+    }
+
+    private async Task SendPi()
+    {
+        if (_pi == null) return;
+        var s = Chrome.State;
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = _pi,
+            ["payload"] = new JsonObject
+            {
+                ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
+                ["usual"] = new JsonArray(Usual.Select(x => (JsonNode)x).ToArray()),
+                ["connected"] = s != null, ["login"] = s?.Login ?? false, ["blocked"] = s?.Blocked ?? false,
+            },
+        });
+    }
+}

@@ -32,6 +32,10 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 | Back to the big player | Clicks "Return / Jump to video" in mini players (Paramount+) | `nowplaying.js` `returnToVideo()` |
 | Extension hint | Shown when a browser reported only the service's name in the last 2 minutes **and** the Chrome profile that plays (`Chrome.UserData.Profile10` → `Profile 10`) does not list the extension folder in its preferences | `ChromeExtension.NeedsLoading` |
 
+## Continue Watching
+
+`WatchHistory.cs` keeps what played for 30 seconds: one entry per series, or per film or video. It needs the address of the tab (`url`, extension 1.11.0). On Netflix, Disney+, HBO Max and YouTube only the address of the player counts, as trailers also play on the home page. Of the query only YouTube's `v` is kept. Live, motorsport, TikTok, Ziggo GO, Odido TV, KPN TV and ESPN are left out. YouTube is opened at the time you were (`t=`); the others remember that themselves.
+
 ## Per site
 
 ### YouTube (`youtube.com`)

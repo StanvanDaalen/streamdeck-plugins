@@ -13,6 +13,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Discord Control](#discord-control) | `DiscordControl.streamDeckPlugin` | Mute, deafen, calls and the volume of each person in Discord |
 | [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
+| [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 | [F1 Party Control](#f1-party-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 | [Video Snap](#video-snap-chrome-extension) | [VideoSnap](VideoSnap) folder | Chrome extension: a video on one side of the screen, the rest free |
@@ -131,6 +132,31 @@ A key with the icon and name of one app.
 - **Look**: with or without the name.
 - **Window**: on which monitor the app opens (a monitor by name, the main display, or where the mouse is) and where on it: full screen (maximized), the left, right, top or bottom half, or a quarter. **When**: only when it starts (Opening), or also every time the key brings it back from minimized. Default: Don't change, so the app opens where it was last time.
 
+### Continue Watching (dial and key)
+
+The series, films and videos you were watching in the browser, newest first, with the episode, its picture, the time left and a progress bar.
+
+- **Look** (dial): all series as a row of posters, with a frame that goes along it, or one large.
+- **Turn** (dial): choose a series. After 20 seconds it goes back to the one you watched last.
+- **Click**: go on where you left off. A tab that still has it open comes to the front; otherwise its page opens in the browser you watched it in.
+- **Hold**: open the service. Click and Hold can also open it on IMDb, remove it from the list, or do nothing.
+- **Service**: all services, or only one, such as a Netflix key next to a Disney+ key. YouTube is left out of "All services" unless you tick it.
+
+Something counts after half a minute of playing. Live TV, sport and TikTok are left out, and there is one entry per series. It needs the Chrome extension *Stream Deck Now Playing*, version 1.11.0 or newer. The list is kept on your PC, in `%APPDATA%\StanGameVolume\watched.json`; only trackers you connect get what you finish. Disney+ does not tell how far you are, so it has no time left.
+
+**Trackers** (in the settings; once for all keys and dials):
+
+| | Marks as watched | Next episodes in the list | To connect |
+|---|---|---|---|
+| Trakt | series and films | yes | the Client ID of your own free app at Trakt (needs a GitHub account) |
+| Simkl | series and films | yes | the Client ID of your own free app at Simkl (AUTH V2, type *TV, devices & command line*) |
+| TVmaze | series | no | your email address there |
+| IMDb | no: IMDb lets no app do that | no | nothing: **Open on IMDb** opens the page |
+
+You log in on their own page. Something is marked when you played it to 85%, and not when you only jumped to the end. For Disney+ the plugin goes by how long it played. Without a connection it is passed on later. The logins are kept encrypted for your Windows account in `trackers.dat`. TV Time stopped in 2026 and Letterboxd gives no access to personal projects.
+
+Volume & Launcher uses Trakt but is not endorsed or certified by Trakt.
+
 ## Scarlett Switch
 
 Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port (for example through Windows' MIDI Loopback Setup). The plugin sends the switch command to Focusrite Control 2 through that port.
@@ -226,6 +252,23 @@ Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spot
 - **Hue bridge**: on a PC where F1 Party Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
 
 Settings are stored in `%APPDATA%\StanHue`.
+
+## VPN Control
+
+NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your own network keep their normal connection.
+
+- **VPN Dial**: turn through your own list of countries, all flags in one row from left to right, click to connect or disconnect, hold for VPN off. In the settings you add countries (search in all that NordVPN has), remove them and put them in your order.
+- **VPN Key**: one country, or the last one used. The flag is bright with a green ring while connected. Hold connects to another server in the same country.
+
+Setting up, once:
+
+1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings of the key or dial shows.
+2. Turn off the official NordVPN extension: Chrome lets only one extension control the connection.
+3. Click the *Stream Deck VPN* icon in Chrome and fill in your NordVPN **service credentials** (Nord Account, *Set up NordVPN manually*), not your email and password. They stay in Chrome.
+
+There you can also list sites that should keep your normal connection. When a server does not answer, Chrome goes back to the connection it had.
+
+Not affiliated with NordVPN. The list of countries and servers comes from NordVPN's public API, the flags from flagcdn.com.
 
 ## Hold Dial Stack
 

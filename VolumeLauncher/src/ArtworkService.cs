@@ -566,6 +566,21 @@ public static class Glyphs
         return b;
     }
 
+    /// <summary>A screen with a play button, for Continue Watching.</summary>
+    public static Bitmap Screen(int size, Color c)
+    {
+        var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using var g = ArtworkService.HighQuality(b);
+        g.ScaleTransform(size / 100f, size / 100f);
+        using var br = new SolidBrush(c);
+        using var pen = new Pen(c, 8) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var frame = Round(12, 18, 76, 52, 9);
+        g.DrawPath(pen, frame);
+        g.DrawLine(pen, 34, 86, 66, 86);
+        g.FillPolygon(br, new[] { new PointF(42, 32), new PointF(42, 56), new PointF(63, 44) });
+        return b;
+    }
+
     public static void WriteAssets(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -603,6 +618,14 @@ public static class Glyphs
             using var gr = Graphics.FromImage(k); gr.DrawImage(g, 0, 0, s, s);
             return k;
         };
+        Save("action-watch", s => Glyphs.Screen(s, Color.White), 20);
+        Save("key-watch", s =>
+        {
+            var k = ArtworkService.Solid(s, s, Color.Black);
+            using var g = Glyphs.Screen(s, Color.FromArgb(0x70, 0x70, 0x70));
+            using var gr = Graphics.FromImage(k); gr.DrawImage(g, 0, 0, s, s);
+            return k;
+        }, 72);
         Save("key-game", keyGame, 72);
         Save("key-app", keyApp, 72);
         Save("key-appkey", keyWindow, 72);

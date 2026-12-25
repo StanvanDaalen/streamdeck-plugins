@@ -1,0 +1,39 @@
+{
+  "UUID": "com.stan.vpn",
+  "Name": "VPN Control",
+  "Author": "Stan",
+  "Description": "NordVPN for Chrome on a key or a dial: on, off and the country. Only Chrome goes through the VPN; games and other apps keep their normal connection.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "VPN Control",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanVpn.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.vpn.dial",
+      "Name": "VPN Dial",
+      "Tooltip": "Turn: choose a country. Click: connect Chrome to it, or disconnect. Hold: VPN off.",
+      "Icon": "images/action",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "images/action",
+        "TriggerDescription": { "Rotate": "Choose a country", "Push": "Connect or disconnect", "Touch": "Connect or disconnect", "LongTouch": "Hold" }
+      }
+    },
+    {
+      "UUID": "com.stan.vpn.key",
+      "Name": "VPN Key",
+      "Tooltip": "Chrome's VPN on or off, with the flag of the country: bright while connected. Hold: another server.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key", "ShowTitle": false }]
+    }
+  ]
+}

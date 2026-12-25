@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.110 (2026-12-25)
+
+### New
+- **VPN Control**: a new plugin with its own Chrome extension: NordVPN for Chrome on a key or a dial. Turn through your own list of countries, click to connect or disconnect; the key shows the flag, bright while you are connected. Only Chrome goes through the VPN, and you can leave out sites. Needs your NordVPN service credentials, which stay in Chrome.
+- **Volume & Launcher**: **Continue Watching**, a dial and a key with the series and films you were watching in the browser: the episode, its picture and the time left. Click to go on where you left off; hold to open the service. The dial shows your series as a row of posters to go through, or one large. Connect **Trakt**, **Simkl** or **TVmaze** and what you finish is marked as watched there; the next episodes of your Trakt and Simkl lists come into the row. **Open on IMDb** opens the page of the episode's season. Needs version 1.11.0 of the Chrome extension: click **Reload** on it in `chrome://extensions` and refresh open tabs.
+
 ## 1.1.109 (2026-12-25)
 
 ### New

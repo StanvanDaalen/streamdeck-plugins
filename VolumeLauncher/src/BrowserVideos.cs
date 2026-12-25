@@ -16,6 +16,8 @@ internal sealed class BrowserVideo
     /// <summary>The browser tab it is in (the key is "tab:frame").</summary>
     public string Tab => Key.Split(':')[0];
     public string Host = "", Title = "", Artist = "", Album = "", Art = "", Page = "";
+    /// <summary>The address of the tab, for Continue Watching.</summary>
+    public string Url = "";
     public bool Playing, Muted, Live, CanSeek;
     public double Position, Duration, Rate;
     public DateTime PositionAt;
@@ -137,6 +139,14 @@ internal sealed class BrowserVideos
 
     public void Seek(BrowserVideo v, TimeSpan position) => Tell(v, new JsonObject { ["seek"] = position.TotalSeconds });
 
+    /// <summary>The video open in this browser on this page (WatchHistory.cs), or null.</summary>
+    public BrowserVideo? At(string app, string page)
+    {
+        lock (_videos)
+            return _videos.Select(x => x.Video).FirstOrDefault(v => v.App.Equals(app, StringComparison.OrdinalIgnoreCase)
+                && v.Service is { } s && WatchHistory.PlayPage(s, v.Url) == page);
+    }
+
     private void Tell(BrowserVideo v, JsonObject m)
     {
         Connection? from;
@@ -246,6 +256,7 @@ internal sealed class BrowserVideos
     private void Heard(Connection from, JsonObject m)
     {
         if ((string?)m["key"] is not { } key || !m.ContainsKey("stream")) return;
+        BrowserVideo heard;
         lock (_videos)
         {
             // After a lost connection the same tab comes back over a new one.
@@ -260,14 +271,17 @@ internal sealed class BrowserVideos
             (v.Position, v.Duration, v.Rate, v.PositionAt) = (Number(s, "position"), Number(s, "duration"), Number(s, "rate"), DateTime.UtcNow);
             (v.Used, v.Stopped) = (Number(s, "used", 1e14), Number(s, "stopped", 1e14));
             v.Service = StreamingServices.ForUrl(host) ?? (host.Contains("youtube", StringComparison.Ordinal) ? StreamingServices.YouTube : null);
+            v.Url = Text(s, "url");
+            heard = v;
         }
+        WatchHistory.Saw(heard);
     }
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 5_000_000 };
     private static readonly ConcurrentDictionary<string, Task<(string?, string?, string?)>> Pictures = new();
 
     /// <summary>The picture as cover and as backdrops; empty until it has loaded.</summary>
-    private static (string?, string?, string?) Picture(string url)
+    internal static (string?, string?, string?) Picture(string url)
     {
         if (!url.StartsWith("https://", StringComparison.Ordinal)) return default;
         if (Pictures.Count > 100) Pictures.Clear();

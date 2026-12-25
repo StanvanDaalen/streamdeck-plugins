@@ -59,6 +59,7 @@ internal sealed partial class Plugin
     private readonly ArtworkService _art;
     private readonly AudioSessions _audio = new();
     private readonly LauncherKeys _launcher;
+    private readonly WatchKeys _watch;
 
     private RunningGame? _game;
     private int _missedScans;
@@ -117,6 +118,11 @@ internal sealed partial class Plugin
         _art = new ArtworkService(_library);
         _launcher = new LauncherKeys(_library, _detector, _art, SendAsync, WithGate, OnLauncherLogo,
             app => _media.GetValueOrDefault(app), app => _audio.ForProcess(app).ToList() is { Count: > 0 } s && AudioSessions.Muted(s), KeyAppAction);
+        _watch = new WatchKeys(SendAsync, WithGate, _videos, app => _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app));
+        WatchHistory.Load();
+        Trackers.Start();
+        Trackers.Changed += () => _ = WithGate(_watch.TrackersChanged);
+        WatchHistory.Changed += () => _ = WithGate(_watch.RenderAll);
     }
 
     /// <summary>A launcher key set a game's logo: every dial and key of that game shows it.</summary>
@@ -135,7 +141,7 @@ internal sealed partial class Plugin
         _ = Task.Run(TickLoop);
         _ = _videos.RunAsync();
         _ = Task.Run(MediaLoop);
-        _ = _stack.RunAsync();
+        if (!SettingsStore.Testing) _ = _stack.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -835,6 +841,7 @@ internal sealed partial class Plugin
         }
         await RenderAllAsync();
         await _launcher.Tick(_game, gameChanged);
+        await _watch.RenderAll();
     }
 
     /// <summary>"Same look on": this dial's look (with the Look window's draft over it) in the shared words of
@@ -1543,6 +1550,12 @@ internal sealed partial class Plugin
         if (ev != null && id != null && LauncherKeys.Handles(action))
         {
             await _launcher.Handle(ev, id, action!, payload);
+            return;
+        }
+
+        if (ev != null && id != null && WatchKeys.Handles(action))
+        {
+            await _watch.Handle(ev, id, action!, payload);
             return;
         }
 

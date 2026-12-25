@@ -49,6 +49,68 @@ public static class EpisodeArt
             && !name.Equals("TBA", StringComparison.OrdinalIgnoreCase) ? name : null; // "TBA": not known there yet
     }
 
+    public sealed record Known(int Maze, string Name, string Imdb, int Tvdb, int Season, int Number);
+
+    // By season and number when they are known, else by the episode's name.
+    private static JsonElement? EpisodeOf(JsonElement show, int? season, int? episode, string title)
+    {
+        if (!show.TryGetProperty("_embedded", out var embedded) || !embedded.TryGetProperty("episodes", out var episodes)) return null;
+        var match = episodes.EnumerateArray().FirstOrDefault(e => season != null && episode != null
+            ? Int(e, "season") == season && Int(e, "number") == episode : Text(e, "name").Equals(title, StringComparison.OrdinalIgnoreCase));
+        return match.ValueKind == JsonValueKind.Object ? match : null;
+    }
+
+    /// <summary>The series and episode with their ids at other sites (Trackers.cs); null when TVmaze does not know them. Throws without a connection.</summary>
+    public static async Task<Known?> Lookup(string series, int? season, int? episode, string title)
+    {
+        if ((Shows.TryGetValue(series, out var known) && known.IsCompletedSuccessfully ? known.Result : null) is not { } show)
+        {
+            if (await FindShow(series) is not { } found) return null;
+            show = found;
+        }
+        if (EpisodeOf(show, season, episode, title) is not { } e || Int(e, "season") is not { } s || Int(e, "number") is not { } n) return null;
+        var ids = show.TryGetProperty("externals", out var x) && x.ValueKind == JsonValueKind.Object ? x : default;
+        return new Known(Int(show, "id") ?? 0, Text(show, "name"), ids.ValueKind == JsonValueKind.Object ? Text(ids, "imdb") : "",
+            ids.ValueKind == JsonValueKind.Object ? Int(ids, "thetvdb") ?? 0 : 0, s, n);
+    }
+
+    /// <summary>How long the episode is, once known.</summary>
+    public static int? Minutes(string series, int? season, int? episode, string title)
+    {
+        var task = Shows.GetOrAdd(series, FindShowSafe);
+        if (!task.IsCompletedSuccessfully || task.Result is not { } show) return null;
+        var minutes = (EpisodeOf(show, season, episode, title) is { } e ? Int(e, "runtime") : null) ?? Int(show, "averageRuntime");
+        return minutes > 0 ? minutes : null;
+    }
+
+    private static readonly ConcurrentDictionary<string, Task<Bitmap?>> Posters = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The series' poster, or for a film the page's own picture; null until it has loaded. Lock it while drawing.</summary>
+    public static Bitmap? Poster(string series, string url)
+    {
+        var key = series.Length > 0 ? series : url;
+        if (key.Length == 0) return null;
+        var task = Posters.GetOrAdd(key, k => Task.Run(async () =>
+        {
+            try
+            {
+                var picture = series.Length > 0 && await Shows.GetOrAdd(series, FindShowSafe) is { } show ? Image(show) : null;
+                picture ??= url;
+                if (!picture.StartsWith("https://", StringComparison.Ordinal)) return null;
+                using var read = new Bitmap(new MemoryStream(await Http.GetByteArrayAsync(picture)));
+                double scale = Math.Min(1, 160.0 / read.Height); // drawn small
+                return new Bitmap(read, Math.Max(1, (int)(read.Width * scale)), Math.Max(1, (int)(read.Height * scale)));
+            }
+            catch (Exception e)
+            {
+                SettingsStore.Log("poster: " + e.Message);
+                _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => Posters.TryRemove(k, out var _));
+                return null;
+            }
+        }));
+        return task.IsCompletedSuccessfully ? task.Result : null;
+    }
+
     // FindShow for a lookup that nobody awaits: a failed one is forgotten after a minute, so it is asked again.
     private static async Task<JsonElement?> FindShowSafe(string series)
     {

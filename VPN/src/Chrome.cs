@@ -1,0 +1,181 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace VpnControl;
+
+/// <summary>What the extension says: whether Chrome goes through the VPN now, to where, and if it can.</summary>
+internal sealed record ChromeState(bool On, string Country, bool Login, bool Blocked);
+
+/// <summary>
+/// The extension in chrome-extension\, which connects here on this PC only, once for every Chrome profile it is loaded in.
+/// </summary>
+internal static class Chrome
+{
+    private const int Port = 38622; // the same number as in chrome-extension\background.js
+    /// <summary>Follows from "key" in the extension's manifest. Only this extension may connect: any web page can try.</summary>
+    private const string ExtensionId = "hclmhdbkaoamalmbmedliagmhecemnpb";
+
+    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stream Deck VPN");
+
+    private sealed class Link(WebSocket ws)
+    {
+        public ChromeState? State;
+        private readonly Dictionary<int, TaskCompletionSource<string?>> _waiting = new();
+        private readonly SemaphoreSlim _one = new(1, 1);
+        private int _n;
+
+        /// <summary>Null when it worked, otherwise what went wrong.</summary>
+        public async Task<string?> Ask(JsonObject m)
+        {
+            var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int n = Interlocked.Increment(ref _n);
+            m["n"] = n;
+            lock (_waiting) _waiting[n] = done;
+            try
+            {
+                await _one.WaitAsync();
+                try { await ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None); }
+                finally { _one.Release(); }
+                return await done.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            }
+            catch (Exception e) when (e is TimeoutException or WebSocketException or ObjectDisposedException or InvalidOperationException) { return "No answer"; }
+            finally { lock (_waiting) _waiting.Remove(n); }
+        }
+
+        public void Answer(int n, string? error) { lock (_waiting) if (_waiting.TryGetValue(n, out var t)) t.TrySetResult(error); }
+        public void Gone() { lock (_waiting) foreach (var t in _waiting.Values) t.TrySetResult("Chrome closed"); }
+    }
+
+    private static readonly List<Link> Links = new();
+    public static event Action? Changed;
+
+    /// <summary>Null while no Chrome with the extension is open. With several profiles: the one that is on.</summary>
+    public static ChromeState? State
+    {
+        get { lock (Links) return Links.Select(l => l.State).Where(s => s != null).OrderByDescending(s => s!.On).ThenByDescending(s => s!.Login).FirstOrDefault(); }
+    }
+
+    /// <summary>To every profile that can use it. Null when one of them did it, otherwise what went wrong.</summary>
+    public static async Task<string?> Tell(Func<JsonObject> message)
+    {
+        List<Link> links;
+        lock (Links) links = Links.Where(l => l.State != null).ToList();
+        if (links.Any(l => l.State!.Login)) links.RemoveAll(l => !l.State!.Login);
+        if (links.Count == 0) return "No extension";
+        var answers = await Task.WhenAll(links.Select(l => l.Ask(message())));
+        return answers.Contains(null) ? null : answers[0];
+    }
+
+    /// <summary>Starts Chrome when it is closed and waits for the extension.</summary>
+    public static async Task<bool> Ready()
+    {
+        if (State != null) return true;
+        if (Process.GetProcessesByName("chrome").Length == 0)
+        {
+            try { Process.Start(new ProcessStartInfo("chrome.exe") { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) }); }
+            catch (Exception e) { Store.Log("start chrome: " + e.Message); return false; }
+        }
+        // The extension looks for the plugin every 5 seconds, or every 30 when Chrome put it to sleep.
+        for (int i = 0; i < 60 && State == null; i++) await Task.Delay(250);
+        return State != null;
+    }
+
+    public static async Task Serve()
+    {
+        bool told = false;
+        while (true)
+        {
+            var server = new TcpListener(IPAddress.Loopback, Port) { ExclusiveAddressUse = true };
+            try
+            {
+                server.Start();
+                while (true) _ = Handle(await server.AcceptTcpClientAsync());
+            }
+            catch (Exception e) { if (!told) Store.Log("chrome: " + e.Message); told = true; }
+            finally { server.Stop(); }
+            await Task.Delay(3000);
+        }
+    }
+
+    private static async Task Handle(TcpClient client)
+    {
+        Link? link = null;
+        try
+        {
+            using var _ = client;
+            client.NoDelay = true;
+            var stream = client.GetStream();
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var head = new StringBuilder();
+            var one = new byte[1];
+            while (!(head.Length > 3 && head[^1] == '\n' && head[^3] == '\n') && head.Length < 8192)
+            {
+                if (await stream.ReadAsync(one, limit.Token) == 0) return;
+                head.Append((char)one[0]);
+            }
+            var text = head.ToString();
+            string Header(string name) => Regex.Match(text, $@"(?im)^{name}:\s*(.*?)\s*$").Groups[1].Value;
+            if (Header("Origin") != "chrome-extension://" + ExtensionId || Header("Sec-WebSocket-Key") is not { Length: > 0 } key)
+            {
+                await stream.WriteAsync("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
+                return;
+            }
+            var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
+            using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(30) });
+            link = new Link(ws);
+            lock (Links) Links.Add(link);
+
+            var buffer = new byte[1 << 14];
+            while (ws.State == WebSocketState.Open)
+            {
+                int length = 0;
+                WebSocketReceiveResult r;
+                do
+                {
+                    if (length == buffer.Length) return; // never this large
+                    r = await ws.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), CancellationToken.None);
+                    if (r.MessageType == WebSocketMessageType.Close) return;
+                    length += r.Count;
+                } while (!r.EndOfMessage);
+                if (JsonNode.Parse(buffer.AsSpan(0, length)) is not JsonObject m) continue;
+                if (m["status"] is JsonObject s)
+                {
+                    link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["login"]!, (bool)s["blocked"]!);
+                    Changed?.Invoke();
+                }
+                else if (m["n"] is { } n) link.Answer((int)n, (bool)m["ok"]! ? null : (string?)m["error"] ?? "Failed");
+            }
+        }
+        catch (Exception e) when (e is IOException or WebSocketException or OperationCanceledException or JsonException) { } // Chrome was closed
+        catch (Exception e) { Store.Log("chrome: " + e); }
+        finally
+        {
+            if (link != null) { lock (Links) Links.Remove(link); link.Gone(); Changed?.Invoke(); }
+        }
+    }
+
+    /// <summary>Copies the extension to its own folder, which stays when the plugin is updated.</summary>
+    public static void Sync()
+    {
+        try
+        {
+            var source = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "chrome-extension"));
+            if (!Directory.Exists(source)) return;
+            Directory.CreateDirectory(Folder);
+            foreach (var file in Directory.GetFiles(source))
+            {
+                var target = Path.Combine(Folder, Path.GetFileName(file));
+                if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(file))) File.Copy(file, target, true);
+            }
+        }
+        catch (Exception e) { Store.Log("extension: " + e.Message); }
+    }
+}

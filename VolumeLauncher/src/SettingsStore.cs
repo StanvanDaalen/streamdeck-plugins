@@ -78,7 +78,9 @@ public sealed class GlobalSettings
 
 public static class SettingsStore
 {
-    public static readonly string Dir = Path.Combine(
+    /// <summary>Another folder for a test beside the installed plugin (GAMEVOLUME_DIR).</summary>
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("GAMEVOLUME_DIR") is { Length: > 0 };
+    public static readonly string Dir = Testing ? Environment.GetEnvironmentVariable("GAMEVOLUME_DIR")! : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanGameVolume");
     private static readonly string FilePath = Path.Combine(Dir, "settings.json");
     private static string LogPath => Path.Combine(Dir, LogFile);

@@ -40,6 +40,7 @@ chrome.runtime.onMessage.addListener((m, sender) => {
   const key = `${sender.tab.id}:${sender.frameId}`;
   if (!m.stream) { drop(key); return; }
   m.stream.page ||= sender.tab.title || ''; // a player in a frame: the tab has the title to find it by
+  m.stream.url = sender.tab.url || ''; // for Continue Watching
   streams.set(key, m.stream);
   if (ws) send({ key, stream: m.stream }); else connect();
 });

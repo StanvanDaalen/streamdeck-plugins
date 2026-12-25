@@ -34,7 +34,7 @@ internal static class Program
             return 0;
         }
         SettingsStore.Load();
-        ChromeExtension.Sync();
+        if (!SettingsStore.Testing) ChromeExtension.Sync();
         if (Arg("--closed-test") is { } closedPng)
         {
             // Diagnostic: the "Open <app>" cover a closed App Volume app shows.
