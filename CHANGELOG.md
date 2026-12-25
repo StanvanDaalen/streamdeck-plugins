@@ -9,6 +9,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **VPN Control**: its logo is now white with the small S, like the other plugins.
+- **Chrome extensions** (Now Playing, VPN, Video Snap): new white icons with the small S, in the style of the plugin logos, readable on a light and a dark toolbar.
 
 ### Fixed
 

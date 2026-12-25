@@ -1,0 +1,224 @@
+"""Draws the icons of the Chrome extensions and the logo of VPN Control.
+
+    python docs/icons/make-icons.py            writes the SVG sources next to this file, the PNG files
+                                               of the extensions in this repository and out/ (all PNGs)
+    python docs/icons/make-icons.py --sheet    also a contact sheet, out/sheet.png
+
+Needs Pillow and Microsoft Edge (which turns the SVG into PNG). Every extension icon is one white
+glyph with the small S on transparent, like the plugin logos, with a thin dark edge that keeps it
+visible on a light toolbar and disappears on a dark one. 128 and 48 px share one drawing; 32 and
+16 px have drawings of their own, with fewer details and edges on whole pixels.
+"""
+import math, pathlib, shutil, subprocess, sys, tempfile
+from PIL import Image, ImageDraw
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+OUT = HERE / "out"
+EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+
+# The S of all plugin logos (the same path as in F1/sdPlugin/images/plugin.svg).
+S = "M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z"
+
+W = 'fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"'
+
+
+def with_s(size, glyph, x, y, scale):
+    """The glyph with the S in front of it and a gap around the S."""
+    at = f'transform="translate({x} {y}) scale({scale})"'
+    return (f'<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="{size}" height="{size}"><rect width="{size}" height="{size}" fill="#fff"/>'
+            f'<path d="{S}" {at} fill="#000" stroke="#000" stroke-width="24" stroke-linejoin="round"/></mask>\n'
+            f'<g mask="url(#cut)">{glyph}</g>\n<path d="{S}" {at} fill="#fff"/>')
+
+
+def svg(size, body):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">\n{body}\n</svg>\n'
+
+
+def edged(size, body, width):
+    """The drawing with a thin dark edge around everything white."""
+    return (f'<filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="{size}" height="{size}" color-interpolation-filters="sRGB">'
+            f'<feMorphology in="SourceAlpha" operator="dilate" radius="{width}"/><feGaussianBlur stdDeviation="{width*.3:.2f}" result="wide"/>'
+            '<feFlood flood-color="#202020"/><feComposite in2="wide" operator="in" result="dark"/>'
+            '<feMerge><feMergeNode in="dark"/><feMergeNode in="SourceGraphic"/></feMerge></filter>\n'
+            f'<g filter="url(#edge)">{body}</g>')
+
+
+# At 16 px the S is five by five pixels, with one empty pixel around it.
+def with_small_s(glyph):
+    return (f'<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path d="M0 0H16V9H9V16H0Z" fill="#fff"/></mask>\n'
+            f'<g mask="url(#cut)">{glyph}</g>\n<path d="M10 10H15V11H11V12H15V15H10V14H14V13H10Z" fill="#fff"/>')
+
+
+def arc(cx, cy, r, deg=46):
+    a = math.radians(deg)
+    dx, dy = r * math.cos(a), r * math.sin(a)
+    return f"M{cx+dx:.2f} {cy-dy:.2f}A{r} {r} 0 0 1 {cx+dx:.2f} {cy+dy:.2f}"
+
+
+def triangle(x, y, w, h, r):
+    """A play triangle with rounded corners, x..x+w wide, y..y+h high."""
+    return f'<path d="M{x+r} {y+r*1.5}V{y+h-r*1.5}L{x+w-r*1.6} {y+h/2}Z" fill="#fff" stroke="#fff" stroke-width="{2*r}" stroke-linejoin="round"/>'
+
+
+def speaker(x, cy, w, h, r):
+    """Box and cone, x..x+w wide, h high."""
+    x0, x1, x2, t, b = x + r, x + w * .46, x + w - r, h / 2 - r * 1.4, h * .22
+    return (f'<path d="M{x0} {cy-b}H{x1}L{x2} {cy-t}V{cy+t}L{x1} {cy+b}H{x0}Z" fill="#fff" stroke="#fff" stroke-width="{2*r}" stroke-linejoin="round"/>')
+
+
+def shield(x, y, u, pen, check=True):
+    """The shield of Art.Shield in VPN/src/Art.cs: a 20 x 20 drawing."""
+    c = '<path d="M7 10L9.2 12.2L13.2 7.8"/>' if check else ""
+    return (f'<g transform="translate({x} {y}) scale({u})" {W} stroke-width="{pen}"><path d="M10 2L16.5 4.5C17 11 15 15.5 10 18C5 15.5 3 11 3.5 4.5Z"/>{c}</g>')
+
+
+def flag(x, y, w, h, cols, rows, wave, line, pole, pole_h):
+    """A waving chequered flag on a pole."""
+    def p(c, r):
+        t = c / cols
+        return f"{x+w*t:.2f} {y+h*r/rows-wave*math.sin(t*2*math.pi):.2f}"
+    n = 8
+    def edge(c0, c1, r):
+        return [p(c0 + (c1 - c0) * i / n, r) for i in range(n + 1)]
+    cells = "".join("M" + "L".join(edge(c, c + 1, r) + edge(c + 1, c, r + 1)) + "Z" for r in range(rows) for c in range(cols) if (r + c) % 2 == 0)
+    rim = "M" + "L".join(edge(0, cols, 0) + edge(cols, 0, rows)) + "Z"
+    return (f'<path d="{cells}" fill="#fff"/><path d="{rim}" {W} stroke-width="{line}"/>'
+            f'<path d="M{x} {y}V{y+pole_h}" {W} stroke-width="{pole}"/>')
+
+
+def icons():
+    """name -> {pixel size: (drawing size, svg)}"""
+    big = {
+        "now-playing": triangle(8, 14, 60, 80, 6) + f'<path d="{arc(56,54,35)}{arc(56,54,59)}" {W} stroke-width="11.5"/>',
+        "vpn": shield(-9, -1, 6.4, 1.75),
+        "video-snap": f'<rect x="12" y="18" width="104" height="82" rx="12" {W} stroke-width="10.5"/>'
+                      '<path fill-rule="evenodd" d="M14 20H68V98H14ZM30 42V76L55 59Z" fill="#fff"/>',
+        "f1tv-auto-feed": flag(14, 19, 102, 62, 4, 3, 6, 6, 11, 98),
+        "volume-booster": speaker(7, 46, 52, 76, 4) + f'<path d="{arc(50,46,32,43)}{arc(50,46,56,40)}" {W} stroke-width="11.5"/>'
+                          f'<path d="M15 110H100" {W} stroke-width="14"/>',
+    }
+    mid = {
+        "now-playing": triangle(2, 3, 15, 20, 1.4) + f'<path d="{arc(14,13,9,42)}{arc(14,13,15,42)}" {W} stroke-width="2.8"/>',
+        "vpn": shield(-2.4, -.4, 1.62, 1.8),
+        "video-snap": f'<rect x="3" y="5" width="26" height="20" rx="3" {W} stroke-width="2"/>'
+                      '<path fill-rule="evenodd" d="M3 5H17V25H3ZM7 11V19L13 15Z" fill="#fff"/>',
+        "f1tv-auto-feed": flag(3.5, 5, 25, 15, 4, 3, 1.4, 1.4, 2.8, 24.5),
+        "volume-booster": speaker(2, 11, 13, 19, 1) + f'<path d="{arc(12.5,11,8,42)}{arc(12.5,11,14,38)}" {W} stroke-width="2.8"/>'
+                          f'<path d="M4 27.5H25" {W} stroke-width="3"/>',
+    }
+    small = {
+        "now-playing": triangle(1, 2, 8, 11, .5) + f'<path d="{arc(4.5,7.5,8.6,42)}" {W} stroke-width="1.8"/>',
+        "vpn": '<path fill-rule="evenodd" d="M7 1L13 3C13.5 8.5 11.4 12.6 7 15C2.6 12.6 .5 8.5 1 3ZM3.4 7L6.4 10L11 4.8L9.9 3.8L6.3 7.8L4.5 6Z" fill="#fff"/>',
+        "video-snap": '<path fill-rule="evenodd" d="M2 2H14L15 3V11L14 12H2L1 11V3ZM9 3V11H14V3ZM3 4.5V9.5L7 7Z" fill="#fff"/>',
+        "f1tv-auto-feed": '<path d="M1 1H2V15H1ZM2 2H5V5H2ZM8 2H11V5H8ZM5 5H8V8H5ZM11 5H14V8H11ZM2 8H5V11H2Z" fill="#fff"/>',
+        "volume-booster": '<path d="M1 4H3.5L7 1V11L3.5 8H1Z" fill="#fff"/>' + f'<path d="{arc(4.5,6,6,42)}" {W} stroke-width="1.7"/>'
+                          '<path d="M1 13H9V15H1Z" fill="#fff"/>',
+    }
+    result = {}
+    for name in big:
+        master = svg(128, edged(128, with_s(128, big[name], 87, 88, .35), 3))
+        result[name] = {128: (128, master), 48: (128, master),
+                        32: (32, svg(32, edged(32, with_s(32, mid[name], 21, 21.5, .1), .8))),
+                        16: (16, svg(16, edged(16, with_small_s(small[name]), .8)))}
+    return result
+
+
+def logos():
+    """The plugin and category logos of VPN Control: the S where the other plugins have it."""
+    plugin = svg(256, with_s(256, shield(30, 21, 9.6, 1.9), 180, 181, .6))
+    category = svg(56, with_s(56, shield(-1.5, -1.5, 2.8, 1.8), 40, 40, .152))
+    return {"vpn-plugin": plugin, "vpn-category": category}
+
+
+def render(jobs):
+    """[(svg, drawing size, pixel size)] -> images, all in one page of Edge. Drawn 8x too large, then
+    averaged: whole pixels stay whole and it does not depend on the scale of the screen."""
+    width, html, boxes, x, y, row = 4096, [], [], 0, 0, 0
+    for i, (text, size, px) in enumerate(jobs):
+        side = px * (8 if px <= 128 else 2)
+        if x + side > width:
+            x, y, row = 0, y + row, 0
+        text = text.replace(f'width="{size}" height="{size}" viewBox', f'style="position:absolute;left:{x}px;top:{y}px" width="{side}" height="{side}" viewBox', 1)
+        for name in ("cut", "edge"):   # ids are shared by the whole page
+            text = text.replace(f'id="{name}"', f'id="{name}{i}"').replace(f"url(#{name})", f"url(#{name}{i})")
+        html.append(text)
+        boxes.append((x, y, x + side, y + side))
+        x, row = x + side, max(row, side)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        tmp = pathlib.Path(tmp)
+        (tmp / "p.html").write_text('<body style="margin:0;overflow:hidden">' + "".join(html), encoding="utf-8")
+        subprocess.run([EDGE, "--headless", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--default-background-color=00000000",
+                        f"--user-data-dir={tmp/'profile'}", f"--window-size={width},{y+row}", f"--screenshot={tmp/'p.png'}", (tmp / "p.html").as_uri()],
+                       check=True, capture_output=True, timeout=60)
+        page = Image.open(tmp / "p.png").convert("RGBA")
+    assert page.size == (width, y + row), page.size
+    return [page.crop(box).convert("RGBa").resize((px, px), Image.BOX).convert("RGBA") for box, (_, _, px) in zip(boxes, jobs)]
+
+
+def sheet(all_icons):
+    pad, rows = 24, []
+    names = list(all_icons)
+    refs = ["VolumeLauncher", "Scarlett", "Monitor", "Discord", "ConsoleAudioDial", "Hue", "DialStack", "VPN"]
+    width, block = 1130, 5 * 144 + 190
+    img = Image.new("RGB", (width, block * 2), "white")
+    d = ImageDraw.Draw(img)
+    for half, (bg, fg) in enumerate([("#dfe3e8", "#202020"), ("#2b2c2f", "#e8e8e8")]):
+        top = half * block
+        d.rectangle((0, top, width, top + block), fill=bg)
+        for i, n in enumerate(names):
+            y = top + 12 + i * 144
+            d.text((12, y + 56), n, fill=fg)
+            x = 130
+            for px in (128, 48, 32, 16):
+                im = all_icons[n][px]
+                img.paste(im, (x, y + (128 - px) // 2), im)
+                x += px + pad
+            for px in (32, 16):   # enlarged, to check the pixels
+                im = all_icons[n][px].resize((128 * 1, 128 * 1), Image.NEAREST)
+                img.paste(im, (x, y), im); x += 128 + pad
+            im = all_icons[n][32].resize((24, 24), Image.LANCZOS)   # the toolbar on a screen at 150%
+            img.paste(im, (x, y + 52), im)
+        for i, r in enumerate(refs):
+            for name, x, y, px in (("plugin@2x", 12, 734, 128), ("category@2x", 100, 866, 28)):
+                im = Image.open(ROOT / r / "sdPlugin/images" / f"{name}.png").convert("RGBA").resize((px, px), Image.LANCZOS)
+                box = Image.new("RGB", (px, px), "#1c1c1e"); box.paste(im, (0, 0), im)
+                img.paste(box, (12 + i * 138 + (x - 12 if px == 28 else 0), top + y))
+    img.save(OUT / "sheet.png")
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    drawn = icons()
+    jobs, keys = [], []
+    for name, sizes in drawn.items():
+        for px, (size, text) in sizes.items():
+            jobs.append((text, size, px)); keys.append((name, px))
+            if px != 48:
+                (HERE / (f"{name}.svg" if px == 128 else f"{name}-{px}.svg")).write_text(text, encoding="utf-8", newline="\n")
+    for name, text in logos().items():
+        (HERE / f"{name}.svg").write_text(text, encoding="utf-8", newline="\n")
+        size = 256 if name == "vpn-plugin" else 56
+        for px in (size, size // 2) if size == 56 else (256, 512):
+            jobs.append((text, size, px)); keys.append((name, px))
+    done = {n: {} for n, _ in keys}
+    for (name, px), image in zip(keys, render(jobs)):
+        done[name][px] = image
+    for name in drawn:
+        (OUT / name).mkdir(exist_ok=True)
+        for px in (16, 32, 48, 128):
+            done[name][px].save(OUT / name / f"icon{px}.png", optimize=True)
+    for name, folder in (("now-playing", "VolumeLauncher/sdPlugin/chrome-extension/icons"), ("vpn", "VPN/sdPlugin/chrome-extension/icons"), ("video-snap", "VideoSnap/extension")):
+        (ROOT / folder).mkdir(exist_ok=True)
+        for px in (16, 32, 48, 128):
+            shutil.copy(OUT / name / f"icon{px}.png", ROOT / folder)
+    images = ROOT / "VPN/sdPlugin/images"
+    for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
+        done[f"vpn-{name}"][small].save(images / f"{name}.png", optimize=True)
+        done[f"vpn-{name}"][large].save(images / f"{name}@2x.png", optimize=True)
+    if "--sheet" in sys.argv:
+        sheet({n: done[n] for n in drawn})
+
+
+if __name__ == "__main__":
+    main()

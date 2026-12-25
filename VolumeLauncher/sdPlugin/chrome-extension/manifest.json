@@ -1,8 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Stream Deck Now Playing",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "description": "Tells Windows (and the Stream Deck App Volume dial) what a streaming site plays: episode and series, race and session, or a TikTok video and its maker.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": {
+    "default_title": "Stream Deck Now Playing",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
   "minimum_chrome_version": "116",
   "permissions": [
     "scripting"
