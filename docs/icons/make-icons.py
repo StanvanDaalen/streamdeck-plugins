@@ -75,6 +75,19 @@ def shield(x, y, u, pen, check=True):
     return (f'<g transform="translate({x} {y}) scale({u})" {W} stroke-width="{pen}"><path d="M10 2L16.5 4.5C17 11 15 15.5 10 18C5 15.5 3 11 3.5 4.5Z"/>{c}</g>')
 
 
+def screens(x, y, u, pen):
+    """Setup: two screens with windows, a 20 x 20 drawing (Art.Logo in Setup/src/Art.cs)."""
+    return (f'<g transform="translate({x} {y}) scale({u})"><g {W} stroke-width="{pen}"><rect x="1.5" y="4" width="11" height="12" rx="1.5"/><rect x="14.5" y="4" width="4" height="12" rx="1.5"/></g>'
+            '<path d="M3.7 6.2h3v7.6h-3ZM7.6 6.2h2.8v3.4H7.6ZM7.6 10.4h2.8v3.4H7.6Z" fill="#fff"/></g>')
+
+
+def gauge(x, y, u, pen):
+    """PC Stats: a gauge, a 20 x 20 drawing (Art.Logo in PcStats/src/Art.cs)."""
+    a, b = math.radians(145), math.radians(35)
+    p = [f"{10+7.5*math.cos(t):.2f} {11+7.5*math.sin(t):.2f}" for t in (a, b)]
+    return (f'<g transform="translate({x} {y}) scale({u})"><path d="M{p[0]}A7.5 7.5 0 1 1 {p[1]}M10 11.5L13.4 7.4" {W} stroke-width="{pen}"/><circle cx="10" cy="11.5" r="1.8" fill="#fff"/></g>')
+
+
 def flag(x, y, w, h, cols, rows, wave, line, pole, pole_h):
     """A waving chequered flag on a pole."""
     def p(c, r):
@@ -149,10 +162,14 @@ def icons():
 
 
 def logos():
-    """The plugin and category logos of VPN Control: the S where the other plugins have it."""
+    """The plugin and category logos of VPN Control, Setup and PC Stats: the S where the other plugins have it."""
     plugin = svg(256, with_s(256, shield(30, 21, 9.6, 1.9), 180, 181, .6))
     category = svg(56, with_s(56, shield(-1.5, -1.5, 2.8, 1.8), 40, 40, .152))
-    return {"vpn-plugin": plugin, "vpn-category": category}
+    return {"vpn-plugin": plugin, "vpn-category": category,
+            "setup-plugin": svg(256, with_s(256, screens(8, 3, 11.8, 1.5), 180, 181, .6)), "setup-category": svg(56, with_s(56, screens(-2, -3.5, 2.95, 1.6), 40, 40, .152)),
+            "pc-stats-plugin": svg(256, with_s(256, gauge(6, -6, 11.8, 1.9), 180, 181, .6)), "pc-stats-category": svg(56, with_s(56, gauge(-2.5, -6, 2.95, 1.9), 40, 40, .152)),
+            # The extension of Setup has no button in the toolbar, only an icon on the extensions page.
+            "setup": svg(128, edged(128, with_s(128, screens(-7, 7, 6.6, 1.6), 87, 4, .35), 3))}
 
 
 def render(jobs):
@@ -224,8 +241,8 @@ def main():
                 (HERE / (f"{name}.svg" if px == 128 else f"{name}-{px}.svg")).write_text(text, encoding="utf-8", newline="\n")
     for name, text in logos().items():
         (HERE / f"{name}.svg").write_text(text, encoding="utf-8", newline="\n")
-        size = 256 if name == "vpn-plugin" else 56
-        for px in (size, size // 2) if size == 56 else (256, 512):
+        size = 256 if name.endswith("-plugin") else 56 if name.endswith("-category") else 128
+        for px in {56: (28, 56), 256: (256, 512), 128: (16, 32, 48, 128)}[size]:
             jobs.append((text, size, px)); keys.append((name, px))
     done = {n: {} for n, _ in keys}
     for (name, px), image in zip(keys, render(jobs)):
@@ -240,10 +257,14 @@ def main():
         (ROOT / folder).mkdir(exist_ok=True)
         for file in ("icon16", "icon32", "icon48", "icon128", "toolbar16", "toolbar32"):
             shutil.copy(OUT / name / f"{file}.png", ROOT / folder)
-    images = ROOT / "VPN/sdPlugin/images"
-    for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
-        done[f"vpn-{name}"][small].save(images / f"{name}.png", optimize=True)
-        done[f"vpn-{name}"][large].save(images / f"{name}@2x.png", optimize=True)
+    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats")):
+        images = ROOT / project / "sdPlugin/images"
+        for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
+            done[f"{logo}-{name}"][small].save(images / f"{name}.png", optimize=True)
+            done[f"{logo}-{name}"][large].save(images / f"{name}@2x.png", optimize=True)
+    # Beside the other files: Chrome.Sync of Setup copies no folders.
+    for px in (16, 32, 48, 128):
+        done["setup"][px].save(ROOT / f"Setup/sdPlugin/chrome-extension/icon{px}.png", optimize=True)
     if "--sheet" in sys.argv:
         sheet({n: done[n] for n in drawn})
 

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
+<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="56" height="56"><rect width="56" height="56" fill="#fff"/><path d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z" transform="translate(40 40) scale(0.152)" fill="#000" stroke="#000" stroke-width="24" stroke-linejoin="round"/></mask>
+<g mask="url(#cut)"><g transform="translate(-2 -3.5) scale(2.95)"><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><rect x="1.5" y="4" width="11" height="12" rx="1.5"/><rect x="14.5" y="4" width="4" height="12" rx="1.5"/></g><path d="M3.7 6.2h3v7.6h-3ZM7.6 6.2h2.8v3.4H7.6ZM7.6 10.4h2.8v3.4H7.6Z" fill="#fff"/></g></g>
+<path d="M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z" transform="translate(40 40) scale(0.152)" fill="#fff"/>
+</svg>

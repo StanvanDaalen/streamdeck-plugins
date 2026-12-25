@@ -234,15 +234,7 @@ internal static class Art
             }
         }
         Save("action", 20, (g, s) => Logo(g, s, Color.White));
-        Save("category", 28, (g, s) => Logo(g, s, Color.White));
-        Save("plugin", 256, (g, s) =>
-        {
-            using var tile = PanelArt.Rounded(new RectangleF(0, 0, s, s), s * .2f);
-            using var fill = new LinearGradientBrush(new PointF(0, -1), new PointF(0, s), Color.FromArgb(28, 92, 56), Back);
-            g.FillPath(fill, tile);
-            g.TranslateTransform(s * .16f, s * .15f);
-            Logo(g, s * .68f, Color.White);
-        });
+        // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
         Save("key", 72, (g, s) => { g.ScaleTransform(s / 144f, s / 144f); Tile(g, ColorTranslator.FromHtml("#43C463"), false); g.TranslateTransform(29, 28); Logo(g, 86, Color.White); });
     }
 }

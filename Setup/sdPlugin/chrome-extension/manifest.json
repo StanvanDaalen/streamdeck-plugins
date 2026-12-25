@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stream Deck Setup",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lets the Setup key on your Stream Deck save the tabs of each Chrome window and open them again. Talks only to the plugin on this PC.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4V+RWDXb7Pqr6JxavTrdLqgMI7rjdZsM4ONaIVGeY0EMzvKxH1DepkIJL99D32NPN/AmdzeLdL9wwfDuyeW8FjTTn9cNSB7f5vNvOvkOUGF1vOXVG3Yf6pVAZ0WHmggE3AAsxyR73ruB35tnApzhv3FNrkGzqiJWnwhfowQpYj57jOwTVWZ3X1SEWeUCI46slKkQFt/dnW9D7JpN1Q4CA6u/ZVzIys9VmmgEUxX4zeRKyf/NBFdlvbwbNWLp3p+ys3G3jQdrcVj7BMbqFVN4RSmYTTICUjDJV3WG+7rtt6pSWyFWNTpRwFI86Spmf9XH4piPwgHvUtwLlrPseI3WrwIDAQAB",
   "minimum_chrome_version": "116",
@@ -16,5 +16,6 @@
   ],
   "background": {
     "service_worker": "background.js"
-  }
+  },
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" }
 }
