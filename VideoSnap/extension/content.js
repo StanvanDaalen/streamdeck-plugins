@@ -65,25 +65,49 @@ if (!self.sideVideoStart) {
   const trusted = self.trustedTypes?.createPolicy?.('side-video', { createHTML: s => s }); // some sites allow HTML from a policy only
   let mine = null, beside = null, lastSite = null;
 
+  // The place without the growing under the mouse: many players make a button larger then, and ours must not follow that.
+  const still = el => {
+    const r = el.getBoundingClientRect(), w = el.offsetWidth || r.width, h = el.offsetHeight || r.height, x = r.x + (r.width - w) / 2, y = r.y + (r.height - h) / 2;
+    return r.width ? new DOMRect(x, y, w, h) : r;
+  };
   // As large as the icon of the site's own button, and as far from its neighbours: players change both with their size.
   function fit() {
     const site = beside && (beside === lastSite || beside.contains(lastSite)) ? lastSite : null;
     if (!site || !mine.isConnected || site.classList.contains('ytp-button')) return;
-    const size = site.getBoundingClientRect();
+    const size = still(site);
     if (size.width < 10 || size.height < 10) return; // hidden now
     const w = Math.max(size.width, 32), h = Math.max(size.height, 32);
-    const own = Math.max(0, ...[...site.querySelectorAll('svg, img')].map(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+    const own = Math.max(0, ...[...site.querySelectorAll('svg, img')].map(e => { const c = getComputedStyle(e); return Math.min(parseFloat(c.width), parseFloat(c.height)) || 0; }));
     const icon = Math.round(Math.min(Math.max(own || Math.min(w, h) * .7, 20), w, h));
     const set = (el, name, value) => { if (el.style[name] !== value) el.style[name] = value; };
     set(mine, 'width', w + 'px'); set(mine, 'height', h + 'px');
     for (const name of ['width', 'height']) set(mine.firstElementChild, name, icon + 'px');
+    // At the height of the site's own button: that one can have a margin that ours does not have (HBO Max).
+    const mid = still(mine), off = size.top + size.height / 2 - mid.top - mid.height / 2;
+    if (Math.abs(off) > .5 && Math.abs(off) <= h / 2) Object.assign(mine.style, { position: 'relative', top: (parseFloat(mine.style.top) || 0) + off + 'px' });
     // Some buttons bring room of their own along, which then counts twice before ours.
-    const before = mine.previousElementSibling, r = mine.getBoundingClientRect(), p = before?.getBoundingClientRect();
+    const before = mine.previousElementSibling, r = still(mine), p = before && still(before);
     if (!p?.width || Math.abs(p.y + p.height / 2 - r.y - r.height / 2) > 8) return;
-    const now = parseFloat(mine.style.marginLeft) || 0, after = beside.getBoundingClientRect().left - r.right;
+    const now = parseFloat(mine.style.marginLeft) || 0, after = still(beside).left - r.right;
     const extra = r.left - p.right - now - after; // how much further it is to the one before than to the one after
     const margin = after >= 8 && extra > 2 && extra <= 48 ? -Math.round(extra) : 0;
     if (Math.abs(margin - now) > 1) mine.style.marginLeft = margin + 'px';
+  }
+
+  // Zoom to Fill also puts a button in controls that are not shown (HBO Max has a second, invisible set). It looks at the
+  // place of the mouse only, so that one took the mouse and the clicks from ours. It is away as long as it can't be seen.
+  const ghosts = new Set();
+  function layGhosts() {
+    const seen = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    for (const el of ghosts) if (!el.isConnected || seen(el.parentElement)) { el.style.removeProperty('display'); ghosts.delete(el); }
+    const m = mine.getBoundingClientRect();
+    if (!m.width) return;
+    for (const el of document.querySelectorAll('.ztf-button, .ztf-stretch-button')) {
+      const r = el.getBoundingClientRect();
+      if (el.parentElement === mine.parentElement || !r.width || r.right <= m.left || r.left >= m.right || r.bottom <= m.top || r.top >= m.bottom || seen(el.parentElement)) continue;
+      el.style.setProperty('display', 'none', 'important');
+      ghosts.add(el);
+    }
   }
 
   // No: there is no room for another video on this monitor.
@@ -101,7 +125,7 @@ if (!self.sideVideoStart) {
 
   function addButton() {
     if (!chrome.runtime?.id) { mine?.remove(); return; } // the extension was updated: the new one brings its own button
-    if (mine?.isConnected && beside?.isConnected) return fit();
+    if (mine?.isConnected && beside?.isConnected) { fit(); layGhosts(); return; }
     if (![...document.querySelectorAll('video')].some(v => area(v) > 20000) && !/disneyplus/.test(location.host)) return;
     const site = button();
     if (!site || site === mine) return;
@@ -112,10 +136,12 @@ if (!self.sideVideoStart) {
     while (at.parentElement?.children.length === 1 && area(at.parentElement) <= area(site) * 1.6
       && !/absolute|fixed/.test(getComputedStyle(at.parentElement).position)) at = at.parentElement;
     if (!at.parentNode) return;
-    const size = site.getBoundingClientRect(), youtube = site.classList.contains('ytp-button');
+    const size = still(site), youtube = site.classList.contains('ytp-button');
     mine = document.createElement('button');
     mine.type = 'button';
     mine.className = youtube ? 'ytp-button side-video-button' : 'side-video-button';
+    // HBO Max: the classes of its own button, so ours lights up and grows under the mouse in the same way.
+    if (/hbomax/.test(location.host)) mine.classList.add(...site.classList);
     mine.title = 'Video naast een ander venster (Video Snap)';
     mine.setAttribute('aria-label', 'Video Snap');
     mine.innerHTML = trusted ? trusted.createHTML(ICON) : ICON;
@@ -139,6 +165,7 @@ if (!self.sideVideoStart) {
     lastSite = site;
     at.parentNode.insertBefore(mine, at);
     fit();
+    layGhosts();
   }
 
   if (window === window.top) {
