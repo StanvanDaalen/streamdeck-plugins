@@ -121,12 +121,15 @@ def icons():
     bar = {
         "now-playing": triangle(1, 2, 8, 12, .5) + f'<path d="{arc(4.5,8,8.8,42)}" {W} stroke-width="1.8"/>',
         "vpn": f'<g transform="translate(1 0)">{small["vpn"]}</g>',
-        "video-snap": f'<g transform="translate(0 1)">{small["video-snap"]}</g>',
+        # Taller than a real screen: a wide, low shape looks smaller than its neighbours.
+        "video-snap": '<path fill-rule="evenodd" d="M2 1H14L15 2V14L14 15H2L1 14V2ZM9 3V13H13V3ZM3 5V11L7.5 8Z" fill="#fff"/>',
         "f1tv-auto-feed": '<path d="M1 1H2V15H1ZM2 2H5V5H2ZM8 2H11V5H8ZM5 5H8V8H5ZM11 5H14V8H11ZM2 8H5V11H2ZM8 8H11V11H8Z" fill="#fff"/>',
         "volume-booster": '<path d="M1 4H3.5L7 1V11L3.5 8H1Z" fill="#fff"/>' + f'<path d="{arc(4.5,6,7,42)}" {W} stroke-width="1.8"/>'
                           '<path d="M1 13H15V15H1Z" fill="#fff"/>',
     }
-    shift = {"now-playing": (0, 3), "vpn": (1.9, 0), "video-snap": (0, 1)}
+    shift = {"now-playing": (0, 3), "vpn": (1.9, 0)}
+    bar32 = {**mid, "video-snap": f'<rect x="2.5" y="3.5" width="27" height="25" rx="3.5" {W} stroke-width="3"/>'
+                                  '<path fill-rule="evenodd" d="M3 4H17V28H3ZM6 10V22L14 16Z" fill="#fff"/>'}
     # Below the S: how far each glyph moves down at 128, 32 and 16 px.
     down = {"now-playing": (18, 5, 2), "vpn": (0, 0, 0), "video-snap": (12, 3, 2), "f1tv-auto-feed": (6, 0, 0), "volume-booster": (0, 0, 0)}
     small["f1tv-auto-feed"] = '<path d="M1 1H2V15H1ZM2 3H5V6H2ZM8 3H11V6H8ZM5 6H8V9H5ZM11 6H14V9H11ZM2 9H5V12H2ZM8 9H11V12H8Z" fill="#fff"/>'
@@ -140,7 +143,7 @@ def icons():
         result[name] = {128: (128, master), 48: (128, master),
                         32: (32, svg(32, edged(32, with_s(32, moved(name, mid[name], 1), 21, .5, .1), .8))),
                         16: (16, svg(16, edged(16, with_small_s(moved(name, small[name], 2)), .8))),
-                        "toolbar32": (32, svg(32, edged(32, '<g transform="translate({} {})">'.format(*shift.get(name, (0, 0))) + mid[name] + "</g>", .8))),
+                        "toolbar32": (32, svg(32, edged(32, '<g transform="translate({} {})">'.format(*shift.get(name, (0, 0))) + bar32[name] + "</g>", .8))),
                         "toolbar16": (16, svg(16, edged(16, bar[name], .8)))}
     return result
 
