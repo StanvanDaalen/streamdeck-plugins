@@ -7,6 +7,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Setup**: a new plugin with one key for your whole desk. Save what is open now: every window and its place on each monitor, the tabs of each Chrome window (with pinned tabs and tab groups), and if you like a Hue scene, the Scarlett output and a monitor input. Press the key to get it all back: closed apps start, missing tabs open, and nothing opens twice. Hold it to only put open windows back in place. The tabs need the Chrome extension that comes with it.
+- **PC Stats**: a new plugin that shows how your PC is doing, on a key or a dial: temperature, load and speed of CPU and graphics card, video memory, power, fan, FPS, memory, download, upload, ping and disk, with a graph of the last minute. Click for more numbers, such as the apps that use the most.
 - **VPN Control**: the icon in Chrome has a full menu: on and off, the five countries you used last and all others with a search field, **Pause** for 5 minutes up to an hour, another server, and the VPN off for the site you are on. While paused the dial shows how long. Chrome takes it when it starts again (extension 2.1.1).
 - **Volume & Launcher**: while you watch, the Continue Watching dial shows what plays and controls it, like an App Volume dial: picture or player, timeline, volume, seek, play/pause and next. Tap the screen or hold to go to your series and choose another one; hold to go back. Opening another series pauses the one that plays.
 - **Volume & Launcher**: Continue Watching can turn the VPN on before it opens a service: under **VPN first** you choose the country per service, such as United States for Paramount+. The service opens once Chrome is connected. Needs VPN Control 1.5.
@@ -15,6 +17,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: Continue Watching has calmer posters with the same space on every side, and clearer settings: parts that fold, and one box per tracker that shows only what you have to do.
 - **Volume & Launcher**: the Continue Watching dial looks like the other dials: **Size** Panel (inside the panel of your touch strip background) or Full, and a **Color ring** in the color of the streaming service. Series from your tracker show the logo of their service too.
 - **Volume & Launcher**: a series from your Trakt or Simkl list now opens at its streaming service instead of at the tracker, when TVmaze knows its page there. CBS series (FBI, NCIS, Ghosts) open at Paramount+ when that has United States under **VPN first**.
+- **Monitor**, **Scarlett Switch**, **Hue Control**: the Setup key can switch them.
 
 ### Fixed
 - **Volume & Launcher**: the time and length on Paramount+ are those of the episode, as in its own player (they were about half a minute more). Needs Now Playing extension 1.11.3: reload it in chrome://extensions.

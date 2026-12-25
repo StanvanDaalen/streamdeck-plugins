@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Lets the Setup key switch this device. -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <!-- Look → Size (Panel | Full) and the color ring, shared with the other dials. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />

@@ -15,6 +15,8 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
+| [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
+| [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
 | [F1 Party Control](#f1-party-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 | [Video Snap](#video-snap-chrome-extension) | [VideoSnap](VideoSnap) folder | Chrome extension: a video on one side of the screen, the rest free |
 
@@ -296,6 +298,39 @@ Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses 
 - Dials that are part of Stream Deck itself can't be added, and a plugin that allows only one copy of itself may not work.
 
 <a id="f1-race-control"></a>
+
+## Setup
+
+One key for a whole setup, such as Gaming, Series or Work. The key shows your monitors with the windows of the setup on them.
+
+1. Put your windows and Chrome tabs the way you want them.
+2. Drag **Setup** onto a key and click **New** in its settings.
+3. Choose lights, sound and a monitor input if you want those to change too.
+
+- **Click**: starts apps that are closed, opens missing Chrome windows and tabs, and puts every window back on its monitor. Windows and tabs that are already open are used again. Nothing is ever closed.
+- **Hold**: only puts the windows that are open back in place.
+- **Double-click**: nothing, or your own choice, such as saving what is open now.
+- Untick or remove windows and tabs you do not want in the setup.
+- Games and videos in fullscreen, MultiViewer and Video Snap are never saved or moved.
+- Windows of apps that run as administrator cannot be moved.
+
+**Chrome tabs** need the extension that comes with the plugin, once in every Chrome profile you use: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings shows. The extension only talks to the plugin on your PC. Your setups, with the addresses of your tabs, stay in `%APPDATA%\StanSetup`. Incognito windows get no tabs saved.
+
+Lights, sound and monitor input go through [Hue Control](#hue-control), [Scarlett Switch](#scarlett-switch) and [Monitor](#monitor), which have to be installed.
+
+## PC Stats
+
+How your PC is doing, on a key or a Stream Deck + dial.
+
+- **Stats**: temperature, load and speed of the CPU; temperature, load, speed, power, fan and video memory of the graphics card; FPS, memory, download, upload, ping (to 1.1.1.1) and disk activity. **Shows** under **General** is the one on screen now; tick under **Switch between** the ones you also want to go to. With **List** and **Overview** you choose the four stats themselves.
+- **PC Stats Key**: **Graph** (the number with the last minute below it), **Gauge**, or **List** with the first four stats.
+- **PC Stats Dial**: **Graph**, or **Overview** with the first four stats as gauges. Turning goes to the next stat.
+- **Click**: more numbers for six seconds, such as the apps that use the most CPU or memory. **Double-click** (key): next stat. **Hold**: Task Manager. Each can be changed.
+- **Temperature colors**: green, orange and red, with your own limits for CPU and GPU.
+- **CPU temperature** needs [Core Temp](https://www.alcpu.com/CoreTemp/) or MSI Afterburner running, because Windows does not share it. **FPS** needs RivaTuner Statistics Server, which comes with MSI Afterburner. **Sources** in the settings shows what was found.
+- Graphics card stats need an NVIDIA card.
+
+Nothing is measured while no key or dial of the plugin is in sight.
 
 ## F1 Party Control
 

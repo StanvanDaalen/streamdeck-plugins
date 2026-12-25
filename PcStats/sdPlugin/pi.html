@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  /* The stats to switch between: ticks in two columns, the one on screen in white. */
+  #ticks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(9, auto); grid-auto-columns: 1fr; gap: 2px 10px; margin: 4px 0; }
+  #ticks label { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0; color: #b8b8b8; cursor: pointer; white-space: nowrap; }
+  #ticks label.now { color: #fff; font-weight: 600; }
+  #ticks input { margin: 0; }
+  /* Temperature colors: two sliders on one bar; only their handles catch the mouse. */
+  .range { position: relative; flex: 1; min-width: 0; height: 18px; }
+  .track { position: absolute; left: 7px; right: 7px; top: 7px; height: 4px; border-radius: 2px; }
+  .range input { position: absolute; left: 0; top: 0; width: 100%; height: 18px; margin: 0; background: none; -webkit-appearance: none; appearance: none; pointer-events: none; }
+  .range input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #e6e6e6; border: 2px solid #2d2d2d; box-sizing: border-box; pointer-events: auto; cursor: ew-resize; }
+  .range input:focus { outline: none; } .range input:focus-visible::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 2px #7a7a7a; }
+  .deg { flex: 0 0 30px; text-align: right; font-variant-numeric: tabular-nums; } .deg.warm { color: #FF9F2E; margin-left: 4px; } .deg.hot { color: #FF4545; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  /* One panel for the dial and the key: each shows only what it has. */
+  body[data-kind=dial] .notDial, body[data-kind=key] .notKey, body.stacked .notStacked { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+</style>
+</head>
+<body>
+  <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
+  <div class="row notDial"><span class="lbl">Style</span><div class="seg" id="styleKey"><button value="graph">Graph</button><button value="gauge">Gauge</button><button value="list">List</button></div></div>
+  <div class="row notKey"><span class="lbl">Style</span><div class="seg" id="styleDial"><button value="graph">Graph</button><button value="overview">Overview</button></div></div>
+  <div id="oneBox">
+  <div class="row"><label for="shown">Shows</label><select id="shown"></select></div>
+  <div class="grp">Switch between<span class="info" tabindex="0">i<span class="tip" id="switchTip"></span></span></div>
+  <div class="grpbody"><div id="ticks"></div></div>
+  </div>
+  <div id="rowsBox">
+  <div class="row"><label for="row0">Stat 1</label><select id="row0"></select></div>
+  <div class="row"><label for="row1">Stat 2</label><select id="row1"></select></div>
+  <div class="row"><label for="row2">Stat 3</label><select id="row2"></select></div>
+  <div class="row"><label for="row3">Stat 4</label><select id="row3"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="row notKey"><span class="lbl">Turn</span><span class="fixed" id="turnText"></span></div>
+  <div class="grp" id="pressTitle">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set this to Nothing and a click reacts a little faster: it no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row notStacked"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+  <div class="grp notKey">Touch screen</div>
+  <div class="grpbody notKey">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row notKey"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial in the color of the stat.</span></span></span><div class="seg" id="ring"><button value="app">Stat color</button><button value="off">Off</button></div></div>
+  <div class="row notKey"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="grp">Temperature colors<span class="info" tabindex="0">i<span class="tip">Drag the handles: the number is green below the first, orange from the first and red from the second.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">CPU</span><div class="range"><div class="track" id="cpuTrack"></div><input type="range" id="cpuWarm" min="40" max="100" title="Orange from"><input type="range" id="cpuHot" min="40" max="100" title="Red from"></div><span class="deg warm" id="cpuWarmText"></span><span class="deg hot" id="cpuHotText"></span></div>
+  <div class="row"><span class="lbl">GPU</span><div class="range"><div class="track" id="gpuTrack"></div><input type="range" id="gpuWarm" min="40" max="100" title="Orange from"><input type="range" id="gpuHot" min="40" max="100" title="Red from"></div><span class="deg warm" id="gpuWarmText"></span><span class="deg hot" id="gpuHotText"></span></div>
+  </div>
+  </details>
+
+  <details class="section" id="secSources" open><summary><span class="sumTitle">Sources</span><span class="info" tabindex="0">i<span class="tip">Windows does not share the CPU temperature or FPS itself, so these need a free program that runs in the background. Everything else works without.</span></span></summary>
+  <div class="row"><span class="lbl">CPU temp</span><span id="srcCpu" class="status"></span></div>
+  <div class="row"><span class="lbl">Graphics card</span><span id="srcGpu" class="status"></span></div>
+  <div class="row"><span class="lbl">FPS</span><span id="srcFps" class="status"></span></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="general">General</button><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.pcstats.dial', kind = 'dial';
+const ACTIONS = [['none', 'Nothing'], ['details', 'More numbers'], ['next', 'Next stat'], ['previous', 'Previous stat'], ['taskmgr', 'Task Manager']];
+// Keep in step with Stat.All in Sensors.cs.
+const STATS = {
+  'CPU': [['cpuTemp', 'CPU temperature'], ['cpuLoad', 'CPU load'], ['cpuClock', 'CPU speed']],
+  'Graphics card': [['gpuTemp', 'GPU temperature'], ['gpuLoad', 'GPU load'], ['vram', 'Video memory'], ['gpuPower', 'GPU power'], ['gpuFan', 'GPU fan'], ['gpuClock', 'GPU speed']],
+  'Other': [['fps', 'FPS'], ['ram', 'Memory'], ['netDown', 'Download'], ['netUp', 'Upload'], ['ping', 'Ping'], ['disk', 'Disk activity']],
+};
+const ALL = Object.values(STATS).flat();
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const DEGREES = ['cpuWarm', 'cpuHot', 'gpuWarm', 'gpuHot'];
+// Keep in step with StatsOf, Gesture, Show and RenderAsync in Program.cs.
+const DEFAULTS = { stats: ['gpuTemp', 'cpuLoad', 'gpuLoad', 'ram'], press1: 'details', press2: 'none', hold: 'taskmgr', tap: 'details', touchHold: 'taskmgr',
+                   style: 'graph', ring: 'app', cpuWarm: 75, cpuHot: 88, gpuWarm: 70, gpuHot: 83 };
+const PARTS = { general: ['stats', 'shown', 'style'], controls: GESTURES, look: ['ring', 'size', 'sizeAt', ...DEGREES] };
+let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null;
+let state = { cpuTemp: null, gpu: null, fps: null, stacked: false };
+
+const value = k => settings[k] ?? (k === 'press2' && kind === 'key' ? 'next' : DEFAULTS[k]);
+const stats = () => {
+  const l = (Array.isArray(settings.stats) ? settings.stats : []).filter(i => ALL.some(s => s[0] === i));
+  return l.length ? l : DEFAULTS.stats;
+};
+const shownNow = () => stats().includes(settings.shown) ? settings.shown : stats()[0];
+/** List and Overview show the first four stats together; the others show one. */
+const together = () => value('style') === (kind === 'key' ? 'list' : 'overview');
+
+function statOptions(sel, nothing) {
+  if (nothing) sel.add(new Option('Nothing', ''));
+  for (const [group, list] of Object.entries(STATS)) {
+    const og = document.createElement('optgroup');
+    og.label = group;
+    for (const [id, name] of list) og.append(new Option(name, id));
+    sel.append(og);
+  }
+}
+statOptions($('shown'));
+$('shown').addEventListener('change', () => {
+  const id = $('shown').value;
+  // A stat you choose here is also one to switch to.
+  if (!stats().includes(id)) settings.stats = inOrder([...stats(), id]);
+  settings.shown = id;
+  save();
+});
+const inOrder = l => ALL.map(s => s[0]).filter(i => l.includes(i));
+
+for (const [id, name] of ALL) {
+  const label = document.createElement('label'), box = document.createElement('input');
+  box.type = 'checkbox'; box.value = id;
+  label.append(box, name);
+  $('ticks').append(label);
+  box.addEventListener('change', () => {
+    const was = shownNow(), l = inOrder(box.checked ? [...stats(), id] : stats().filter(x => x !== id));
+    if (l.length) { settings.stats = l; settings.shown = l.includes(was) ? was : l[0]; }
+    save();
+  });
+}
+
+for (let i = 0; i < 4; i++) {
+  statOptions($('row' + i), i > 0);
+  $('row' + i).addEventListener('change', () => {
+    const id = $('row' + i).value;
+    let l = [...stats()];
+    const at = l.indexOf(id);
+    if (!id) l = l.slice(0, 4).filter((_, k) => k !== i); // the ones after it move up
+    else if (at >= 0 && i < l.length) [l[i], l[at]] = [l[at], l[i]]; // already there: they change places
+    else if (at < 0) l[Math.min(i, l.length)] = id;
+    settings.stats = l;
+    save();
+  });
+}
+
+for (const sel of document.querySelectorAll('select.action')) {
+  for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
+  sel.addEventListener('change', () => { settings[sel.id] = sel.value; save(); });
+}
+// One bar with two handles for each: orange from the first, red from the second.
+const LOW = 40, HIGH = 100;
+function drawBar(g) {
+  const [warm, hot] = [value(g + 'Warm'), value(g + 'Hot')], at = d => (d - LOW) / (HIGH - LOW) * 100 + '%';
+  $(g + 'Warm').value = warm; $(g + 'Hot').value = hot;
+  $(g + 'Track').style.background = `linear-gradient(90deg, #43C463 ${at(warm)}, #FF9F2E ${at(warm)} ${at(hot)}, #FF4545 ${at(hot)})`;
+  $(g + 'WarmText').textContent = warm + '\u00b0'; $(g + 'HotText').textContent = hot + '\u00b0';
+}
+for (const k of DEGREES) {
+  const g = k.slice(0, 3), warm = k.endsWith('Warm');
+  $(k).addEventListener('input', () => {
+    // The handles never pass each other.
+    settings[k] = warm ? Math.min(Number($(k).value), value(g + 'Hot') - 1) : Math.max(Number($(k).value), value(g + 'Warm') + 1);
+    drawBar(g);
+  });
+  $(k).addEventListener('change', save);
+}
+
+function render() {
+  const list = stats(), now = shownNow(), many = together();
+  $('oneBox').classList.toggle('hide', many);
+  $('rowsBox').classList.toggle('hide', !many);
+  $('shown').value = now;
+  $('ticks').querySelectorAll('input').forEach(b => {
+    b.checked = list.includes(b.value);
+    b.disabled = b.checked && list.length === 1; // one always stays
+    b.parentElement.classList.toggle('now', b.value === now);
+  });
+  for (let i = 0; i < 4; i++) {
+    $('row' + i).value = list[i] ?? '';
+    $('row' + i).disabled = i > list.length; // fill them from the top
+  }
+  $('switchTip').textContent = kind === 'key' ? 'The stats you go through with Next stat, normally a double-click on the key.' : 'The stats you go through by turning the dial.';
+  $('turnText').textContent = many ? 'More numbers, stat by stat' : 'Next or previous stat';
+  for (const k of GESTURES) $(k).value = value(k);
+  drawBar('cpu'); drawBar('gpu');
+  for (const [id, v] of [['styleKey', value('style')], ['styleDial', value('style')], ['ring', value('ring')], ['size', dialSize]])
+    $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
+  document.body.classList.toggle('stacked', !!state.stacked);
+  const source = (id, ok, text) => { $(id).textContent = text; $(id).classList.toggle('ok', !!ok); };
+  source('srcCpu', state.cpuTemp, state.cpuTemp || 'Start Core Temp or MSI Afterburner');
+  source('srcGpu', state.gpu, state.gpu || 'No NVIDIA card found');
+  source('srcFps', state.fps, state.fps || 'Start RivaTuner (with MSI Afterburner)');
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+for (const [id, k] of [['styleKey', 'style'], ['styleDial', 'style'], ['ring', 'ring']])
+  $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+
+const CONFIRM = {
+  general: 'Put the style and stats back to the defaults?',
+  controls: 'Put every gesture back to the defaults?',
+  look: 'Put everything under Look back to the defaults?',
+  all: 'Put everything here back to the defaults?',
+};
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => {
+  confirmPart = b.dataset.part;
+  $('confirmText').textContent = CONFIRM[confirmPart];
+  $('confirm').classList.remove('hide');
+}));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => {
+  const keys = confirmPart === 'all' ? Object.values(PARTS).flat() : PARTS[confirmPart];
+  for (const k of keys) delete settings[k];
+  if (keys.includes('size')) dialSize = 'panel';
+  $('confirm').classList.add('hide');
+  save();
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secGeneral', 'secControls', 'secLook', 'secSources'];
+try {
+  const open = JSON.parse(localStorage.getItem('pcStatsSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('pcStatsSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  if (kind === 'key') $('pressTitle').textContent = 'Pressing the key';
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+    setInterval(() => toPlugin({ cmd: 'status' }), 3000); // Sources: a program you start shows up by itself
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      const before = JSON.stringify([state, dialSize]);
+      state = Object.assign(state, m.payload || {});
+      if (m.payload?.size) dialSize = m.payload.size;
+      if (JSON.stringify([state, dialSize]) !== before) render(); // an open list stays open
+    }
+  };
+}
+</script>
+</body>
+</html>

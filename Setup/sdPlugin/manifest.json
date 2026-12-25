@@ -1,0 +1,26 @@
+{
+  "UUID": "com.stan.setup",
+  "Name": "Setup",
+  "Author": "Stan",
+  "Description": "Your whole desk on one key: which windows are open and where, the tabs of each Chrome window, and your lights, sound and monitor input. Save it once, press to get it back.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Setup",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanSetup.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.setup.key",
+      "Name": "Setup",
+      "Tooltip": "Press: open and place everything of this setup. Hold: only put open windows back in place.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key", "ShowTitle": false }]
+    }
+  ]
+}

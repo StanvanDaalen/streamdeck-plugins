@@ -78,6 +78,7 @@ internal static class Program
         await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
         _ = Task.Run(PollLoop);
+        _ = StanRemote.Remote.Serve("monitor", OnRemote, Log.Write);
         new Thread(AwakeLoop) { IsBackground = true, Name = "keep-awake" }.Start();
 
         var buffer = new byte[1 << 16];
@@ -534,7 +535,7 @@ internal static class Program
         await SwitchTo(c, target);
     }
 
-    private static Task Alert(Ctx c) => Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+    private static Task Alert(Ctx c) => c.Id.Length == 0 ? Task.CompletedTask : Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
 
     private static async Task Step(Ctx c, int direction)
     {
@@ -587,6 +588,41 @@ internal static class Program
         HoldUntil[key] = DateTime.UtcNow.AddSeconds(4); // the monitor needs a moment before it reports the new input
         foreach (var x in Contexts.Values.Where(x => Str(x, "monitor", "") == key).ToList()) await Render(x);
         KeepAwake();
+    }
+
+    /// <summary>The Setup key: which monitors and inputs there are, or switch one.</summary>
+    private static async Task<JsonObject> OnRemote(JsonObject m)
+    {
+        var reply = new JsonObject();
+        await Locked(async () =>
+        {
+            Ddc.RefreshCaps();
+            // The button for this monitor, also on another page: its names and its "take out of Windows" count here too.
+            Ctx For(string key) => Contexts.Values.Concat(Remembered.Values).FirstOrDefault(c => Str(c, "monitor", "") == key)
+                ?? new Ctx { Id = "", Settings = new JsonObject { ["monitor"] = key } };
+            if ((string?)m["cmd"] == "list")
+            {
+                var list = new JsonArray();
+                foreach (var (key, caps) in Ddc.Known.OrderBy(x => x.Value.Display))
+                {
+                    var c = For(key);
+                    list.Add(new JsonObject { ["key"] = key, ["name"] = Label(key),
+                        ["inputs"] = new JsonArray(caps.Inputs.Select(i => (JsonNode)new JsonObject { ["code"] = i, ["name"] = InputName(c, i) }).ToArray()) });
+                }
+                reply["monitors"] = list;
+                return;
+            }
+            var monitor = (string?)m["monitor"] ?? "";
+            int input = (int?)m["input"] ?? 0;
+            if (!Ddc.Known.TryGetValue(monitor, out var known) || !known.Inputs.Contains(input)) { reply["error"] = "this monitor or input is not known"; return; }
+            var ctx = For(monitor);
+            var now = Ddc.ReadCurrent(new[] { monitor });
+            if (now.TryGetValue(monitor, out int cur) && cur == input) { reply["ok"] = true; return; }
+            await SwitchTo(ctx, input);
+            if (Current.GetValueOrDefault(monitor, -1) == input) { reply["ok"] = true; reply["switched"] = true; } else reply["error"] = "the monitor did not switch";
+        });
+        if (reply.Count == 0) reply["error"] = "failed, see the log";
+        return reply;
     }
 
     private static async Task Render(Ctx c)
