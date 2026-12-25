@@ -5,8 +5,9 @@
     python docs/icons/make-icons.py --sheet    also a contact sheet, out/sheet.png
 
 Needs Pillow and Microsoft Edge (which turns the SVG into PNG). Every extension icon is one white
-glyph with the small S on transparent, like the plugin logos, with a thin dark edge that keeps it
-visible on a light toolbar and disappears on a dark one. 128 and 48 px share one drawing; 32 and
+glyph on transparent, like the plugin logos: icon*.png with the small S for the extensions page,
+toolbar*.png without it for the toolbar. All have a thin dark edge that keeps them
+visible on a light background and disappears on a dark one. 128 and 48 px share one drawing; 32 and
 16 px have drawings of their own, with fewer details and edges on whole pixels.
 """
 import math, pathlib, shutil, subprocess, sys, tempfile
@@ -115,12 +116,24 @@ def icons():
         "volume-booster": '<path d="M1 4H3.5L7 1V11L3.5 8H1Z" fill="#fff"/>' + f'<path d="{arc(4.5,6,6,42)}" {W} stroke-width="1.7"/>'
                           '<path d="M1 13H9V15H1Z" fill="#fff"/>',
     }
+    # The toolbar: the same glyphs without the S, in the middle and complete.
+    bar = {
+        "now-playing": triangle(1, 2, 8, 12, .5) + f'<path d="{arc(4.5,8,8.8,42)}" {W} stroke-width="1.8"/>',
+        "vpn": f'<g transform="translate(1 0)">{small["vpn"]}</g>',
+        "video-snap": f'<g transform="translate(0 1)">{small["video-snap"]}</g>',
+        "f1tv-auto-feed": '<path d="M1 1H2V15H1ZM2 2H5V5H2ZM8 2H11V5H8ZM5 5H8V8H5ZM11 5H14V8H11ZM2 8H5V11H2ZM8 8H11V11H8Z" fill="#fff"/>',
+        "volume-booster": '<path d="M1 4H3.5L7 1V11L3.5 8H1Z" fill="#fff"/>' + f'<path d="{arc(4.5,6,7,42)}" {W} stroke-width="1.8"/>'
+                          '<path d="M1 13H15V15H1Z" fill="#fff"/>',
+    }
+    shift = {"now-playing": (0, 3), "vpn": (1.9, 0), "video-snap": (0, 1)}
     result = {}
     for name in big:
         master = svg(128, edged(128, with_s(128, big[name], 87, 88, .35), 3))
         result[name] = {128: (128, master), 48: (128, master),
                         32: (32, svg(32, edged(32, with_s(32, mid[name], 21, 21.5, .1), .8))),
-                        16: (16, svg(16, edged(16, with_small_s(small[name]), .8)))}
+                        16: (16, svg(16, edged(16, with_small_s(small[name]), .8))),
+                        "toolbar32": (32, svg(32, edged(32, '<g transform="translate({} {})">'.format(*shift.get(name, (0, 0))) + mid[name] + "</g>", .8))),
+                        "toolbar16": (16, svg(16, edged(16, bar[name], .8)))}
     return result
 
 
@@ -174,10 +187,12 @@ def sheet(all_icons):
                 im = all_icons[n][px]
                 img.paste(im, (x, y + (128 - px) // 2), im)
                 x += px + pad
-            for px in (32, 16):   # enlarged, to check the pixels
-                im = all_icons[n][px].resize((128 * 1, 128 * 1), Image.NEAREST)
+            for px in ("toolbar32", "toolbar16"):   # the toolbar: real size, and enlarged to check the pixels
+                im = all_icons[n][px]
+                img.paste(im, (x, y + (128 - im.width) // 2), im); x += im.width + 12
+                im = im.resize((128 * 1, 128 * 1), Image.NEAREST)
                 img.paste(im, (x, y), im); x += 128 + pad
-            im = all_icons[n][32].resize((24, 24), Image.LANCZOS)   # the toolbar on a screen at 150%
+            im = all_icons[n]["toolbar32"].resize((24, 24), Image.LANCZOS)   # the toolbar on a screen at 150%
             img.paste(im, (x, y + 52), im)
         for i, r in enumerate(refs):
             for name, x, y, px in (("plugin@2x", 12, 734, 128), ("category@2x", 100, 866, 28)):
@@ -193,7 +208,7 @@ def main():
     jobs, keys = [], []
     for name, sizes in drawn.items():
         for px, (size, text) in sizes.items():
-            jobs.append((text, size, px)); keys.append((name, px))
+            jobs.append((text, size, size if isinstance(px, str) else px)); keys.append((name, px))
             if px != 48:
                 (HERE / (f"{name}.svg" if px == 128 else f"{name}-{px}.svg")).write_text(text, encoding="utf-8", newline="\n")
     for name, text in logos().items():
@@ -208,10 +223,12 @@ def main():
         (OUT / name).mkdir(exist_ok=True)
         for px in (16, 32, 48, 128):
             done[name][px].save(OUT / name / f"icon{px}.png", optimize=True)
+        for px in ("toolbar16", "toolbar32"):
+            done[name][px].save(OUT / name / f"{px}.png", optimize=True)
     for name, folder in (("now-playing", "VolumeLauncher/sdPlugin/chrome-extension/icons"), ("vpn", "VPN/sdPlugin/chrome-extension/icons"), ("video-snap", "VideoSnap/extension")):
         (ROOT / folder).mkdir(exist_ok=True)
-        for px in (16, 32, 48, 128):
-            shutil.copy(OUT / name / f"icon{px}.png", ROOT / folder)
+        for file in ("icon16", "icon32", "icon48", "icon128", "toolbar16", "toolbar32"):
+            shutil.copy(OUT / name / f"{file}.png", ROOT / folder)
     images = ROOT / "VPN/sdPlugin/images"
     for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
         done[f"vpn-{name}"][small].save(images / f"{name}.png", optimize=True)

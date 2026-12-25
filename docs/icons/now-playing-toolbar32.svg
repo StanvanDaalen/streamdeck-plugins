@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="32" height="32" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="0.8"/><feGaussianBlur stdDeviation="0.24" result="wide"/><feFlood flood-color="#202020"/><feComposite in2="wide" operator="in" result="dark"/><feMerge><feMergeNode in="dark"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<g filter="url(#edge)"><g transform="translate(0 3)"><path d="M3.4 5.1V20.9L14.76 13.0Z" fill="#fff" stroke="#fff" stroke-width="2.8" stroke-linejoin="round"/><path d="M20.69 6.98A9 9 0 0 1 20.69 19.02M25.15 2.96A15 15 0 0 1 25.15 23.04" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></g></g>
+</svg>
