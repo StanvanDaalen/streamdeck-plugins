@@ -4,8 +4,6 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 
 ## What's included
 
-In the action list of Stream Deck the plugins stand in four groups.
-
 ### Audio & Games
 
 | Plugin | File | What it's for |

@@ -22,11 +22,6 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 # The S of all plugin logos (the same path as in F1/sdPlugin/images/plugin.svg).
 S = "M28 5H96V17H85V28H28C24 28 22 30 22 33S24 38 28 38H72C89 38 99 50 99 66S88 95 71 95H4V72H71C75 72 77 70 77 66S75 60 71 60H28C11 60 1 50 1 33S12 5 28 5Z"
 
-GROUPS = {
-    "audio-games": ["VolumeLauncher/sdPlugin/images", "Spotify/sdPlugin/imgs", "ConsoleAudioDial/sdPlugin/images", "Scarlett/sdPlugin/images"],
-    "pc-home": [f"{p}/sdPlugin/images" for p in ("Hue", "Monitor", "PcStats", "Setup", "VPN", "DialStack")],
-}
-
 W = 'fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"'
 
 
@@ -157,9 +152,7 @@ def logos():
     """The plugin and category logos of VPN Control: the S where the other plugins have it."""
     plugin = svg(256, with_s(256, shield(30, 21, 9.6, 1.9), 180, 181, .6))
     category = svg(56, with_s(56, shield(-1.5, -1.5, 2.8, 1.8), 40, 40, .152))
-    # A house with a screen in it, for the group PC & Home in the action list.
-    home = svg(56, with_s(56, f'<path d="M4 25L27 5L50 25M10 21V48H46V21" {W} stroke-width="4.6"/><rect x="18" y="24" width="20" height="13" rx="2" {W} stroke-width="3.4"/><path d="M28 37V48" {W} stroke-width="3.4"/>', 40, 40, .152))
-    return {"vpn-plugin": plugin, "vpn-category": category, "group-pc-home": home}
+    return {"vpn-plugin": plugin, "vpn-category": category}
 
 
 def render(jobs):
@@ -251,14 +244,6 @@ def main():
     for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
         done[f"vpn-{name}"][small].save(images / f"{name}.png", optimize=True)
         done[f"vpn-{name}"][large].save(images / f"{name}@2x.png", optimize=True)
-    # The plugins of one group in the action list share its icon; which one Stream Deck shows does not matter then.
-    for folder in GROUPS["pc-home"]:
-        (ROOT / folder).mkdir(exist_ok=True)
-        done["group-pc-home"][28].save(ROOT / folder / "group.png", optimize=True)
-        done["group-pc-home"][56].save(ROOT / folder / "group@2x.png", optimize=True)
-    for folder in GROUPS["audio-games"]:   # the controller with sound of Console Audio Dial
-        for end in ("", "@2x"):
-            shutil.copy(ROOT / f"ConsoleAudioDial/sdPlugin/images/category{end}.png", ROOT / folder / f"group{end}.png")
     if "--sheet" in sys.argv:
         sheet({n: done[n] for n in drawn})
 
