@@ -1,6 +1,6 @@
 // Sends Chrome through the VPN Control plugin on this PC, which goes on to the NordVPN server. The plugin does the login,
 // so this works next to the NordVPN extension. Nothing of the pages you open is read.
-const PLUGIN = 'ws://127.0.0.1:38622/', RELAY = '127.0.0.1:38623';
+const PLUGIN = '127.0.0.1:38622/', RELAY = '127.0.0.1:38623';
 const PATIENCE = 15000; // a restart of the Stream Deck software takes about this long
 
 const get = async () => ({ direct: [], vpn: null, ...await chrome.storage.local.get(['direct', 'vpn']) });
@@ -45,7 +45,7 @@ async function command(m) {
 
 // ---------- the plugin ----------
 
-let ws = null, ping = null, lost = Date.now();
+let ws = null, ping = null, retry = null, looking = false, lost = Date.now();
 const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 const tell = async () => send({ status: await status() });
 
@@ -53,11 +53,18 @@ const tell = async () => send({ status: await status() });
 let line = Promise.resolve();
 const inLine = work => (line = line.catch(() => {}).then(work));
 
-function link() {
+async function link() {
   // Stream Deck is closed: back to the normal connection, or no page would open any more. The plugin turns it on again.
   if (lost && Date.now() - lost > PATIENCE) inLine(async () => { if (lost && (await get()).vpn) await apply(null); });
-  if (ws) return;
-  const s = ws = new WebSocket(PLUGIN);
+  if (ws || looking) return;
+  clearTimeout(retry);
+  // Chrome lists every WebSocket that finds nobody as an error of this extension, and no code can catch that. A plain
+  // request that fails is not listed, so that one looks first whether the plugin runs (it answers 403).
+  looking = true;
+  const there = await fetch('http://' + PLUGIN, { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+  looking = false;
+  if (!there) { retry = setTimeout(link, 4000); return; }
+  const s = ws = new WebSocket('ws://' + PLUGIN);
   s.onopen = () => {
     lost = 0;
     tell();
@@ -73,7 +80,7 @@ function link() {
       send({ n: m.n, ...answer });
     });
   };
-  s.onclose = () => { if (ws === s) { ws = null; lost ||= Date.now(); clearInterval(ping); setTimeout(link, 4000); } };
+  s.onclose = () => { if (ws === s) { ws = null; lost ||= Date.now(); clearInterval(ping); retry = setTimeout(link, 4000); } };
 }
 
 chrome.alarms.create('link', { periodInMinutes: 0.5 }); // wakes this worker when Chrome put it to sleep

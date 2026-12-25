@@ -15,6 +15,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 - **Volume & Launcher**: the Now Playing extension no longer fills Chrome's error list while Stream Deck or the plugin is closed or restarting (extension 1.11.2).
+- **VPN Control**: the same for its Chrome extension (2.0.2).
 
 ## 1.1.110 (2026-12-25)
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stream Deck VPN",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Sends Chrome through the VPN of the VPN Control plugin on your Stream Deck, and shows whether it is on. Talks only to that plugin on this PC.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8bwWK2pPDg0muhAEufy3nNnwRlEaQnqDs6KnDGmoPVEfEQPuzMA5gJ87l0iuy0sr4vbovMl1Crr4SUdzgahgglyWH07GNfSu8Ws7SztGlYSl1jH+9v6D9RfjXz4+IU4IxgU5j79YI8nqRZJlCViGPWXdxI8mrJQ1/iGrWEABdzSuQfDkKFaY7OI/z66i3SqWBuzK7kpoy+hsLzQdWWmPkV7CVrKmhcraNrwijck7u48Vli/eRb5tSf75+0yFBoFXCrx8H5805BZvpxJLyH3nuHD/gkfIv6nEINNl6Kuge1gGw9qH60f5D/jHbObD6fVX1MGGyiGUOeASYeTijtqMgQIDAQAB",
   "minimum_chrome_version": "116",
@@ -9,6 +9,9 @@
     "proxy",
     "storage",
     "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
   ],
   "background": {
     "service_worker": "background.js"

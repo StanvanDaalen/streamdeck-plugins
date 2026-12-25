@@ -12,7 +12,7 @@ async function connect() {
   if (ws || looking || !streams.size) return;
   clearTimeout(retry);
   looking = true;
-  const there = await fetch('http://' + PLUGIN, { cache: 'no-store' }).then(() => true, () => false);
+  const there = await fetch('http://' + PLUGIN, { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
   looking = false;
   if (!there) { retry = setTimeout(connect, 3000); return; } // Stream Deck or the plugin is not running, or restarting
   if (!streams.size) return;
