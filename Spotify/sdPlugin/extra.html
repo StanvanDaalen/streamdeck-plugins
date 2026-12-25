@@ -121,8 +121,10 @@ const SCHEMA = {
     ['Press', PRESS],
     ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
     ['Look', [{ key: 'align', label: 'Text', type: 'seg', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
-      { key: 'spread', label: 'Other lines', type: 'seg', options: [[false, 'Close'], [true, 'At the edge']], tip: 'Where the previous and next line stand: next to the line that is sung, or at the top and bottom of the screen.' },
-      { key: 'look', label: 'Background', type: 'seg', options: [['player', 'None'], ['picture', 'Cover']], tip: 'The cover shows on a single Lyrics dial, not on a wide display.' }, ...LOOK], 'dial'],
+      { key: 'textSize', label: 'Text size', type: 'seg', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
+      { key: 'background', label: 'Background', type: 'seg', options: [['color', 'Color'], ['cover', 'Cover'], ['none', 'None']],
+        tip: '<div><span>Color</span><span>The color of the cover, like in Spotify</span></div><div><span>Cover</span><span>The cover itself, blurred</span></div><div><span>None</span><span>Only the words</span></div>' },
+      { key: 'glide', label: 'Movement', type: 'check', text: 'Lines glide to the next' }, ...LOOK.map(o => o.key === 'ring' ? { ...o, text: 'Ring in the color of the background' } : o)], 'dial'],
   ], note: 'Lyrics come from lrclib.net, which gets the title, artist and length of the song. Not every song has them.' },
   queue: { login: true, groups: [
     ['Key', [{ key: 'position', label: 'Shows', type: 'select', number: true, options: [[1, 'Next song'], [2, 'Second song'], [3, 'Third song'], [4, 'Fourth song'], [5, 'Fifth song']] }, NAME], 'key'],
@@ -151,8 +153,8 @@ const SCHEMA = {
 };
 // Keep in step with ActionDefaults and Defaults in the plugin.
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, spread: false },
-  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left', look: 'player' },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', glide: true },
+  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left' },
   nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
   playback: { command: 'playPause' }, volume: { command: 'volumeUp' }, search: { searchType: 'track', searchText: '' },
   sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },

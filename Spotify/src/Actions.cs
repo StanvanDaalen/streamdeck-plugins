@@ -19,7 +19,7 @@ internal sealed partial class Plugin
         [LyricsAction] = new()
         {
             ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "none",
-            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left", ["look"] = "player",
+            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left",
         },
         [NowPlayingAction] = new() { ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "window" },
         [PlaybackAction] = new() { ["command"] = "playPause" },
@@ -283,23 +283,94 @@ internal sealed partial class Plugin
     private volatile Lyrics? _lyricsNow;
     private volatile int _lyricsLine = -1;
     private volatile bool _lyricsShown;
-    private readonly Dictionary<string, string[]> _lyricsPictures = new();
-    /// <summary>The picture takes a moment to reach the dial: the next line is sent this much early.</summary>
-    private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(200);
+    /// <summary>The next line starts to glide in this much early, so it stands there when it is sung.</summary>
+    private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan GlideTime = TimeSpan.FromMilliseconds(450), FadeTime = TimeSpan.FromMilliseconds(300), Frame = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan ScrollShown = TimeSpan.FromSeconds(5);
 
     private bool ShowsLyrics(Ctx c) => c.Action == LyricsAction || _lyricsOn.Contains(c.Id);
 
-    /// <summary>Follows the song ten times a second, but only draws when the next line starts.</summary>
+    /// <summary>
+    /// Follows the song: draws when the next line starts, and the frames in between while lines glide or fade in.
+    /// Between lines nothing is sent.
+    /// </summary>
     private async Task LyricsLoop()
     {
-        while (_ws.State == System.Net.WebSockets.WebSocketState.Open)
+        Lyrics? drawn = null;
+        int drawnLine = -2, drawnDots = 0;
+        using var timer = new PeriodicTimer(Frame);
+        while (_ws.State == System.Net.WebSockets.WebSocketState.Open && await timer.WaitForNextTickAsync())
         {
-            await Task.Delay(100);
-            if (!_lyricsShown || _lyricsNow is not { } lyrics || !_media.State.Playing) continue;
-            if (lyrics.IndexAt(_media.State.Now + LyricsLead) == _lyricsLine) continue;
-            await WithGate(async () => { foreach (var c in _contexts.Values.Where(ShowsLyrics).ToList()) await RenderAsync(c); });
+            if (!_lyricsShown) continue;
+            var lyrics = _lyricsNow;
+            int line = -1, dots = 0;
+            if (lyrics != null)
+            {
+                var now = _media.State.Now + LyricsLead;
+                line = lyrics.IndexAt(now);
+                dots = Dots(lyrics, line, now);
+            }
+            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots))) continue;
+            (drawn, drawnLine, drawnDots) = (lyrics, line, dots);
+            await WithGate(() => InOneFrame(async () =>
+            {
+                bool moving = false;
+                foreach (var c in _contexts.Values.Where(ShowsLyrics).ToList()) { await RenderAsync(c); moving |= Moving(c); }
+                _lyricsMoving = moving;
+            }));
         }
+    }
+
+    private DateTime? _frameAt;
+
+    /// <summary>One clock for all dials drawn together, so side by side they show the same moment. Only used within the gate.</summary>
+    private DateTime FrameNow => _frameAt ?? DateTime.UtcNow;
+
+    private async Task InOneFrame(Func<Task> draw)
+    {
+        _frameAt = DateTime.UtcNow;
+        try { await draw(); }
+        finally { _frameAt = null; }
+    }
+
+    private DateTime _runningAt;
+    private bool _running;
+
+    /// <summary>Is Spotify open? Looking through all processes takes too long for every picture, so twice a second.</summary>
+    private bool SpotifyRuns()
+    {
+        if (DateTime.UtcNow - _runningAt > TimeSpan.FromMilliseconds(500)) { _running = SpotifyMedia.IsRunning; _runningAt = DateTime.UtcNow; }
+        return _running;
+    }
+
+    private volatile bool _lyricsMoving;
+    private volatile int _lyricsDots;
+
+    /// <summary>The dots during a break fill in this many steps.</summary>
+    private static int Dots(Lyrics lyrics, int line, TimeSpan now) => (int)(lyrics.BreakAt(line, now) * 12);
+
+    private bool Moving(Ctx c) => !c.IsKey && (FrameNow < c.GlideStart + GlideTime || FrameNow < c.FadeStart + FadeTime);
+
+    private double Ease(DateTime start, TimeSpan time)
+    {
+        double t = Math.Clamp((FrameNow - start) / time, 0, 1);
+        return 1 - Math.Pow(1 - t, 3); // quick at first, then gently to a stop
+    }
+
+    /// <summary>Where the text of this dial stands (in lines), gliding there from where it stood.</summary>
+    private double PositionOf(Ctx c, int line)
+    {
+        if (c.GlideTo != line)
+        {
+            double from = c.GlideFrom + (c.GlideTo - c.GlideFrom) * Ease(c.GlideStart, GlideTime);
+            // One or two lines glide; a jump through the song goes there at once.
+            bool glide = Flag(c, "glide", true) && Math.Abs(line - from) <= 3;
+            c.GlideFrom = glide ? from : line;
+            c.GlideStart = glide ? FrameNow : DateTime.MinValue;
+            c.GlideTo = line;
+            _lyricsMoving |= glide;
+        }
+        return Math.Round(c.GlideFrom + (c.GlideTo - c.GlideFrom) * Ease(c.GlideStart, GlideTime), 3);
     }
 
     /// <summary>The Lyrics dials next to each other that make one wide display, from left to right.</summary>
@@ -319,12 +390,13 @@ internal sealed partial class Plugin
     {
         if (_lyricsNow is not { } lyrics) return;
         int now = c.ScrollLine is { } line && DateTime.UtcNow < c.ScrollUntil ? line : Math.Max(0, _lyricsLine);
-        foreach (var o in LyricsRow(c))
+        var row = LyricsRow(c);
+        foreach (var o in row)
         {
             o.ScrollLine = Math.Clamp(now + ticks, 0, lyrics.Lines.Count - 1);
             o.ScrollUntil = DateTime.UtcNow + ScrollShown;
-            await RenderAsync(o);
         }
+        await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
     }
 
     /// <summary>A click after scrolling: the song goes to that line. False when nothing was scrolled.</summary>
@@ -339,26 +411,26 @@ internal sealed partial class Plugin
         return true;
     }
 
-    /// <summary>The line to show with the ones around it, and whether it is really sung now (else plain text or a message).</summary>
-    private (string Previous, string Current, string Next, bool Highlight) LyricsText(Ctx c)
+    /// <summary>The lyrics of the song that plays, the line now (or the one turned to), and what to say without lyrics.</summary>
+    private (Lyrics? Lyrics, int Line, string Message) LyricsState(Ctx c)
     {
         var s = _media.State;
-        _lyricsNow = null;
-        if (!SpotifyMedia.IsRunning) return ("", "Spotify is closed", "", false);
-        if (!s.HasSession || s.Title.Length == 0) return ("", "Nothing playing", "", false);
+        if (!SpotifyRuns()) { _lyricsNow = null; return (null, 0, "Spotify is closed"); }
+        if (!s.HasSession || s.Title.Length == 0) { _lyricsNow = null; return (null, 0, "Nothing playing"); }
         var (lyrics, loading) = _finder.Get(s.Title, s.Artist, s.Duration, () => WithGate(RenderAll));
         _lyricsNow = lyrics;
-        if (lyrics == null) return (s.Title, loading ? "Looking for lyrics…" : "No lyrics found", "", false);
-        _lyricsLine = lyrics.IndexAt(s.Now + LyricsLead);
-        int i = c.ScrollLine is { } scroll && DateTime.UtcNow < c.ScrollUntil ? scroll : _lyricsLine;
-        string Text(int n) => n < 0 || n >= lyrics.Lines.Count ? "" : lyrics.Lines[n].Text.Length == 0 ? "♪" : lyrics.Lines[n].Text;
-        return (Text(i - 1), i < 0 ? "♪" : Text(i), Text(i + 1), lyrics.Synced);
+        if (lyrics == null) return (null, 0, loading ? "" : "No lyrics for this song");
+        var now = s.Now + LyricsLead;
+        _lyricsLine = lyrics.IndexAt(now);
+        _lyricsDots = Dots(lyrics, _lyricsLine, now);
+        return (lyrics, c.ScrollLine is { } scroll && DateTime.UtcNow < c.ScrollUntil ? scroll : _lyricsLine, "");
     }
 
     private async Task RenderLyrics(Ctx c)
     {
-        var (previous, current, next, highlight) = LyricsText(c);
-        bool running = SpotifyMedia.IsRunning;
+        var s = _media.State;
+        var (lyrics, line, message) = LyricsState(c);
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0;
         var row = LyricsRow(c);
         int? volume = null;
         bool muted = false;
@@ -369,24 +441,37 @@ internal sealed partial class Plugin
             volume = app ? _appVolume : SpotifyAudio.Volume();
             muted = app ? _appVolume == 0 : SpotifyAudio.Muted();
         }
-        if (volume != null) row = new() { c }; // the dial being turned shows the volume, the others keep the lyrics
-        // Side by side the first dial decides how the text stands.
-        var options = new LyricsArt.Options(Str(row[0], "align"), Flag(row[0], "spread", false), volume, muted);
-        var key = $"{previous}\n{current}\n{next}\n{highlight}|{row.Count}|{options}";
-        if (!_lyricsPictures.TryGetValue(key, out var pictures))
+
+        // Another song, or the lyrics just came on or were found: they fade in.
+        var showing = lyrics == null ? "" : SongKey(s);
+        if (c.LyricsOf != showing)
         {
-            if (_lyricsPictures.Count > 12) _lyricsPictures.Clear();
-            _lyricsPictures[key] = pictures = LyricsArt.Dials(previous, current, next, highlight, row.Count, options);
+            c.LyricsOf = showing;
+            c.GlideFrom = c.GlideTo = line;
+            c.GlideStart = DateTime.MinValue;
+            c.FadeStart = FrameNow;
+            _lyricsMoving = true;
         }
+        // Side by side the first dial decides how the text looks and where it stands, so the dials move as one.
+        var first = row[0];
+        int at = row.IndexOf(c);
+        double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
+        var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted);
+        var cover = track ? s.KeyCover : null;
+        var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
 
         await UseLayout(c, "layouts/lyrics.json");
-        bool picture = Look(c) == "picture" && row.Count == 1 && _media.State.BackdropDim != null && running;
+        bool panel = DialSize.IsPanel(c.Settings);
+        string canvas = lyrics != null
+            ? LyricsArt.Text(lyrics, position, _lyricsDots, fade, at, options)
+            : LyricsArt.Card(cover, track ? s.Title : message, track ? s.Artist : "", track ? message : "", at, options);
         await SendChanged(c, new()
         {
-            ["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 },
-            ["backdrop"] = new() { ["value"] = picture ? Fit(c, _media.State.BackdropDim!, FullScreen) : "imgs/black.svg", ["opacity"] = picture ? 1 : 0 },
-            ["canvas"] = new() { ["value"] = pictures[Math.Max(0, row.IndexOf(c))] },
-            ["ring"] = new() { ["value"] = PanelArt.Ring(RingColor(c), DialSize.IsPanel(c.Settings), running ? 1f : 0.4f) },
+            ["base"] = new() { ["opacity"] = panel ? 0 : 1 },
+            ["backdrop"] = new() { ["value"] = LyricsArt.Background(cover, background, at, row.Count, panel), ["opacity"] = 1 },
+            ["canvas"] = new() { ["value"] = canvas },
+            // On a background from the cover the ring takes its color too, unless you chose one of your own.
+            ["ring"] = new() { ["value"] = PanelArt.Ring(Str(c, PanelArt.RingKey) == "app" && background != "none" ? LyricsArt.RingColor(cover) ?? RingColor(c) : RingColor(c), panel, running ? 1f : 0.4f) },
         });
     }
 
@@ -478,7 +563,7 @@ internal sealed partial class Plugin
     private async Task RenderKey(Ctx c)
     {
         var s = _media.State;
-        bool running = SpotifyMedia.IsRunning, track = running && s.HasSession && s.Title.Length > 0;
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0;
         var white = running ? System.Drawing.Color.White : KeyArt.Dim;
         string Cover(ListItem item) => PlaylistCovers.Get(item, () => WithGate(() => RenderAsync(c)), 144) ?? "";
         // What the key shows, as one line of text: only a change is drawn and sent.
@@ -567,10 +652,12 @@ internal sealed partial class Plugin
                 Icon("device", device?.Sub == "Playing here" ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
                 break;
             case LyricsAction:
-                var (previous, current, next, highlight) = LyricsText(c);
                 if (!track) { Icon("lyrics", KeyArt.Dim); break; }
-                sig = $"{previous}\n{current}\n{next}\n{highlight}";
-                draw = () => LyricsArt.Key(previous, current, next, highlight);
+                var (lyrics, line, message) = LyricsState(c);
+                if (lyrics == null) { Picture(s.KeyCover, "lyrics", s.Title, message.Length > 0 ? "No lyrics" : ""); break; }
+                int dots = _lyricsDots;
+                sig = $"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}";
+                draw = () => LyricsArt.Key(lyrics, line, dots, s.KeyCover);
                 break;
         }
         if (c.Sent.GetValueOrDefault("key") == sig) return;

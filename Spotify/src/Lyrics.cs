@@ -1,12 +1,7 @@
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using GameVolume;
 
 namespace StanSpotify;
 
@@ -20,6 +15,13 @@ internal sealed record Lyrics(bool Synced, IReadOnlyList<(TimeSpan At, string Te
         while (lo < hi) { int mid = (lo + hi) / 2; if (Lines[mid].At <= position) lo = mid + 1; else hi = mid; }
         return lo - 1;
     }
+
+    private static readonly TimeSpan Break = TimeSpan.FromSeconds(3);
+
+    /// <summary>How far a break in the singing is (0-1).</summary>
+    public double BreakAt(int line, TimeSpan position) =>
+        line < 0 || line + 1 >= Lines.Count || Lines[line].Text.Length > 0 ? 0
+        : Math.Clamp((position - Lines[line].At) / (Lines[line + 1].At - Lines[line].At), 0, 1);
 
     private static readonly Regex Stamp = new(@"\[(\d+):(\d{1,2}(?:[.:]\d+)?)\]", RegexOptions.Compiled);
 
@@ -35,7 +37,13 @@ internal sealed record Lyrics(bool Synced, IReadOnlyList<(TimeSpan At, string Te
             foreach (Match m in stamps)
                 lines.Add((TimeSpan.FromSeconds(int.Parse(m.Groups[1].Value) * 60 + double.Parse(m.Groups[2].Value.Replace(':', '.'), CultureInfo.InvariantCulture)), text));
         }
-        return lines.Count == 0 ? null : new Lyrics(true, lines.OrderBy(l => l.Item1).ToList());
+        if (lines.Count == 0) return null;
+        lines = lines.OrderBy(l => l.Item1).ToList();
+        // An empty line is a break in the singing: only a real one counts, also the one before the first line.
+        if (lines[0].Item2.Length > 0 && lines[0].Item1 >= Break) lines.Insert(0, (TimeSpan.Zero, ""));
+        for (int i = lines.Count - 1; i >= 0; i--)
+            if (lines[i].Item2.Length == 0 && (i == lines.Count - 1 || lines[i + 1].Item1 - lines[i].Item1 < Break)) lines.RemoveAt(i);
+        return lines.Count == 0 ? null : new Lyrics(true, lines);
     }
 
     public static Lyrics? Plain(string text, TimeSpan duration)
@@ -137,145 +145,4 @@ internal sealed class LyricsFinder
     }
 
     private static Lyrics? Synced(JsonNode? n) => (string?)n?["syncedLyrics"] is { Length: > 0 } s ? Lyrics.Parse(s) : null;
-}
-
-/// <summary>Draws the lyrics for one or more dials next to each other, or for a key.</summary>
-internal static class LyricsArt
-{
-    /// <summary>Volume shown at the bottom while it is turned; null: no volume.</summary>
-    internal sealed record Options(string Align, bool Spread, int? Volume = null, bool Muted = false);
-
-    private const int Scale = 2;
-
-    /// <summary>The picture over <paramref name="dials"/> screens, cut into one data URL per dial.</summary>
-    public static string[] Dials(string previous, string current, string next, bool highlight, int dials, Options o)
-    {
-        using var bmp = Paint(200 * dials, 100, 12, 11, dials > 1 ? new[] { 24, 20, 17 } : new[] { 17, 15, 13 }, dials > 1 ? 15 : 12,
-            previous, current, next, highlight, o);
-        return Enumerable.Range(0, dials).Select(i => Url(bmp, new Rectangle(i * 200 * Scale, 0, 200 * Scale, 100 * Scale))).ToArray();
-    }
-
-    public static string Key(string previous, string current, string next, bool highlight)
-    {
-        using var bmp = Paint(72, 72, 4, 4, new[] { 13, 11, 10 }, 9, previous, current, next, highlight, new Options("center", false), Color.Black);
-        return Url(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
-    }
-
-    private static string Url(Bitmap bmp, Rectangle part)
-    {
-        using var cut = bmp.Clone(part, PixelFormat.Format32bppArgb);
-        using var ms = new MemoryStream();
-        cut.Save(ms, ImageFormat.Png);
-        return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
-    }
-
-    private static Bitmap Paint(int width, int height, int padX, int padY, int[] sizes, int small,
-        string previous, string current, string next, bool highlight, Options o, Color? back = null)
-    {
-        var bmp = new Bitmap(width * Scale, height * Scale, PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bmp);
-        g.Clear(back ?? Color.Transparent);
-        g.ScaleTransform(Scale, Scale);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-
-        var area = new RectangleF(padX, padY, width - 2 * padX, height - 2 * padY);
-        if (o.Volume is { } volume)
-        {
-            Volume(g, area, volume, o.Muted);
-            area.Height -= 36;
-            previous = next = "";
-        }
-        if (current.Length == 0) current = "♪";
-
-        // The largest size at which the line fits: two rows, one more in each smaller size.
-        Font font = null!;
-        List<string> rows = new();
-        int maxRows = 0;
-        for (int i = 0; i < sizes.Length; i++)
-        {
-            font?.Dispose();
-            font = new Font("Segoe UI", sizes[i], highlight ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
-            maxRows = Math.Max(1, Math.Min(i + 2, (int)(area.Height / (sizes[i] * 1.25f))));
-            rows = Wrap(g, current, font, area.Width);
-            if (rows.Count <= maxRows) break;
-        }
-        if (rows.Count > maxRows)
-        {
-            var rest = string.Join(' ', rows.Skip(maxRows - 1));
-            rows = rows.Take(maxRows - 1).Append(Cut(g, rest, font, area.Width)).ToList();
-        }
-        using var sideFont = new Font("Segoe UI", small, GraphicsUnit.Pixel);
-        float row = font.Size * 1.25f, side = small * 1.35f, gap = 2, currentHeight = rows.Count * row;
-        float room = area.Height - currentHeight;
-        bool showNext = next.Length > 0 && room >= side + gap;
-        bool showPrevious = previous.Length > 0 && room >= 2 * (side + gap);
-        float block = currentHeight + (showPrevious ? side + gap : 0) + (showNext ? side + gap : 0);
-        float y = area.Y + (area.Height - block) / 2 + (showPrevious ? side + gap : 0);
-        if (o.Spread && (showPrevious || showNext))
-        {
-            float top = showPrevious ? side + gap : 0, bottom = showNext ? side + gap : 0;
-            y = area.Y + top + (area.Height - top - bottom - currentHeight) / 2;
-        }
-        using var white = new SolidBrush(Color.White);
-        using var grey = new SolidBrush(Color.FromArgb(highlight ? 125 : 255, 255, 255, 255));
-        void Line(string text, Font f, Brush b, float atY)
-        {
-            float w = Width(g, text, f);
-            float x = o.Align == "center" ? area.X + (area.Width - w) / 2 : o.Align == "right" ? area.Right - w : area.X;
-            g.DrawString(text, f, b, x, atY, StringFormat.GenericTypographic);
-        }
-        if (showPrevious) Line(Cut(g, previous, sideFont, area.Width), sideFont, grey, o.Spread ? area.Y : y - side - gap);
-        for (int i = 0; i < rows.Count; i++) Line(rows[i], font, white, y + i * row);
-        if (showNext) Line(Cut(g, next, sideFont, area.Width), sideFont, grey, o.Spread ? area.Bottom - side : y + currentHeight + gap);
-        font.Dispose();
-        return bmp;
-    }
-
-    /// <summary>The volume where the other dials have it: speaker bottom left, percentage bottom right, the bar below.</summary>
-    private static void Volume(Graphics g, RectangleF area, int volume, bool muted)
-    {
-        using var icon = KeyArt.Glyph(muted || volume == 0 ? "volumeOff" : "volumeUp", Color.White, 40);
-        g.DrawImage(icon, area.X, 57, 20, 20);
-        using var font = new Font("Segoe UI", 16, GraphicsUnit.Pixel);
-        var text = muted ? "Mute" : volume + "%";
-        g.DrawString(text, font, Brushes.White, area.Right - Width(g, text, font), 56, StringFormat.GenericTypographic);
-        using var track = new SolidBrush(Color.FromArgb(0x4D, 0x4D, 0x4D));
-        using var fill = new SolidBrush(muted ? Color.FromArgb(0x55, 0x55, 0x55) : Color.White);
-        using (var p = PanelArt.Rounded(new RectangleF(area.X, 81, area.Width, 8), 4)) g.FillPath(track, p);
-        if (volume > 0) using (var p = PanelArt.Rounded(new RectangleF(area.X, 81, Math.Max(8, area.Width * volume / 100f), 8), 4)) g.FillPath(fill, p);
-    }
-
-    internal static float Width(Graphics g, string s, Font f) => g.MeasureString(s, f, int.MaxValue, StringFormat.GenericTypographic).Width;
-
-    internal static string Cut(Graphics g, string s, Font f, float room)
-    {
-        if (Width(g, s, f) <= room) return s;
-        for (int n = s.Length - 1; n > 0; n--)
-            if (Width(g, s[..n].TrimEnd() + "…", f) <= room) return s[..n].TrimEnd() + "…";
-        return "…";
-    }
-
-    internal static List<string> Wrap(Graphics g, string text, Font f, float room)
-    {
-        var rows = new List<string>();
-        var row = "";
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var with = row.Length == 0 ? word : row + " " + word;
-            if (Width(g, with, f) <= room) { row = with; continue; }
-            if (row.Length > 0) rows.Add(row);
-            row = word;
-            while (row.Length > 1 && Width(g, row, f) > room) // one long word, or a language without spaces
-            {
-                int n = row.Length - 1;
-                while (n > 1 && Width(g, row[..n], f) > room) n--;
-                rows.Add(row[..n]);
-                row = row[n..];
-            }
-        }
-        if (row.Length > 0) rows.Add(row);
-        return rows;
-    }
 }

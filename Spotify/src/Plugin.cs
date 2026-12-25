@@ -43,6 +43,11 @@ internal sealed class Ctx
     // Lyrics: the line turned to, until a moment after the last turn.
     public int? ScrollLine;
     public DateTime ScrollUntil;
+    /// <summary>Lyrics glide from one line to the next, and fade in with a new song.</summary>
+    public double GlideFrom;
+    public int GlideTo;
+    public DateTime GlideStart, FadeStart;
+    public string LyricsOf = "";
 
     public string? Layout;
     /// <summary>The dial's place on the touch strip (0–3), for the Look window's previews on your own background.</summary>
@@ -1018,7 +1023,7 @@ internal sealed partial class Plugin
                 await StartBrowse(c, action switch { "showQueue" => "queue", "showSongs" => "songs", "showDevices" => "devices", _ => "playlists" }, PlaylistOf(c, gesture));
                 return;
             case "showLyrics" when c.Action == PlayerAction:
-                if (!_lyricsOn.Remove(c.Id)) _lyricsOn.Add(c.Id);
+                if (!_lyricsOn.Remove(c.Id)) { _lyricsOn.Add(c.Id); c.LyricsOf = ""; }
                 _lyricsShown = _contexts.Values.Any(ShowsLyrics);
                 await RenderAsync(c);
                 return;
@@ -1207,7 +1212,7 @@ internal sealed partial class Plugin
         if (c.Browse) { await RenderBrowse(c); return; }
         if (ShowsLyrics(c)) { await RenderLyrics(c); return; }
         var s = _media.State;
-        bool running = SpotifyMedia.IsRunning;
+        bool running = SpotifyRuns();
         bool showVolume = running && DateTime.UtcNow < c.VolumeUntil;
         bool appVolume = UsesAppVolume(c);
         if (showVolume && appVolume && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
