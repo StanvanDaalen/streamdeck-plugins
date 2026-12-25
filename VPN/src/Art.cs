@@ -158,15 +158,7 @@ internal static class Art
             }
         }
         Save("action", 20, (g, s) => Shield(g, s, Color.White));
-        Save("category", 28, (g, s) => Shield(g, s, Color.White));
-        Save("plugin", 256, (g, s) =>
-        {
-            using var tile = Rounded(new RectangleF(0, 0, s, s), s * .2f);
-            using var fill = new LinearGradientBrush(new PointF(0, -1), new PointF(0, s), Color.FromArgb(30, 96, 70), Color.FromArgb(16, 16, 20));
-            g.FillPath(fill, tile);
-            g.TranslateTransform(s * .16f, s * .16f);
-            Shield(g, s * .68f, Color.White);
-        });
+        // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
         Save("key", 72, (g, s) => { g.Clear(Color.Black); g.TranslateTransform(s * .2f, s * .2f); Shield(g, s * .6f, Grey); });
     }
 }
