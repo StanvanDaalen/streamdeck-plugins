@@ -3,6 +3,9 @@ namespace VpnControl;
 /// <summary>Files in %APPDATA%\StanVpn: the country used last, the list of countries, flags and the log.</summary>
 internal static class Store
 {
+    /// <summary>A test beside the installed plugin, in its own folder (STAN_VPN_DIR).</summary>
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("STAN_VPN_DIR") is { Length: > 0 };
+    public static readonly int? TestPort = Testing && int.TryParse(Environment.GetEnvironmentVariable("STAN_VPN_PORT"), out var port) ? port : null;
     public static readonly string Dir = Environment.GetEnvironmentVariable("STAN_VPN_DIR") is { Length: > 0 } test ? test
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanVpn");
     private static readonly object Lock = new();
@@ -23,6 +26,13 @@ internal static class Store
             _last = value;
             try { Directory.CreateDirectory(Dir); File.WriteAllText(LastFile, value); } catch (Exception e) { Log("last: " + e.Message); }
         }
+    }
+
+    /// <summary>The country the VPN should be on in, also after a restart; "" when it is off.</summary>
+    public static string On
+    {
+        get { try { return File.ReadAllText(Path.Combine(Dir, "on.txt")).Trim(); } catch { return ""; } }
+        set { try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "on.txt"), value); } catch (Exception e) { Log("on: " + e.Message); } }
     }
 
     public static void Log(string msg)

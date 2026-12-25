@@ -42,13 +42,17 @@ internal sealed class Plugin(int port, string uuid, string register)
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
     private readonly Dictionary<string, Ctx> _all = new();
-    private string? _pi, _busy, _error, _errorAt, _host;
-    private DateTime _errorUntil;
+    private string? _pi, _busy, _error, _errorAt;
+    private DateTime _errorUntil, _resumeAt;
 
     public async Task RunAsync()
     {
-        Chrome.Sync();
-        Chrome.Changed += () => _ = WithGate(async () => { if (Chrome.State is { On: true } s && s.Country.Length == 2) Store.Last = s.Country; await RenderAll(); await SendPi(); });
+        if (!Store.Testing) Chrome.Sync();
+        Login.Load();
+        Login.Changed += () => _ = WithGate(async () => { await RenderAll(); await SendPi(); });
+        Chrome.Changed += () => _ = WithGate(async () => { await Resume(); await RenderAll(); await SendPi(); });
+        Chrome.SwitchedOff += () => _ = WithGate(async () => { (Relay.Server, Store.On) = (null, ""); await RenderAll(); });
+        _ = Relay.Serve();
         Nord.FlagLoaded += () => _ = WithGate(RenderAll);
         _ = Chrome.Serve();
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
@@ -144,8 +148,17 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "propertyInspectorDidAppear": _pi = id; await SendPi(); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
             case "sendToPlugin":
-                if ((string?)payload?["cmd"] == "folder") { Chrome.Sync(); Process.Start("explorer.exe", $"\"{Chrome.Folder}\""); }
-                else await SendPi();
+                switch (payload is null ? null : (string?)payload["cmd"])
+                {
+                    case "folder": Chrome.Sync(); Process.Start("explorer.exe", $"\"{Chrome.Folder}\""); break;
+                    case "login": Login.Start(); break;
+                    case "use" when payload is not null && (string?)payload["text"] is { Length: > 0 } text: _ = Task.Run(() => Login.Use(text)); break;
+                    case "logout":
+                        Login.Forget();
+                        if (Chrome.State is { On: true } && _busy == null) { _busy = "off"; _ = Task.Run(() => Work("", true)); }
+                        break;
+                    default: await SendPi(); break;
+                }
                 break;
         }
     }
@@ -169,6 +182,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         var code = CountryOf(c);
         bool here = Chrome.State is { On: true } s && s.Country == code;
         bool off = what == "off" || what == "toggle" && here;
+        if (!off && !Login.Ready) { if (!Login.Waiting) Login.Start(); await RenderAll(); return; }
         if (off && Chrome.State is not { On: true }) return;
         _busy = off ? "off" : code;
         _error = null;
@@ -181,14 +195,30 @@ internal sealed class Plugin(int port, string uuid, string register)
         string? error;
         try
         {
-            if (off) error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+            if (off)
+            {
+                error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+                (Relay.Server, Store.On) = (null, "");
+            }
             else if (!await Chrome.Ready()) error = "No extension";
+            else if (Chrome.Old) error = "Reload extension";
             else
             {
-                var host = await Nord.Server(Nord.Find(code), _host);
-                error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "connect", ["host"] = host, ["country"] = code });
-                if (error == null) _host = host;
-                Store.Log($"{code} {host}: {error ?? "connected"}");
+                var before = Relay.Server;
+                error = null;
+                // A server can be full or down: up to three.
+                for (int i = 0; i < 3; i++)
+                {
+                    var host = await Nord.Server(Nord.Find(code), Relay.Server ?? before);
+                    Relay.Server = host;
+                    error = await Relay.Check();
+                    Store.Log($"{code} {host}: {error ?? "works"}");
+                    if (error is null or "Login refused") break;
+                }
+                error ??= await Chrome.Tell(() => new JsonObject { ["cmd"] = "on", ["country"] = code });
+                // Never leaves Chrome behind a server that does not work.
+                if (error == null) Store.On = code;
+                else Relay.Server = before;
             }
         }
         catch (InvalidOperationException e) { error = e.Message; }
@@ -202,6 +232,21 @@ internal sealed class Plugin(int port, string uuid, string register)
         });
     }
 
+    /// <summary>Chrome opened, or this plugin started: on again when it was on.</summary>
+    private Task Resume()
+    {
+        if (_busy != null || Relay.Server != null || Chrome.State is not { Version.Length: > 0 } || DateTime.UtcNow < _resumeAt) return Task.CompletedTask;
+        if (Store.On is { Length: 2 } code && Login.Ready)
+        {
+            _resumeAt = DateTime.UtcNow.AddSeconds(30);
+            _busy = code;
+            _error = null;
+            _ = Task.Run(() => Work(code, false));
+        }
+        else if (Chrome.State.On) _ = Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+        return Task.CompletedTask;
+    }
+
     // ---------- drawing ----------
 
     private async Task RenderAll() { foreach (var c in _all.Values.ToList()) await Render(c); }
@@ -212,7 +257,8 @@ internal sealed class Plugin(int port, string uuid, string register)
         bool on = s is { On: true } && s.Country == code;
         if (_busy != null && (_busy == code || _busy == "off" && on)) return (Look.Busy, _busy == "off" ? "Disconnecting" : "Connecting");
         if (_error != null && _errorAt == code && DateTime.UtcNow < _errorUntil) return (Look.Error, _error);
-        return on ? (Look.On, "Connected") : (Look.Off, s == null ? "Chrome closed" : !s.Login ? "Log in first" : s.On ? "Click to switch" : "Off");
+        if (!Login.Ready) return Login.Waiting ? (Look.Busy, "Copy the token") : (Look.Off, "Click to log in");
+        return on ? (Look.On, "Connected") : (Look.Off, s == null ? "Chrome closed" : s.Version.Length == 0 ? "Reload extension" : s.Blocked ? "NordVPN is on" : s.On ? "Click to switch" : "Off");
     }
 
     private async Task Render(Ctx c)
@@ -225,7 +271,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             var list = ListFor(c);
             image = Art.Dial(list, Math.Max(0, list.FindIndex(x => x.Code == code)), ref c.First, look, text);
         }
-        else image = Art.Key(Nord.Find(code), look, look == Look.Error ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
+        else image = Art.Key(Nord.Find(code), look, look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
         if (image == c.Sent) return;
         c.Sent = image;
         await SendAsync(c.Dial
@@ -244,7 +290,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             {
                 ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
                 ["usual"] = new JsonArray(Usual.Select(x => (JsonNode)x).ToArray()),
-                ["connected"] = s != null, ["login"] = s?.Login ?? false, ["blocked"] = s?.Blocked ?? false,
+                ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
             },
         });
     }

@@ -80,6 +80,7 @@
   /* Few settings: plain headings, nothing folds. */
   h2 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   h2.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .ok { color: #3dc27a; }
   .own { margin: 4px 0; background: #353535; border-radius: 3px; }
   .own div { display: flex; align-items: center; gap: 6px; padding: 3px 6px; } .own div + div { border-top: 1px solid #2d2d2d; }
   .own span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,9 +99,18 @@
   <div class="row"><label for="hold">Hold</label><select id="hold"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
   <div class="key"><h2>Look</h2>
   <div class="row"><span class="lbl">Name</span><div class="seg" id="showName"><button value="off">Off</button><button value="on">On</button></div></div></div>
-  <h2>NordVPN login<span class="sumState" id="state"></span></h2>
-  <p class="warn hide" id="blocked">Another extension controls Chrome's connection. Turn off the NordVPN extension in chrome://extensions.</p>
-  <ol class="steps"><li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder below.</li><li>Turn off the NordVPN extension, if you have it.</li><li>Click the <b>Stream Deck VPN</b> icon in Chrome and fill in your NordVPN service credentials.</li></ol>
+  <h2>NordVPN login<span class="info" tabindex="0">i<span class="tip">The token is used once, to ask NordVPN for the login of the connection, and then forgotten. That login stays on this PC, encrypted for your Windows account. While you log in, the plugin looks whether you copied a token; at no other time.</span></span></h2>
+  <div class="row hide" id="in"><span class="fixed ok">Logged in</span><button id="logout">Log out</button></div>
+  <div class="hide" id="out">
+    <button id="login">Log in</button>
+    <ol class="steps"><li>Click <b>Log in</b>: your Nord Account opens.</li><li>Choose <b>Get access token</b> (or <b>Set up NordVPN manually</b>, then <b>Access token</b>) and generate a new one.</li><li>Copy it. The rest goes by itself.</li></ol>
+    <div class="row"><input type="text" id="token" placeholder="Or paste the token here" spellcheck="false" autocomplete="off"></div>
+  </div>
+  <p class="muted" id="loginText"></p>
+  <h2>Chrome extension<span class="sumState" id="state"></span></h2>
+  <p class="warn hide" id="blocked">The NordVPN extension is connected and goes first. Disconnect in it; it can stay installed.</p>
+  <p class="warn hide" id="old">Click <b>Reload</b> on Stream Deck VPN in chrome://extensions, once. Later updates go by themselves.</p>
+  <ol class="steps" id="steps"><li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder below.</li></ol>
   <button id="folder">Open the folder</button>
 <script>
 const $ = id => document.getElementById(id);
@@ -157,12 +167,24 @@ function render() {
     el('button', { textContent: '↑', title: 'Move up', disabled: i === 0, onclick: () => { const x = [...mine]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; set('countries', x); } }),
     el('button', { textContent: '↓', title: 'Move down', disabled: i === mine.length - 1, onclick: () => { const x = [...mine]; [x[i + 1], x[i]] = [x[i], x[i + 1]]; set('countries', x); } }),
     el('button', { textContent: '✕', title: 'Remove', disabled: mine.length === 1, onclick: () => set('countries', mine.filter(x => x !== code)) }))));
-  $('state').textContent = !state.connected ? '\u00a0· extension not connected' : !state.login ? '\u00a0· not logged in' : '\u00a0· ready';
-  $('state').classList.toggle('ok', !!(state.connected && state.login));
+  $('in').classList.toggle('hide', !state.login);
+  $('out').classList.toggle('hide', !!state.login);
+  $('login').textContent = state.waiting ? 'Open the page again' : 'Log in';
+  $('loginText').textContent = state.text || '';
+  $('state').textContent = !state.connected ? '\u00a0· not connected' : state.old ? '\u00a0· reload it' : '\u00a0· connected';
+  $('state').classList.toggle('ok', !!(state.connected && !state.old));
+  $('steps').classList.toggle('hide', !!state.connected);
+  $('folder').classList.toggle('hide', !!state.connected);
+  $('old').classList.toggle('hide', !state.old);
   $('blocked').classList.toggle('hide', !state.blocked);
 }
 for (const k of ['click', 'hold']) $(k).onchange = e => { e.target.blur(); set(k, e.target.value); };
 $('showName').onclick = e => e.target.value && set('showName', e.target.value);
+$('login').onclick = () => send({ cmd: 'login' });
+$('logout').onclick = () => send({ cmd: 'logout' });
+const use = () => { const text = $('token').value.trim(); if (text) { $('token').value = ''; send({ cmd: 'use', text }); } };
+$('token').onpaste = () => setTimeout(use);
+$('token').onkeydown = e => { if (e.key === 'Enter') use(); };
 $('folder').onclick = () => send({ cmd: 'folder' });
 document.addEventListener('click', e => {
   const icon = e.target.closest('.info');

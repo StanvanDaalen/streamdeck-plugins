@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **VPN Control**: logging in is much easier: press the key, copy an access token in your Nord Account, done. It also works next to the official NordVPN extension, which can stay installed. The login is no longer kept in Chrome, the extension no longer needs access to all sites, and the VPN comes back on after a restart. Click **Reload** on Stream Deck VPN in `chrome://extensions` once; later updates go by themselves.
 
 ### Fixed
 
