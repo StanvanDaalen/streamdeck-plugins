@@ -257,7 +257,7 @@ Settings are stored in `%APPDATA%\StanHue`.
 
 NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your own network keep their normal connection.
 
-- **VPN Dial**: turn through your own list of countries, all flags in one row from left to right, click to connect or disconnect, hold for VPN off. In the settings you add countries (search in all that NordVPN has), remove them and put them in your order.
+- **VPN Dial**: turn through your own list of countries, all flags in one row from left to right (the one that is on is underlined in green), click to connect or disconnect, hold for VPN off. In the settings, **Countries → Edit**, you put that list together: add countries (search in all that NordVPN has), remove them and drag them into your order. **Look** has the same choices as the other dials: Style (Player or Picture), Color ring and Size (Panel or Full).
 - **VPN Key**: one country, or the last one used. The flag is bright with a green ring while connected. Hold connects to another server in the same country.
 
 Setting up, once:

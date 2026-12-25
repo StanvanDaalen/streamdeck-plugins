@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using GameVolume;
 
 namespace VpnControl;
 
@@ -26,7 +27,7 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public bool Dial;
     public JsonObject Settings = new();
-    public string? Sent;
+    public string? Sent, Layout;
     /// <summary>The dial: the country it stands on, and until when; then back to the one in use.</summary>
     public string? At;
     public DateTime AtUntil;
@@ -49,6 +50,8 @@ internal sealed class Plugin(int port, string uuid, string register)
     {
         if (!Store.Testing) Chrome.Sync();
         Login.Load();
+        PanelArt.Log = Store.Log;
+        DialSize.Logger = Store.Log;
         Login.Changed += () => _ = WithGate(async () => { await RenderAll(); await SendPi(); });
         Chrome.Changed += () => _ = WithGate(async () => { await Resume(); await RenderAll(); await SendPi(); });
         Chrome.SwitchedOff += () => _ = WithGate(async () => { (Relay.Server, Store.On) = (null, ""); await RenderAll(); });
@@ -100,7 +103,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
 
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "toggle", "hold" => c.Dial ? "off" : "new", "showName" => "on", _ => "" };
+        : key switch { "click" => "toggle", "hold" => c.Dial ? "off" : "new", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
 
     private static List<Country> ListFor(Ctx c)
     {
@@ -124,6 +127,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (ev == "willAppear")
         {
             var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            if (added.Dial && DialSize.EnsureId(added.Settings)) await SaveSettings(added);
             await Render(added);
             return;
         }
@@ -131,7 +135,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         switch (ev)
         {
             case "willDisappear": c.Hold?.Cancel(); _all.Remove(id); break;
-            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(); await Render(c); break;
+            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(); if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveSettings(c); c.Sent = null; await Render(c); await SendPi(); break;
             case "dialRotate":
                 var list = ListFor(c);
                 int at = Math.Max(0, list.FindIndex(x => x.Code == CountryOf(c)));
@@ -162,6 +166,8 @@ internal sealed class Plugin(int port, string uuid, string register)
                 break;
         }
     }
+
+    private Task SaveSettings(Ctx c) => SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
 
     private void Press(Ctx c)
     {
@@ -251,14 +257,15 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task RenderAll() { foreach (var c in _all.Values.ToList()) await Render(c); }
 
+    /// <summary>The text only when there is something to know or do; on, off and busy show in the ring and the flag.</summary>
     private (Look Look, string Text) StateOf(string code)
     {
         var s = Chrome.State;
         bool on = s is { On: true } && s.Country == code;
-        if (_busy != null && (_busy == code || _busy == "off" && on)) return (Look.Busy, _busy == "off" ? "Disconnecting" : "Connecting");
+        if (_busy != null && (_busy == code || _busy == "off" && on)) return (Look.Busy, "");
         if (_error != null && _errorAt == code && DateTime.UtcNow < _errorUntil) return (Look.Error, _error);
         if (!Login.Ready) return Login.Waiting ? (Look.Busy, "Copy the token") : (Look.Off, "Click to log in");
-        return on ? (Look.On, "Connected") : (Look.Off, s == null ? "Chrome closed" : s.Version.Length == 0 ? "Reload extension" : s.Blocked ? "NordVPN is on" : s.On ? "Click to switch" : "Off");
+        return on ? (Look.On, "") : (Look.Off, s == null ? "Chrome closed" : s.Version.Length == 0 ? "Reload extension" : s.Blocked ? "NordVPN is on" : "");
     }
 
     private async Task Render(Ctx c)
@@ -269,14 +276,32 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (c.Dial)
         {
             var list = ListFor(c);
-            image = Art.Dial(list, Math.Max(0, list.FindIndex(x => x.Code == code)), ref c.First, look, text);
+            bool picture = Str(c, "look") == "picture", panel = DialSize.IsPanel(c.Settings);
+            int index = Math.Max(0, list.FindIndex(x => x.Code == code));
+            var on = Chrome.State is { On: true } s ? s.Country : null;
+            // Drawn only when something changed: this comes by every second.
+            var now = string.Join('|', code, text, look, on, picture, panel, Str(c, PanelArt.RingKey), string.Join(',', list.Select(x => x.Code + x.Name + (Nord.Flag(x.Code) != null))));
+            if (now == c.Sent) return;
+            c.Sent = now;
+            image = Art.Dial(list, index, ref c.First, look, on, picture, panel, text.Length == 0 ? Nord.Find(code).Name : "");
+            // Stream Deck remembers the manifest until it restarts: an update still gets its own layout.
+            var layout = picture ? "layouts/vpn-picture.json" : "layouts/vpn-flag.json";
+            if (c.Layout != layout) await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = c.Layout = layout } });
+            await SendAsync(new JsonObject
+            {
+                ["event"] = "setFeedback", ["context"] = c.Id,
+                ["payload"] = new JsonObject
+                {
+                    ["canvas"] = image, ["title"] = text.Length == 0 ? "" : Nord.Find(code).Name, ["status"] = text,
+                    ["ring"] = PanelArt.Ring(PanelArt.RingColor(Str(c, PanelArt.RingKey), Art.Ring(look)), panel, look == Look.Off ? .5f : 1f),
+                },
+            });
+            return;
         }
-        else image = Art.Key(Nord.Find(code), look, look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
+        image = Art.Key(Nord.Find(code), look, look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
         if (image == c.Sent) return;
         c.Sent = image;
-        await SendAsync(c.Dial
-            ? new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = new JsonObject { ["canvas"] = new JsonObject { ["value"] = image } } }
-            : new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
     }
 
     private async Task SendPi()
@@ -290,7 +315,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             {
                 ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
                 ["usual"] = new JsonArray(Usual.Select(x => (JsonNode)x).ToArray()),
-                ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
+                ["last"] = Store.Last, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
             },
         });
     }

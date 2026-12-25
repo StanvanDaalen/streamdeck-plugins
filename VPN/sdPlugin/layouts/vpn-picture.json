@@ -1,0 +1,9 @@
+{
+  "id": "vpn-picture",
+  "items": [
+    { "key": "canvas", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0 },
+    { "key": "title", "type": "text", "rect": [12, 12, 176, 20], "font": { "size": 16, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "value": "", "zOrder": 11 },
+    { "key": "status", "type": "text", "rect": [12, 32, 176, 20], "font": { "size": 16, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.75, "value": "", "zOrder": 12 },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
+  ]
+}

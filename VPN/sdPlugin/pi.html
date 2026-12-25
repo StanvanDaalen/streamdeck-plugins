@@ -12,6 +12,7 @@
   button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
   .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .row.top { align-items: flex-start; } .row.top > .lbl { padding-top: 4px; }  /* a list can open below: the label stays at the top */
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
@@ -82,21 +83,30 @@
   h2.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   .ok { color: #3dc27a; }
   .own { margin: 4px 0; background: #353535; border-radius: 3px; }
-  .own div { display: flex; align-items: center; gap: 6px; padding: 3px 6px; } .own div + div { border-top: 1px solid #2d2d2d; }
+  .own div { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 8px; cursor: grab; user-select: none; touch-action: none; } .own div + div { border-top: 1px solid #2d2d2d; }
+  .own div:hover { background: #3d3d3d; } .own div:focus { outline: 1px solid #7a7a7a; outline-offset: -1px; } .own div.drag { background: #4a4a4a; cursor: grabbing; }
+  .own i { flex: none; width: 10px; height: 6px; border-top: 1px solid #8a8a8a; border-bottom: 1px solid #8a8a8a; }
+  .own img, .pickitem img, .pickbtn img { flex: none; width: 21px; height: 14px; object-fit: cover; border-radius: 2px; } .pickitem img, .pickbtn img { vertical-align: -2px; margin-right: 8px; }
   .own span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .own button { padding: 0 6px; margin: 0; } .own button:disabled { opacity: .3; cursor: default; }
 </style>
 </head>
 <body>
-  <h2 class="first">General<span class="info" tabindex="0">i<span class="tip">Only Chrome goes through the VPN. Games, other apps and this PC's own network keep their normal connection.</span></span></h2>
-  <div class="row key"><label for="country">Country</label><div class="picker" id="country"></div></div>
-  <div class="dial"><div class="row"><span class="lbl">Countries</span><span class="fixed" id="count"></span></div>
-    <div class="own" id="own"></div>
-    <div class="row"><span class="lbl">Add</span><div class="picker" id="add"></div></div></div>
+  <div class="dial"><h2 class="first">Countries<span class="info" tabindex="0">i<span class="tip">The flags at the bottom of the dial, from left to right. Drag a country to another place, or select it and press the arrow keys. Up to 12 are in view at once.</span></span></h2>
+    <div class="row"><span class="lbl">On the dial</span><span class="fixed" id="count"></span><button id="edit">Edit</button></div>
+    <div id="editor" class="hide"><div class="own" id="own"></div>
+    <div class="row top"><div class="picker" id="add"></div><button id="usual" style="margin-left: 6px; padding: 3px 10px">Reset list</button></div></div></div>
+  <div class="key"><h2 class="first">General</h2></div>
+  <div class="row key"><span class="lbl">Connect to</span><div class="seg" id="which"><button value="last">Last used</button><button value="one">One country</button></div></div>
+  <div class="row top key" id="oneRow"><span class="lbl">Country</span><div class="picker" id="country"></div></div>
   <h2>Controls</h2>
   <div class="row dial"><span class="lbl">Turn</span><span class="fixed">Choose a country</span></div>
   <div class="row"><label for="click">Click</label><select id="click"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="hold">Hold</label><select id="hold"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
+  <div class="dial"><h2>Look<span class="info" tabindex="0">i<span class="tip"><div><span>Style</span><span>Player: the flag at the left, like a cover. Picture: the flag large behind the name</span></div><div><span>Color ring</span><span>A line on the edge of the dial: green while connected, white while off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></h2>
+  <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="player">Player</button><button value="picture">Picture</button></div></div>
+  <div class="row"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">State color</button><button value="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Size</span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div></div>
   <div class="key"><h2>Look</h2>
   <div class="row"><span class="lbl">Name</span><div class="seg" id="showName"><button value="off">Off</button><button value="on">On</button></div></div></div>
   <h2>NordVPN login<span class="info" tabindex="0">i<span class="tip">The token is used once, to ask NordVPN for the login of the connection, and then forgotten. That login stays on this PC, encrypted for your Windows account. While you log in, the plugin looks whether you copied a token; at no other time.</span></span></h2>
@@ -107,7 +117,7 @@
     <div class="row"><input type="text" id="token" placeholder="Or paste the token here" spellcheck="false" autocomplete="off"></div>
   </div>
   <p class="muted" id="loginText"></p>
-  <h2>Chrome extension<span class="sumState" id="state"></span></h2>
+  <h2>Chrome extension<span class="info up" tabindex="0">i<span class="tip">Only Chrome goes through the VPN. Games, other apps and this PC's own network keep their normal connection.</span></span><span class="sumState" id="state"></span></h2>
   <p class="warn hide" id="blocked">The NordVPN extension is connected and goes first. Disconnect in it; it can stay installed.</p>
   <p class="warn hide" id="old">Click <b>Reload</b> on Stream Deck VPN in chrome://extensions, once. Later updates go by themselves.</p>
   <ol class="steps" id="steps"><li>Open <b>chrome://extensions</b> and turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder below.</li></ol>
@@ -115,7 +125,7 @@
 <script>
 const $ = id => document.getElementById(id);
 let ws, context, action, settings = {}, state = { countries: [], usual: [] }, dial = false;
-const defaults = () => ({ country: '', click: 'toggle', hold: dial ? 'off' : 'new', showName: 'on' }); // keep in step with Program.cs
+const defaults = () => ({ country: '', click: 'toggle', hold: dial ? 'off' : 'new', showName: 'on', look: 'player', ring: 'app' }); // keep in step with Program.cs
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo);
   context = uuid; action = a.action; settings = a.payload.settings || {}; dial = action.endsWith('.dial');
@@ -135,38 +145,80 @@ function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
 const send = payload => ws.send(JSON.stringify({ event: 'sendToPlugin', action, context, payload }));
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const flag = code => el('img', { src: `https://flagcdn.com/w40/${code.toLowerCase()}.png`, alt: '', draggable: false, loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' });
 // A list inside the panel with a search field: Stream Deck draws a long native drop-down empty.
-function picker(box, pick) {
+function picker(box, pick, stay) {
   const button = el('button', { className: 'pickbtn', type: 'button' }), search = el('input', { placeholder: 'Search countries' }), items = el('div', { className: 'pickitems' });
   const list = el('div', { className: 'picklist hide' }, search, items);
   let options = [];
   const draw = () => {
     const q = search.value.trim().toLowerCase(), found = options.filter(o => o[1].toLowerCase().includes(q));
-    items.replaceChildren(...found.map(([v, t]) => el('div', { className: 'pickitem', textContent: t, onclick: () => { list.classList.add('hide'); pick(v); } })));
+    items.replaceChildren(...found.map(([v, t]) => el('div', { className: 'pickitem', onclick: () => { if (!stay) list.classList.add('hide'); pick(v); if (stay) { search.value = ''; draw(); search.focus(); } } }, flag(v), t)));
     if (!found.length) items.append(el('div', { className: 'muted', textContent: state.countries.length ? 'No country found' : 'Loading the countries…' }));
   };
   button.onclick = () => { list.classList.toggle('hide'); if (!list.classList.contains('hide')) { search.value = ''; draw(); search.focus(); } };
   search.oninput = draw;
   search.onkeydown = e => { if (e.key === 'Escape') list.classList.add('hide'); if (e.key === 'Enter') items.querySelector('.pickitem')?.click(); };
   box.append(button, list);
-  return (text, all) => { button.textContent = text; const news = JSON.stringify(all) !== JSON.stringify(options); options = all; if (news && !list.classList.contains('hide')) draw(); };
+  return (text, all, code) => { button.replaceChildren(...(code ? [flag(code)] : []), text); const news = JSON.stringify(all) !== JSON.stringify(options); options = all; if (news && !list.classList.contains('hide')) draw(); };
 }
-const showCountry = picker($('country'), v => set('country', v)), showAdd = picker($('add'), v => set('countries', [...own(), v]));
+const showCountry = picker($('country'), v => { settings.one = v; set('country', v); }), showAdd = picker($('add'), v => set('countries', [...own(), v]), true);
 const own = () => settings.countries?.length ? settings.countries : state.usual;
+// Drag a row up or down: the others move aside at once, and it is saved when you let go.
+let drag = null;
+function grab(row, e) {
+  if (e.button || e.target.closest('button')) return;
+  drag = row; row.classList.add('drag');
+  // On the window, not on the row: a row that changes places loses the pointer.
+  const go = m => {
+    // Past the middle of a neighbour: change places with it.
+    const rows = [...$('own').children], at = rows.indexOf(row), middle = r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; };
+    let to = at;
+    while (to > 0 && m.clientY < middle(rows[to - 1])) to--;
+    while (to < rows.length - 1 && m.clientY > middle(rows[to + 1])) to++;
+    if (to < at) $('own').insertBefore(row, rows[to]); else if (to > at) $('own').insertBefore(row, rows[to].nextSibling);
+  };
+  const end = () => {
+    removeEventListener('pointermove', go); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    row.classList.remove('drag'); drag = null;
+    const now = [...$('own').children].map(r => r.dataset.code);
+    if (now.join() !== own().join()) set('countries', now); else render();
+  };
+  addEventListener('pointermove', go); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+function move(code, by) {
+  const x = [...own()], i = x.indexOf(code), to = i + by;
+  if (to < 0 || to >= x.length) return;
+  x.splice(to, 0, ...x.splice(i, 1)); set('countries', x);
+  $('own').children[to].focus();
+}
 const nameOf = code => state.countries.find(c => c.code === code)?.name || code;
 function render() {
   const s = { ...defaults(), ...settings };
   const all = state.countries.map(c => [c.code, c.name]);
-  showCountry(s.country ? nameOf(s.country) : 'Last used', [['', 'Last used'], ...all]);
+  for (const b of $('which').children) b.classList.toggle('on', b.value === (s.country ? 'one' : 'last'));
+  if (!dial) $('oneRow').classList.toggle('hide', !s.country);
+  if (s.country) showCountry(nameOf(s.country), all, s.country);
   $('click').value = s.click; $('hold').value = s.hold;
-  for (const b of $('showName').children) b.classList.toggle('on', b.value === s.showName);
+  for (const k of ['showName', 'look', 'ring']) for (const b of $(k).children) b.classList.toggle('on', b.value === s[k]);
+  for (const b of $('size').children) b.classList.toggle('on', b.value === (state.dialSize || 'panel'));
   const mine = own();
-  $('count').textContent = mine.length + ' on this dial';
-  showAdd('Choose a country…', all.filter(c => !mine.includes(c[0])));
-  $('own').replaceChildren(...mine.map((code, i) => el('div', {}, el('span', { textContent: nameOf(code) }),
-    el('button', { textContent: '↑', title: 'Move up', disabled: i === 0, onclick: () => { const x = [...mine]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; set('countries', x); } }),
-    el('button', { textContent: '↓', title: 'Move down', disabled: i === mine.length - 1, onclick: () => { const x = [...mine]; [x[i + 1], x[i]] = [x[i], x[i + 1]]; set('countries', x); } }),
-    el('button', { textContent: '✕', title: 'Remove', disabled: mine.length === 1, onclick: () => set('countries', mine.filter(x => x !== code)) }))));
+  $('count').textContent = mine.length === 1 ? '1 country' : mine.length + ' countries';
+  showAdd('Add a country…', all.filter(c => !mine.includes(c[0])));
+  $('usual').classList.toggle('hide', mine.join() === state.usual.join());
+  // Not while you drag, and not for every message of the plugin: the row you selected would lose its focus.
+  const drawn = JSON.stringify(mine.map(code => [code, nameOf(code)]));
+  if (!drag && drawn !== $('own').dataset.drawn) {
+    $('own').dataset.drawn = drawn;
+    $('own').replaceChildren(...mine.map(code => {
+      const row = el('div', { tabIndex: 0, title: 'Drag to move' }, el('i'), flag(code), el('span', { textContent: nameOf(code) }),
+        el('button', { textContent: '✕', title: 'Remove', disabled: mine.length === 1, onclick: () => set('countries', own().filter(x => x !== code)) }));
+      row.dataset.code = code;
+      row.onpointerdown = e => grab(row, e);
+      row.onkeydown = e => { const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (by) { e.preventDefault(); move(code, by); } };
+      return row;
+    }));
+  }
   $('in').classList.toggle('hide', !state.login);
   $('out').classList.toggle('hide', !!state.login);
   $('login').textContent = state.waiting ? 'Open the page again' : 'Log in';
@@ -179,12 +231,17 @@ function render() {
   $('blocked').classList.toggle('hide', !state.blocked);
 }
 for (const k of ['click', 'hold']) $(k).onchange = e => { e.target.blur(); set(k, e.target.value); };
-$('showName').onclick = e => e.target.value && set('showName', e.target.value);
+// Back to the country you had here before, or else the last one used.
+$('which').onclick = e => { if (e.target.value) set('country', e.target.value === 'last' ? '' : settings.country || settings.one || state.last || state.usual[0]); };
+for (const k of ['showName', 'look', 'ring']) $(k).onclick = e => { if (e.target.value) set(k, e.target.value); };
+$('size').onclick = e => { if (e.target.value) { state.dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', e.target.value); } };
+$('edit').onclick = () => { $('edit').textContent = $('editor').classList.toggle('hide') ? 'Edit' : 'Done'; };
 $('login').onclick = () => send({ cmd: 'login' });
 $('logout').onclick = () => send({ cmd: 'logout' });
 const use = () => { const text = $('token').value.trim(); if (text) { $('token').value = ''; send({ cmd: 'use', text }); } };
 $('token').onpaste = () => setTimeout(use);
 $('token').onkeydown = e => { if (e.key === 'Enter') use(); };
+$('usual').onclick = () => set('countries', [...state.usual]);
 $('folder').onclick = () => send({ cmd: 'folder' });
 document.addEventListener('click', e => {
   const icon = e.target.closest('.info');

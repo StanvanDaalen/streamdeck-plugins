@@ -10,6 +10,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 - **VPN Control**: logging in is much easier: press the key, copy an access token in your Nord Account, done. It also works next to the official NordVPN extension, which can stay installed. The login is no longer kept in Chrome, the extension no longer needs access to all sites, and the VPN comes back on after a restart. Click **Reload** on Stream Deck VPN in `chrome://extensions` once; later updates go by themselves.
+- **VPN Control**: the dial now looks like the other dials: a panel on your touch strip background with the flag beside the name (or large behind it: **Picture**), a color ring (green while connected, white while off), and your flags at the bottom, the one that is on underlined in green. **Style**, **Color ring** and **Size** are in the settings. The list of countries opens with **Edit**; you drag them into your order.
+- **VPN Control**: on the key you choose between **Last used** and **One country**, and only then pick the country.
 - **VPN Control**: its logo is now white with the small S, like the other plugins.
 - **Chrome extensions** (Now Playing, VPN, Video Snap): new white icons in the style of the plugin logos, with the small S on the extensions page and without it on the toolbar.
 
