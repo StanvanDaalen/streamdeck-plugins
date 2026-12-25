@@ -55,10 +55,12 @@ internal sealed class Plugin(int port, string uuid, string register)
         DialSize.Logger = Store.Log;
         Login.Changed += () => _ = WithGate(async () => { await RenderAll(); await SendPi(); });
         Chrome.Changed += () => _ = WithGate(async () => { await Resume(); await RenderAll(); await SendPi(); });
-        Chrome.SwitchedOff += () => _ = WithGate(async () => { (Relay.Server, Store.On) = (null, ""); await RenderAll(); });
+        Chrome.SwitchedOff += () => _ = WithGate(async () => { (Relay.Server, Store.On, Store.Pause) = (null, "", null); await RenderAll(); });
+        Chrome.Asked += (ask, answer) => _ = Task.Run(() => FromMenu(ask, answer));
         _ = Relay.Serve();
         Nord.FlagLoaded += () => _ = WithGate(RenderAll);
         _ = Chrome.Serve();
+        _ = StanVpnLink.VpnLink.Serve(Answer, Store.Log);
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = Nord.LoadCountries().ContinueWith(_ => WithGate(async () => { await RenderAll(); await SendPi(); }));
@@ -160,6 +162,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                     case "use" when payload is not null && (string?)payload["text"] is { Length: > 0 } text: _ = Task.Run(() => Login.Use(text)); break;
                     case "logout":
                         Login.Forget();
+                        Store.Pause = null;
                         if (Chrome.State is { On: true } && _busy == null) { _busy = "off"; _ = Task.Run(() => Work("", true)); }
                         break;
                     default: await SendPi(); break;
@@ -189,15 +192,118 @@ internal sealed class Plugin(int port, string uuid, string register)
         var code = CountryOf(c);
         bool here = Chrome.State is { On: true } s && s.Country == code;
         bool off = what == "off" || what == "toggle" && here;
+        await Go(code, off, what == "new");
+    }
+
+    /// <summary>Inside the gate. Connects or disconnects, unless it is already doing that.</summary>
+    private async Task Go(string code, bool off, bool other = false, TimeSpan? pause = null)
+    {
+        if (_busy != null) return;
         if (!off && !Login.Ready) { if (!Login.Waiting) Login.Start(); await RenderAll(); return; }
-        if (off && Chrome.State is not { On: true }) { Store.On = ""; return; } // also no longer tries to come back on
+        Store.Pause = pause is { } time ? (code, DateTimeOffset.UtcNow + time) : null;
+        if (off && Chrome.State is not { On: true }) { Store.On = ""; await RenderAll(); return; } // also no longer tries to come back on
         _busy = off ? "off" : code;
         _error = null;
         await RenderAll();
-        _ = Task.Run(() => Work(code, off, what == "new")); // beside the gate: keys and dials keep answering
+        _ = Task.Run(() => Work(code, off, other)); // beside the gate: keys and dials keep answering
     }
 
-    private async Task Work(string code, bool off, bool other = false)
+    // ---------- the menu in Chrome ----------
+
+    private async Task FromMenu(JsonObject ask, Func<JsonObject, Task> answer)
+    {
+        try
+        {
+            var code = (string?)ask["country"] ?? "";
+            switch ((string?)ask["cmd"])
+            {
+                case "open":
+                    JsonObject? lists = null;
+                    await WithGate(() =>
+                    {
+                        // The countries of your dials first, in your order.
+                        var own = _all.Values.Where(c => c.Dial).SelectMany(ListFor).Select(x => x.Code).Distinct().ToArray();
+                        lists = new JsonObject
+                        {
+                            ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
+                            ["yours"] = new JsonArray((own.Length > 0 ? own : Usual).Select(x => (JsonNode)x).ToArray()),
+                        };
+                        return Task.CompletedTask;
+                    });
+                    if (lists != null) await answer(lists);
+                    await WithGate(RenderAll);
+                    break;
+                case "flag":
+                    if (await Nord.LoadFlag(code) == null) break;
+                    string? png = null;
+                    await WithGate(() => { png = Art.SmallFlag(code); return Task.CompletedTask; }); // one at a time: a picture cannot be drawn twice at once
+                    if (png != null) await answer(new JsonObject { ["flag"] = code, ["png"] = png });
+                    break;
+                case "on" when Nord.Find(code).Id != 0: await WithGate(() => Go(code, false, (bool?)ask["other"] == true)); break;
+                case "off": await WithGate(() => Go("", true)); break;
+                case "pause" when (int?)ask["minutes"] is >= 1 and <= 1440:
+                    var minutes = (int)ask["minutes"]!;
+                    await WithGate(() => Chrome.State is { On: true, Country.Length: 2 } s ? Go(s.Country, true, pause: TimeSpan.FromMinutes(minutes))
+                        : Store.Pause is { } p ? Go(p.Code, true, pause: TimeSpan.FromMinutes(minutes)) : Task.CompletedTask);
+                    break;
+                case "login": await WithGate(async () => { if (!Login.Ready && !Login.Waiting) Login.Start(); await RenderAll(); }); break;
+            }
+        }
+        catch (Exception e) { Store.Log("menu: " + e); }
+    }
+
+    private void ShowMenu()
+    {
+        if (!Chrome.Watched) return;
+        Chrome.Show(new JsonObject
+        {
+            ["last"] = Store.Last, ["busy"] = _busy ?? "", ["error"] = _error != null && DateTime.UtcNow < _errorUntil ? _error : "",
+            ["server"] = (Relay.Server ?? "").Split('.')[0], ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text,
+            ["paused"] = Store.Pause?.Code ?? "", ["until"] = Store.Pause?.Until.ToUnixTimeMilliseconds() ?? 0,
+        });
+    }
+
+    // ---------- questions of Volume & Launcher ----------
+
+    private async Task<JsonObject> Answer(JsonObject ask)
+    {
+        if ((string?)ask["use"] is { } code) return new JsonObject { ["error"] = await Use(code) };
+        var list = new JsonArray();
+        await WithGate(() =>
+        {
+            // The usual ones and your own, not all 150: Stream Deck draws a long drop-down empty.
+            foreach (var x in Usual.Concat(_all.Values.Where(c => c.Dial).SelectMany(ListFor).Select(x => x.Code)).Distinct().Select(Nord.Find).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                list.Add(new JsonObject { ["code"] = x.Code, ["name"] = x.Name });
+            return Task.CompletedTask;
+        });
+        return new JsonObject { ["countries"] = list };
+    }
+
+    /// <summary>Chrome through this country, when it is not already. Null when it is on, otherwise what went wrong.</summary>
+    private async Task<string?> Use(string code)
+    {
+        if (code.Length != 2 || !code.All(char.IsAsciiLetterUpper)) return "Unknown country";
+        for (var until = DateTime.UtcNow.AddSeconds(45); DateTime.UtcNow < until; await Task.Delay(250))
+        {
+            bool mine = false, done = false;
+            string? error = null;
+            await WithGate(async () =>
+            {
+                if (_busy != null) return; // connecting or disconnecting: after that
+                if (Relay.Server != null && Chrome.State is { On: true } s && s.Country == code) { done = true; return; }
+                if (!Login.Ready) { (done, error) = (true, "Not logged in"); return; }
+                (_busy, _error, mine) = (code, null, true);
+                Store.Pause = null;
+                await RenderAll();
+            });
+            if (done) return error;
+            if (mine) return await Work(code, false);
+        }
+        return "Busy";
+    }
+
+    /// <summary>Null when it worked, otherwise what went wrong.</summary>
+    private async Task<string?> Work(string code, bool off, bool other = false)
     {
         string? error;
         try
@@ -242,11 +348,14 @@ internal sealed class Plugin(int port, string uuid, string register)
             if (error == null && !off) { Store.Last = code; foreach (var c in _all.Values) c.At = null; }
             await RenderAll();
         });
+        return error;
     }
 
     /// <summary>Chrome opened, or this plugin started: on again when it was on. When that fails it tries again, less often each time.</summary>
     private Task Resume()
     {
+        // After a pause: on again, now or as soon as Chrome is there. It never opens Chrome for that.
+        if (_busy == null && Store.Pause is { } pause && DateTimeOffset.UtcNow >= pause.Until) (Store.On, Store.Pause, _resumeAt, _resumeTries) = (pause.Code, null, default, 0);
         if (_busy != null || Relay.Server != null || Chrome.State is not { Version.Length: > 0 } || DateTime.UtcNow < _resumeAt) return Task.CompletedTask;
         if (Store.On is { Length: 2 } code && Login.Ready)
         {
@@ -261,7 +370,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     // ---------- drawing ----------
 
-    private async Task RenderAll() { foreach (var c in _all.Values.ToList()) await Render(c); }
+    private async Task RenderAll() { ShowMenu(); foreach (var c in _all.Values.ToList()) await Render(c); }
 
     /// <summary>The text only when there is something to know or do; on, off and busy show in the ring and the flag.</summary>
     private (Look Look, string Text) StateOf(string code)
@@ -271,6 +380,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (_busy != null && (_busy == code || _busy == "off" && on)) return (Look.Busy, "");
         if (_error != null && _errorAt == code && DateTime.UtcNow < _errorUntil) return (Look.Error, _error);
         if (!Login.Ready) return Login.Waiting ? (Look.Busy, "Copy the token") : (Look.Off, "Click to log in");
+        if (!on && Store.Pause is { } p && p.Code == code) return (Look.Off, $"Paused, {Math.Max(1, (int)Math.Ceiling((p.Until - DateTimeOffset.UtcNow).TotalMinutes))} min");
         return on ? (Look.On, "") : (Look.Off, s == null ? "Chrome closed" : s.Version.Length == 0 ? "Reload extension" : s.Blocked ? "NordVPN is on" : "");
     }
 

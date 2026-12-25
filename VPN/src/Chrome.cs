@@ -30,6 +30,9 @@ internal static class Chrome
     private sealed class Link(WebSocket ws)
     {
         public ChromeState? State;
+        /// <summary>The menu in Chrome is open, and what it was last told.</summary>
+        public bool Watching;
+        public string? Told;
         private readonly Dictionary<int, TaskCompletionSource<string?>> _waiting = new();
         private readonly SemaphoreSlim _one = new(1, 1);
         private int _n;
@@ -43,13 +46,25 @@ internal static class Chrome
             lock (_waiting) _waiting[n] = done;
             try
             {
-                await _one.WaitAsync();
-                try { await ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None); }
-                finally { _one.Release(); }
+                await Send(m.ToJsonString());
                 return await done.Task.WaitAsync(TimeSpan.FromSeconds(20));
             }
             catch (Exception e) when (e is TimeoutException or WebSocketException or ObjectDisposedException or InvalidOperationException) { return "No answer"; }
             finally { lock (_waiting) _waiting.Remove(n); }
+        }
+
+        private async Task Send(string text)
+        {
+            await _one.WaitAsync();
+            try { await ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None); }
+            finally { _one.Release(); }
+        }
+
+        /// <summary>For the menu; nothing waits for an answer.</summary>
+        public async Task Show(JsonObject m)
+        {
+            try { await Send(m.ToJsonString()); }
+            catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException) { } // Chrome was closed
         }
 
         public void Answer(int n, string? error) { lock (_waiting) if (_waiting.TryGetValue(n, out var t)) t.TrySetResult(error); }
@@ -60,6 +75,19 @@ internal static class Chrome
     public static event Action? Changed;
     /// <summary>"VPN off" was pressed in the extension.</summary>
     public static event Action? SwitchedOff;
+    /// <summary>A question or a click in the menu, and the way to answer it.</summary>
+    public static event Action<JsonObject, Func<JsonObject, Task>>? Asked;
+
+    public static bool Watched { get { lock (Links) return Links.Any(l => l.Watching); } }
+
+    /// <summary>The state for the menus that are open, when it changed.</summary>
+    public static void Show(JsonObject state)
+    {
+        var text = state.ToJsonString();
+        List<Link> links;
+        lock (Links) links = Links.Where(l => l.Watching && l.Told != text).ToList();
+        foreach (var l in links) { l.Told = text; _ = l.Show(new JsonObject { ["show"] = state.DeepClone() }); }
+    }
 
     /// <summary>Null while no Chrome with the extension is open. With several profiles: the one that is on.</summary>
     public static ChromeState? State
@@ -156,6 +184,11 @@ internal static class Chrome
                     Changed?.Invoke();
                 }
                 else if (m["off"] != null) SwitchedOff?.Invoke();
+                else if (m["ask"] is JsonObject ask)
+                {
+                    if ((string?)ask["cmd"] is "open" or "close") (link.Watching, link.Told) = ((string?)ask["cmd"] == "open", null);
+                    Asked?.Invoke(ask, link.Show);
+                }
                 else if (m["n"] is { } n) link.Answer((int)n, (bool)m["ok"]! ? null : (string?)m["error"] ?? "Failed");
             }
         }

@@ -259,6 +259,7 @@ NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your
 
 - **VPN Dial**: turn through your own list of countries, all flags in one row from left to right (the one that is on is underlined in green), click to connect or disconnect, hold for VPN off. In the settings, **Countries → Edit**, you put that list together: add countries (search in all that NordVPN has), remove them and drag them into your order. **Look** has the same choices as the other dials: Style (Player or Picture), Color ring and Size (Panel or Full).
 - **VPN Key**: one country, or the last one used. The flag is bright with a green ring while connected. Hold connects to another server in the same country.
+- **Menu in Chrome**: click the icon of Stream Deck VPN beside the address bar. It shows the country and the server, turns the VPN on and off, pauses it for 5, 15 or 30 minutes or an hour (it comes back on by itself, also after a restart), takes another server, and has all countries with a search field, those of your dials first. Under **Sites without VPN** you switch the VPN off for the site you are on, or add others. The Stream Deck app has to run.
 
 Setting up, once:
 

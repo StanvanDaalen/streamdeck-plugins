@@ -60,10 +60,12 @@ internal static class Nord
     public static event Action? FlagLoaded;
 
     /// <summary>The flag (from flagcdn.com, kept on disk), or null until it has loaded.</summary>
-    public static Bitmap? Flag(string code)
+    public static Bitmap? Flag(string code) => LoadFlag(code) is { IsCompletedSuccessfully: true } task ? task.Result : null;
+
+    public static Task<Bitmap?> LoadFlag(string code)
     {
-        if (code.Length != 2 || !code.All(char.IsAsciiLetterUpper)) return null;
-        var task = Flags.GetOrAdd(code, c => Task.Run(async () =>
+        if (code.Length != 2 || !code.All(char.IsAsciiLetterUpper)) return Task.FromResult<Bitmap?>(null);
+        return Flags.GetOrAdd(code, c => Task.Run(async () =>
         {
             try
             {
@@ -85,6 +87,5 @@ internal static class Nord
             }
             finally { _ = Task.Delay(50).ContinueWith(_ => FlagLoaded?.Invoke()); }
         }));
-        return task.IsCompletedSuccessfully ? task.Result : null;
     }
 }

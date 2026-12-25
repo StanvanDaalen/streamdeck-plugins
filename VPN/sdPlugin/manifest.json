@@ -3,7 +3,7 @@
   "Name": "VPN Control",
   "Author": "Stan",
   "Description": "NordVPN for Chrome on a key or a dial: on, off and the country. Only Chrome goes through the VPN; games and other apps keep their normal connection.",
-  "Version": "1.4.2.0",
+  "Version": "1.6.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "VPN Control",

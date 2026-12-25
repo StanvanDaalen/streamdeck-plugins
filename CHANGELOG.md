@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **VPN Control**: the icon in Chrome has a full menu: on and off, all countries with a search field, **Pause** for 5 minutes up to an hour, another server, and the VPN off for the site you are on. While paused the dial shows how long. Chrome takes it when it starts again (extension 2.1.0).
 
 ### Improved
 

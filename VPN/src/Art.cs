@@ -156,6 +156,14 @@ internal static class Art
     }
 
     /// <summary>The flag over the whole box, without an edge.</summary>
+    /// <summary>For the list in Chrome's menu.</summary>
+    public static string SmallFlag(string code)
+    {
+        using var b = new Bitmap(60, 40);
+        using (var g = Canvas(b)) Fill(g, code, new RectangleF(0, 0, 60, 40), 1);
+        return Url(b);
+    }
+
     private static void Fill(Graphics g, string code, RectangleF r, float opacity)
     {
         if (Nord.Flag(code) is not { } flag) return;

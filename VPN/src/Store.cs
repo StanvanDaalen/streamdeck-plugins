@@ -35,6 +35,31 @@ internal static class Store
         set { try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "on.txt"), value); } catch (Exception e) { Log("on: " + e.Message); } }
     }
 
+    /// <summary>The country that comes back by itself, and when; also after a restart. Null when the VPN is not paused.</summary>
+    public static (string Code, DateTimeOffset Until)? Pause
+    {
+        get
+        {
+            if (_pauseRead) return _pause;
+            _pauseRead = true;
+            try
+            {
+                var parts = File.ReadAllText(Path.Combine(Dir, "pause.txt")).Trim().Split(' ');
+                if (parts.Length == 2 && parts[0].Length == 2) _pause = (parts[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[1])));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OverflowException or ArgumentException) { }
+            return _pause;
+        }
+        set
+        {
+            if (Pause == value) return;
+            _pause = value;
+            try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "pause.txt"), value is { } p ? $"{p.Code} {p.Until.ToUnixTimeSeconds()}" : ""); } catch (Exception e) { Log("pause: " + e.Message); }
+        }
+    }
+    private static (string Code, DateTimeOffset Until)? _pause;
+    private static bool _pauseRead;
+
     /// <summary>The server that last worked, per country. Used again, as every other server counts as one more device at NordVPN.</summary>
     public static string? Server(string code)
     {

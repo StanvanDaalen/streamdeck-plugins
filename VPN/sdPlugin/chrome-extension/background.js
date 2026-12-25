@@ -47,7 +47,11 @@ async function command(m) {
 
 let ws = null, ping = null, retry = null, looking = false, lost = Date.now();
 const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-const tell = async () => send({ status: await status() });
+const tell = async () => { const s = await status(); send({ status: s }); toMenus({ status: { ...s, plugin: ws?.readyState === WebSocket.OPEN } }); };
+
+// The menu: what it asks goes to the plugin, and what the plugin shows comes back.
+const menus = new Set();
+const toMenus = m => { for (const p of menus) try { p.postMessage(m); } catch { menus.delete(p); } };
 
 // One after the other: a quick second press never crosses the first.
 let line = Promise.resolve();
@@ -68,11 +72,13 @@ async function link() {
   s.onopen = () => {
     lost = 0;
     tell();
+    if (menus.size) send({ ask: { cmd: 'open' } });
     clearInterval(ping);
     ping = setInterval(() => send({ ping: 1 }), 20000); // also keeps this worker awake
   };
   s.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (!m.cmd) return toMenus(m);
     inLine(async () => {
       let answer = { ok: true };
       try { await command(m); } catch (x) { answer = { ok: false, error: String(x?.message || x) }; }
@@ -80,7 +86,7 @@ async function link() {
       send({ n: m.n, ...answer });
     });
   };
-  s.onclose = () => { if (ws === s) { ws = null; lost ||= Date.now(); clearInterval(ping); retry = setTimeout(link, 4000); } };
+  s.onclose = () => { if (ws === s) { ws = null; lost ||= Date.now(); clearInterval(ping); retry = setTimeout(link, 4000); tell(); } };
 }
 
 chrome.alarms.create('link', { periodInMinutes: 0.5 }); // wakes this worker when Chrome put it to sleep
@@ -92,10 +98,16 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 chrome.proxy.settings.onChange.addListener(tell);
 chrome.storage.onChanged.addListener(async (c, area) => { if (area === 'local' && c.direct && (await status()).on) inLine(async () => apply((await get()).vpn)); });
-chrome.runtime.onMessage.addListener((m, sender, answer) => {
-  if (sender.id !== chrome.runtime.id) return;
-  if (m.off) inLine(() => apply(null)).then(async () => { send({ off: 1 }); await tell(); answer(true); });
-  else status().then(s => answer({ ...s, plugin: ws?.readyState === WebSocket.OPEN }));
-  return true;
+chrome.runtime.onConnect.addListener(p => {
+  if (p.sender?.id !== chrome.runtime.id) return;
+  menus.add(p);
+  p.onDisconnect.addListener(() => { menus.delete(p); if (!menus.size) send({ ask: { cmd: 'close' } }); });
+  p.onMessage.addListener(m => {
+    // Off also works without the plugin.
+    if (m.cmd === 'off' && ws?.readyState !== WebSocket.OPEN) inLine(() => apply(null)).then(tell);
+    else send({ ask: m });
+  });
+  tell();
+  if (ws?.readyState === WebSocket.OPEN) send({ ask: { cmd: 'open' } }); else link();
 });
 link();
