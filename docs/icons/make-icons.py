@@ -6,7 +6,8 @@
 
 Needs Pillow and Microsoft Edge (which turns the SVG into PNG). Every extension icon is one white
 glyph on transparent, like the plugin logos: icon*.png with the small S for the extensions page,
-toolbar*.png without it for the toolbar. All have a thin dark edge that keeps them
+toolbar*.png without it for the toolbar. The S is at the top right there: at the bottom right Chrome puts its own
+badge on an unpacked extension. All have a thin dark edge that keeps them
 visible on a light background and disappears on a dark one. 128 and 48 px share one drawing; 32 and
 16 px have drawings of their own, with fewer details and edges on whole pixels.
 """
@@ -47,8 +48,8 @@ def edged(size, body, width):
 
 # At 16 px the S is five by five pixels, with one empty pixel around it.
 def with_small_s(glyph):
-    return (f'<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path d="M0 0H16V9H9V16H0Z" fill="#fff"/></mask>\n'
-            f'<g mask="url(#cut)">{glyph}</g>\n<path d="M10 10H15V11H11V12H15V15H10V14H14V13H10Z" fill="#fff"/>')
+    return (f'<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path d="M0 0H9V7H16V16H0Z" fill="#fff"/></mask>\n'
+            f'<g mask="url(#cut)">{glyph}</g>\n<path d="M10 1H15V2H11V3H15V6H10V5H14V4H10Z" fill="#fff"/>')
 
 
 def arc(cx, cy, r, deg=46):
@@ -95,9 +96,9 @@ def icons():
         "vpn": shield(-9, -1, 6.4, 1.75),
         "video-snap": f'<rect x="12" y="18" width="104" height="82" rx="12" {W} stroke-width="10.5"/>'
                       '<path fill-rule="evenodd" d="M14 20H68V98H14ZM30 42V76L55 59Z" fill="#fff"/>',
-        "f1tv-auto-feed": flag(14, 19, 102, 62, 4, 3, 6, 6, 11, 98),
-        "volume-booster": speaker(7, 46, 52, 76, 4) + f'<path d="{arc(50,46,32,43)}{arc(50,46,56,40)}" {W} stroke-width="11.5"/>'
-                          f'<path d="M15 110H100" {W} stroke-width="14"/>',
+        "f1tv-auto-feed": flag(14, 19, 102, 62, 4, 3, 6, 6, 11, 94),
+        "volume-booster": speaker(7, 54, 52, 76, 4) + f'<path d="{arc(50,54,32,43)}{arc(50,54,56,40)}" {W} stroke-width="11.5"/>'
+                          f'<path d="M15 113H100" {W} stroke-width="14"/>',
     }
     mid = {
         "now-playing": triangle(2, 3, 15, 20, 1.4) + f'<path d="{arc(14,13,9,42)}{arc(14,13,15,42)}" {W} stroke-width="2.8"/>',
@@ -126,12 +127,19 @@ def icons():
                           '<path d="M1 13H15V15H1Z" fill="#fff"/>',
     }
     shift = {"now-playing": (0, 3), "vpn": (1.9, 0), "video-snap": (0, 1)}
+    # Below the S: how far each glyph moves down at 128, 32 and 16 px.
+    down = {"now-playing": (18, 5, 2), "vpn": (0, 0, 0), "video-snap": (12, 3, 2), "f1tv-auto-feed": (6, 0, 0), "volume-booster": (0, 0, 0)}
+    small["f1tv-auto-feed"] = '<path d="M1 1H2V15H1ZM2 3H5V6H2ZM8 3H11V6H8ZM5 6H8V9H5ZM11 6H14V9H11ZM2 9H5V12H2ZM8 9H11V12H8Z" fill="#fff"/>'
+
+    def moved(name, glyph, i):
+        return f'<g transform="translate(0 {down[name][i]})">{glyph}</g>'
+
     result = {}
     for name in big:
-        master = svg(128, edged(128, with_s(128, big[name], 87, 88, .35), 3))
+        master = svg(128, edged(128, with_s(128, moved(name, big[name], 0), 87, 4, .35), 3))
         result[name] = {128: (128, master), 48: (128, master),
-                        32: (32, svg(32, edged(32, with_s(32, mid[name], 21, 21.5, .1), .8))),
-                        16: (16, svg(16, edged(16, with_small_s(small[name]), .8))),
+                        32: (32, svg(32, edged(32, with_s(32, moved(name, mid[name], 1), 21, .5, .1), .8))),
+                        16: (16, svg(16, edged(16, with_small_s(moved(name, small[name], 2)), .8))),
                         "toolbar32": (32, svg(32, edged(32, '<g transform="translate({} {})">'.format(*shift.get(name, (0, 0))) + mid[name] + "</g>", .8))),
                         "toolbar16": (16, svg(16, edged(16, bar[name], .8)))}
     return result

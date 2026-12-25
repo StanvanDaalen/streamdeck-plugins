@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="16" height="16" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="0.8"/><feGaussianBlur stdDeviation="0.24" result="wide"/><feFlood flood-color="#202020"/><feComposite in2="wide" operator="in" result="dark"/><feMerge><feMergeNode in="dark"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<g filter="url(#edge)"><mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path d="M0 0H16V9H9V16H0Z" fill="#fff"/></mask>
-<g mask="url(#cut)"><path d="M1.5 2.75V12.25L8.2 7.5Z" fill="#fff" stroke="#fff" stroke-width="1.0" stroke-linejoin="round"/><path d="M10.89 1.75A8.6 8.6 0 0 1 10.89 13.25" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></g>
-<path d="M10 10H15V11H11V12H15V15H10V14H14V13H10Z" fill="#fff"/></g>
+<g filter="url(#edge)"><mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path d="M0 0H9V7H16V16H0Z" fill="#fff"/></mask>
+<g mask="url(#cut)"><g transform="translate(0 2)"><path d="M1.5 2.75V12.25L8.2 7.5Z" fill="#fff" stroke="#fff" stroke-width="1.0" stroke-linejoin="round"/><path d="M10.89 1.75A8.6 8.6 0 0 1 10.89 13.25" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></g></g>
+<path d="M10 1H15V2H11V3H15V6H10V5H14V4H10Z" fill="#fff"/></g>
 </svg>
