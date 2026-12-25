@@ -28,6 +28,30 @@ internal static class Store
         }
     }
 
+    /// <summary>The five countries used last, the newest first.</summary>
+    public static IReadOnlyList<string> Recent
+    {
+        get
+        {
+            if (_recent != null) return _recent;
+            try { _recent = File.ReadAllText(Path.Combine(Dir, "recent.txt")).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(x => x.Length == 2).Distinct().Take(5).ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (_recent is { Count: > 0 }) return _recent;
+            // Not kept before 1.6.1: the servers that worked tell it too.
+            try { _recent = new DirectoryInfo(Dir).GetFiles("server-??.txt").OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.Name.Substring(7, 2)).Take(5).ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _recent = new(); }
+            return _recent;
+        }
+    }
+    private static List<string>? _recent;
+
+    public static void Used(string code)
+    {
+        if (Recent.FirstOrDefault() == code) return;
+        _recent = Recent.Where(x => x != code).Prepend(code).Take(5).ToList();
+        try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "recent.txt"), string.Join(' ', _recent)); } catch (Exception e) { Log("recent: " + e.Message); }
+    }
+
     /// <summary>The country the VPN should be on in, also after a restart; "" when it is off.</summary>
     public static string On
     {

@@ -1,6 +1,6 @@
 // The menu. The plugin on this PC does the work and says how things are; this shows it.
 const $ = id => document.getElementById(id);
-let port = null, chromeSays = null, plugin = null, countries = [], yours = [], direct = [], host = '';
+let port = null, chromeSays = null, plugin = null, countries = [], recent = '', direct = [], host = '';
 const flags = {}, wanted = new Set();
 const ask = m => { try { port.postMessage(m); } catch { } };
 const nameOf = code => countries.find(c => c.code === code)?.name || code;
@@ -16,8 +16,12 @@ function connect() {
   });
   port.onMessage.addListener(m => {
     if (m.status) { chromeSays = m.status; if (!m.status.plugin) plugin = null; }
-    if (m.countries) { ({ countries, yours } = m); wanted.clear(); fill(); }
-    if (m.show) plugin = m.show;
+    if (m.countries) { ({ countries } = m); wanted.clear(); fill(); }
+    if (m.show) {
+      plugin = m.show;
+      const now = (plugin.recent || []).join();
+      if (now !== recent) { recent = now; const at = $('list').scrollTop; fill(); $('list').scrollTop = at; }
+    }
     if (m.flag) { flags[m.flag] = m.png; for (const e of document.querySelectorAll(`[data-flag="${m.flag}"]`)) paint(e, m.flag); }
     show();
   });
@@ -84,10 +88,10 @@ function row(c) {
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 function fill() {
   const q = plain($('search').value.trim()), head = t => { const h = document.createElement('h2'); h.textContent = t; return h; };
-  const own = yours.map(code => countries.find(c => c.code === code)).filter(Boolean);
+  const last = recent.split(',').map(code => countries.find(c => c.code === code)).filter(Boolean);
   const found = countries.filter(c => plain(c.name).includes(q) || c.code.toLowerCase() === q).sort((a, b) => plain(b.name).startsWith(q) - plain(a.name).startsWith(q));
   watcher.disconnect();
-  $('list').replaceChildren(...q ? found.length ? found.map(row) : [head('No country found')] : [head('Your countries'), ...own.map(row), head('All countries'), ...countries.map(row)]);
+  $('list').replaceChildren(...q ? found.length ? found.map(row) : [head('No country found')] : [...last.length ? [head('Last used'), ...last.map(row)] : [], head('All countries'), ...countries.map(row)]);
   $('list').scrollTop = 0;
   show();
 }

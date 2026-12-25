@@ -218,19 +218,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             switch ((string?)ask["cmd"])
             {
                 case "open":
-                    JsonObject? lists = null;
-                    await WithGate(() =>
-                    {
-                        // The countries of your dials first, in your order.
-                        var own = _all.Values.Where(c => c.Dial).SelectMany(ListFor).Select(x => x.Code).Distinct().ToArray();
-                        lists = new JsonObject
-                        {
-                            ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
-                            ["yours"] = new JsonArray((own.Length > 0 ? own : Usual).Select(x => (JsonNode)x).ToArray()),
-                        };
-                        return Task.CompletedTask;
-                    });
-                    if (lists != null) await answer(lists);
+                    await answer(new JsonObject { ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()) });
                     await WithGate(RenderAll);
                     break;
                 case "flag":
@@ -257,7 +245,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (!Chrome.Watched) return;
         Chrome.Show(new JsonObject
         {
-            ["last"] = Store.Last, ["busy"] = _busy ?? "", ["error"] = _error != null && DateTime.UtcNow < _errorUntil ? _error : "",
+            ["last"] = Store.Last, ["recent"] = new JsonArray(Store.Recent.Select(x => (JsonNode)x).ToArray()), ["busy"] = _busy ?? "", ["error"] = _error != null && DateTime.UtcNow < _errorUntil ? _error : "",
             ["server"] = (Relay.Server ?? "").Split('.')[0], ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text,
             ["paused"] = Store.Pause?.Code ?? "", ["until"] = Store.Pause?.Until.ToUnixTimeMilliseconds() ?? 0,
         });
@@ -345,7 +333,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             _busy = null;
             (_error, _errorAt, _errorUntil) = (error, code, DateTime.UtcNow.AddSeconds(6));
-            if (error == null && !off) { Store.Last = code; foreach (var c in _all.Values) c.At = null; }
+            if (error == null && !off) { Store.Last = code; Store.Used(code); foreach (var c in _all.Values) c.At = null; }
             await RenderAll();
         });
         return error;
