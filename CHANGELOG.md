@@ -14,6 +14,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: Continue Watching can turn the VPN on before it opens a service: under **VPN first** you choose the country per service, such as United States for Paramount+. The service opens once Chrome is connected. Needs VPN Control 1.5.
 
 ### Improved
+- **All plugins**: the action list is shorter. The plugins now stand in four groups, **Audio & Games**, **Discord Control**, **PC & Home** and **F1 Party**, instead of one group per plugin. The keys and dials you placed stay as they are.
 - **Volume & Launcher**: Continue Watching has calmer posters with the same space on every side, and clearer settings: parts that fold, and one box per tracker that shows only what you have to do.
 - **Volume & Launcher**: the Continue Watching dial looks like the other dials: **Size** Panel (inside the panel of your touch strip background) or Full, and a **Color ring** in the color of the streaming service. Series from your tracker show the logo of their service too.
 - **Volume & Launcher**: a series from your Trakt or Simkl list now opens at its streaming service instead of at the tracker, when TVmaze knows its page there. CBS series (FBI, NCIS, Ghosts) open at Paramount+ when that has United States under **VPN first**.
