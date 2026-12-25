@@ -14,6 +14,18 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.113 (2026-12-25)
+
+### New
+- **Better Spotify Dial**: lyrics, line by line in time with the music. Choose **Show / hide lyrics** for any click or tap on the dial, or use the new **Lyrics** dial: turn to scroll, click to go to that line. The background takes the color of the cover, lines glide up to the next one, and three dots count down while nobody sings. Lyrics dials next to each other become one wide display. Choose the text size, the background (color, blurred cover or none) and whether lines move. No login needed; the words come from lrclib.net.
+- **Better Spotify Dial**: the queue. Choose **Show queue** for any click or tap, or use the new **Queue** dial or key; press a song to play from there. Needs the Spotify login.
+- **Better Spotify Dial**: keys for everything: Now Playing (cover, title and timeline, with your own clicks), Playback (also seek), Add to Liked Songs, Add to Playlist, Play Playlist, Saved Search, Shuffle, Repeat, Volume, Sleep Timer, Play on Device and Show / Hide Spotify. Play Playlist, Saved Search and Play on Device also work as a dial.
+- **Better Spotify Dial**: more to choose for the clicks and taps of the dial: seek, songs of a playlist, devices, Add to playlist and a sleep timer. Add to playlist asks you to log out and in once, for the new permission.
+- **Hold Dial Stack**: the new Spotify dials (Lyrics, Queue, Play Playlist, Saved Search, Play on Device) can go in a stack.
+
+### Fixed
+- **Better Spotify Dial**: a playlist also starts when Spotify has been paused for a long time, without opening its window first.
+
 ## 1.1.112 (2026-12-25)
 
 ### New

@@ -1,0 +1,667 @@
+using System.Text.Json.Nodes;
+using GameVolume;
+
+namespace StanSpotify;
+
+/// <summary>Everything besides the player dial: the lists (queue, songs, search, devices), lyrics, the sleep timer and the keys.</summary>
+internal sealed partial class Plugin
+{
+    private const string Prefix = "com.stan.spotify.";
+    private const string LyricsAction = Prefix + "lyrics", QueueAction = Prefix + "queue", CollectionAction = Prefix + "collection",
+        SearchAction = Prefix + "search", DeviceAction = Prefix + "device", PlaybackAction = Prefix + "playback",
+        NowPlayingAction = Prefix + "nowplaying", ShuffleAction = Prefix + "shuffle", RepeatAction = Prefix + "repeat",
+        VolumeAction = Prefix + "volume", LikeAction = Prefix + "like", AddToAction = Prefix + "addto",
+        SleepAction = Prefix + "sleep", WindowAction = Prefix + "window";
+
+    /// <summary>Defaults of the other actions, before <see cref="Defaults"/>. Keep in step with DEFAULTS in extra.html.</summary>
+    private static readonly Dictionary<string, Dictionary<string, string>> ActionDefaults = new()
+    {
+        [LyricsAction] = new()
+        {
+            ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "none",
+            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left",
+        },
+        [NowPlayingAction] = new() { ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "window" },
+        [PlaybackAction] = new() { ["command"] = "playPause" },
+        [VolumeAction] = new() { ["command"] = "volumeUp" },
+        [SearchAction] = new() { ["searchType"] = "track" },
+        [SleepAction] = new() { ["whileRunning"] = "stop" },
+    };
+
+    private static bool Flag(Ctx c, string key, bool fallback) =>
+        c.Settings[key] is JsonValue v && v.TryGetValue(out bool b) ? b : fallback;
+
+    private static int Number(Ctx c, string key, int fallback) =>
+        c.Settings[key] is JsonValue v ? v.TryGetValue(out int i) ? i : v.TryGetValue(out string? s) && int.TryParse(s, out var p) ? p : fallback : fallback;
+
+    // ---------- lists ----------
+
+    /// <summary>The list a dial of its own always shows; null for the other dials and for keys.</summary>
+    private static string? FixedList(Ctx c) => c.IsKey ? null : c.Action switch
+    {
+        QueueAction => "queue", CollectionAction => "songs", SearchAction => "search", DeviceAction => "devices", _ => null,
+    };
+
+    private sealed class ListState
+    {
+        public List<ListItem>? Items;
+        public DateTime At = DateTime.MinValue;
+        public bool Loading;
+        public string Song = ""; // the queue: the song it was read at
+    }
+
+    private readonly Dictionary<string, ListState> _lists = new();
+    private static readonly TimeSpan ListRetry = TimeSpan.FromSeconds(45);
+
+    /// <summary>A list from Spotify as it is known now; asked again in the background when it is older than <paramref name="maxAge"/>.</summary>
+    private ListState Load(string key, TimeSpan maxAge, Func<Task<List<ListItem>?>> fetch)
+    {
+        if (!_lists.TryGetValue(key, out var state)) _lists[key] = state = new();
+        if (state.Loading || !ApiOn || _api.RateLimited || DateTime.UtcNow - state.At < (state.Items == null ? ListRetry : maxAge)) return state;
+        state.Loading = true;
+        state.At = DateTime.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            List<ListItem>? items = null;
+            try { items = await fetch(); }
+            catch (Exception e) { Log.Write($"list {key}: {e.Message}"); }
+            await WithGate(async () =>
+            {
+                state.Loading = false;
+                if (items != null) state.Items = items;
+                else Log.Write($"list {key}: no answer (status {_api.LastStatus})");
+                await RenderAll();
+            });
+        });
+        return state;
+    }
+
+    private async Task RenderAll() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
+
+    private static string SongKey(MediaState s) => s.Title + "\n" + s.Artist;
+
+    private bool _queuePlaying;
+
+    /// <summary>What plays, then the queue. Read again at every new song, and now and then (sooner after Spotify was in front).</summary>
+    private ListState QueueList()
+    {
+        var s = _media.State;
+        if (!_lists.TryGetValue("queue", out var state)) _lists["queue"] = state = new();
+        var song = SongKey(s);
+        if (state.Song != song && !state.Loading)
+        {
+            state.Song = song;
+            // The new song is usually next in the list: show that at once, Spotify's answer follows.
+            int i = state.Items?.FindIndex(x => SpotifyApi.Same(x.Name, s.Title)) ?? -1;
+            if (i > 0) state.Items = state.Items!.Skip(i).ToList();
+            state.At = DateTime.MinValue;
+        }
+        // Paused for a while Spotify knows no queue; it does again once the music plays.
+        if (s.Playing && !_queuePlaying && !state.Loading) state.At = DateTime.MinValue;
+        _queuePlaying = s.Playing;
+        var age = !s.Playing ? TimeSpan.FromMinutes(10) : state.Items is { Count: 0 } ? TimeSpan.FromSeconds(30) : DateTime.UtcNow - _spotifyFrontAt < SpotifyFrontRecent ? LikedRecheck : LikedRecheckIdle;
+        var title = s.Title;
+        return Load("queue", age, async () =>
+        {
+            (ListItem? Now, List<ListItem> Next)? answer = null;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                await Task.Delay(700); // Spotify's servers run a little behind the app
+                answer = await _api.Queue();
+                if (answer?.Now is not { } now || SpotifyApi.Same(now.Name, title)) break;
+            }
+            if (answer is not { } q) return null;
+            return q.Now == null && q.Next.Count == 0 ? new() : q.Next.Prepend(q.Now ?? new ListItem("", "Nothing playing")).ToList();
+        });
+    }
+
+    private ListState SongList(string uri) => Load("songs:" + uri, TimeSpan.FromMinutes(20), () => _api.Songs(uri));
+
+    private ListState SearchList(Ctx c)
+    {
+        string text = Str(c, "searchText").Trim(), type = Str(c, "searchType");
+        return text.Length == 0 ? new ListState() : Load($"search:{type}:{text}", TimeSpan.FromHours(12), () => _api.Search(text, type));
+    }
+
+    private ListState DeviceList() => Load("devices", _media.State.Playing ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(5), async () =>
+        (await _api.Devices())?.Select(d => new ListItem(d.Id, d.Name, d.Active ? "Playing here" : d.Type)).ToList());
+
+    /// <summary>The playlist, album, … chosen for a Play playlist key or dial.</summary>
+    private static string CollectionOf(Ctx c) => Str(c, "uri") is { Length: > 0 } uri ? uri : "liked";
+
+    /// <summary>The list on this dial, and what to say when it is empty.</summary>
+    private (List<ListItem> Items, string Empty) ListOf(Ctx c)
+    {
+        if (c.BrowseKind == "playlists")
+            return (PlaylistList().Select(p => new ListItem(p.Uri, p.Name, "", p.Image)).ToList(), "");
+        if (!ApiOn) return (new(), "Log in to Spotify first");
+        if (c.BrowseKind == "search" && Str(c, "searchText").Trim().Length == 0) return (new(), "Choose a search");
+        var state = c.BrowseKind switch
+        {
+            "queue" => QueueList(),
+            "devices" => DeviceList(),
+            "search" => SearchList(c),
+            _ => SongList(c.BrowseUri),
+        };
+        if (state.Items is { Count: > 0 } items) return (items, "");
+        string empty = _api.RateLimited ? "Spotify is paused for now"
+            : state.Loading ? "Loading…"
+            : c.BrowseKind switch
+            {
+                "queue" => "Nothing playing",
+                "devices" => "No devices found",
+                "search" => state.Items == null ? "No answer from Spotify" : "Nothing found",
+                _ => state.Items == null ? "Press to play" : "No songs",
+            };
+        return (new(), empty);
+    }
+
+    /// <summary>Where a list starts: the queue at the next song, the devices at the one in use.</summary>
+    private static int StartOf(Ctx c, List<ListItem> list) => c.BrowseKind switch
+    {
+        "queue" => Math.Min(1, list.Count - 1),
+        "devices" => Math.Max(0, list.FindIndex(d => d.Sub == "Playing here")),
+        _ => 0,
+    };
+
+    private static int IndexOf(Ctx c, List<ListItem> list) =>
+        list.Count == 0 ? 0 : c.BrowseIndex < 0 ? StartOf(c, list) : Math.Clamp(c.BrowseIndex, 0, list.Count - 1);
+
+    private async Task PlayItemAsync(Ctx c, List<ListItem> list, int index)
+    {
+        if (list.Count == 0)
+        {
+            // Songs Spotify does not give (a playlist of someone else, an artist): play it from the start.
+            if (c.BrowseKind == "songs" && ApiOn) await PlayPlaylistAsync(c, c.BrowseUri);
+            return;
+        }
+        var item = list[index];
+        Log.Write($"list {c.BrowseKind}: play {index}");
+        bool ok = true;
+        switch (c.BrowseKind)
+        {
+            case "playlists": await PlayPlaylistAsync(c, item.Uri); break;
+            case "queue": ok = await PlayQueueAsync(list, index); break;
+            case "songs": ok = await _api.PlayFrom(c.BrowseUri, item.Uri); break;
+            case "search":
+                ok = item.Uri.StartsWith("spotify:track:") || item.Uri.StartsWith("spotify:episode:")
+                    ? await _api.PlayTracks(list.Skip(index).Select(i => i.Uri)) : await _api.Play(item.Uri);
+                break;
+            case "devices":
+                ok = await _api.Transfer(item.Uri);
+                if (ok && _lists.TryGetValue("devices", out var state) && state.Items != null)
+                    state.Items = state.Items.Select(d => d with { Sub = d.Uri == item.Uri ? "Playing here" : d.Sub == "Playing here" ? "" : d.Sub }).ToList();
+                break;
+        }
+        if (!ok) await AlertAsync(c);
+    }
+
+    /// <summary>
+    /// Plays a song from the queue. Spotify has no "go to" for it: a song close by is reached by skipping, one further
+    /// on by starting the playlist or album at that song; if it is not from there, by skipping after all.
+    /// </summary>
+    private async Task<bool> PlayQueueAsync(List<ListItem> list, int index)
+    {
+        if (index == 0) { await _media.PlayPause(); return true; }
+        if (index > 3 && await _api.PlayingContext() is { } context && await _api.PlayFrom(context, list[index].Uri)) return true;
+        for (int i = 0; i < index; i++)
+        {
+            await _media.Next();
+            if (i < index - 1) await Task.Delay(300);
+        }
+        return true;
+    }
+
+    private Task AlertAsync(Ctx c) => SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+
+    // ---------- add to playlist ----------
+
+    private readonly Dictionary<string, (HashSet<string>? Uris, DateTime At, bool Loading)> _inPlaylist = new();
+
+    /// <summary>Whether the song that plays is in this playlist; null when not known (yet).</summary>
+    private bool? InPlaylist(string playlist)
+    {
+        if (!ApiOn || playlist.Length == 0) return null;
+        var known = _inPlaylist.GetValueOrDefault(playlist);
+        if (!known.Loading && !_api.RateLimited && DateTime.UtcNow - known.At > (known.Uris == null ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(3)))
+        {
+            _inPlaylist[playlist] = (known.Uris, DateTime.UtcNow, true);
+            _ = Task.Run(async () =>
+            {
+                var set = await _api.PlaylistUris(playlist);
+                await WithGate(async () => { _inPlaylist[playlist] = (set ?? known.Uris, DateTime.UtcNow, false); await RenderAll(); });
+            });
+        }
+        return known.Uris == null || _likedUris.Count == 0 ? null : _likedUris.Any(known.Uris.Contains);
+    }
+
+    /// <summary>Adds the song that plays to a playlist, or takes it out when it is in there.</summary>
+    private async Task<bool> ToggleInPlaylistAsync(string playlist)
+    {
+        if (!ApiOn || playlist is "" or "liked") return false;
+        if (_likedUris.Count == 0) { CheckLiked(force: true); return false; } // the song is not known yet: the next press works
+        bool inside = InPlaylist(playlist) == true;
+        var set = _inPlaylist.GetValueOrDefault(playlist).Uris;
+        var remove = inside ? _likedUris.Where(set!.Contains).ToList() : new();
+        bool ok = inside ? await _api.RemoveFromPlaylist(playlist, remove) : await _api.AddToPlaylist(playlist, _likedUris[0]);
+        Log.Write($"playlist: {(inside ? "remove" : "add")} {(ok ? "done" : "failed, status " + _api.LastStatus)}");
+        if (!ok) { if (_piContext is { } pi) await SendAccountAsync(pi); return false; }
+        if (inside) set!.ExceptWith(remove); else set?.Add(_likedUris[0]);
+        return true;
+    }
+
+    // ---------- sleep timer ----------
+
+    private DateTime? _sleepAt; // one timer for all keys and dials
+
+    private void ToggleSleep(int minutes, string whileRunning)
+    {
+        var add = TimeSpan.FromMinutes(Math.Clamp(minutes, 1, 600));
+        _sleepAt = _sleepAt is not { } at ? DateTime.UtcNow + add : whileRunning switch
+        {
+            "restart" => DateTime.UtcNow + add,
+            "add" => at + add,
+            _ => null,
+        };
+        Log.Write("sleep timer: " + (_sleepAt == null ? "stopped" : "until " + _sleepAt.Value.ToLocalTime().ToString("HH:mm")));
+    }
+
+    private async Task CheckSleep()
+    {
+        if (_sleepAt is not { } at || DateTime.UtcNow < at) return;
+        _sleepAt = null;
+        await _media.RefreshAsync();
+        if (_media.State.Playing) await _media.Pause();
+        Log.Write("sleep timer: paused Spotify");
+    }
+
+    // ---------- lyrics ----------
+
+    private readonly LyricsFinder _finder = new();
+    /// <summary>Player dials that show the lyrics instead (Show lyrics); kept while you look at another page.</summary>
+    private readonly HashSet<string> _lyricsOn = new();
+    private volatile Lyrics? _lyricsNow;
+    private volatile int _lyricsLine = -1;
+    private volatile bool _lyricsShown;
+    /// <summary>The next line starts to glide in this much early, so it stands there when it is sung.</summary>
+    private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan GlideTime = TimeSpan.FromMilliseconds(450), FadeTime = TimeSpan.FromMilliseconds(300), Frame = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan ScrollShown = TimeSpan.FromSeconds(5);
+
+    private bool ShowsLyrics(Ctx c) => c.Action == LyricsAction || _lyricsOn.Contains(c.Id);
+
+    /// <summary>
+    /// Follows the song: draws when the next line starts, and the frames in between while lines glide or fade in.
+    /// Between lines nothing is sent.
+    /// </summary>
+    private async Task LyricsLoop()
+    {
+        Lyrics? drawn = null;
+        int drawnLine = -2, drawnDots = 0;
+        using var timer = new PeriodicTimer(Frame);
+        while (_ws.State == System.Net.WebSockets.WebSocketState.Open && await timer.WaitForNextTickAsync())
+        {
+            if (!_lyricsShown) continue;
+            var lyrics = _lyricsNow;
+            int line = -1, dots = 0;
+            if (lyrics != null)
+            {
+                var now = _media.State.Now + LyricsLead;
+                line = lyrics.IndexAt(now);
+                dots = Dots(lyrics, line, now);
+            }
+            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots))) continue;
+            (drawn, drawnLine, drawnDots) = (lyrics, line, dots);
+            await WithGate(() => InOneFrame(async () =>
+            {
+                bool moving = false;
+                foreach (var c in _contexts.Values.Where(ShowsLyrics).ToList()) { await RenderAsync(c); moving |= Moving(c); }
+                _lyricsMoving = moving;
+            }));
+        }
+    }
+
+    private DateTime? _frameAt;
+
+    /// <summary>One clock for all dials drawn together, so side by side they show the same moment. Only used within the gate.</summary>
+    private DateTime FrameNow => _frameAt ?? DateTime.UtcNow;
+
+    private async Task InOneFrame(Func<Task> draw)
+    {
+        _frameAt = DateTime.UtcNow;
+        try { await draw(); }
+        finally { _frameAt = null; }
+    }
+
+    private DateTime _runningAt;
+    private bool _running;
+
+    /// <summary>Is Spotify open? Looking through all processes takes too long for every picture, so twice a second.</summary>
+    private bool SpotifyRuns()
+    {
+        if (DateTime.UtcNow - _runningAt > TimeSpan.FromMilliseconds(500)) { _running = SpotifyMedia.IsRunning; _runningAt = DateTime.UtcNow; }
+        return _running;
+    }
+
+    private volatile bool _lyricsMoving;
+    private volatile int _lyricsDots;
+
+    /// <summary>The dots during a break fill in this many steps.</summary>
+    private static int Dots(Lyrics lyrics, int line, TimeSpan now) => (int)(lyrics.BreakAt(line, now) * 12);
+
+    private bool Moving(Ctx c) => !c.IsKey && (FrameNow < c.GlideStart + GlideTime || FrameNow < c.FadeStart + FadeTime);
+
+    private double Ease(DateTime start, TimeSpan time)
+    {
+        double t = Math.Clamp((FrameNow - start) / time, 0, 1);
+        return 1 - Math.Pow(1 - t, 3); // quick at first, then gently to a stop
+    }
+
+    /// <summary>Where the text of this dial stands (in lines), gliding there from where it stood.</summary>
+    private double PositionOf(Ctx c, int line)
+    {
+        if (c.GlideTo != line)
+        {
+            double from = c.GlideFrom + (c.GlideTo - c.GlideFrom) * Ease(c.GlideStart, GlideTime);
+            // One or two lines glide; a jump through the song goes there at once.
+            bool glide = Flag(c, "glide", true) && Math.Abs(line - from) <= 3;
+            c.GlideFrom = glide ? from : line;
+            c.GlideStart = glide ? FrameNow : DateTime.MinValue;
+            c.GlideTo = line;
+            _lyricsMoving |= glide;
+        }
+        return Math.Round(c.GlideFrom + (c.GlideTo - c.GlideFrom) * Ease(c.GlideStart, GlideTime), 3);
+    }
+
+    /// <summary>The Lyrics dials next to each other that make one wide display, from left to right.</summary>
+    private List<Ctx> LyricsRow(Ctx c)
+    {
+        if (c.Action != LyricsAction || c.IsKey || DialStack.StackLink.Stacked(c.Id)) return new() { c };
+        var all = _contexts.Values.Where(o => o.Action == LyricsAction && !o.IsKey && o.Device == c.Device && !DialStack.StackLink.Stacked(o.Id))
+            .GroupBy(o => o.Column).ToDictionary(g => g.Key, g => g.First());
+        int from = c.Column, to = c.Column;
+        while (all.ContainsKey(from - 1)) from--;
+        while (all.ContainsKey(to + 1)) to++;
+        return Enumerable.Range(from, to - from + 1).Select(i => i == c.Column ? c : all[i]).ToList();
+    }
+
+    /// <summary>Turning: moves through the lyrics on every dial of the row; a click then goes there.</summary>
+    private async Task ScrollLyrics(Ctx c, int ticks)
+    {
+        if (_lyricsNow is not { } lyrics) return;
+        int now = c.ScrollLine is { } line && DateTime.UtcNow < c.ScrollUntil ? line : Math.Max(0, _lyricsLine);
+        var row = LyricsRow(c);
+        foreach (var o in row)
+        {
+            o.ScrollLine = Math.Clamp(now + ticks, 0, lyrics.Lines.Count - 1);
+            o.ScrollUntil = DateTime.UtcNow + ScrollShown;
+        }
+        await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
+    }
+
+    /// <summary>A click after scrolling: the song goes to that line. False when nothing was scrolled.</summary>
+    private async Task<bool> JumpToLine(Ctx c)
+    {
+        if (c.ScrollLine is not { } line || DateTime.UtcNow >= c.ScrollUntil || _lyricsNow is not { } lyrics || line >= lyrics.Lines.Count) return false;
+        foreach (var o in LyricsRow(c)) o.ScrollLine = null;
+        await _media.Seek(lyrics.Lines[line].At);
+        await Task.Delay(150);
+        await _media.RefreshAsync();
+        foreach (var o in LyricsRow(c)) await RenderAsync(o);
+        return true;
+    }
+
+    /// <summary>The lyrics of the song that plays, the line now (or the one turned to), and what to say without lyrics.</summary>
+    private (Lyrics? Lyrics, int Line, string Message) LyricsState(Ctx c)
+    {
+        var s = _media.State;
+        if (!SpotifyRuns()) { _lyricsNow = null; return (null, 0, "Spotify is closed"); }
+        if (!s.HasSession || s.Title.Length == 0) { _lyricsNow = null; return (null, 0, "Nothing playing"); }
+        var (lyrics, loading) = _finder.Get(s.Title, s.Artist, s.Duration, () => WithGate(RenderAll));
+        _lyricsNow = lyrics;
+        if (lyrics == null) return (null, 0, loading ? "" : "No lyrics for this song");
+        var now = s.Now + LyricsLead;
+        _lyricsLine = lyrics.IndexAt(now);
+        _lyricsDots = Dots(lyrics, _lyricsLine, now);
+        return (lyrics, c.ScrollLine is { } scroll && DateTime.UtcNow < c.ScrollUntil ? scroll : _lyricsLine, "");
+    }
+
+    private async Task RenderLyrics(Ctx c)
+    {
+        var s = _media.State;
+        var (lyrics, line, message) = LyricsState(c);
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0;
+        var row = LyricsRow(c);
+        int? volume = null;
+        bool muted = false;
+        if (running && DateTime.UtcNow < c.VolumeUntil)
+        {
+            bool app = UsesAppVolume(c);
+            if (app && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
+            volume = app ? _appVolume : SpotifyAudio.Volume();
+            muted = app ? _appVolume == 0 : SpotifyAudio.Muted();
+        }
+
+        // Another song, or the lyrics just came on or were found: they fade in.
+        var showing = lyrics == null ? "" : SongKey(s);
+        if (c.LyricsOf != showing)
+        {
+            c.LyricsOf = showing;
+            c.GlideFrom = c.GlideTo = line;
+            c.GlideStart = DateTime.MinValue;
+            c.FadeStart = FrameNow;
+            _lyricsMoving = true;
+        }
+        // Side by side the first dial decides how the text looks and where it stands, so the dials move as one.
+        var first = row[0];
+        int at = row.IndexOf(c);
+        double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
+        var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted);
+        var cover = track ? s.KeyCover : null;
+        var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
+
+        await UseLayout(c, "layouts/lyrics.json");
+        bool panel = DialSize.IsPanel(c.Settings);
+        string canvas = lyrics != null
+            ? LyricsArt.Text(lyrics, position, _lyricsDots, fade, at, options)
+            : LyricsArt.Card(cover, track ? s.Title : message, track ? s.Artist : "", track ? message : "", at, options);
+        await SendChanged(c, new()
+        {
+            ["base"] = new() { ["opacity"] = panel ? 0 : 1 },
+            ["backdrop"] = new() { ["value"] = LyricsArt.Background(cover, background, at, row.Count, panel), ["opacity"] = 1 },
+            ["canvas"] = new() { ["value"] = canvas },
+            // On a background from the cover the ring takes its color too, unless you chose one of your own.
+            ["ring"] = new() { ["value"] = PanelArt.Ring(Str(c, PanelArt.RingKey) == "app" && background != "none" ? LyricsArt.RingColor(cover) ?? RingColor(c) : RingColor(c), panel, running ? 1f : 0.4f) },
+        });
+    }
+
+    private async Task UseLayout(Ctx c, string layout)
+    {
+        if (c.Layout == layout) return;
+        c.Layout = layout;
+        c.Sent.Clear();
+        await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = layout } });
+    }
+
+    // ---------- keys ----------
+
+    private static bool HasGestures(Ctx c) => c.Action is NowPlayingAction or LyricsAction;
+
+    private async Task KeyDown(Ctx c)
+    {
+        if (HasGestures(c)) { OnDown(c); return; }
+        c.Pressed = true;
+        c.PressedAt = DateTime.UtcNow;
+        int seq = ++c.Seq;
+        switch (c.Action)
+        {
+            case SleepAction: return; // on release: holding stops the timer
+            case VolumeAction:
+                await RunAsync(c, Str(c, "command"));
+                if (Str(c, "command") != "mute")
+                    _ = Task.Run(async () =>
+                    {
+                        // Held down: the volume keeps going.
+                        await Task.Delay(HoldTime);
+                        for (int i = 0; i < 100 && c.Pressed && c.Seq == seq; i++)
+                        {
+                            await WithGate(async () => { if (c.Pressed && c.Seq == seq) await RunAsync(c, Str(c, "command")); });
+                            await Task.Delay(60);
+                        }
+                    });
+                return;
+            case PlaybackAction: await RunAsync(c, Str(c, "command")); return;
+            case ShuffleAction: await RunAsync(c, "shuffle"); return;
+            case RepeatAction: await RunAsync(c, "repeat"); return;
+            case LikeAction: await RunAsync(c, "like"); return;
+            case WindowAction: await RunAsync(c, "window"); return;
+            case AddToAction: await RunAsync(c, "addTo"); return;
+            case CollectionAction: await RunAsync(c, "collection"); return;
+            case QueueAction or SearchAction or DeviceAction: await RunAsync(c, "item"); return;
+        }
+    }
+
+    private async Task KeyUp(Ctx c)
+    {
+        if (HasGestures(c)) { await OnUp(c); return; }
+        c.Pressed = false;
+        c.Seq++;
+        if (c.Action != SleepAction) return;
+        bool held = DateTime.UtcNow - c.PressedAt >= HoldTime;
+        if (!held) ToggleSleep(Number(c, "minutes", 30), Str(c, "whileRunning"));
+        else if (_sleepAt != null) ToggleSleep(1, "stop");
+        await RenderAll();
+    }
+
+    /// <summary>The list item a key stands for: its place in the queue, the first search result, or its device.</summary>
+    private (List<ListItem> List, int Index, ListItem? Item, string Empty) KeyItem(Ctx c)
+    {
+        c.BrowseKind = c.Action switch { QueueAction => "queue", SearchAction => "search", _ => "devices" };
+        var (list, empty) = ListOf(c);
+        int index = c.Action switch
+        {
+            QueueAction => Math.Clamp(Number(c, "position", 1), 1, 20),
+            SearchAction => 0,
+            _ => list.FindIndex(d => d.Uri == Str(c, "deviceId") || d.Name == Str(c, "deviceName") && d.Name.Length > 0),
+        };
+        return (list, index, index >= 0 && index < list.Count ? list[index] : null, empty);
+    }
+
+    private async Task PressItemAsync(Ctx c)
+    {
+        var (list, index, item, _) = KeyItem(c);
+        if (item == null && c.Action == DeviceAction && ApiOn && Str(c, "deviceId").Length > 0)
+        {
+            // Not in the list a moment ago; it may have been turned on since.
+            if (!await _api.Transfer(Str(c, "deviceId"))) await AlertAsync(c);
+            return;
+        }
+        if (item == null) { await AlertAsync(c); return; }
+        await PlayItemAsync(c, list, index);
+    }
+
+    private async Task RenderKey(Ctx c)
+    {
+        var s = _media.State;
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0;
+        var white = running ? System.Drawing.Color.White : KeyArt.Dim;
+        string Cover(ListItem item) => PlaylistCovers.Get(item, () => WithGate(() => RenderAsync(c)), 144) ?? "";
+        // What the key shows, as one line of text: only a change is drawn and sent.
+        string sig;
+        Func<string> draw;
+        void Icon(string glyph, System.Drawing.Color color, string text = "", System.Drawing.Color? textColor = null)
+        {
+            sig = $"{glyph}|{color.ToArgb()}|{text}|{textColor?.ToArgb()}";
+            draw = () => KeyArt.Icon(glyph, color, text, textColor);
+        }
+        void Picture(string? cover, string glyph, string title, string sub, double? progress = null, string? corner = null, System.Drawing.Color? cornerColor = null)
+        {
+            if (cover == "") cover = null;
+            if (progress is { } p) progress = Math.Round(p * 128) / 128; // a pixel of the timeline
+            sig = $"{cover?.GetHashCode()}|{glyph}|{title}|{sub}|{progress}|{corner}|{cornerColor?.ToArgb()}";
+            draw = () => KeyArt.Cover(cover, glyph, title, sub, progress, corner, cornerColor);
+        }
+        Icon("window", white);
+        switch (c.Action)
+        {
+            case PlaybackAction:
+                var command = Str(c, "command");
+                Icon(command switch
+                {
+                    "playPause" => s.Playing ? "pause" : "play",
+                    "play" or "pause" or "next" or "previous" or "seekForward" or "seekBack" => command,
+                    _ => "play",
+                }, white, command is "seekForward" or "seekBack" ? SeekStep(c) + " sec" : "");
+                break;
+            case ShuffleAction: Icon("shuffle", s.Shuffle == true ? KeyArt.Green : KeyArt.Dim); break;
+            case RepeatAction:
+                Icon(s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.Track ? "repeatOne" : "repeat",
+                    s.Repeat is Windows.Media.MediaPlaybackAutoRepeatMode.Track or Windows.Media.MediaPlaybackAutoRepeatMode.List ? KeyArt.Green : KeyArt.Dim);
+                break;
+            case VolumeAction:
+                var volume = !running ? null : UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume();
+                bool muted = running && (UsesAppVolume(c) ? _appVolume == 0 : SpotifyAudio.Muted());
+                bool mute = Str(c, "command") == "mute";
+                Icon(mute ? muted ? "volumeOff" : "volumeUp" : Str(c, "command") == "volumeDown" ? "softer" : "louder", mute && muted ? KeyArt.Dim : white,
+                    DateTime.UtcNow < c.VolumeUntil && volume != null ? muted ? "Mute" : volume + "%" : "");
+                break;
+            case LikeAction:
+                bool liked = ApiOn && _liked == true && track;
+                Icon(liked ? "liked" : "like", liked ? KeyArt.Green : track ? white : KeyArt.Dim);
+                break;
+            case AddToAction:
+                var list = Str(c, "playlist");
+                string listName = Flag(c, "showName", true) ? Str(c, "playlistName") : "";
+                if (!ApiOn || _api.CanEditPlaylists == false) Icon("addTo", KeyArt.Dim, "Log in");
+                else if (list.Length == 0) Icon("addTo", KeyArt.Dim, "Playlist?");
+                else if (track && InPlaylist(list) == true) Icon("added", KeyArt.Green, listName);
+                else Icon("addTo", track ? white : KeyArt.Dim, listName);
+                break;
+            case SleepAction:
+                if (_sleepAt is { } at)
+                {
+                    var left = at - DateTime.UtcNow;
+                    if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+                    Icon("sleep", KeyArt.Green, Clock(left));
+                }
+                else Icon("sleep", System.Drawing.Color.White, Number(c, "minutes", 30) + " min");
+                break;
+            case NowPlayingAction:
+                if (!track) { Icon("nowPlaying", KeyArt.Dim); break; }
+                Picture(s.KeyCover, "nowPlaying", Flag(c, "showName", true) ? s.Title : "", Flag(c, "showName", true) ? s.Artist : "",
+                    Flag(c, "showTimeline", true) && s.Duration > TimeSpan.Zero ? s.Now / s.Duration : null,
+                    !s.Playing ? "pause" : ApiOn && _liked == true && Flag(c, "showLiked", true) ? "liked" : null, s.Playing ? KeyArt.Green : null);
+                break;
+            case CollectionAction:
+                var uri = CollectionOf(c);
+                var name = uri == "liked" ? "Liked Songs" : Str(c, "uriName");
+                Picture(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } image ? image : null)), "playlist", Flag(c, "showName", true) ? name : "", "");
+                break;
+            case QueueAction or SearchAction:
+                var glyph = c.Action == QueueAction ? "queue" : "search";
+                if (!ApiOn) { Icon(glyph, KeyArt.Dim, "Log in"); break; }
+                var item = KeyItem(c).Item;
+                if (item == null) { Icon(glyph, c.Action == SearchAction ? white : KeyArt.Dim); break; }
+                bool names = Flag(c, "showName", true);
+                Picture(Cover(item), glyph, names ? item.Name : "", names ? item.Sub : "", corner: glyph);
+                break;
+            case DeviceAction:
+                if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
+                var device = KeyItem(c).Item;
+                var label = device?.Name ?? Str(c, "deviceName");
+                Icon("device", device?.Sub == "Playing here" ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
+                break;
+            case LyricsAction:
+                if (!track) { Icon("lyrics", KeyArt.Dim); break; }
+                var (lyrics, line, message) = LyricsState(c);
+                if (lyrics == null) { Picture(s.KeyCover, "lyrics", s.Title, message.Length > 0 ? "No lyrics" : ""); break; }
+                int dots = _lyricsDots;
+                sig = $"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}";
+                draw = () => LyricsArt.Key(lyrics, line, dots, s.KeyCover);
+                break;
+        }
+        if (c.Sent.GetValueOrDefault("key") == sig) return;
+        c.Sent["key"] = sig;
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
+    }
+}

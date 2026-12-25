@@ -1,0 +1,9 @@
+{
+  "id": "stan-spotify-lyrics",
+  "items": [
+    { "key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "imgs/black.svg", "opacity": 0, "zOrder": 0 },
+    { "key": "backdrop", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "imgs/black.svg", "opacity": 0, "zOrder": 1 },
+    { "key": "canvas", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 10 },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101 }
+  ]
+}
