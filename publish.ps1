@@ -52,7 +52,7 @@ try {
     git -c core.safecrlf=false add -A
 
     $msgFile = Join-Path $env:TEMP 'streamdeck-commit.txt'
-    [IO.File]::WriteAllText($msgFile, "$Message`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`n")
+    [IO.File]::WriteAllText($msgFile, "$Message`n`nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`n")
     git commit -q -F $msgFile
     if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
     git push -q

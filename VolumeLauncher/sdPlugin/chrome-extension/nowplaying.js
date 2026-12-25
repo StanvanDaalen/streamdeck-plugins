@@ -206,6 +206,65 @@
     return info;
   }
 
+  // ---------- HBO Max: tells Windows the names in the language of the account ("De jongen die bleef leven"), without the
+  // season and episode. The page itself (a React app) also holds the original names and the numbers of the video in the
+  // address, so those are read from there. ----------
+  const HBO = /(^|\.)(hbomax|max)\.com$/.test(host);
+  let hboSeen = null; // { id, info }: the page may drop the data later, the names stay right for this video
+  let hboLooked = { id: '', times: 0 };
+
+  function hbo() {
+    const id = (location.pathname.match(/\/video\/watch\/([\w-]+)/) || [])[1];
+    if (!id) return null;
+    if (hboSeen?.id === id) return hboSeen.info;
+    // Not there: looked for again while the page loads, then only now and then.
+    if (hboLooked.id !== id) hboLooked = { id, times: 0 };
+    if (++hboLooked.times > 20 && hboLooked.times % 15) return null;
+    const video = hboVideo(id);
+    if (!video) return null;
+    const plain = s => clean(String(s || '').replace(/[\u2066-\u2069]/g, '')); // marks for the text's direction
+    const name = plain(video.originalName) || plain(video.name);
+    if (!name) return null;
+    const series = plain(video.show?.originalName) || plain(video.show?.name);
+    const code = video.seasonNumber > 0 && video.episodeNumber > 0 ? `S${video.seasonNumber}:E${video.episodeNumber} ` : '';
+    // A trailer already has the series in its own name.
+    hboSeen = { id, info: { title: code + name, artist: name.startsWith(series) ? '' : series, picture: null } };
+    return hboSeen.info;
+  }
+
+  // The video with this id in what React keeps for the page.
+  function hboVideo(id) {
+    const root = document.getElementById('app-root') || document.body;
+    const key = Object.keys(root).find(k => k.startsWith('__reactContainer'));
+    if (!key) return null;
+    const seen = new WeakSet();
+    let left = 100000; // never keeps the page busy
+    const search = (o, depth) => {
+      if (!o || typeof o !== 'object' || depth < 0 || left <= 0 || seen.has(o) || o instanceof Node || o === window) return null;
+      seen.add(o);
+      left--;
+      try {
+        if (o.id === id && o.originalName) return o;
+        for (const k of Object.keys(o).slice(0, 200)) {
+          if (k === 'return' || k === '_owner' || k === 'stateNode' || k === 'alternate') continue;
+          const found = search(o[k], depth - 1);
+          if (found) return found;
+        }
+      } catch {}
+      return null;
+    };
+    const fibers = [root[key]];
+    for (let n = 0; fibers.length && n < 20000 && left > 0; n++) {
+      const fiber = fibers.pop();
+      if (!fiber) continue;
+      let found = search(fiber.memoizedProps, 5);
+      for (let s = fiber.memoizedState, i = 0; !found && s && typeof s === 'object' && i < 40; s = s.next, i++) found = search(s.memoizedState, 7);
+      if (found) return found;
+      fibers.push(fiber.sibling, fiber.child);
+    }
+    return null;
+  }
+
   // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
   const MOTOGP_SESSIONS = {
     SPR: 'Sprint', RAC: 'Race', Q1: 'Qualifying 1', Q2: 'Qualifying 2', Q: 'Qualifying', WUP: 'Warm Up',
@@ -310,6 +369,7 @@
     if (host.endsWith('ziggogo.tv')) { const live = ziggo(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('disneyplus.com')) { const seen = disney(video); if (seen) return seen; }
+    if (HBO) { const seen = hbo(); if (seen) return seen; }
     if (TIKTOK) return tiktok(video); // never the page's title: that names the collection or feed, not the video
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
@@ -335,7 +395,8 @@
     // Other sites keep their own report when it is good enough; motorsport is always combined (see below).
     // Ziggo GO reports only its own name ("Ziggo GO"), with its logo: never enough.
     // Disney+ reports "Bones | Disney+" with a video of endless length: never enough either.
-    if (!MOTORSPORT && !host.endsWith('ziggogo.tv') && !host.endsWith('disneyplus.com') && siteReportsEnough()) return;
+    // HBO Max reports translated names without the episode's number: only enough when its page tells no more.
+    if (!MOTORSPORT && !(HBO && hbo()) && !host.endsWith('ziggogo.tv') && !host.endsWith('disneyplus.com') && siteReportsEnough()) return;
     const info = await describe(video);
     if (!info) return;
     if (MOTORSPORT && !info.exact) {
@@ -656,5 +717,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.10.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.10.1'; // to check which version runs in a tab
 })();

@@ -45,7 +45,8 @@ public static class EpisodeArt
         if (!task.IsCompletedSuccessfully || task.Result is not { } show) return null;
         if (!show.TryGetProperty("_embedded", out var embedded) || !embedded.TryGetProperty("episodes", out var episodes)) return null;
         var match = episodes.EnumerateArray().FirstOrDefault(e => Int(e, "season") == season && Int(e, "number") == episode);
-        return match.ValueKind == JsonValueKind.Object && Text(match, "name") is { Length: > 0 } name ? name : null;
+        return match.ValueKind == JsonValueKind.Object && Text(match, "name") is { Length: > 0 } name
+            && !name.Equals("TBA", StringComparison.OrdinalIgnoreCase) ? name : null; // "TBA": not known there yet
     }
 
     // FindShow for a lookup that nobody awaits: a failed one is forgotten after a minute, so it is asked again.

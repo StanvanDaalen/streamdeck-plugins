@@ -82,7 +82,11 @@ Everything below is per site. "Works" was seen on the real Stream Deck; "To test
 
 ### HBO Max (`hbomax.com`, `max.com`)
 - Overlay `[data-testid="player-ux-asset-title"]` / `…-subtitle`, skip and up-next buttons by `data-testid`.
-- **To test**: title, next, fullscreen (`player-ux-fullscreen-button`).
+- HBO Max tells Windows the names in the language of the account, without season and episode, and no picture.
+- Extension 1.10.1: finds the video of the address (`/video/watch/<id>`) in the page's React state and takes
+  `originalName`, `seasonNumber`, `episodeNumber` and `show.originalName`; the still then comes from TVmaze. Without
+  that data HBO Max's own report stays.
+- **To test**: a film, next, fullscreen (`player-ux-fullscreen-button`).
 
 ### Prime Video (`primevideo.com`, `amazon.*`)
 - Recognised by address (its tab names no service). Overlay `.atvwebplayersdk-title-text` / `-subtitle-text`, kept
