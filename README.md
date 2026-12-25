@@ -262,11 +262,14 @@ NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your
 
 Setting up, once:
 
-1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings of the key or dial shows.
-2. Turn off the official NordVPN extension: Chrome lets only one extension control the connection.
-3. Click the *Stream Deck VPN* icon in Chrome and fill in your NordVPN **service credentials** (Nord Account, *Set up NordVPN manually*), not your email and password. They stay in Chrome.
+1. **Chrome extension**: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings of the key or dial shows.
+2. **Log in**: press the key or dial, or **Log in** in the settings. Your Nord Account opens; choose **Get access token**, generate one and copy it. The plugin sees that you copied it and does the rest.
 
-There you can also list sites that should keep your normal connection. When a server does not answer, Chrome goes back to the connection it had.
+The token is used once, to ask NordVPN for the login of the connection, and is then forgotten and taken off the clipboard. That login stays on your PC, encrypted for your Windows account. The clipboard is only looked at while you log in, at most ten minutes.
+
+The official **NordVPN extension can stay installed**. Chrome lets one extension at a time control the connection, and the one installed last goes first: normally this one. If it says *NordVPN is on*, disconnect in the NordVPN extension.
+
+Chrome's connections go through the plugin on your PC (`127.0.0.1:38623`), which passes them on encrypted to the NordVPN server. When Stream Deck closes, Chrome goes back to your normal connection after about 15 seconds, **without VPN**; the VPN comes back on with Stream Deck. Until then pages do not open. Click the extension's icon for sites that should keep your normal connection. When a server does not answer, the plugin tries another; if none works, Chrome keeps the connection it had.
 
 Not affiliated with NordVPN. The list of countries and servers comes from NordVPN's public API, the flags from flagcdn.com.
 

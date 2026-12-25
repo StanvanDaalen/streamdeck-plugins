@@ -10,23 +10,35 @@ using System.Text.RegularExpressions;
 
 namespace VpnControl;
 
-/// <summary>What the extension says: whether Chrome goes through the VPN now, to where, and if it can.</summary>
-internal sealed record ChromeState(bool On, string Country, bool Login, bool Blocked);
+/// <summary>What the extension says: whether Chrome goes through the VPN now, to where, if it can, and its version ("" for the first one).</summary>
+internal sealed record ChromeState(bool On, string Country, bool Blocked, string Version);
 
 /// <summary>
 /// The extension in chrome-extension\, which connects here on this PC only, once for every Chrome profile it is loaded in.
 /// </summary>
 internal static class Chrome
 {
-    private const int Port = 38622; // the same number as in chrome-extension\background.js
+    private static readonly int Port = Store.TestPort ?? 38622; // the same number as in chrome-extension\background.js
     /// <summary>Follows from "key" in the extension's manifest. Only this extension may connect: any web page can try.</summary>
     private const string ExtensionId = "hclmhdbkaoamalmbmedliagmhecemnpb";
 
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stream Deck VPN");
 
+    /// <summary>The version that belongs to this plugin.</summary>
+    private static readonly string Newest = ReadVersion();
+    private static string ReadVersion()
+    {
+        try { return (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "chrome-extension", "manifest.json")))?["version"] ?? ""; }
+        catch { return ""; }
+    }
+
+    /// <summary>Version 1.0 has to be reloaded by hand once; later ones do that themselves.</summary>
+    public static bool Old => State is { Version: "" };
+
     private sealed class Link(WebSocket ws)
     {
         public ChromeState? State;
+        public bool Reloaded;
         private readonly Dictionary<int, TaskCompletionSource<string?>> _waiting = new();
         private readonly SemaphoreSlim _one = new(1, 1);
         private int _n;
@@ -55,11 +67,13 @@ internal static class Chrome
 
     private static readonly List<Link> Links = new();
     public static event Action? Changed;
+    /// <summary>"VPN off" was pressed in the extension.</summary>
+    public static event Action? SwitchedOff;
 
     /// <summary>Null while no Chrome with the extension is open. With several profiles: the one that is on.</summary>
     public static ChromeState? State
     {
-        get { lock (Links) return Links.Select(l => l.State).Where(s => s != null).OrderByDescending(s => s!.On).ThenByDescending(s => s!.Login).FirstOrDefault(); }
+        get { lock (Links) return Links.Select(l => l.State).Where(s => s != null).OrderByDescending(s => s!.On).ThenBy(s => s!.Blocked).FirstOrDefault(); }
     }
 
     /// <summary>To every profile that can use it. Null when one of them did it, otherwise what went wrong.</summary>
@@ -67,7 +81,6 @@ internal static class Chrome
     {
         List<Link> links;
         lock (Links) links = Links.Where(l => l.State != null).ToList();
-        if (links.Any(l => l.State!.Login)) links.RemoveAll(l => !l.State!.Login);
         if (links.Count == 0) return "No extension";
         var answers = await Task.WhenAll(links.Select(l => l.Ask(message())));
         return answers.Contains(null) ? null : answers[0];
@@ -109,7 +122,7 @@ internal static class Chrome
         Link? link = null;
         try
         {
-            using var _ = client;
+            using var closing = client;
             client.NoDelay = true;
             var stream = client.GetStream();
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -148,9 +161,15 @@ internal static class Chrome
                 if (JsonNode.Parse(buffer.AsSpan(0, length)) is not JsonObject m) continue;
                 if (m["status"] is JsonObject s)
                 {
-                    link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["login"]!, (bool)s["blocked"]!);
+                    link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["blocked"]!, (string?)s["version"] ?? "");
+                    if (link.State.Version.Length > 0 && link.State.Version != Newest && !link.Reloaded && !Store.Testing)
+                    {
+                        link.Reloaded = true;
+                        _ = link.Ask(new JsonObject { ["cmd"] = "reload" });
+                    }
                     Changed?.Invoke();
                 }
+                else if (m["off"] != null) SwitchedOff?.Invoke();
                 else if (m["n"] is { } n) link.Answer((int)n, (bool)m["ok"]! ? null : (string?)m["error"] ?? "Failed");
             }
         }
@@ -170,9 +189,10 @@ internal static class Chrome
             var source = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "chrome-extension"));
             if (!Directory.Exists(source)) return;
             Directory.CreateDirectory(Folder);
-            foreach (var file in Directory.GetFiles(source))
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             {
-                var target = Path.Combine(Folder, Path.GetFileName(file));
+                var target = Path.Combine(Folder, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(file))) File.Copy(file, target, true);
             }
         }

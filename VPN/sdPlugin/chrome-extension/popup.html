@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stream Deck VPN</title>
+<style>
+  body { margin: 0; padding: 14px; width: 290px; font: 13px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  h1 { margin: 0 0 10px; font-size: 15px; } h2 { margin: 16px 0 4px; font-size: 11px; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  #state { padding: 8px 10px; background: #1e1e1e; border-left: 3px solid #707070; margin-bottom: 8px; } #state.on { border-color: #2FA866; } #state.warn { border-color: #e0a030; }
+  textarea { width: 100%; height: 64px; box-sizing: border-box; resize: vertical; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 5px 7px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 5px 12px; font: inherit; cursor: pointer; } button:hover { background: #474747; } button:disabled { opacity: .4; cursor: default; }
+  p { margin: 4px 0; color: #8a8a8a; font-size: 12px; line-height: 1.45; }
+</style>
+</head>
+<body>
+  <h1>Stream Deck VPN</h1>
+  <div id="state"></div>
+  <button id="off">VPN off</button>
+  <h2>Sites without VPN</h2>
+  <p>One per line, such as netflix.com.</p>
+  <textarea id="direct" spellcheck="false"></textarea>
+  <button id="save">Save</button> <span id="saved"></span>
+  <script src="popup.js"></script>
+</body>
+</html>
