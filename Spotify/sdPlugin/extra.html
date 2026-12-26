@@ -119,7 +119,8 @@ const SCHEMA = {
       tip: 'After scrolling, a click goes to that line. Lyrics dials next to each other show the text as one wide display; give each its own Turn.' },
       { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.turn === 'volume' }], 'dial'],
     ['Press', PRESS],
-    ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
+    ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS },
+      { key: 'touch2', label: 'Double tap', type: 'select', options: PLAYER_ACTIONS, tip: 'Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.' }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
     ['Look', [{ key: 'align', label: 'Text', type: 'seg', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
       { key: 'textSize', label: 'Text size', type: 'seg', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
       { key: 'background', label: 'Background', type: 'seg', options: [['color', 'Color'], ['cover', 'Cover'], ['none', 'None']],
@@ -154,7 +155,7 @@ const SCHEMA = {
 // Keep in step with ActionDefaults and Defaults in the plugin.
 const DEFAULTS = {
   common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', glide: true },
-  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left' },
+  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touch2: 'none', touchHold: 'like', turn: 'scroll', align: 'left' },
   nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
   playback: { command: 'playPause' }, volume: { command: 'volumeUp' }, search: { searchType: 'track', searchText: '' },
   sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },

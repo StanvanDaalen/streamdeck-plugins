@@ -7,10 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Discord Control**, **Hue Control**, **Scarlett Switch**, **Console Audio Dial**, **PC Stats**, **VPN Control**: **Double tap** on the touch screen of the dial is a gesture of its own, with the same choices as the others. It is on Nothing until you choose something, so your dials keep working as before. With a double tap chosen, a single tap waits a moment for the second one.
+- **Better Spotify Dial**: the **Lyrics** dial has **Double tap** in its settings too, as the player dial already had.
 
 ### Improved
+- **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
 
 ### Fixed
+- **Better Spotify Dial**: a long touch right after a tap no longer does the tap as well.
 
 ## 1.1.114 (2026-12-25)
 

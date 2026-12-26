@@ -77,6 +77,7 @@ internal sealed class Ctx
     public readonly Dictionary<string, string> Sent = new();
     public bool LayoutSent, Pressed, HoldFired, Turned;
     public int Count, Seq;
+    public readonly DialStack.DoubleTap Taps = new();
     public DateTime LastUp = DateTime.MinValue, DetailsUntil = DateTime.MinValue;
 }
 
@@ -197,7 +198,7 @@ internal sealed class Plugin
             await RenderAsync(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) gone.Taps.Cancel(); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -213,7 +214,10 @@ internal sealed class Plugin
                 if ((bool?)payload?["pressed"] == true) ctx.Turned = true;
                 await Step(ctx, Math.Sign((int?)payload?["ticks"] ?? 0));
                 break;
-            case "touchTap": await Do(ctx, Gesture(ctx, (bool?)payload?["hold"] == true ? "touchHold" : "tap")); break;
+            case "touchTap":
+                if ((bool?)payload?["hold"] == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold")); }
+                else await ctx.Taps.Tap(() => Do(ctx, Gesture(ctx, "tap")), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2")), WithGate);
+                break;
             case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
             case "propertyInspectorDidAppear": _pi = id; await SendPi(ctx); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;

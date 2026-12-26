@@ -88,6 +88,7 @@ internal sealed class Ctx
     // Click, double-click and hold detection
     public bool Pressed, HoldFired;
     public int Count, Seq;
+    public readonly DialStack.DoubleTap Taps = new();
     public DateTime LastUp = DateTime.MinValue;
 
     // Tiles: how far the tiles have slid up (0 at rest, 1 while turning), where they are going, and until when they stay up.
@@ -235,7 +236,7 @@ internal sealed partial class Plugin
             await RenderAsync(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { _contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (_contexts.Remove(id, out var gone)) gone.Taps.Cancel(); return; }
 
         // Keys inside a Multi Action fire keyDown without ever sending willAppear: those simply switch.
         if (ev == "keyDown" && id != null && action != null && (action != SwitchAction || !_contexts.ContainsKey(id)))
@@ -268,15 +269,12 @@ internal sealed partial class Plugin
                 ctx.Pressed = false; ctx.HoldFired = false; ctx.Count = 0; ctx.Seq++;
                 break;
             case "touchTap":
-                bool held = payload?["hold"]?.GetValue<bool>() == true;
+                if (payload?["hold"]?.GetValue<bool>() == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold")); break; }
                 // Side by side: tapping a side makes that output the active one.
-                if (!held && ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
-                {
-                    _outputs.Set(pos[0]!.GetValue<int>() < 100 ? Output.Headphones : Output.Speakers);
-                    if (_outputs.Status != LinkStatus.Ready) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = ctx.Id });
-                    break;
-                }
-                await Do(ctx, Gesture(ctx, held ? "touchHold" : "tap"));
+                var tap = Gesture(ctx, "tap");
+                if (ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
+                    tap = pos[0]!.GetValue<int>() < 100 ? "headphones" : "speakers";
+                await ctx.Taps.Tap(() => Do(ctx, tap), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2")), WithGate);
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
@@ -815,14 +813,14 @@ internal sealed partial class Plugin
         // Controls also puts the shared volume step back; the Focusrite settings (mixes, start mode, MIDI) never reset.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
+            string[] controls = { "press1", "press2", "hold", "tap", "tap2", "touchHold" };
             string[] look = { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
         if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c)); await SaveSettings(c); _dialSizeSeen = DialSize.Version; await RenderAll(); }
-        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "tap2", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -872,7 +870,7 @@ internal sealed partial class Plugin
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
-                ["tap"] = Gesture(c, "tap"), ["touchHold"] = Gesture(c, "touchHold"),
+                ["tap"] = Gesture(c, "tap"), ["tap2"] = Gesture(c, "tap2"), ["touchHold"] = Gesture(c, "touchHold"),
                 ["switchAction"] = c.Action == SwitchAction,
                 ["status"] = StatusText(_outputs.Status),
                 ["ready"] = _outputs.Status == LinkStatus.Ready,

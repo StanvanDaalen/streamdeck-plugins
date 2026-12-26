@@ -103,6 +103,7 @@
   <div class="row dial"><span class="lbl">Turn</span><span class="fixed">Choose a country</span></div>
   <div class="row"><label for="click">Click</label><select id="click"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="hold">Hold</label><select id="hold"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
+  <div class="row dial"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">On the screen, where a tap does the same as Click and a long touch the same as Hold. Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2"><option value="toggle">On / off</option><option value="new">Connect to another server</option><option value="off">VPN off</option><option value="none">Nothing</option></select></div>
   <div class="dial"><h2>Look<span class="info" tabindex="0">i<span class="tip"><div><span>Style</span><span>Player: the flag at the left, like a cover. Picture: the flag large behind the name</span></div><div><span>Color ring</span><span>A line on the edge of the dial: green while connected, white while off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></h2>
   <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="player">Player</button><button value="picture">Picture</button></div></div>
   <div class="row"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">State color</button><button value="off">Off</button></div></div>
@@ -125,7 +126,7 @@
 <script>
 const $ = id => document.getElementById(id);
 let ws, context, action, settings = {}, state = { countries: [], usual: [] }, dial = false;
-const defaults = () => ({ country: '', click: 'toggle', hold: dial ? 'off' : 'new', showName: 'on', look: 'player', ring: 'app' }); // keep in step with Program.cs
+const defaults = () => ({ country: '', click: 'toggle', hold: dial ? 'off' : 'new', tap2: 'none', showName: 'on', look: 'player', ring: 'app' }); // keep in step with Program.cs
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo);
   context = uuid; action = a.action; settings = a.payload.settings || {}; dial = action.endsWith('.dial');
@@ -199,7 +200,7 @@ function render() {
   for (const b of $('which').children) b.classList.toggle('on', b.value === (s.country ? 'one' : 'last'));
   if (!dial) $('oneRow').classList.toggle('hide', !s.country);
   if (s.country) showCountry(nameOf(s.country), all, s.country);
-  $('click').value = s.click; $('hold').value = s.hold;
+  $('click').value = s.click; $('hold').value = s.hold; $('tap2').value = s.tap2;
   for (const k of ['showName', 'look', 'ring']) for (const b of $(k).children) b.classList.toggle('on', b.value === s[k]);
   for (const b of $('size').children) b.classList.toggle('on', b.value === (state.dialSize || 'panel'));
   const mine = own();
@@ -230,7 +231,7 @@ function render() {
   $('old').classList.toggle('hide', !state.old);
   $('blocked').classList.toggle('hide', !state.blocked);
 }
-for (const k of ['click', 'hold']) $(k).onchange = e => { e.target.blur(); set(k, e.target.value); };
+for (const k of ['click', 'hold', 'tap2']) $(k).onchange = e => { e.target.blur(); set(k, e.target.value); };
 // Back to the country you had here before, or else the last one used.
 $('which').onclick = e => { if (e.target.value) set('country', e.target.value === 'last' ? '' : settings.country || settings.one || state.last || state.usual[0]); };
 for (const k of ['showName', 'look', 'ring']) $(k).onclick = e => { if (e.target.value) set(k, e.target.value); };

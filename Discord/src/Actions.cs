@@ -72,7 +72,7 @@ internal static partial class Program
     {
         var mode = Str(c, "controls", "");
         if (mode is "recommended" or "custom") return mode;
-        bool changed = new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" }
+        bool changed = new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "doubleTapAction", "touchHoldAction" }
             .Any(g => Str(c, g, "") is { Length: > 0 } v && v != GestureDefault(c, g)) || Str(c, "pressTurn", "output") != "output";
         return changed ? "custom" : "recommended";
     }
@@ -421,7 +421,7 @@ internal static partial class Program
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
         "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "ring", "serverLogo", "lobbyStyle", "size", "sizeAt", "controls", "volumeVia", "calls",
-        "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
+        "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "doubleTapAction", "touchHoldAction",
         "winMonitor", "winMonitorName", "winPos", "winWhen",
     };
 
@@ -474,7 +474,7 @@ internal static partial class Program
         };
         foreach (var f in new[] { "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName", "textGuildId", "textChannelId", "textChannelName" })
             payload[f] = Str(c, f, "");
-        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" })
+        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "doubleTapAction", "touchHoldAction" })
             payload[g] = Gesture(c, g);
         await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = payload });
     }
@@ -589,7 +589,7 @@ internal static partial class Program
         {
             string[] keys = part switch
             {
-                "controls" => new[] { "controls", "step", "pressTurn", "volumeVia", "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" },
+                "controls" => new[] { "controls", "step", "pressTurn", "volumeVia", "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "doubleTapAction", "touchHoldAction" },
                 "look" => new[] { "serverLogo", "lobbyStyle", "size", "sizeAt", "talkColor", "ring", "keyStyle" },
                 _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
             };

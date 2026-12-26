@@ -93,6 +93,7 @@
   <div class="grp notLight">Touch screen</div>
   <div class="grpbody notLight">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
   </div>
   </details>
@@ -137,9 +138,9 @@ const ACTIONS = [
   ['previous', 'Previous scene'],
   ['scene', 'Scene…'],
 ];
-const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
+const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'tap2', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
-const DEFAULTS = { press1: 'toggle', press2: 'next', press3: 'none', hold: 'none', tap: 'toggle', touchHold: 'next',
+const DEFAULTS = { press1: 'toggle', press2: 'next', press3: 'none', hold: 'none', tap: 'toggle', tap2: 'none', touchHold: 'next',
                    pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showLevel: 'on', showName: 'on' };
 const PARTS = {
   controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), 'pressTurn', 'step'],

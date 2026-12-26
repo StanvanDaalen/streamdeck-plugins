@@ -17,6 +17,7 @@ internal sealed class Ctx
     public bool HoldFired, RotatedWhileDown;
     public int Clicks;
     public CancellationTokenSource? ClickTimer;
+    public readonly DialStack.DoubleTap Taps = new();
     public string? Overlay;
     public string SdTitle = ""; // the title typed in Stream Deck itself
     public DateTime OverlayUntil;
@@ -214,7 +215,7 @@ internal static partial class Program
             await Render(added);
             return;
         }
-        if (ev == "willDisappear" && id != null) { Contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) gone.Taps.Cancel(); return; }
         if (id == null || !Contexts.TryGetValue(id, out var c)) return;
 
         switch (ev)
@@ -273,7 +274,8 @@ internal static partial class Program
                 c.ClickTimer?.Cancel(); c.ClickTimer = null; c.Clicks = 0;
                 break;
             case "touchTap":
-                await Do(c, Gesture(c, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"));
+                if (payload?["hold"]?.GetValue<bool>() == true) { c.Taps.Cancel(); await Do(c, Gesture(c, "touchHold")); }
+                else await c.Taps.Tap(() => Do(c, Gesture(c, "tap")), Gesture(c, "tap2") == "none" ? null : () => Do(c, Gesture(c, "tap2")), Locked);
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = c.Id;
@@ -544,13 +546,13 @@ internal static partial class Program
         // The OBS sources are shared by all dials and never reset.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold", "defaultVolume" };
+            string[] controls = { "step", "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "tap2", "touchHold", "defaultVolume" };
             string[] look = { "title", "icon", "look", "ring", "glow", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "glow", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "glow", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "tap2", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (changed)
         {
@@ -598,7 +600,7 @@ internal static partial class Program
                 ["pressedTurn"] = Str(c, "pressedTurn", "discord") == "fine" ? "fine" : "discord",
                 ["discordStep"] = Int(c, "discordStep", 5).ToString(),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
-                ["tap"] = Gesture(c, "tap"), ["touchHold"] = Gesture(c, "touchHold"),
+                ["tap"] = Gesture(c, "tap"), ["tap2"] = Gesture(c, "tap2"), ["touchHold"] = Gesture(c, "touchHold"),
                 ["discordStatus"] = Sound.HasDiscord ? $"Found ({(int)Math.Round((Sound.DiscordVolume ?? 0f) * 100f)}%)" : "Not running",
                 ["discordOk"] = Sound.HasDiscord,
                 ["videoSource"] = Str(c, "videoSource", "PS5 beeld"),
