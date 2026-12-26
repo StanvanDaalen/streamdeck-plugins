@@ -29,6 +29,16 @@ internal static partial class Keyboard
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint n, Input[] list, int size);
     [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint type);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int pid);
+
+    /// <summary>Whether the window you are working in belongs to this program.</summary>
+    public static bool InFront(string process)
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out int pid);
+        try { using var p = Process.GetProcessById(pid); return p.ProcessName.Equals(process, StringComparison.OrdinalIgnoreCase); }
+        catch (ArgumentException) { return false; }
+    }
 
     /// <summary>
     /// Clipper wants exactly these modifiers. Shift or Ctrl held in a game (sprint, crouch) would spoil the shortcut,

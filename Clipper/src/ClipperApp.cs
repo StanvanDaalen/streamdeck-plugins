@@ -47,8 +47,14 @@ internal sealed partial class ClipperApp
     public string? SavedPath { get; private set; }
     public int RequestCount { get; private set; }
 
-    /// <summary>Clipping runs: how much of a clip is there already, 0 to 1. Null when it does not run.</summary>
-    public double? Filled => BufferSince is { } t ? Math.Clamp((DateTime.Now - t).TotalSeconds / Math.Max(1, Seconds), 0, 1) : null;
+    /// <summary>The length of a clip: "clip" (which can differ per game), "short" or "long", as set in Clipper.</summary>
+    public int Length(string size) => size == "clip" ? Seconds : Number(size + "_secs") ?? (size == "short" ? 15 : 300);
+
+    /// <summary>The longest clip Clipper keeps ready: a short or long one only counts when it has a shortcut.</summary>
+    private int Longest => new[] { "short", "long" }.Where(s => HasKey(s + "_hotkey")).Select(Length).Append(Seconds).Max();
+
+    /// <summary>Clipping runs: how much of a clip of this length is there already, 0 to 1. Null when it does not run.</summary>
+    public double? Filled(string size) => BufferSince is { } t ? Math.Clamp((DateTime.Now - t).TotalSeconds / Length(size), 0, 1) : null;
 
     // ---------- settings.json ----------
 
@@ -77,11 +83,13 @@ internal sealed partial class ClipperApp
     private string? Str(string key) => _settings[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     private bool Flag(string key, bool fallback) => _settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
 
+    private int? Number(string key) => _settings[key] is JsonValue v && v.TryGetValue<int>(out var n) && n > 0 ? n : null;
+
     /// <summary>The length of a normal clip, which can differ per game.</summary>
     private void UpdateSeconds()
     {
         var own = Game != null && _settings["per_game"] is JsonObject games ? games.FirstOrDefault(g => g.Key.Equals(Game, StringComparison.OrdinalIgnoreCase)).Value?["buffer_secs"] : null;
-        if ((own ?? _settings["buffer_secs"]) is JsonValue v && v.TryGetValue<int>(out var n) && n > 0) Seconds = n;
+        if (((own as JsonValue)?.TryGetValue<int>(out var n) == true && n > 0 ? n : Number("buffer_secs")) is { } secs) Seconds = secs;
     }
 
     // ---------- clipper.log ----------
@@ -138,11 +146,11 @@ internal sealed partial class ClipperApp
         else if (Detected().Match(t) is { Success: true } g) { Game = g.Groups[1].Value; GamePid = int.Parse(g.Groups[2].Value); GameSince = at; }
         else if (Game != null && Is(Game + ": now pid ") && NowPid().Match(t) is { Success: true } p) GamePid = int.Parse(p.Groups[1].Value);
         else if (Game != null && t == "game closed: " + Game) Game = null;
-        else if (Is("save requested")) RequestCount++;
+        else if (Is("save requested") || Is("save ignored")) RequestCount++;
         else if (Is("clip saved: ") || Is("recording saved: ") || Is("screenshot saved: ")) { SavedPath = t[(t.IndexOf(": ", StringComparison.Ordinal) + 2)..]; SavedCount++; }
         // Clipper turned its sound back on: what is in the buffer from before stays silent.
-        else if (Is("mixer: Clipper's OBS was ")) _silentUntil = at.AddSeconds(Seconds);
-        else if (Is("app sound check: ") && t.Contains("hears nothing")) _silentUntil = at.AddSeconds(15 + Seconds);
+        else if (Is("mixer: Clipper's OBS was ")) _silentUntil = at.AddSeconds(Longest);
+        else if (Is("app sound check: ") && t.Contains("hears nothing")) _silentUntil = at.AddSeconds(15 + Longest);
         else if (Is("microphone not found")) _micMissing = true;
         else if (Is("microphone back")) _micMissing = false;
         else if (Is("data ") && t.IndexOf(" | clips ", StringComparison.Ordinal) is > 0 and var c && Str("clips_dir") is not { Length: > 0 }) ClipsDir = t[(c + 9)..];
@@ -184,13 +192,27 @@ internal sealed partial class ClipperApp
 
     // ---------- shortcuts ----------
 
-    /// <summary>Sends one of Clipper's own shortcuts: "hotkey", "record_hotkey", "screenshot_hotkey" or "master_hotkey". False when none is set.</summary>
+    /// <summary>Sends one of Clipper's own shortcuts: "hotkey", "record_hotkey", "screenshot_hotkey", "master_hotkey", "short_hotkey" or "long_hotkey". False when none is set.</summary>
     public bool Press(string name)
     {
         if (_settings[name] is not JsonObject h || (string?)h["code"] is not { Length: > 0 } code || Keyboard.Vk(code) is not { } vk) return false;
         if (Test) { File.AppendAllText(Path.Combine(Dir, "pressed.txt"), name + "\n"); return true; }
         bool Mod(string k) => h[k] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
         Keyboard.Send(vk, Mod("shift"), Mod("ctrl"), Mod("alt"));
+        return true;
+    }
+
+    /// <summary>
+    /// No shortcut yet: with Clipper in front, waiting for the keys of a shortcut, the press types one that is on no
+    /// keyboard. Clipper then keeps it as the shortcut. Only in Clipper itself, so no other program gets a loose key.
+    /// </summary>
+    public bool Suggest(string name)
+    {
+        if (Test) { File.AppendAllText(Path.Combine(Dir, "pressed.txt"), "suggest:" + name + "\n"); return true; }
+        if (HasKey(name) || !Keyboard.InFront("clipper")) return false;
+        var code = name switch { "hotkey" => "F14", "short_hotkey" => "F15", "record_hotkey" => "F20", "master_hotkey" => "F21", "long_hotkey" => "F24", _ => null };
+        if (code == null) return false;
+        Keyboard.Send(Keyboard.Vk(code)!.Value, false, false, false);
         return true;
     }
 

@@ -71,7 +71,7 @@
   </div>
   <div class="grp" id="pressTitle">Pressing</div>
   <div class="grpbody">
-  <div class="row"><label for="press1">Click</label><select id="press1"></select></div>
+  <div class="row"><label for="press1">Click<span class="info" tabindex="0">i<span class="tip">Clipper has a normal, a short and a long clip. You set their lengths in Clipper. A key for a short or long clip shows its length.</span></span></label><select id="press1"></select></div>
   <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">With Nothing here, a click reacts a little faster: it does not wait for a second click.</span></span></label><select id="press2"></select></div>
   <div class="row notStacked"><label for="hold">Hold<span class="info" tabindex="0">i<span class="tip">The recycle bin needs a longer hold. Let go earlier and nothing happens.</span></span></label><select id="hold"></select></div>
   </div>
@@ -114,9 +114,10 @@ const value = k => settings[k] || DEFAULTS[k] || (GESTURES.includes(k) ? OWN[kin
 
 function fill() {
   const group = (label, list) => { const g = document.createElement('optgroup'); g.label = label; for (const [v, t] of list) g.append(new Option(t, v)); return g; };
+  const len = k => state.lengths ? ` (${state.lengths[k]})` : '';
   const which = kind === 'dial' ? 'the clip you see' : 'the newest clip';
   for (const k of GESTURES) $(k).replaceChildren(new Option('Nothing', 'none'),
-    group('Clipper', [...(kind === 'dial' ? [['auto', 'Save a clip, or copy the clip you see']] : []), ['clip', 'Save a clip'], ['record', 'Recording: start / stop'], ['toggle', 'Clipping: on / off'], ['screenshot', 'Screenshot'], ['open', 'Open Clipper']]),
+    group('Clipper', [...(kind === 'dial' ? [['auto', 'Save a clip, or copy the clip you see']] : []), ['clip', 'Save a clip' + len('clip')], ['short', 'Save a short clip' + len('short')], ['long', 'Save a long clip' + len('long')], ['record', 'Recording: start / stop'], ['toggle', 'Clipping: on / off'], ['screenshot', 'Screenshot'], ['open', 'Open Clipper']]),
     group('Clips', [['copy', 'Copy ' + which], ['play', 'Play ' + which], ['folder', 'Show ' + which + ' in its folder'], ['delete', 'Recycle bin: ' + which]]));
 }
 
@@ -130,11 +131,12 @@ function render() {
   $('color').value = settings.color || state.accent.toLowerCase();
   document.body.classList.toggle('stacked', !!state.stacked);
   // A gesture can only do what has a shortcut in Clipper.
-  const NAMES = { clip: 'Save clip', record: 'Record', toggle: 'Clipping on/off', screenshot: 'Screenshot' };
+  const NAMES = { clip: 'Save clip', short: 'Save short clip', long: 'Save long clip', record: 'Record', toggle: 'Clipping on/off', screenshot: 'Screenshot' };
   const used = GESTURES.filter(k => kind === 'dial' || !['tap', 'touchHold'].includes(k)).map(value).map(v => v === 'auto' ? 'clip' : v);
-  const missing = Object.keys(NAMES).filter(k => used.includes(k) && state.keys[k] === false).map(k => NAMES[k]);
+  const missing = Object.keys(NAMES).filter(k => used.includes(k) && state.keys[k] === false);
+  const extra = missing.some(k => k === 'short' || k === 'long');
   const problem = !state.installed ? 'Clipper is not installed.' : state.editing ? 'Clipper is in editor mode, so it does not make clips. A press opens Clipper.'
-    : missing.length ? 'Set a shortcut in Clipper first (Settings, Shortcuts): ' + missing.join(', ') + '.' : '';
+    : missing.length ? 'No shortcut in Clipper yet for ' + missing.map(k => NAMES[k]).join(' and ') + '. In Clipper, open Settings and click ' + (extra ? 'Add clip key (the first one is the short clip, the second the long clip)' : 'the shortcut') + '. While Clipper waits for keys, press this key or dial on your Stream Deck: it fills in the shortcut.' : '';
   $('problem').textContent = problem;
   $('problem').classList.toggle('hide', !problem);
 }
@@ -210,9 +212,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const m = JSON.parse(e.data);
     if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
     if (m.event === 'sendToPropertyInspector') {
-      const before = JSON.stringify([state, dialSize]);
+      const before = JSON.stringify([state, dialSize]), lengths = JSON.stringify(state.lengths);
       state = Object.assign(state, m.payload || {});
       if (m.payload?.size) dialSize = m.payload.size;
+      if (JSON.stringify(state.lengths) !== lengths) fill();
       if (JSON.stringify([state, dialSize]) !== before) render(); // an open list stays open
     }
   };

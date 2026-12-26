@@ -3,7 +3,7 @@
   "Name": "Clipper Control",
   "Author": "Stan",
   "Description": "Save clips with Clipper and see on the key that it worked. Copy, play and shorten your clips from a key or a Stream Deck + dial.",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Clipper Control",
@@ -23,7 +23,7 @@
     {
       "UUID": "com.stan.clipper.clip",
       "Name": "Clip Key",
-      "Tooltip": "Press: save a clip. Double-press: start or stop a recording. Hold: clipping on or off. The rim shows how much of a clip is ready.",
+      "Tooltip": "Press: save a clip, a normal, short or long one. Double-press: start or stop a recording. Hold: clipping on or off. The rim shows how much of a clip is ready.",
       "Icon": "images/action",
       "Controllers": [
         "Keypad"

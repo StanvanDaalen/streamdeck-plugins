@@ -29,7 +29,7 @@ internal static class Program
     {
         var c = new ClipperApp();
         c.Update();
-        Console.WriteLine($"installed={c.Installed} running={c.Running} enabled={c.Enabled} editing={c.Editing} buffer={c.BufferSince} recording={c.RecordingSince} game={c.Game} ({c.GamePid}) seconds={c.Seconds} accent={ColorTranslator.ToHtml(c.Accent)} sound={(c.SoundProblem ? "problem" : "ok")} clips={c.ClipsDir}");
+        Console.WriteLine($"installed={c.Installed} running={c.Running} enabled={c.Enabled} editing={c.Editing} buffer={c.BufferSince} recording={c.RecordingSince} game={c.Game} ({c.GamePid}) seconds={c.Seconds} short={c.Length("short")} long={c.Length("long")} accent={ColorTranslator.ToHtml(c.Accent)} sound={(c.SoundProblem ? "problem" : "ok")} clips={c.ClipsDir}");
         foreach (var k in new[] { "hotkey", "record_hotkey", "master_hotkey", "screenshot_hotkey" }) Console.WriteLine($"{k}: {c.HasKey(k)}");
         foreach (var x in ClipList.Scan(c.ClipsDir ?? "").Take(6)) Console.WriteLine($"{x.Time:yyyy-MM-dd HH:mm} {x.Name} | {x.Age(DateTime.Now)} | {x.Path}");
     }
@@ -70,6 +70,9 @@ internal static class Program
         Save("key-rec", Art.Recording("2:14"));
         Save("key-sound", Art.IconKey("sound", Art.Orange, true));
         Save("key-closed", Art.IconKey("power", c, false));
+        Save("key-short", Art.ClipKey(c, 1, true, null, null, null, "15 s"));
+        Save("key-long", Art.ClipKey(c, .4, true, null, null, null, "5 min"));
+        Save("key-long-off", Art.ClipKey(c, null, false, null, null, null, "1:30"));
         Save("key-editing", Art.IconKey("edit", c, true));
         Save("key-none", Art.Picture(c, null, null, "No clips", null));
         for (int i = 0; i < Math.Min(6, all.Count); i++)

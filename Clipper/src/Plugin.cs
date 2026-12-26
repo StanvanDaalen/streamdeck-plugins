@@ -89,7 +89,7 @@ internal sealed class Plugin
     private bool _forgot;
     private Clip? _new; // just saved
     private DateTime _newUntil;
-    private string? _askedBy;
+    private string? _askedBy, _sweepBy, _newBy, _saver; // the key that was pressed: only that one flashes and shows the clip
 
     private async Task Watch()
     {
@@ -116,6 +116,9 @@ internal sealed class Plugin
             _new = new Clip(f.FullName, f.LastWriteTime, f.Length);
             _newUntil = now.AddSeconds(3.7);
             _sweepAt = DateTime.MinValue;
+            // Saved some other way, such as the keyboard: every Clip Key shows it.
+            _newBy = _saver != null && now - _askedAt < TimeSpan.FromMinutes(1) && _contexts.TryGetValue(_saver, out var s) && !s.Dial ? _saver : null;
+            _saver = null;
         }
         _clips.Refresh(_app.ClipsDir, news || stale);
         bool forgot = _app.Running && !_app.Editing && _app.Game != null && !_app.Enabled && _app.BufferSince == null && _app.RecordingSince == null;
@@ -152,6 +155,14 @@ internal sealed class Plugin
             ("dial", "tap") => "play",
             _ => "none",
         });
+
+    /// <summary>Which clip this key or dial is about: the first gesture that saves one. "clip", "short" or "long".</summary>
+    private static string SizeOf(Ctx c) =>
+        new[] { "press1", "press2", "hold" }.Select(k => Gesture(c, k)).FirstOrDefault(g => g is "clip" or "short" or "long" or "auto") is { } g && g != "auto" ? g : "clip";
+
+    public static string Length(int s) => s < 60 ? $"{s} s" : s % 60 == 0 ? $"{s / 60} min" : $"{s / 60}:{s % 60:00}";
+
+    private bool Press(string name) => _app.Press(name) || _app.Suggest(name);
 
     private Color ColorOf(Ctx c) => AccentColor.Hex(Str(c.Settings, "color", "")) ?? _app.Accent;
 
@@ -259,9 +270,9 @@ internal sealed class Plugin
         switch (what)
         {
             case "none": return;
-            case "clip": ok = Save(c); break;
-            case "record": ok = Ready() ?? _app.Press("record_hotkey"); break;
-            case "toggle": ok = Ready() ?? _app.Press("master_hotkey"); break;
+            case "clip" or "short" or "long": ok = Save(c, what == "clip" ? "hotkey" : what + "_hotkey"); break;
+            case "record": ok = Ready() ?? Press("record_hotkey"); break;
+            case "toggle": ok = Ready() ?? Press("master_hotkey"); break;
             case "screenshot": ok = Ready() ?? _app.Press("screenshot_hotkey"); if (ok) Mark(c, c.Dial ? "Screenshot" : "check", 1); break;
             case "open": ok = ClipperApp.Start(false); break;
             case "folder": ok = clip != null ? Try(() => Shell.Reveal(clip.Path)) : _app.ClipsDir is { } dir && Try(() => Shell.Open(dir)); break;
@@ -287,14 +298,15 @@ internal sealed class Plugin
     /// <summary>Null when Clipper can clip. Closed: a press starts it. In editor mode: a press opens its window. That is all this press does.</summary>
     private bool? Ready() => _app.Running && !_app.Editing ? null : ClipperApp.Start(!_app.Running);
 
-    private bool Save(Ctx c)
+    private bool Save(Ctx c, string key)
     {
         if (Ready() is { } started) return started;
+        if (!_app.HasKey(key)) return _app.Suggest(key);
         // Off: the press switches it on instead of only failing.
         if (_app.BufferSince == null) return !_app.Enabled && _app.Press("master_hotkey");
         _asked = _app.RequestCount;
-        if (!_app.Press("hotkey")) return false;
-        (_askedAt, _askedBy, _sweepAt) = (DateTime.UtcNow, c.Id, DateTime.UtcNow);
+        if (!_app.Press(key)) return false;
+        (_askedAt, _sweepAt, _askedBy, _sweepBy, _saver) = (DateTime.UtcNow, DateTime.UtcNow, c.Id, c.Id, c.Id);
         return true;
     }
 
@@ -375,18 +387,20 @@ internal sealed class Plugin
         var tint = ColorTranslator.ToHtml(color);
         if (!_app.Running) return ("closed", () => Art.IconKey("power", color, false));
         if (_app.Editing) return ("editing " + tint, () => Art.IconKey("edit", color, true));
-        if (_new is { } saved && now < _newUntil) { var image = _clips.End(saved); return ($"saved {saved.Key} {image != null} {tint}", () => Art.Picture(color, image, saved.Name, null, "check")); }
+        if (_new is { } saved && now < _newUntil && (_newBy == null || _newBy == c.Id)) { var image = _clips.End(saved); return ($"saved {saved.Key} {image != null} {tint}", () => Art.Picture(color, image, saved.Name, null, "check")); }
         if (c.Mark == "check") return ("done " + tint, () => Art.Picture(color, null, "", null, "check"));
         if (_app.RecordingSince is { } since) { var t = Time(Math.Max(0, (DateTime.Now - since).TotalSeconds)); return ("rec " + t, () => Art.Recording(t)); }
-        double? filled = _app.Filled is { } f ? Math.Floor(f * 60) / 60 : null;
-        float? sweep = (now - _sweepAt).TotalMilliseconds is >= 0 and < 600 and var ms ? (float)Math.Floor(ms / 100) / 5 : null;
+        var size = SizeOf(c);
+        double? filled = _app.Filled(size) is { } f ? Math.Floor(f * 60) / 60 : null;
+        float? sweep = (_sweepBy == c.Id ? now - _sweepAt : TimeSpan.MaxValue).TotalMilliseconds is >= 0 and < 600 and var ms ? (float)Math.Floor(ms / 100) / 5 : null;
         if (_app.SoundProblem && filled != null && sweep == null) return ("sound", () => Art.IconKey("sound", Art.Orange, true));
         // The reminder fades in and out for two minutes and then stays lit.
         float? pulse = null;
         if (_forgot && Str(c.Settings, "remind", "on") == "on")
             pulse = now - _forgotSince > TimeSpan.FromMinutes(2) ? 1 : (float)Math.Round(.6 + .4 * Math.Cos((now - _forgotSince).TotalSeconds * Math.PI / 1.2), 1);
-        var logo = Logo(c);
-        return ($"{tint} {filled:0.000} {_app.Enabled} {(logo == null ? "" : _app.Game)} {pulse} {sweep}", () => Art.ClipKey(color, filled, _app.Enabled, logo, pulse, sweep));
+        var length = size == "clip" ? null : Length(_app.Length(size));
+        var logo = length == null ? Logo(c) : null;
+        return ($"{length} {tint} {filled:0.000} {_app.Enabled} {(logo == null ? "" : _app.Game)} {pulse} {sweep}", () => Art.ClipKey(color, filled, _app.Enabled, logo, pulse, sweep, length));
     }
 
     private (string State, Func<string> Draw) LastKey(Ctx c, DateTime now)
@@ -454,11 +468,11 @@ internal sealed class Plugin
         }
         if (_app.RecordingSince is { } since) { var t = Time(Math.Max(0, (DateTime.Now - since).TotalSeconds)); return ("rec " + t, () => Art.Status(color, "record", true, "Recording", t, null, 1, Art.Red, panel), Art.Red); }
         var logo = Logo(c);
-        if (_app.Filled is { } f)
+        if (_app.Filled(SizeOf(c)) is { } f)
         {
-            int ready = (int)(f * _app.Seconds);
+            int secs = _app.Length(SizeOf(c)), ready = (int)(f * secs);
             if (_app.SoundProblem) return ($"sound {title} {ready}", () => Art.Status(Art.Orange, "sound", true, title, "Sound problem", null, f, color, panel), Art.Orange);
-            var line = c.Mark ?? $"{ready} s ready";
+            var line = c.Mark ?? (secs < 120 ? $"{ready} s ready" : Time(ready) + " ready");
             return ($"on {title} {line} {logo != null}", () => Art.Status(color, "film", true, title, line, logo, f, color, panel), color);
         }
         if (_app.Enabled) return ("wait " + c.Mark, () => Art.Status(color, "film", true, "Clipper", c.Mark ?? "Waits for a game", null, 0, color, panel), null);
@@ -472,7 +486,8 @@ internal sealed class Plugin
         {
             ["installed"] = _app.Installed, ["running"] = _app.Running, ["editing"] = _app.Editing, ["accent"] = ColorTranslator.ToHtml(_app.Accent),
             ["size"] = DialSize.Effective(c.Settings), ["stacked"] = DialStack.StackLink.Stacked(c.Id),
-            ["keys"] = new JsonObject { ["clip"] = _app.HasKey("hotkey"), ["record"] = _app.HasKey("record_hotkey"), ["toggle"] = _app.HasKey("master_hotkey"), ["screenshot"] = _app.HasKey("screenshot_hotkey") },
+            ["keys"] = new JsonObject { ["clip"] = _app.HasKey("hotkey"), ["record"] = _app.HasKey("record_hotkey"), ["toggle"] = _app.HasKey("master_hotkey"), ["screenshot"] = _app.HasKey("screenshot_hotkey"), ["short"] = _app.HasKey("short_hotkey"), ["long"] = _app.HasKey("long_hotkey") },
+            ["lengths"] = new JsonObject { ["clip"] = Length(_app.Length("clip")), ["short"] = Length(_app.Length("short")), ["long"] = Length(_app.Length("long")) },
         },
     });
 }

@@ -101,13 +101,14 @@ internal static class Art
     /// <param name="filled">How much of a clip is there; null when clipping does not run.</param>
     /// <param name="pulse">How bright the rim is, for the reminder.</param>
     /// <param name="sweep">Where the flash of a saved clip is, 0 to 1; null without one.</param>
-    public static string ClipKey(Color c, double? filled, bool enabled, Bitmap? logo, float? pulse, float? sweep)
+    public static string ClipKey(Color c, double? filled, bool enabled, Bitmap? logo, float? pulse, float? sweep, string? length = null)
     {
-        bool on = filled != null, small = logo != null;
+        bool on = filled != null, small = logo != null || length != null;
         using var b = Key(c, on, small ? 58 : 72, out var g);
         using var _ = g;
         Film(g, on || enabled ? Ink : Off, !on && !enabled, small);
-        if (logo != null) Fit(g, logo, new RectangleF(34, 99, 76, 32));
+        if (length != null) Text(g, length, new RectangleF(14, 98, K - 28, 32), on || enabled ? Ink : Off, 26, StringAlignment.Center, 15);
+        else if (logo != null) Fit(g, logo, new RectangleF(34, 99, 76, 32));
         if (sweep is { } s)
         {
             float x = -40 + s * 224;
