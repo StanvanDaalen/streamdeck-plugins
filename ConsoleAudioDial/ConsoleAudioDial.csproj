@@ -16,6 +16,7 @@
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <!-- Look → Size: Panel cuts the "Open OBS" cover to the touch-strip background's rounded panel. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\TouchStrip.cs" Link="Shared\TouchStrip.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- The Look window's previews: a dial painted from its layout and the items it would send. -->
     <Compile Include="..\VolumeLauncher\src\LayoutPainter.cs" Link="Shared\LayoutPainter.cs" />

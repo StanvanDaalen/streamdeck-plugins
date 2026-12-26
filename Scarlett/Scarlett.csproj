@@ -24,6 +24,7 @@
     <Compile Include="..\VolumeLauncher\src\SideVideo.cs" Link="Shared\SideVideo.cs" />
     <!-- Look → Size (Panel | Full), shared with the other dials. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\TouchStrip.cs" Link="Shared\TouchStrip.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <Compile Include="..\VolumeLauncher\src\PictureArt.cs" Link="Shared\PictureArt.cs" />
     <!-- Names, icons, logos and styles of a sound device, the same as on the System Volume dial. -->

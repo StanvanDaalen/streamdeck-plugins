@@ -13,7 +13,7 @@ internal static partial class Program
 {
     private static int Preview(string path)
     {
-        ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
         var people = new[] { "Jer", "Sam", "Mo", "Bo", "Lisa", "Tom", "Kai", "Noor", "Daan" }
             .Select((n, i) => new DiscordMember("p" + i, n, null, 100, false, false, false)).ToList();
         List<DiscordMember> Few(int n) => people.Take(n).ToList();
@@ -172,7 +172,8 @@ internal static partial class Program
         }
 
         // The Matching background itself.
-        using (var bgStrip = BackgroundStrip()) bgStrip.Save(Path.ChangeExtension(path, null) + "-background.png", ImageFormat.Png);
+        foreach (int d in new[] { 4, 6 })
+            using (var bgStrip = BackgroundStrip(d)) bgStrip.Save(Path.ChangeExtension(path, null) + $"-background-{d}.png", ImageFormat.Png);
         return 0;
     }
 }

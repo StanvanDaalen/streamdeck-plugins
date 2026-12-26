@@ -46,6 +46,7 @@ internal static partial class Program
         if (Arg("--assets") is { } assets) { Art.WriteAssets(assets); return 0; }
         if (Arg("--mark") is { } mark) { Art.MarkPreview(mark); return 0; }
         GameVolume.PanelArt.Log = Log.Write;
+        GameVolume.TouchStrip.Log = Log.Write;
         GameVolume.DialSize.Logger = Log.Write;
         if (Arg("--preview") is { } preview) { Art.Preview(preview, File.Exists(DefaultIcon) ? DefaultIcon : null); return 0; }
         if (Arg("--picture-test") is { } pictureOut)

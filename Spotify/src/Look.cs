@@ -77,9 +77,7 @@ internal sealed partial class Plugin
             g.Clear(Color.Black);
             if (DialSize.IsPanel(t.Settings))
             {
-                if (TouchStrip() is { } strip)
-                    g.DrawImage(strip, new Rectangle(0, 0, 400, 200), new Rectangle(Math.Clamp(t.Column, 0, 3) * 200, 0, 200, 100), GraphicsUnit.Pixel);
-                else
+                if (!TouchStrip.Draw(g, new Rectangle(0, 0, 400, 200), PlayerAction, t.Column))
                 {
                     // No background found: a plain dark panel like the usual one.
                     g.Clear(Color.FromArgb(0x1C, 0x1C, 0x1C));
@@ -93,42 +91,5 @@ internal sealed partial class Plugin
         using var ms = new MemoryStream();
         bmp.Save(ms, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
-    }
-
-    private static readonly string ProfilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "ProfilesV3");
-    private static Bitmap? _strip;
-    private static DateTime _stripChecked;
-
-    /// <summary>The touch strip background (800x100) of the profile with a Spotify dial; looked up again every minute.</summary>
-    private static Bitmap? TouchStrip()
-    {
-        if (DateTime.UtcNow - _stripChecked < TimeSpan.FromMinutes(1)) return _strip;
-        _stripChecked = DateTime.UtcNow;
-        try
-        {
-            foreach (var profile in Directory.Exists(ProfilesRoot) ? Directory.GetDirectories(ProfilesRoot, "*.sdProfile") : Array.Empty<string>())
-            {
-                var manifest = Path.Combine(profile, "manifest.json");
-                if (!File.Exists(manifest)) continue;
-                if (JsonNode.Parse(File.ReadAllText(manifest))?["Backgrounds"]?["Encoder"]?.GetValue<string>() is not { Length: > 0 } rel) continue;
-                var pages = Path.Combine(profile, "Profiles");
-                if (!Directory.Exists(pages) || !Directory.GetFiles(pages, "manifest.json", SearchOption.AllDirectories)
-                    .Any(f => File.ReadAllText(f).Contains(PlayerAction))) continue;
-                var file = Path.Combine(profile, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(file)) continue;
-                using var original = new Bitmap(new MemoryStream(File.ReadAllBytes(file)));
-                var strip = new Bitmap(800, 100, PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(strip))
-                {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.DrawImage(original, new Rectangle(0, 0, 800, 100));
-                }
-                _strip?.Dispose();
-                return _strip = strip;
-            }
-        }
-        catch (Exception e) { Log.Write("touch strip: " + e.Message); }
-        return _strip;
     }
 }
