@@ -22,6 +22,7 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint type);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
@@ -84,8 +85,10 @@ internal static class Native
         if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info)) return false;
         var m = info.Monitor;
         // Exactly the monitor: a maximized window reaches a few pixels past every edge (its hidden borders), which on a
-        // monitor without a taskbar also "covers" it, but it is not fullscreen.
-        if (IsZoomed(hwnd)) return false;
+        // monitor without a taskbar also "covers" it, but it is not fullscreen. Chrome (since 159) stays maximized in
+        // fullscreen, only without its title bar and with exactly the size of the monitor.
+        if (IsZoomed(hwnd) && ((GetWindowLongPtr(hwnd, -16).ToInt64() & 0xC00000) == 0xC00000
+            || r.Left != m.Left || r.Top != m.Top || r.Right != m.Right || r.Bottom != m.Bottom)) return false;
         return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
     }
 

@@ -11,9 +11,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 - **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
-- **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.0) in chrome://extensions.
+- **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
 
 ### Fixed
+- **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
 
 ## 1.1.114 (2026-12-25)
 
