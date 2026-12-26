@@ -2012,6 +2012,7 @@ internal sealed partial class Plugin
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
         if (p["gameIcons"] != null) { await SendGameIcons(c); return; }
+        if (p["openSites"] != null) { await SendOpenSites(c); return; }
         if (p["checkScore"] != null)
         {
             var lines = await ScoreCheck.RunAsync();
