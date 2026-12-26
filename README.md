@@ -364,13 +364,15 @@ Nothing is measured while no key or dial of the plugin is in sight.
 For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C models have no motor and do not work.) The plugin talks to the camera itself, beside the app that shows the picture; Insta360 Link Controller does not have to run.
 
 - **Camera Dial**: turn to aim the camera, click to switch between left / right and up / down, press and turn to zoom. The map shows where the camera looks. Two dials instead of one? Set **Turn** to **Left / right** on one and **Up / down** on the other.
-- **Camera Setups Dial**: turn through the setups you saved in Insta360 Link Controller, with their photos. The camera goes when you stop turning, or only when you press (**Go there**).
-- **Camera Setup Key**: goes to one setup, or to the next one. Yellow border: the camera is there now.
+- **Camera Setups Dial**: turn through the setups you saved in Insta360 Link Controller. The camera goes when you stop turning, or only when you press (**Go there**).
+- **Camera Setup Key**: goes to one setup, or to the next one. It lights up while the camera is there. Shows an icon that fits the name, one you choose, or the photo from Link Controller.
 - **AI Tracking Key**: AI tracking on and off. The camera keeps looking the same way when you switch it off. Turning a dial also switches it off, because it would turn the camera back.
-- **Look Away Key**: points the lens straight down, and back to where it was with the next press. The camera itself stays on.
+- **Look Away Key**: turns the camera all the way to the side, and back to where it was with the next press. The camera itself stays on, and other apps still get its picture.
 - On the dials, a tap or click switches AI tracking and holding looks away. Every gesture can be changed, also to one of your setups.
 
 A setup brings back direction, zoom and mode (AI tracking, DeskView). Things Link Controller adds to the picture itself, such as a background, blur or filter, do not change.
+
+With its lens straight down the camera goes to sleep by itself and ignores the plugin; lift the lens by hand to wake it.
 
 ## F1 Party Control
 

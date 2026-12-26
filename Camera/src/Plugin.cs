@@ -292,7 +292,7 @@ internal sealed class Plugin
 
     private async Task RenderAsync(Ctx c)
     {
-        bool connected = _camera.Connected, tracking = _camera.Tracking, away = _camera.Away;
+        bool asleep = _camera.Connected && _camera.Asleep, connected = _camera.Connected && !asleep, tracking = _camera.Tracking, away = _camera.Away;
         var list = List;
         var active = _camera.Active(list);
         if (!c.Dial)
@@ -301,10 +301,10 @@ internal sealed class Plugin
             if (c.Kind == "setup")
             {
                 var id = Str(c.Settings, "setup", "");
-                bool photo = Str(c.Settings, "photo", "on") == "on";
+                bool photo = Str(c.Settings, "photo", "off") == "on";
                 // The Next setup key shows where the camera is now.
                 var s = id == "next" ? active : Find(id);
-                image = Art.SetupKey(id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed", photo ? s?.Photo : null, s != null && s == active, connected);
+                image = Art.SetupKey(id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed", Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, s != null && s == active, connected);
             }
             else image = c.Kind == "tracking" ? Art.Key("tracking", Art.On, tracking, connected) : Art.Key("away", Art.Away, away, connected);
             if (c.Sent.GetValueOrDefault("key") == image) return;
@@ -319,11 +319,12 @@ internal sealed class Plugin
         }
         bool panel = DialSize.IsPanel(c.Settings), zooming = DateTime.UtcNow < c.ZoomUntil;
         string canvas;
-        if (c.Kind == "setups")
+        if (asleep) canvas = Art.Asleep(panel);
+        else if (c.Kind == "setups")
         {
             var s = Shown(c);
             string? note = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0") + "×" : away ? "Looking away" : tracking ? "AI tracking" : null;
-            canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, Str(c.Settings, "photo", "on") == "on", note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel);
+            canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, Str(c.Settings, "photo", "off") == "on", note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel);
         }
         else canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel);
         // The ring says what the camera does; on the Setups dial it is dark until the camera is at the setup you see.
@@ -340,7 +341,7 @@ internal sealed class Plugin
         ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
         ["payload"] = new JsonObject
         {
-            ["connected"] = _camera.Connected, ["size"] = DialSize.Effective(c.Settings), ["stacked"] = DialStack.StackLink.Stacked(c.Id),
+            ["connected"] = _camera.Connected, ["asleep"] = _camera.Asleep, ["size"] = DialSize.Effective(c.Settings), ["stacked"] = DialStack.StackLink.Stacked(c.Id),
             ["setups"] = new JsonArray(List.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["name"] = s.Name }).ToArray()),
         },
     });

@@ -3,12 +3,13 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using GameVolume;
+using Svg;
 
 namespace CameraControl;
 
 internal static class Art
 {
-    public static readonly Color Accent = ColorTranslator.FromHtml("#FFC933"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
+    public static readonly Color Accent = ColorTranslator.FromHtml("#1FB4CC"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
     private static readonly Color Ink = Color.White, Dim = Color.FromArgb(150, 154, 164), Off = Color.FromArgb(90, 94, 104), Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(60, 62, 70);
 
     public static string Url(Bitmap b)
@@ -65,7 +66,7 @@ internal static class Art
     {
         using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
         g.Clear(Back);
-        if (on) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(90, c), Color.FromArgb(10, c))) g.FillRectangle(wash, 0, 0, K, K);
+        if (on) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(150, c), Color.FromArgb(60, c))) g.FillRectangle(wash, 0, 0, K, K);
         g.ResetClip();
         Border(g, on ? c : Track);
     }
@@ -77,11 +78,17 @@ internal static class Art
         g.DrawPath(pen, path);
     }
 
-    public static string SetupKey(string name, string? photo, bool active, bool connected)
+    /// <summary>The house style of a page: the rim and a soft glow in its color, and filled where the camera is now.</summary>
+    public static string SetupKey(string name, string icon, string? photo, bool active, bool connected)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         Tile(g, Accent, active);
+        if (!active && connected)
+        {
+            using (var glow = new GraphicsPath()) { glow.AddEllipse(-10, -20, K + 20, K + 20); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(70, Accent), SurroundColors = new[] { Color.FromArgb(0, Accent) } }; g.FillPath(soft, glow); }
+            Border(g, Color.FromArgb(150, Accent));
+        }
         if (Photo(photo) is { } p)
         {
             using (var clip = PanelArt.Rounded(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
@@ -91,8 +98,8 @@ internal static class Art
             g.ResetClip();
             Border(g, active ? Accent : Track);
         }
-        else Icon(g, "camera", new RectangleF(40, 24, 64, 64), connected ? Ink : Off);
-        Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 25, StringAlignment.Center, 13);
+        else Drawn(g, icon, new RectangleF(39, 24, 66, 66), connected ? Ink : Off);
+        Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
         return Url(b);
     }
 
@@ -189,7 +196,13 @@ internal static class Art
             g.Restore(state);
             Text(g, s.Name, new RectangleF(16, 56, 168, 24), Ink, 19, StringAlignment.Near);
         }
-        else Text(g, s.Name, new RectangleF(14, 32, 172, 34), active ? Accent : Ink, 28, StringAlignment.Center);
+        else
+        {
+            var c = active ? Accent : Ink;
+            float w0 = Math.Min(Width(g, s.Name, 26), 118), x0 = 100 - (38 + 12 + w0) / 2;
+            Drawn(g, IconOf(s.Name, null), new RectangleF(x0, 29, 38, 38), c);
+            Text(g, s.Name, new RectangleF(x0 + 50, 31, w0 + 2, 34), c, 26, StringAlignment.Near, 14);
+        }
         if (note != null)
         {
             float w = Width(g, note, 11.5f) + 12;
@@ -203,10 +216,51 @@ internal static class Art
         return Url(b);
     }
 
+    /// <summary>In its own privacy mode the camera listens to nobody.</summary>
+    public static string Asleep(bool panel)
+    {
+        using var b = Canvas(panel, out var g);
+        using var _ = g;
+        Text(g, "Camera is asleep", new RectangleF(14, 27, 172, 22), Ink, 17, StringAlignment.Center);
+        Text(g, "Lift the lens by hand", new RectangleF(14, 51, 172, 20), Dim, 13, StringAlignment.Center);
+        return Url(b);
+    }
+
     private static void Missing(Graphics g)
     {
         Icon(g, "camera", new RectangleF(84, 18, 32, 32), Off, true);
         Text(g, "No camera", new RectangleF(14, 56, 172, 22), Dim, 15, StringAlignment.Center);
+    }
+
+    // ---------- icons of the setups: Lucide (lucide.dev, ISC license), 24 x 24 ----------
+
+    private static readonly Dictionary<string, string> Lucide = new()
+    {
+        ["person"] = "<path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>",
+        ["car"] = "<path d='m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8M7 14h.01M17 14h.01M5 18v2M19 18v2'/><rect width='18' height='8' x='3' y='10' rx='2'/>",
+        ["keyboard"] = "<path d='M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10'/><rect width='20' height='16' x='2' y='4' rx='2'/>",
+        ["bed"] = "<path d='M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20'/>",
+        ["wrench"] = "<path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/>",
+        ["home"] = "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
+        ["game"] = "<path d='M6 12h4M8 10v4M15 13h.01M18 11h.01'/><rect width='20' height='12' x='2' y='6' rx='2'/>",
+    };
+
+    /// <summary>The chosen icon, or one that fits the name.</summary>
+    public static string IconOf(string name, string? chosen)
+    {
+        if (chosen is { Length: > 0 } and not "auto") return chosen;
+        bool Has(params string[] words) => words.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+        return Has("sim", "race", "rig", "car") ? "car" : Has("desk", "bureau", "keyboard") ? "keyboard" : Has("bed", "sleep") ? "bed"
+            : Has("bouw", "build", "work", "tool") ? "wrench" : Has("game", "console", "ps5") ? "game" : Has("room", "home", "kamer") ? "home"
+            : Has("cam", "face", "me", "person") ? "person" : "camera";
+    }
+
+    private static void Drawn(Graphics g, string icon, RectangleF r, Color c)
+    {
+        if (!Lucide.TryGetValue(icon, out var shape)) { Icon(g, "camera", r, c); return; }
+        var svg = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>");
+        using var image = svg.Draw(192, 192);
+        g.DrawImage(image, r);
     }
 
     // ---------- icons, in a 20 x 20 box ----------
@@ -236,11 +290,12 @@ internal static class Art
                 using (var path = PanelArt.Rounded(new RectangleF(1.8f, 8.6f, 16.4f, 9.6f), 2)) g.DrawPath(pen, path);
                 g.FillEllipse(fill, 7.6f, 11, 4.8f, 4.8f);
                 break;
-            case "away": // the lens points down
-                g.DrawLine(pen, 10, 1.8f, 10, 4);
-                using (var path = PanelArt.Rounded(new RectangleF(4.2f, 4, 11.6f, 7.4f), 2)) g.DrawPath(pen, path);
-                g.FillPie(fill, 7, 8.4f, 6, 6, 0, 180);
-                g.DrawLines(pen, new[] { new PointF(7.2f, 16), new PointF(10, 18.6f), new PointF(12.8f, 16) });
+            case "away": // the lens turned to the side
+                g.DrawArc(pen, 5.6f, 1.6f, 12.8f, 12.8f, -125, 250);
+                g.FillEllipse(fill, 5.4f, 5.4f, 5.2f, 5.2f);
+                g.DrawLine(pen, 12, 14.4f, 12, 18.2f);
+                g.DrawLine(pen, 7.6f, 18.2f, 16.4f, 18.2f);
+                g.DrawLines(pen, new[] { new PointF(3.4f, 5.2f), new PointF(.9f, 8), new PointF(3.4f, 10.8f) });
                 break;
             default: // a webcam on its foot
                 g.DrawEllipse(pen, 3.6f, 1.6f, 12.8f, 12.8f);

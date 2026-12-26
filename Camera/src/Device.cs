@@ -10,7 +10,7 @@ internal readonly record struct Pose(double Pan, double Tilt, int Zoom, int Mode
 /// An Insta360 Link over USB, beside whatever app shows its picture. Zoom is a standard UVC control, reached through
 /// kernel streaming; direction and AI tracking are the camera's own controls in extension unit faf1672d:
 /// 2 = video mode (first byte: 0 normal, 1 AI tracking, 4 whiteboard, 5 overhead, 6 DeskView; 255 while it changes),
-/// 12 = serial number, 26 = pan and tilt in 1/3600 degree.
+/// 12 = serial number, 26 = tilt and then pan (not the other way around) in 1/3600 degree.
 /// </summary>
 internal sealed class Device : IDisposable
 {
@@ -20,6 +20,7 @@ internal sealed class Device : IDisposable
         Unit = new("faf1672d-b71b-4793-8c91-7b1c9b7f95f8");
     // Only these have a motor; the Link 2C models do not.
     private static readonly string[] Models = { "vid_2e1a&pid_4c01", "vid_2e1a&pid_4c04", "vid_2e1a&pid_4c06" };
+    private const int AsleepAt = 54;
     private const int Get = 1, Set = 2, Topology = 0x10000000, ZoomId = 3;
 
     private readonly SafeFileHandle _h;
@@ -51,13 +52,24 @@ internal sealed class Device : IDisposable
         return null;
     }
 
+    /// <summary>In its own privacy mode, lens down: one bit near the end of the mode control. It then ignores
+    /// every direction and mode, until someone lifts the lens or an app opens the picture anew.</summary>
+    public bool Asleep() => _modeLength >= 61 && (GetUnit(2, _modeLength)[AsleepAt] & 1) != 0;
+
     public Pose Read()
     {
         var at = GetUnit(26, 8);
         var zoom = Request(CameraControl, ZoomId, Get, 0, 0, 0, 0);
         var value = new byte[40];
         Call(zoom, value, "zoom");
-        return new(BitConverter.ToInt32(at, 0) / 3600.0, BitConverter.ToInt32(at, 4) / 3600.0, BitConverter.ToInt32(value, 24), GetUnit(2, _modeLength)[0]);
+        return new(BitConverter.ToInt32(at, 4) / 3600.0, BitConverter.ToInt32(at, 0) / 3600.0, BitConverter.ToInt32(value, 24), GetUnit(2, _modeLength)[0]);
+    }
+
+    /// <summary>For tests: the direction by the standard UVC controls, in whole degrees, apart from the camera's own ones.</summary>
+    public (int Pan, int Tilt) Standard()
+    {
+        int One(int id) { var v = new byte[40]; Call(Request(CameraControl, id, Get, 0, 0, 0, 0), v, "standard " + id); return BitConverter.ToInt32(v, 24); }
+        return (One(0), One(1));
     }
 
     public string Serial() => System.Text.Encoding.ASCII.GetString(GetUnit(12, 32)).TrimEnd('\0');
@@ -72,8 +84,8 @@ internal sealed class Device : IDisposable
     public void Aim(double pan, double tilt)
     {
         var data = new byte[8];
-        BitConverter.TryWriteBytes(data.AsSpan(0), (int)Math.Round(pan * 3600));
-        BitConverter.TryWriteBytes(data.AsSpan(4), (int)Math.Round(tilt * 3600));
+        BitConverter.TryWriteBytes(data.AsSpan(4), (int)Math.Round(pan * 3600));
+        BitConverter.TryWriteBytes(data.AsSpan(0), (int)Math.Round(tilt * 3600));
         SetUnit(26, data);
     }
 

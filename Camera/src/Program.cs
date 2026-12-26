@@ -34,14 +34,15 @@ internal static class Program
         Save("dial-pan", Art.Dial(new(-50, -13, 140, 0), "pan", false, true, false));
         Save("dial-tilt", Art.Dial(new(12, 20, 100, 0), "tilt", false, true, false));
         Save("dial-tracking", Art.Dial(new(-8, -9, 100, 1), "pan", false, true, true));
-        Save("dial-away", Art.Dial(new(-8, -90, 100, 0), "tilt", true, true, false));
+        Save("dial-away", Art.Dial(new(145, 0, 100, 0), "pan", true, true, false));
         Save("dial-zoom", Art.Dial(new(-140, -80, 400, 0), "zoom", false, true, false));
         Save("dial-none", Art.Dial(default, "pan", false, false, false));
+        Save("dial-asleep", Art.Asleep(false));
         Save("setups-empty", Art.SetupsDial(new List<Setup>(), 0, false, true, null, Color.White, true, false));
         for (int i = 0; i < l.Count; i++)
         {
-            Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i != 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
-            Save("key-setup-" + i, Art.SetupKey(l[i].Name, i == 5 ? null : l[i].Photo, i == 3, i != 4));
+            Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i == 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
+            Save("key-setup-" + i, Art.SetupKey(l[i].Name, Art.IconOf(l[i].Name, null), i == 5 ? l[i].Photo : null, i == 3, i != 4));
         }
         foreach (var on in new[] { true, false }) { Save("key-tracking-" + on, Art.Key("tracking", Art.On, on, true)); Save("key-away-" + on, Art.Key("away", Art.Away, on, true)); }
     }
@@ -65,6 +66,7 @@ internal static class Program
                 case "tracking": c.ToggleTracking(); break;
                 case "away": c.ToggleAway(list); break;
                 case "center": c.Center(); break;
+                case "check": using (var d = Device.Open()!) { var (sp, st) = d.Standard(); Console.WriteLine($"         standard UVC pan={sp} tilt={st} asleep={d.Asleep()}"); } break;
                 case "wait": await Task.Delay(int.Parse(p[1])); break;
             }
             Show(step);
