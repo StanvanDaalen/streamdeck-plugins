@@ -144,6 +144,7 @@
   <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
+  <div class="row"><label for="doubleTapAction">Double tap</label><select id="doubleTapAction" class="gesture"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
   </div>
 
@@ -357,7 +358,7 @@ function apply(p) {
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
   showTiles(p);
-  for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';
+  for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'doubleTapAction', 'touchHoldAction']) $(k).value = p[k] || (k === 'doubleTapAction' ? 'none' : 'dial');
   $('startFavorite').checked = !!p.startFavorite;
   $('favoriteFor').textContent = p.favoriteFor || (window.isAppDial ? 'No app chosen' : 'No game open');
   $('favoriteFor').title = $('favoriteFor').textContent;

@@ -60,6 +60,7 @@ internal sealed partial class Plugin
         (_, "doubleAction") => "window",
         (_, "tripleAction") => "none",
         (_, "holdAction") => "close",
+        (_, "doubleTapAction") => "none",
         _ => "dial",
     };
 
@@ -648,7 +649,7 @@ internal sealed partial class Plugin
             payload[f] = Feature(c, f);
         payload["keyStyle"] = KeyStyle(c);
         payload["keyName"] = Str(c, "keyName", "device");
-        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" })
+        foreach (var g in new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "doubleTapAction", "touchHoldAction" })
             payload[g] = Gesture(c, g);
         await SendAsync(new JsonObject
         {

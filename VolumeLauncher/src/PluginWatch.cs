@@ -32,7 +32,8 @@ internal sealed partial class Plugin
             ["v"] = SettingsVersion, ["app"] = app, ["mediaStyle"] = Own("nowStyle", "player"),
             ["step"] = Own("nowStep", "5"), ["seekStep"] = Own("nowSeek", "10"),
             ["singleAction"] = Own("nowClick", "playpause"), ["doubleAction"] = Own("nowDouble", "next"), ["tripleAction"] = Own("nowTriple", "previous"),
-            ["holdAction"] = Own("nowHold", "series"), ["tapAction"] = Own("nowTap", "series"), ["touchHoldAction"] = Own("nowTouchHold", "series"),
+            ["holdAction"] = Own("nowHold", "series"), ["tapAction"] = Own("nowTap", "series"),
+            ["doubleTapAction"] = Own("nowDoubleTap", "none"), ["touchHoldAction"] = Own("nowTouchHold", "series"),
         };
         foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey, "accentPlay", "accentTimeline", "accentLogo" })
             if (own[key] is { } v) settings[key] = v.DeepClone();
@@ -50,6 +51,7 @@ internal sealed partial class Plugin
                 if (guest == null) continue;
                 guest.HoldTimer?.Cancel();
                 guest.ClickTimer?.Cancel();
+                guest.TapTimer?.Cancel();
                 _contexts.Remove(id);
                 await _watch.Back(id);
                 continue;
