@@ -9,9 +9,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
-- **Better Spotify Dial**: the lyrics light up word by word: grey first, and white as they are sung. Many songs have the exact moment of every word; for the others it follows the pace of the line. Turn it off with **Words** in the settings of the Lyrics dial.
 
 ### Fixed
+
+## 1.1.115 (2026-12-26)
+
+### Improved
+- **Better Spotify Dial**: the lyrics light up word by word: grey first, and white as they are sung. Many songs have the exact moment of every word, some through another version of the same song; for the others it follows the pace of the line. A word that is held fills more slowly. Turn it off with **Words** in the settings of the Lyrics dial.
 
 ## 1.1.114 (2026-12-25)
 
