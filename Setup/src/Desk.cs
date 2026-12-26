@@ -20,6 +20,9 @@ internal static class Desk
     { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow" };
 
     /// <summary>Apps that place their own windows (F1 Party Control opens those): never saved, moved or minimized.</summary>
+    /// <summary>For tests: only the windows of this program exist, so nothing of yours moves.</summary>
+    private static readonly string? TestOnly = Environment.GetEnvironmentVariable("STAN_SETUP_ONLY") is { Length: > 0 } only ? only : null;
+
     private static readonly Regex OwnPlaces = new("^(MultiViewer|Ultimate ?F1|SideVideoHost|PowerToys)", RegexOptions.IgnoreCase);
 
     /// <summary>The app windows as you see them in Alt+Tab, front to back. Windows of games in fullscreen and of Video Snap are left out.</summary>
@@ -49,6 +52,7 @@ internal static class Desk
         if (exe.Length == 0) return null;
         var w = new OpenWindow { H = h, Exe = exe, Class = cls, Title = title };
         if (OwnPlaces.IsMatch(w.ExeName)) return null;
+        if (TestOnly != null && w.ExeName != TestOnly) return null;
         if (w.ExeName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
         {
             w.AppId = Win.AppIdOf(h);
@@ -108,7 +112,7 @@ internal static class Desk
         return w.ExeName;
     }
 
-    private static Place PlaceOf(IntPtr h) => Win.Pixels(() =>
+    public static Place PlaceOf(IntPtr h) => Win.Pixels(() =>
     {
         bool min = Win.IsIconic(h), max = !min && Win.IsZoomed(h);
         Win.GetWindowRect(h, out var r);
@@ -214,7 +218,7 @@ internal static class Desk
     private const uint NoSize = 1, NoMove = 2, NoZ = 4, NoActivate = 0x10, NoOwnerZ = 0x200, Async = 0x4000;
 
     /// <summary>Where a place is on the screens now; null when its monitor is not connected.</summary>
-    private static (Rect R, IntPtr Monitor)? Target(Place p)
+    private static (Rect R, IntPtr Monitor)? Target(Place p, IntPtr h = 0)
     {
         var all = WindowPlacement.Monitors();
         var mon = all.FirstOrDefault(m => m.Id.Equals(p.Monitor, StringComparison.OrdinalIgnoreCase))
@@ -223,41 +227,202 @@ internal static class Desk
         int mw = mon.Bounds.Right - mon.Bounds.Left, mh = mon.Bounds.Bottom - mon.Bounds.Top;
         double sx = p.MonitorW > 0 ? (double)mw / p.MonitorW : 1, sy = p.MonitorH > 0 ? (double)mh / p.MonitorH : 1;
         int x = mon.Bounds.Left + (int)Math.Round(p.X * sx), y = mon.Bounds.Top + (int)Math.Round(p.Y * sy);
-        return (new Rect { Left = x, Top = y, Right = x + (int)Math.Round(p.W * sx), Bottom = y + (int)Math.Round(p.H * sy) }, mon.Handle);
+        var rect = p.Part.Length > 0 && Parts.ContainsKey(p.Part) ? PartOf(Work(mon), p.Part)
+            : new Rect { Left = x, Top = y, Right = x + (int)Math.Round(p.W * sx), Bottom = y + (int)Math.Round(p.H * sy) };
+        if ((p.Frame || p.Part.Length > 0) && h != 0)
+        {
+            var b = Win.BorderOf(h, Win.DpiAt(mon.Handle));
+            rect = new Rect { Left = rect.Left - b.Left, Top = rect.Top - b.Top, Right = rect.Right + b.Right, Bottom = rect.Bottom + b.Bottom };
+        }
+        return (rect, mon.Handle);
     }
+
+    public static bool OnMonitor(IntPtr h, Place p) => Win.Pixels(() => Target(p) is { } t && Win.MonitorFromWindow(h, 2) == t.Monitor);
 
     public static bool InPlace(IntPtr h, Place p) => Win.Pixels(() =>
     {
         if (p.State == "min") return Win.IsIconic(h);
-        if (Win.IsIconic(h) || Target(p) is not { } t) return false;
+        if (Win.IsIconic(h) || Target(p, h) is not { } t) return false;
         if (p.State == "max") return Win.IsZoomed(h) && Win.MonitorFromWindow(h, 2) == t.Monitor;
         return !Win.IsZoomed(h) && Win.GetWindowRect(h, out var r)
             && Math.Abs(r.Left - t.R.Left) <= 2 && Math.Abs(r.Top - t.R.Top) <= 2 && Math.Abs(r.Right - t.R.Right) <= 2 && Math.Abs(r.Bottom - t.R.Bottom) <= 2;
     });
 
+    /// <summary>The parts of a monitor a window can be put on, as fractions of the space without the taskbar.</summary>
+    public static readonly Dictionary<string, (double L, double T, double R, double B)> Parts = new()
+    {
+        ["max"] = (0, 0, 1, 1), ["left"] = (0, 0, .5, 1), ["right"] = (.5, 0, 1, 1), ["top"] = (0, 0, 1, .5), ["bottom"] = (0, .5, 1, 1),
+        ["l3"] = (0, 0, 1 / 3.0, 1), ["c3"] = (1 / 3.0, 0, 2 / 3.0, 1), ["r3"] = (2 / 3.0, 0, 1, 1),
+        ["l23"] = (0, 0, 2 / 3.0, 1), ["r23"] = (1 / 3.0, 0, 1, 1),
+        ["t3"] = (0, 0, 1, 1 / 3.0), ["b3"] = (0, 2 / 3.0, 1, 1), ["t23"] = (0, 0, 1, 2 / 3.0), ["b23"] = (0, 1 / 3.0, 1, 1),
+        ["tl"] = (0, 0, .5, .5), ["tr"] = (.5, 0, 1, .5), ["bl"] = (0, .5, .5, 1), ["br"] = (.5, .5, 1, 1),
+    };
+
+    private static Rect PartOf(Rect w, string part)
+    {
+        var (l, t, r, b) = Parts[part];
+        return new Rect { Left = w.Left + (int)Math.Round(w.W * l), Top = w.Top + (int)Math.Round(w.H * t), Right = w.Left + (int)Math.Round(w.W * r), Bottom = w.Top + (int)Math.Round(w.H * b) };
+    }
+
+    public static Rect Work(WindowPlacement.Mon m) => new() { Left = m.Work.Left, Top = m.Work.Top, Right = m.Work.Right, Bottom = m.Work.Bottom };
+
+    /// <summary>A part of a connected monitor as a place; null when there is no such monitor or part.</summary>
+    public static Place? PlaceFor(string monitor, string part)
+    {
+        if (!Parts.ContainsKey(part) || WindowPlacement.Monitors().FirstOrDefault(m => m.Id == monitor) is not { } mon) return null;
+        var p = FrameAt(mon, PartOf(Work(mon), part));
+        p.Part = part;
+        p.State = part == "max" ? "max" : "normal";
+        return p;
+    }
+
+    /// <summary>
+    /// Where each window of a setup goes, with the limits of the apps: one that needs more than its part takes that from the
+    /// windows beside it. Null: it does not fit on that monitor.
+    /// </summary>
+    public static Dictionary<SavedWindow, Place?> Places(IEnumerable<SavedWindow> windows, IReadOnlyDictionary<SavedWindow, IntPtr> open) => Win.Pixels(() =>
+    {
+        var to = windows.ToDictionary(w => w, w => (Place?)w.At);
+        foreach (var g in to.Keys.Where(w => w.At.Part.Length > 0 && Parts.ContainsKey(w.At.Part)).GroupBy(w => Target(w.At)?.Monitor ?? 0).Where(g => g.Key != 0).ToList())
+        {
+            var mon = WindowPlacement.Monitors().First(m => m.Handle == g.Key);
+            var work = Work(mon);
+            int dpi = Win.DpiAt(mon.Handle);
+            var list = g.ToList();
+            var items = list.Select(w => new Layout.Item(PartOf(work, w.At.Part), Limits.Of(Limits.Key(w), dpi, open.GetValueOrDefault(w)))).ToList();
+            var rects = Layout.Solve(work, items);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (rects[i] is not { } r) { to[list[i]] = null; continue; }
+                bool whole = list[i].At.Part == "max" && !items[i].Limit.NoMax && r.Equals(work);
+                if (!whole) to[list[i]] = FrameAt(mon, r);
+            }
+        }
+        return to;
+    });
+
+    /// <summary>For the panel: what the limits of its app mean for a window, and the monitors it is too large for.</summary>
+    public static (string Text, List<string> TooSmall) Fits(SavedWindow w) => Win.Pixels(() =>
+    {
+        var all = WindowPlacement.Monitors();
+        Limit On(WindowPlacement.Mon m) => Limits.Of(Limits.Key(w), Win.DpiAt(m.Handle));
+        var small = all.Where(m => On(m) is var l && (l.MinW > Work(m).W || l.MinH > Work(m).H)).Select(m => m.Id).ToList();
+        if (w.Spot is not { } spot || !Parts.ContainsKey(spot.Part) || Target(spot) is not { } t) return ("", small); // read once: a save may be busy
+        var mon = all.First(m => m.Handle == t.Monitor);
+        var (lim, part) = (On(mon), PartOf(Work(mon), spot.Part));
+        string text = small.Contains(mon.Id) ? $"Too large for this screen: {w.Name} needs at least {lim.MinW} × {lim.MinH}. It stays where it is."
+            : lim.MinW > part.W || lim.MinH > part.H ? $"{w.Name} needs at least {lim.MinW} × {lim.MinH}, so it takes more than this part."
+            : lim.MaxW > 0 && lim.MaxW < part.W || lim.MaxH > 0 && lim.MaxH < part.H ? $"{w.Name} cannot get this large, so it stands in the middle."
+            : "";
+        return (text, small);
+    });
+
+    /// <summary>What you see of the window will fill this rectangle.</summary>
+    public static Place FrameAt(WindowPlacement.Mon mon, Rect r) => new()
+    {
+        Monitor = mon.Id, MonitorName = mon.Model, MonitorW = mon.Bounds.Right - mon.Bounds.Left, MonitorH = mon.Bounds.Bottom - mon.Bounds.Top,
+        X = r.Left - mon.Bounds.Left, Y = r.Top - mon.Bounds.Top, W = r.W, H = r.H, Frame = true,
+    };
+
+    public static bool HasMonitor(Place p) => p.State == "min" || Win.Pixels(() => Target(p)) != null;
+
+    /// <summary>The corner is right, but the app does not take the saved size: as good as it gets.</summary>
+    private static bool Near(IntPtr h, Place p) => p.State == "normal" && Win.Pixels(() =>
+        !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p, h) is { } t && Win.GetWindowRect(h, out var r)
+        && Math.Abs(r.Left - t.R.Left) <= 2 && Math.Abs(r.Top - t.R.Top) <= 2);
+
+    private static void Move(IntPtr h, Place p)
+    {
+        if (Target(p, h) is not { } t) return;
+        bool scale = Win.DpiAt(t.Monitor) != Win.DpiOf(h);
+        void Go() => Win.SetWindowPos(h, IntPtr.Zero, t.R.Left, t.R.Top, t.R.W, t.R.H, NoZ | NoActivate | NoOwnerZ | Async);
+        if (Win.IsIconic(h) || Win.IsZoomed(h)) Win.Show(h, 4, t.R); else Go();
+        if (scale) Go(); // another scale: the app changes its size on the way, so right behind it the real one
+    }
+
+    /// <summary>Maximized, and it really covers the monitor.</summary>
+    private static bool Fills(IntPtr h) => Win.Pixels(() => Win.IsZoomed(h) && Win.GetWindowRect(h, out var r)
+        && WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == Win.MonitorFromWindow(h, 2)) is { } mon && Work(mon) is var w && r.W >= w.W - 40 && r.H >= w.H - 40);
+
+    private static void Maximize(IntPtr h, Place p)
+    {
+        if (Target(p) is not { } t || WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == t.Monitor) is not { } mon) return;
+        var work = Work(mon);
+        if (!Win.IsZoomed(h) || Win.IsIconic(h)) Win.Show(h, 3, work); // already as large as it will be: no small window first
+        else if ((Win.MonitorFromWindow(h, 2) != t.Monitor || !Fills(h)) && Win.GetWindowRect(h, out var r)
+            && WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == Win.MonitorFromWindow(h, 2)) is { } from)
+        {
+            // From maximized to maximized, as Win+Shift+arrow does. The edge of a maximized window is just outside the monitor.
+            var o = Work(from);
+            double f = (double)Win.DpiAt(t.Monitor) / Win.DpiAt(from.Handle);
+            int edge = (int)Math.Round(Math.Clamp(o.Left - r.Left, 0, 20) * f);
+            Win.SetWindowPos(h, IntPtr.Zero, work.Left - edge, work.Top - edge, work.W + 2 * edge, work.H + 2 * edge, NoZ | NoActivate | NoOwnerZ | Async);
+        }
+    }
+
+    /// <summary>
+    /// The size a maximized window gets when you restore it. Only once it is maximized: right behind that, Windows would
+    /// take it for the size it has now.
+    /// </summary>
+    private static void SetNormal(IntPtr h, Place p)
+    {
+        if (Target(p) is not { } t || WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == t.Monitor) is not { } mon) return;
+        var work = Work(mon);
+        Win.Show(h, 3, p.Frame || p.Part.Length > 0 ? new Rect { Left = work.Left + work.W / 6, Top = work.Top + work.H / 6, Right = work.Right - work.W / 6, Bottom = work.Bottom - work.H / 6 } : t.R);
+    }
+
+    /// <summary>The window kept another size than it got, and that will not change.</summary>
+    public static bool Refused(IntPtr h, Place p, string key) => p.State == "normal" && Win.Pixels(() =>
+        !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p) is { } t && (p.Frame || p.Part.Length > 0) && Win.MonitorFromWindow(h, 2) == t.Monitor
+        && Win.FrameOf(h) is { } f && Limits.Learn(h, key, t.R, f));
+
     /// <summary>Puts a window in its place. False when it did not get there (its monitor is off, or the app runs as administrator).</summary>
     public static async Task<bool> Put(IntPtr h, Place p)
     {
+        for (int i = 0; i < 20 && Win.IsWindow(h) && Win.IsHungAppWindow(h); i++) await Task.Delay(100); // busy: often just for a moment
         if (!Win.IsWindow(h) || Win.IsHungAppWindow(h)) return false;
         if (InPlace(h, p)) return true;
         if (Win.Pixels(() => Protected(h))) return true;
         if (p.State == "min") { Win.ShowWindowAsync(h, 7); await Task.Delay(60); return true; }
         if (Win.Pixels(() => Target(p)) == null) return false;
 
-        for (int i = 0; i < 10 && Win.IsIconic(h); i++) { Win.ShowWindowAsync(h, 4); await Task.Delay(80); }
-        for (int i = 0; i < 10 && Win.IsZoomed(h); i++) { Win.ShowWindowAsync(h, 9); await Task.Delay(80); }
-        // Twice: going to a monitor with another scale changes the size on the way.
-        for (int i = 0; i < 2; i++)
+        // One move, straight to where it belongs. Again only when it did not get there: an app that is busy, or that
+        // takes another size on a monitor with another scale.
+        Rect last = default;
+        for (int i = 0; i < 7; i++)
         {
-            Win.Pixels(() =>
+            // It answers, and keeps the same other size: that is the app's own limit, and trying on does not help.
+            if (p.State == "normal" && i > 0 && !Win.IsIconic(h) && !Win.IsZoomed(h))
             {
-                var t = Target(p);
-                return t != null && Win.SetWindowPos(h, IntPtr.Zero, t.Value.R.Left, t.Value.R.Top, t.Value.R.W, t.Value.R.H, NoZ | NoActivate | NoOwnerZ | Async);
-            });
-            await Task.Delay(80);
+                var now = Win.Pixels(() => Win.GetWindowRect(h, out var r) ? r : default);
+                if (i > 2 && now.Equals(last) && Win.LimitsOf(h) is { MinW: 0 }) break;
+                last = now;
+            }
+            Win.Pixels(() => { if (p.State == "max") Maximize(h, p); else Move(h, p); return true; });
+            for (int k = 0; k < (p.State == "max" ? 5 : 1) + i; k++)
+            {
+                await Task.Delay(50);
+                if (!InPlace(h, p)) continue;
+                await Task.Delay(80);
+                if (!InPlace(h, p)) continue; // and it stays there
+                if (p.State != "max") return true;
+                Win.Pixels(() => { SetNormal(h, p); return true; });
+                await Task.Delay(80);
+                if (Fills(h)) return true;
+                Win.Pixels(() => { Maximize(h, p); return true; });
+                await Task.Delay(80);
+                return InPlace(h, p);
+            }
         }
-        if (p.State == "max") { Win.ShowWindowAsync(h, 3); await Task.Delay(120); }
-        return InPlace(h, p);
+        if (Near(h, p)) return true;
+        Win.Pixels(() =>
+        {
+            Win.GetWindowRect(h, out var r);
+            var t = Target(p, h)?.R ?? default;
+            Log.Write($"not moved: {Win.ClassOf(h)}, {p.State} {t.Left},{t.Top} {t.W}x{t.H} wanted, {(Win.IsZoomed(h) ? "max" : Win.IsIconic(h) ? "min" : "normal")} {r.Left},{r.Top} {r.W}x{r.H} now");
+            return true;
+        });
+        return false;
     }
 
     public static void Minimize(IntPtr h) => Win.ShowWindowAsync(h, 7);
@@ -268,6 +433,16 @@ internal static class Desk
     /// </summary>
     public static void Stack(List<IntPtr> frontToBack) => Win.Pixels(() =>
     {
+        var busy = Busy();
+        foreach (var h in Enumerable.Reverse(frontToBack))
+            if (Win.IsWindow(h) && !Win.IsIconic(h) && !busy.Contains(Win.MonitorFromWindow(h, 2)))
+                Win.SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivate | NoOwnerZ | Async);
+        return true;
+    });
+
+    /// <summary>The monitors with a game or video in fullscreen.</summary>
+    public static HashSet<IntPtr> Busy() => Win.Pixels(() =>
+    {
         var busy = new HashSet<IntPtr>();
         Win.EnumWindows((h, _) =>
         {
@@ -275,9 +450,6 @@ internal static class Desk
                 && Win.TitleOf(h).Length > 0 && Protected(h)) busy.Add(Win.MonitorFromWindow(h, 2));
             return true;
         }, IntPtr.Zero);
-        foreach (var h in Enumerable.Reverse(frontToBack))
-            if (Win.IsWindow(h) && !Win.IsIconic(h) && !busy.Contains(Win.MonitorFromWindow(h, 2)))
-                Win.SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivate | NoOwnerZ | Async);
-        return true;
+        return busy;
     });
 }

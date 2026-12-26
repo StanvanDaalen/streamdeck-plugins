@@ -35,8 +35,13 @@ internal static class Win
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref Rect r, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr h, ref Placement p);
+    [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr h, ref Placement p);
+    [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")] public static extern int DpiOf(IntPtr h);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, ref MinMax l, uint flags, uint ms, out IntPtr result);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(IntPtr m, ref MonitorInfo i);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect v, int size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(IntPtr p, uint flags, StringBuilder s, ref uint n);
@@ -45,6 +50,7 @@ internal static class Win
     [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PropVariant v);
 
     [StructLayout(LayoutKind.Sequential)] private struct Placement { public int Length, Flags, ShowCmd, MinX, MinY, MaxX, MaxY; public Rect Normal; }
+    [StructLayout(LayoutKind.Sequential)] private struct MinMax { public int A, B, SizeX, SizeY, PosX, PosY, MinX, MinY, MaxX, MaxY; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct PropertyKey { public Guid Id; public uint Pid; }
     [StructLayout(LayoutKind.Explicit, Size = 24)] private struct PropVariant { [FieldOffset(0)] public ushort Type; [FieldOffset(8)] public IntPtr Ptr; }
@@ -68,6 +74,8 @@ internal static class Win
     public static int Style(IntPtr h) => GetWindowLong(h, -16);
     public static int ExStyle(IntPtr h) => GetWindowLong(h, -20);
     public static bool Cloaked(IntPtr h) => DwmGetWindowAttribute(h, 14, out int v, 4) == 0 && v != 0;
+    /// <summary>What you see of a window: its rectangle without the invisible borders.</summary>
+    public static Rect? FrameOf(IntPtr h) => DwmGetWindowAttribute(h, 9, out Rect r, 16) == 0 ? r : null;
     public static bool Prop(IntPtr h, string name) => GetPropW(h, name) != IntPtr.Zero;
     public static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
     public static string TitleOf(IntPtr h) { var s = new StringBuilder(1024); InternalGetWindowText(h, s, 1024); return s.ToString(); }
@@ -118,6 +126,59 @@ internal static class Win
             n.Left += dx; n.Right += dx; n.Top += dy; n.Bottom += dy;
         }
         return n;
+    }
+
+    /// <summary>
+    /// Shows a window as maximized (3) or normal without the focus (4), with this as its normal place, in one go: it is not
+    /// seen anywhere in between.
+    /// </summary>
+    public static void Show(IntPtr h, int how, Rect n)
+    {
+        var i = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (GetMonitorInfoW(MonitorFromRect(ref n, 2), ref i))
+        {
+            int dx = i.Work.Left - i.Monitor.Left, dy = i.Work.Top - i.Monitor.Top;
+            n.Left -= dx; n.Right -= dx; n.Top -= dy; n.Bottom -= dy;
+        }
+        var p = new Placement { Length = Marshal.SizeOf<Placement>(), Flags = 4, ShowCmd = how, MinX = -1, MinY = -1, MaxX = -1, MaxY = -1, Normal = n }; // 4: do not wait for the app
+        SetWindowPlacement(h, ref p);
+    }
+
+    public static int DpiAt(IntPtr monitor) => GetDpiForMonitor(monitor, 0, out uint x, out _) == 0 ? (int)x : 96;
+
+    // The invisible borders of windows, at 100%, to know them while a window is maximized or minimized.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, Rect> Borders = new();
+
+    /// <summary>The invisible borders on each side of a window that is, or will be, on a monitor with this scale.</summary>
+    public static Rect BorderOf(IntPtr h, int dpi)
+    {
+        if (!IsIconic(h) && !IsZoomed(h) && GetWindowRect(h, out var o) && FrameOf(h) is { } f)
+        {
+            var now = new Rect { Left = f.Left - o.Left, Top = f.Top - o.Top, Right = o.Right - f.Right, Bottom = o.Bottom - f.Bottom };
+            Borders[h] = Times(now, 96.0 / DpiOf(h));
+            if (DpiOf(h) == dpi) return now;
+        }
+        if (!Borders.TryGetValue(h, out var b)) b = (Style(h) & 0x00C40000) == 0x00C40000 ? new Rect { Left = 7, Right = 7, Bottom = 7 } : default;
+        return Times(b, dpi / 96.0);
+        static Rect Times(Rect r, double f) => new() { Left = (int)Math.Round(r.Left * f), Top = (int)Math.Round(r.Top * f), Right = (int)Math.Round(r.Right * f), Bottom = (int)Math.Round(r.Bottom * f) };
+    }
+
+    /// <summary>What the app answers when Windows asks how small and large its window may be. Null when it is busy.</summary>
+    public static Limit? LimitsOf(IntPtr h)
+    {
+        var m = new MinMax();
+        if (SendMessageTimeoutW(h, 0x24, IntPtr.Zero, ref m, 2, 200, out _) == IntPtr.Zero) return null; // WM_GETMINMAXINFO
+        var b = BorderOf(h, DpiOf(h));
+        int bw = b.Left + b.Right, bh = b.Top + b.Bottom, style = Style(h);
+        bool caption = (style & 0x00C00000) == 0x00C00000, noMax = caption && (style & 0x00010000) == 0;
+        // A title bar without an edge to drag: one size only.
+        if (noMax && (style & 0x00040000) == 0)
+        {
+            var r = IsIconic(h) ? NormalRect(h) : GetWindowRect(h, out var now) ? now : default;
+            return new(r.W - bw, r.H - bh, r.W - bw, r.H - bh, true);
+        }
+        static int Max(int v) => v is <= 0 or > 15000 ? 0 : v;
+        return new(Math.Max(0, m.MinX - bw), Math.Max(0, m.MinY - bh), Math.Max(0, Max(m.MaxX) - bw), Math.Max(0, Max(m.MaxY) - bh), noMax);
     }
 
     public static IntPtr MonitorAt(Rect r) => MonitorFromRect(ref r, 2);

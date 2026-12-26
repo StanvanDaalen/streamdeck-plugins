@@ -7,10 +7,25 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Setup**: one key for several setups. Choose **Show the next setup** for a gesture, such as Double-click: the key goes to your next setup without opening anything, and a press opens the one it shows.
+- **Setup**: not only for your whole desk. **Choose apps** makes a key for one app or a few. For each window you can choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
+- **Setup**: add a page to a Chrome window by typing it, such as `netflix.com`. The front page of a site counts as open on every page of it, so what you are watching stays and nothing opens twice.
+- **Setup**: when Chrome is already open on the monitor where a setup opens it, the tabs are added to that window. They go first, in the order of the setup, and the page with extensions goes last. Reload the Chrome extension once in `chrome://extensions` after this update.
+- **Setup**: choose the Chrome profile a setup opens in, under **Chrome tabs**. New setups use the profile you chose last, and setups with Work in their name the one you chose last for work.
+- **Setup**: **Make room** moves windows that are in the way beside the new one, and makes them smaller if they must. **Put back** makes the next press put everything back as it was.
 
 ### Improved
+- **Setup**: a calmer key in the style of the other keys: one white icon on a glow in your own color. Choose from 22 icons or the logo of the app, and if you like the name or small monitors below it.
+- **Setup**: clearer settings. Your apps come first, each with its logo and where it goes; click one to change its place. Everything else is one line that says how it is set, and opens when you need it.
+- **PC Stats**: **Sources** in the settings now helps you get the CPU temperature and FPS going. A box per program shows in green, orange or red what works, what is missing and what an update brings, with your version and the one to take (MSI Afterburner 4.6.6 Final, not the beta; it brings RivaTuner along), and has buttons that open the maker's download page or start the program.
 
 ### Fixed
+- **Setup**: the key only shows a warning when something really went wrong. What you can do nothing about, such as a monitor that is off or a call window that only you can open, is a note in the settings.
+- **Setup**: what the last press had to say stays in the settings, with the time. It used to disappear when you opened them.
+- **Setup**: Chrome windows that were saved without their tabs are put in place again, also when their title has changed, and the settings tell you to save the setup again.
+- **Setup**: a window that is slow to move gets more time and tries before the key gives a warning.
+- **Setup**: windows go to their place in one move, all at the same time. A window that has to be full screen no longer shows small first, and an app or Chrome window that is just opened moves as soon as it shows.
+- **Setup**: knows how small and how large each app lets its window be. An app that needs more than its part of the monitor gets it, and the windows beside it make room; one that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is, and the settings say so when you choose that monitor.
 
 ## 1.1.112 (2026-12-25)
 

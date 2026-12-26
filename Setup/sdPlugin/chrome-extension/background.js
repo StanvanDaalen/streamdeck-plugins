@@ -47,7 +47,25 @@ const commands = {
 
   // The saved tabs that are not in this window (any more) are added to it.
   async fill({ window, tabs }) { await fill(window, tabs); return window; },
+
+  // The plugin was updated, and this extension with it: start again with the new files.
+  async reload() { setTimeout(() => chrome.runtime.reload(), 200); return true; },
 };
+
+const isExtensions = t => /^chrome:\/\/extensions\b/.test(t.pendingUrl || t.url || '');
+
+// The setup's tabs go first, in their order; pinned tabs stay before the others, as Chrome wants. The page with
+// extensions goes last.
+async function arrange(windowId, ids) {
+  const all = await chrome.tabs.query({ windowId }), mine = ids.map(id => all.find(t => t.id === id)).filter(t => t && !isExtensions(t));
+  const pinned = all.filter(t => t.pinned).length;
+  const wanted = [...mine.filter(t => t.pinned).map((t, i) => [t, i]), ...mine.filter(t => !t.pinned).map((t, i) => [t, pinned + i])];
+  if (wanted.some(([t, i]) => t.index !== i))
+    for (const [t, index] of wanted) await chrome.tabs.move(t.id, { index }).catch(e => console.warn('not moved:', e));
+  const last = all.filter(t => isExtensions(t) && !t.pinned);
+  if (last.some((t, i) => t.index !== all.length - last.length + i))
+    for (const t of last) await chrome.tabs.move(t.id, { index: -1 }).catch(() => {});
+}
 
 async function fill(windowId, saved) {
   const open = await chrome.tabs.query({ windowId });
@@ -64,9 +82,14 @@ async function fill(windowId, saved) {
       added.push(t.id);
     } catch (e) { console.warn('not opened:', s.url, e); } // a page Chrome does not let an extension open
   }
+  await arrange(windowId, got.map(([, t]) => t.id));
   // Groups: new tabs join the group their neighbours are in, else a new group is made.
   for (const g of new Set(saved.filter(s => s.group >= 0).map(s => s.group))) {
-    const mine = got.filter(([s]) => s.group === g), fresh = mine.filter(([, t]) => added.includes(t.id)).map(([, t]) => t.id);
+    const mine = got.filter(([s]) => s.group === g);
+    // A tab that was moved on its own has left its group.
+    const before = new Map(mine.map(([, t]) => [t.id, t.groupId ?? -1]));
+    for (const m of mine) m[1] = await chrome.tabs.get(m[1].id);
+    const fresh = mine.filter(([, t]) => t.groupId < 0 && (added.includes(t.id) || before.get(t.id) >= 0)).map(([, t]) => t.id);
     if (!fresh.length) continue;
     const there = mine.map(([, t]) => t.groupId ?? -1).find(x => x >= 0);
     try {
