@@ -124,6 +124,7 @@ const SCHEMA = {
       { key: 'textSize', label: 'Text size', type: 'seg', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
       { key: 'background', label: 'Background', type: 'seg', options: [['color', 'Color'], ['cover', 'Cover'], ['none', 'None']],
         tip: '<div><span>Color</span><span>The color of the cover, like in Spotify</span></div><div><span>Cover</span><span>The cover itself, blurred</span></div><div><span>None</span><span>Only the words</span></div>' },
+      { key: 'words', label: 'Words', type: 'check', text: 'Light up as they are sung' },
       { key: 'glide', label: 'Movement', type: 'check', text: 'Lines glide to the next' }, ...LOOK.map(o => o.key === 'ring' ? { ...o, text: 'Ring in the color of the background' } : o)], 'dial'],
   ], note: 'Lyrics come from lrclib.net, which gets the title, artist and length of the song. Not every song has them.' },
   queue: { login: true, groups: [
@@ -153,7 +154,7 @@ const SCHEMA = {
 };
 // Keep in step with ActionDefaults and Defaults in the plugin.
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', glide: true },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true },
   lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left' },
   nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
   playback: { command: 'playPause' }, volume: { command: 'volumeUp' }, search: { searchType: 'track', searchText: '' },
