@@ -99,8 +99,9 @@ internal static class Runner
 
     private static bool Still(Moved m) => Win.Pixels(() => Win.IsWindow(m.H) && !Win.IsIconic(m.H) && Win.IsZoomed(m.H) == m.Max && Win.GetWindowRect(m.H, out var r) && r.Equals(m.Now));
 
-    /// <summary>The setup is on, and you moved none of its windows since: the next press puts everything back.</summary>
-    public static bool IsOn(SavedSetup setup) => setup.Back && Before.TryGetValue(setup.Id, out var past) && past.Windows.Where(m => m.Mine).All(Still);
+    /// <summary>The setup is on and in sight, and you moved none of its windows since: the next press puts everything back.</summary>
+    public static bool IsOn(SavedSetup setup) => setup.Back && Before.TryGetValue(setup.Id, out var past) && past.Windows.Where(m => m.Mine).All(Still)
+        && !Desk.Hidden(past.Windows.Where(m => m.Mine).Select(m => m.H).ToHashSet());
 
     /// <summary>Everything as it was before the press. Apps that were started for it are minimized, not closed.</summary>
     public static async Task Undo(SavedSetup setup)
@@ -116,12 +117,12 @@ internal static class Runner
         Log.Write($"put back {setup.Id}: {past.Windows.Count} windows");
     }
 
-    private static void Remember(SavedSetup setup, List<(OpenWindow W, Place P)> before, HashSet<IntPtr> mine, IEnumerable<IntPtr> aside)
+    private static void Remember(SavedSetup setup, List<(OpenWindow W, Place P)> before, Dictionary<IntPtr, Place?> earlier, HashSet<IntPtr> mine, IEnumerable<IntPtr> aside)
     {
-        var list = mine.Concat(aside).Where(Win.IsWindow).Select(h => Win.Pixels(() =>
+        var list = mine.Concat(aside).Concat(earlier.Keys).Distinct().Where(Win.IsWindow).Select(h => Win.Pixels(() =>
         {
             Win.GetWindowRect(h, out var r);
-            return new Moved(h, before.FirstOrDefault(b => b.W.H == h).P, r, Win.IsZoomed(h), mine.Contains(h));
+            return new Moved(h, earlier.TryGetValue(h, out var was) ? was : before.FirstOrDefault(b => b.W.H == h).P, r, Win.IsZoomed(h), mine.Contains(h));
         })).ToList();
         if (list.Any(m => m.Mine)) Before[setup.Id] = new(list, before.Select(b => b.W.H).ToList()); else Before.Remove(setup.Id);
     }
@@ -169,7 +170,9 @@ internal static class Runner
     {
         var report = new Report();
         var problems = report.Problems;
-        var before = setup.Back && !only ? Desk.Windows().Select(w => (W: w, P: Desk.Save(w).Place)).ToList() : new();
+        var before = setup.Back && !only ? Desk.Windows(true).Select(w => (W: w, P: Desk.Save(w).Place)).ToList() : new();
+        // Pressed again to see it: what this setup placed itself still goes back to where it was before that.
+        var earlier = !only && Before.TryGetValue(setup.Id, out var past) ? past.Windows.Where(Still).ToDictionary(m => m.H, m => m.Was) : new();
         // The monitor before the windows: it may only join or leave Windows with its input.
         if (!only) problems.AddRange(await SetMonitor(setup.Devices));
         var devices = only ? Task.FromResult(new List<string>()) : SetDevices(setup.Devices);
@@ -215,7 +218,7 @@ internal static class Runner
         if (!only && setup.Others == "room")
             aside = await MakeRoom(placed.Values.ToHashSet(), w => w.Kind == "chrome" && unsure.ContainsKey(w.Profile) || setup.Windows.Any(s => !s.On && Desk.StartKey(s) == Desk.StartKey(Desk.Save(w))));
         Desk.Stack(setup.Windows.Where(placed.ContainsKey).Select(s => placed[s]).ToList());
-        if (setup.Back && !only) Remember(setup, before, placed.Values.ToHashSet(), aside);
+        if (setup.Back && !only) Remember(setup, before, earlier, placed.Values.ToHashSet(), aside);
         problems.AddRange(await devices);
         Log.Write($"applied {setup.Id}{(only ? " (windows only)" : "")}: {placed.Count} of {wanted.Count} windows" + string.Concat(report.All.Select(p => "; " + p)));
         return report;

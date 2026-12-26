@@ -9,8 +9,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **Setup**: a site that is open in another Chrome window, on whatever page, counts as open. An episode you are watching stays where it is and in front, and the site does not open a second time. Saving the setup again keeps the site, not the episode.
+- **Setup**: when you are watching something of the setup on the monitor where it opens, also in fullscreen, its other tabs are added to that window. If they are open in a window of their own, they move there.
 
 ### Fixed
+- **Setup**: the windows of a setup come in front of the window you are working in. They could open behind it, so it looked as if nothing happened.
+- **Setup**: a press only puts everything back when you can see the windows of the setup. Behind other windows, the press brings them to the front.
 
 ## 1.1.116 (2026-12-26)
 

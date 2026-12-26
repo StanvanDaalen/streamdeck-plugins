@@ -74,6 +74,12 @@ async function fill(windowId, saved) {
   for (const s of saved) {
     const i = left.findIndex(t => plain(t.pendingUrl || t.url) === plain(s.url));
     if (i >= 0) { got.push([s, left.splice(i, 1)[0]]); continue; }
+    if (s.from) {
+      // It is open in another window that has only tabs of this setup: that one comes here.
+      const t = (await chrome.tabs.query({ windowId: s.from }).catch(() => [])).find(t => plain(t.pendingUrl || t.url) === plain(s.url));
+      const moved = t && await chrome.tabs.move(t.id, { windowId, index: -1 }).catch(() => null);
+      if (moved) { got.push([s, moved]); continue; }
+    }
     if (isBlank(s) && blanks.length) { got.push([s, blanks.shift()]); continue; }
     try {
       const t = await chrome.tabs.create({ windowId, url: isBlank(s) ? undefined : s.url, active: false, pinned: s.pinned });

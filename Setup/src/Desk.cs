@@ -26,19 +26,20 @@ internal static class Desk
     private static readonly Regex OwnPlaces = new("^(MultiViewer|Ultimate ?F1|SideVideoHost|PowerToys)", RegexOptions.IgnoreCase);
 
     /// <summary>The app windows as you see them in Alt+Tab, front to back. Windows of games in fullscreen and of Video Snap are left out.</summary>
-    public static List<OpenWindow> Windows() => Win.Pixels(() =>
+    /// <param name="all">Also those; they are never moved.</param>
+    public static List<OpenWindow> Windows(bool all = false) => Win.Pixels(() =>
     {
         var list = new List<OpenWindow>();
         Win.EnumWindows((h, _) =>
         {
-            if (Read(h) is { } w) list.Add(w);
+            if (Read(h, all) is { } w) list.Add(w);
             return true;
         }, IntPtr.Zero);
         if (list.Any(w => w.Kind == "folder")) ReadFolders(list);
         return list;
     });
 
-    private static OpenWindow? Read(IntPtr h)
+    private static OpenWindow? Read(IntPtr h, bool all)
     {
         if (!Win.IsWindowVisible(h) || Win.GetWindow(h, 4) != IntPtr.Zero || Win.Cloaked(h)) return null;
         int ex = Win.ExStyle(h);
@@ -47,7 +48,7 @@ internal static class Desk
         var cls = Win.ClassOf(h);
         if (title.Length == 0 || ShellClasses.Contains(cls)) return null;
         if (!Win.IsIconic(h) && Win.GetWindowRect(h, out var r) && (r.W < 160 || r.H < 100)) return null;
-        if (Protected(h)) return null;
+        if (!all && Protected(h)) return null;
         var (exe, packaged) = Win.ProcessOf(h);
         if (exe.Length == 0) return null;
         var w = new OpenWindow { H = h, Exe = exe, Class = cls, Title = title };
@@ -436,8 +437,28 @@ internal static class Desk
         var busy = Busy();
         foreach (var h in Enumerable.Reverse(frontToBack))
             if (Win.IsWindow(h) && !Win.IsIconic(h) && !busy.Contains(Win.MonitorFromWindow(h, 2)))
-                Win.SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivate | NoOwnerZ | Async);
+            {
+                // Windows keeps the window you are working in on top of what another program puts "on top". Always on top
+                // for a moment, and then not any more, does pass it.
+                const uint how = NoSize | NoMove | NoActivate | NoOwnerZ | Async;
+                if ((Win.ExStyle(h) & 8) != 0) continue; // you keep it always on top yourself
+                Win.SetWindowPos(h, -1, 0, 0, 0, 0, how);
+                Win.SetWindowPos(h, -2, 0, 0, 0, 0, how);
+            }
         return true;
+    });
+
+    /// <summary>One of these windows is behind another one, so you do not see it.</summary>
+    public static bool Hidden(HashSet<IntPtr> windows) => Win.Pixels(() =>
+    {
+        var front = new List<Rect>();
+        foreach (var w in Windows().Where(w => !Win.IsIconic(w.H)))
+        {
+            if (Win.FrameOf(w.H) is not { } r) continue;
+            if (!windows.Contains(w.H)) front.Add(r);
+            else if (front.Any(f => Room.Covers(f, r))) return true;
+        }
+        return false;
     });
 
     /// <summary>The monitors with a game or video in fullscreen.</summary>

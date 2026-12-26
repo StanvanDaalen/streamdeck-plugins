@@ -34,6 +34,8 @@ public sealed class SavedTab
     public int Group { get; set; } = -1;
     public string GroupTitle { get; set; } = "";
     public string GroupColor { get; set; } = "";
+    /// <summary>The Chrome window this tab is in now, when it has to come from there.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int From { get; set; }
 }
 
 public sealed class SavedWindow

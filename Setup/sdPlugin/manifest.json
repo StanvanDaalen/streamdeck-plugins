@@ -3,7 +3,7 @@
   "Name": "Setup",
   "Author": "Stan",
   "Description": "Your whole desk on one key: which windows are open and where, the tabs of each Chrome window, and your lights, sound and monitor input. Save it once, press to get it back.",
-  "Version": "1.6.0.0",
+  "Version": "1.6.4.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Setup",
