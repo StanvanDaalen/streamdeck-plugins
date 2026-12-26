@@ -3,7 +3,7 @@
   "Name": "Better Spotify Dial",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
-  "Version": "2.1.0.0",
+  "Version": "2.1.1.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify Dial",

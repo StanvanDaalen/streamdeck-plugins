@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.120 (2026-12-26)
+
+### Improved
+- **Spotify**, **Volume & Launcher**, **Scarlett Switch**, **Console Audio Dial**, **Discord Control**: ready for the six dials of the Stream Deck + XL. The previews in the settings show dial 5 and 6 on their own piece of your touch strip background, and two tiles on one dial get the right edge between them.
+- **Discord Control**: **Matching background** makes a background for six dials when the dial is on a Stream Deck + XL. The preview in the settings now shows your background under the dial itself, not always under the first one.
+
 ## 1.1.119 (2026-12-26)
 
 ### Improved

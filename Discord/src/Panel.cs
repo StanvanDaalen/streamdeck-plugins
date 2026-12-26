@@ -179,7 +179,7 @@ internal static partial class Program
     private static void PanelSeam(Graphics g, RectangleF[] tiles)
     {
         // The real thing: the piece between your two left dials, taken from your own touch strip background.
-        if (RealSeam() is { } real)
+        if (GameVolume.TouchStrip.Seam("com.stan.discord.dial") is { } real)
         {
             var mode = g.InterpolationMode;
             var offset = g.PixelOffsetMode;
@@ -225,64 +225,12 @@ internal static partial class Program
         return _blackImage = DataUrl(bmp);
     }
 
-    /// <summary>Where Stream Deck keeps the profiles (the preview points it elsewhere).</summary>
-    internal static string ProfilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "ProfilesV3");
-    private static Bitmap? _seam, _strip;
-
-    /// <summary>Your whole touch strip background (800x100), or null when it is not found.</summary>
-    private static Bitmap? RealStrip() { RealSeam(); return _strip; }
-    private static DateTime _seamChecked;
-
-    /// <summary>x 188-212 of the touch strip background of the profile with the Discord dial: the right edge of the first
-    /// dial's panel, the 12 px between the dials and the left edge of the second. Looked up again every minute.</summary>
-    private static Bitmap? RealSeam()
+    /// <summary>The matching touch strip background: every dial with its panel (200x100 per dial, what Stream Deck asks for).</summary>
+    private static Bitmap BackgroundStrip(int dials)
     {
-        if (DateTime.UtcNow - _seamChecked < TimeSpan.FromMinutes(1)) return _seam;
-        _seamChecked = DateTime.UtcNow;
-        try
-        {
-            foreach (var profile in Directory.Exists(ProfilesRoot) ? Directory.GetDirectories(ProfilesRoot, "*.sdProfile") : Array.Empty<string>())
-            {
-                var manifest = Path.Combine(profile, "manifest.json");
-                if (!File.Exists(manifest)) continue;
-                if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))?["Backgrounds"]?["Encoder"]?.GetValue<string>() is not { Length: > 0 } rel) continue;
-                var pages = Path.Combine(profile, "Profiles");
-                if (!Directory.Exists(pages) || !Directory.GetFiles(pages, "manifest.json", SearchOption.AllDirectories)
-                    .Any(f => File.ReadAllText(f).Contains("com.stan.discord.dial"))) continue;
-                var file = Path.Combine(profile, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(file)) continue;
-                using var original = new Bitmap(new MemoryStream(File.ReadAllBytes(file)));
-                var strip = new Bitmap(800, 100, PixelFormat.Format32bppArgb);
-                using (var sg = Graphics.FromImage(strip))
-                {
-                    sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    sg.DrawImage(original, new Rectangle(0, 0, 800, 100));
-                }
-                _strip?.Dispose();
-                _strip = strip;
-                float sx = 1, sy = 1;
-                var seam = new Bitmap(24, 100, PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(seam))
-                {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.DrawImage(strip, new Rectangle(0, 0, 24, 100), new RectangleF(188 * sx, 0, 24 * sx, 100 * sy), GraphicsUnit.Pixel);
-                }
-                _seam?.Dispose();
-                return _seam = seam;
-            }
-        }
-        catch (Exception e) { Store.Log("seam: " + e.Message); }
-        return _seam;
-    }
-
-    /// <summary>The matching touch strip background: four dials, each with its panel (800x100, what Stream Deck asks for).</summary>
-    private static Bitmap BackgroundStrip()
-    {
-        var bmp = new Bitmap(800, 100, PixelFormat.Format32bppArgb);
+        var bmp = new Bitmap(dials * 200, 100, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
-        for (int d = 0; d < 4; d++)
+        for (int d = 0; d < dials; d++)
         {
             var state = g.Save();
             g.TranslateTransform(d * 200, 0);
@@ -292,21 +240,21 @@ internal static partial class Program
         return bmp;
     }
 
-    private static string BackgroundPreview()
+    private static string BackgroundPreview(int dials)
     {
-        using var bmp = BackgroundStrip();
+        using var bmp = BackgroundStrip(dials);
         return DataUrl(bmp);
     }
 
     /// <summary>Saves the background in Pictures\Stream Deck and shows it in Explorer; returns where it went (null: it failed).</summary>
-    private static string? SaveBackground()
+    private static string? SaveBackground(int dials)
     {
         try
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Stream Deck");
             Directory.CreateDirectory(folder);
-            var file = Path.Combine(folder, "Dial panels background.png");
-            using (var bmp = BackgroundStrip()) bmp.Save(file, ImageFormat.Png);
+            var file = Path.Combine(folder, dials == 4 ? "Dial panels background.png" : $"Dial panels background ({dials} dials).png");
+            using (var bmp = BackgroundStrip(dials)) bmp.Save(file, ImageFormat.Png);
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file}\"");
             return file;
         }

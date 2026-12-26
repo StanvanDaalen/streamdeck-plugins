@@ -19,6 +19,7 @@ internal static class Program
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         SettingsStore.LogFile = "scarlett.log";
         PanelArt.Log = SettingsStore.Log;
+        TouchStrip.Log = SettingsStore.Log;
         DialSize.Logger = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Plugin.WriteAssets(dir); return 0; }
         if (Arg("--dump") is { } file) { Dump(file); return 0; }
@@ -689,7 +690,7 @@ internal sealed partial class Plugin
             new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
             new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
             Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up,
-            InPanel(c) ? PanelArt.Seam("com.stan.scarlett.") : null, RingColor(c));
+            InPanel(c) ? TouchStrip.Seam("com.stan.scarlett.") : null, RingColor(c));
         // Not cut to the panel: the two tiles are the panels, with your background's own seam between them.
         var items = new Dictionary<string, JsonObject> { ["backdrop"] = new() { ["value"] = backdrop } };
         bool shown = c.Up >= 1;
@@ -746,7 +747,7 @@ internal sealed partial class Plugin
     {
         var (color, strength) = GlowOf(new Ctx { Id = "", Action = "" }, true, glow ?? "white", null);
         return DeviceLook.Tiles(_art, "test", new DeviceLook.SideInfo(true, null, logo), new DeviceLook.SideInfo(false, null, null),
-            "DT 1990 Pro", "Yamaha HS5", headphones ? 0 : 1, color, false, strength, full, up, full ? null : PanelArt.Seam("com.stan.scarlett."), FocusriteRed);
+            "DT 1990 Pro", "Yamaha HS5", headphones ? 0 : 1, color, false, strength, full, up, full ? null : TouchStrip.Seam("com.stan.scarlett."), FocusriteRed);
     }
 
     internal string SplitTest(bool headphones, string? logo, string? glow, string? level)

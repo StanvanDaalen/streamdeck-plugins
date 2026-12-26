@@ -14,7 +14,7 @@ internal static partial class Program
 {
     private static int ClipCheck(string path)
     {
-        ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
         Bitmap Solid(Color color) { var b = new Bitmap(64, 64); using (var g = Graphics.FromImage(b)) g.Clear(color); return b; }
         using var red = Solid(Color.Red);
         using var green = Solid(Color.Lime);
@@ -90,7 +90,7 @@ internal static partial class Program
     /// <summary>"--tilesample out.png a.png b.png [full]": two calls in the Logo backdrop look with these two pictures, as the dial sends it.</summary>
     private static int TileSample(string path, string a, string b, bool full)
     {
-        ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
         var pics = new[] { new Bitmap(new MemoryStream(File.ReadAllBytes(a))), new Bitmap(new MemoryStream(File.ReadAllBytes(b))) };
         var people = new List<DiscordMember> { new("p0", "Jer", null, 100, false, false, false) };
         var c = new Ctx { Id = "x", Action = "x", Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["lobbyStyle"] = "backdrop", ["size"] = full ? "full" : "panel", ["sizeAt"] = "9999999999999" } };

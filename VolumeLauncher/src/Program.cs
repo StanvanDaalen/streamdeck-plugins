@@ -17,6 +17,7 @@ internal static class Program
         }
 
         PanelArt.Log = SettingsStore.Log;
+        TouchStrip.Log = SettingsStore.Log;
         WindowPlacement.Logger = SettingsStore.Log;
         DialSize.Logger = SettingsStore.Log;
         if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }

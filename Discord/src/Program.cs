@@ -9,6 +9,9 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required string Action { get; init; }
     public JsonObject Settings { get; set; } = new();
+    public string Device { get; init; } = "";
+    /// <summary>Which dial (0 is the left one).</summary>
+    public int Column;
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
     public string? Focus;
@@ -49,6 +52,7 @@ internal static partial class Program
         // neither remove nor update the plugin. Work from the user folder instead (all our files use full paths).
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        GameVolume.TouchStrip.Log = Store.Log;
         if (Arg("--preview") is { } preview) return Preview(preview);
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
@@ -117,6 +121,11 @@ internal static partial class Program
         }
     }
 
+    /// <summary>Stream Deck's device type for the Stream Deck + XL, the one with six dials.</summary>
+    private const int PlusXl = 13;
+    private static readonly HashSet<string> SixDials = new();
+    private static int DialsOf(Ctx c) => c.Column >= 4 || SixDials.Contains(c.Device) ? 6 : 4;
+
     private static async Task Handle(JsonObject m)
     {
         var ev = m["event"]?.GetValue<string>();
@@ -124,12 +133,18 @@ internal static partial class Program
         var action = m["action"]?.GetValue<string>();
         var payload = m["payload"] as JsonObject;
 
+        if (ev == "deviceDidConnect" && (string?)m["device"] is { } device)
+        {
+            if ((int?)m["deviceInfo"]?["type"] == PlusXl) SixDials.Add(device); else SixDials.Remove(device);
+            return;
+        }
         if (ev == "willAppear" && id != null && action != null)
         {
             var c = new Ctx
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
+                Device = (string?)m["device"] ?? "", Column = (int?)payload?["coordinates"]?["column"] ?? 0,
             };
             Contexts[id] = c;
             await KeepDialId(c);

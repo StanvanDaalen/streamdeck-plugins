@@ -24,7 +24,7 @@ internal static partial class Program
             if (Fields.Contains(key) && value is JsonValue) settings[key] = value.DeepClone();
         // A size tried here wins over "All dials" for the preview.
         if (draft["size"] != null) settings["sizeAt"] = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000).ToString();
-        var t = new Ctx { Id = c.Id + "#look", Action = c.Action, Encoder = true, Settings = settings };
+        var t = new Ctx { Id = c.Id + "#look", Action = c.Action, Encoder = true, Settings = settings, Column = c.Column };
         var list = new JsonArray();
         void Add(string group, string title, string url) => list.Add(new JsonObject { ["group"] = group, ["title"] = title, ["image"] = OnBackground(t, url) });
         CanvasScale = 2;
@@ -43,7 +43,7 @@ internal static partial class Program
         return list;
     }
 
-    /// <summary>A dial picture on what is behind it: your touch strip background under the first dial (Panel), or black (Full).</summary>
+    /// <summary>A dial picture on what is behind it: your touch strip background under this dial (Panel), or black (Full).</summary>
     private static string OnBackground(Ctx t, string url)
     {
         using var dial = new Bitmap(new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])));
@@ -55,8 +55,7 @@ internal static partial class Program
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             if (PanelSize(t))
             {
-                if (RealStrip() is { } strip) g.DrawImage(strip, new Rectangle(0, 0, 400, 200), new Rectangle(0, 0, 200, 100), GraphicsUnit.Pixel);
-                else { g.ScaleTransform(2, 2); PanelBackdrop(g, new[] { OnePanel }); g.ResetTransform(); }
+                if (!GameVolume.TouchStrip.Draw(g, new Rectangle(0, 0, 400, 200), "com.stan.discord.dial", t.Column)) { g.ScaleTransform(2, 2); PanelBackdrop(g, new[] { OnePanel }); g.ResetTransform(); }
             }
             g.DrawImage(dial, new Rectangle(0, 0, 400, 200));
         }

@@ -546,12 +546,12 @@ internal static partial class Program
         // The Matching background window: the picture, and saving it.
         if (p["backgroundPreview"] != null)
         {
-            await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["background"] = BackgroundPreview() } });
+            await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["background"] = BackgroundPreview(DialsOf(c)) } });
             return;
         }
         if (p["saveBackground"] != null)
         {
-            var saved = SaveBackground();
+            var saved = SaveBackground(DialsOf(c));
             await Send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action, ["payload"] = new JsonObject { ["backgroundSaved"] = saved ?? "" } });
             return;
         }

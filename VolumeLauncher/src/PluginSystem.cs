@@ -292,7 +292,7 @@ internal sealed partial class Plugin
             // Your name (else Windows'), or on the active tile for a moment what just happened (→ device, Limit 60%).
             string Name(OutputDevice? d, int i, bool kind) => i == active && overlay != null ? overlay : d == null ? DeviceLook.Kind(kind) : DeviceTitle(d).Title;
             var backdrop = DeviceLook.Tiles(_art, "system", Side(left, true), Side(right, false), Name(left, 0, true), Name(right, 1, false),
-                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? PanelArt.Seam("com.stan.gamevolume.") : null, RingFor(c).Color);
+                active, glow, false, glowLevel, !InPanel(c), c.Up, InPanel(c) ? TouchStrip.Seam("com.stan.gamevolume.") : null, RingFor(c).Color);
             bool shown = c.Up >= 1;
             items = new()
             {
