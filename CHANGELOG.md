@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Sim Racing**: a new plugin for racing games, first version, for Le Mans Ultimate. Keys for the laps left on fuel or virtual energy, tyres, place and gaps, the flag, lap times, the pit limiter and the pit stop. Dials for brake bias, TC, ABS, motor map and the anti-roll bars, which show the value the game reports. Comes with a ready page for the Stream Deck +. Not yet tried in the game itself.
 
 ### Improved
 

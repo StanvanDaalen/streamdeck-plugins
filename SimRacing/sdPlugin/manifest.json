@@ -1,0 +1,229 @@
+{
+  "UUID": "com.stan.simracing",
+  "Name": "Sim Racing",
+  "Author": "Stan",
+  "Description": "Your race on Stream Deck keys and dials: laps left on fuel and energy, tyres, position and gaps, flags, lap times, pit limiter and pit stop, brake bias, TC and ABS. For Le Mans Ultimate.",
+  "Version": "0.1.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Sim Racing",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanSimRacing.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "Actions": [
+    {
+      "UUID": "com.stan.simracing.fuel",
+      "Name": "Laps Left Key",
+      "Tooltip": "How many laps you can still drive, on fuel or virtual energy: whichever runs out first. Press: the numbers behind it.",
+      "Icon": "images/a-fuel",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-fuel",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.tyres",
+      "Name": "Tyres Key",
+      "Tooltip": "All four tyres. Press: temperature, tread, pressure, brakes.",
+      "Icon": "images/a-tyres",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-tyres",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.position",
+      "Name": "Position Key",
+      "Tooltip": "Your place and the gaps in front and behind. Press: in your class or overall.",
+      "Icon": "images/a-position",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-position",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.flag",
+      "Name": "Flag Key",
+      "Tooltip": "The whole key in the color of the flag, and the time or laps to go.",
+      "Icon": "images/a-flag",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-flag",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.laps",
+      "Name": "Lap Times Key",
+      "Tooltip": "Delta, last lap and best lap.",
+      "Icon": "images/a-laps",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-laps",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.limiter",
+      "Name": "Pit Limiter Key",
+      "Tooltip": "Switches the pit limiter and shows that it is on.",
+      "Icon": "images/a-limiter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-limiter",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.pit",
+      "Name": "Pit Stop Key",
+      "Tooltip": "Requests a pit stop and shows where you are in it.",
+      "Icon": "images/a-pit",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-pit",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.button",
+      "Name": "Game Key",
+      "Tooltip": "Headlights, wipers or a key of your own.",
+      "Icon": "images/a-key",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/k-key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.simracing.brake",
+      "Name": "Brake Dial",
+      "Tooltip": "Brake bias and brake migration. Turn: change it. Click: the next one. Double-click: back to the value you started with. Every gesture can be changed.",
+      "Icon": "images/a-wheel",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "images/a-wheel"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/a-wheel",
+        "TriggerDescription": {
+          "Rotate": "Lower / higher",
+          "Push": "Next setting",
+          "Touch": "Next setting"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.simracing.aids",
+      "Name": "TC & ABS Dial",
+      "Tooltip": "TC, TC cut, TC slip, ABS and motor map. Turn: change it. Click: the next one. Double-click: back to the value you started with. Every gesture can be changed.",
+      "Icon": "images/a-wheel",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "images/a-wheel"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/a-wheel",
+        "TriggerDescription": {
+          "Rotate": "Lower / higher",
+          "Push": "Next setting",
+          "Touch": "Next setting"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.simracing.bars",
+      "Name": "Anti-roll Bar Dial",
+      "Tooltip": "Front and rear anti-roll bar. Turn: change it. Click: the next one. Double-click: back to the value you started with. Every gesture can be changed.",
+      "Icon": "images/a-wheel",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "images/a-wheel"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/a-wheel",
+        "TriggerDescription": {
+          "Rotate": "Lower / higher",
+          "Push": "Next setting",
+          "Touch": "Next setting"
+        }
+      }
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "profiles/Sim Racing Plus",
+      "DeviceType": 7,
+      "ReadOnly": false,
+      "DontAutoSwitchWhenInstalled": true
+    }
+  ]
+}

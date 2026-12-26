@@ -28,6 +28,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
+| [Sim Racing](#sim-racing) | `SimRacing.streamDeckPlugin` | Le Mans Ultimate on keys and dials: laps left, tyres, gaps, flags, pit limiter, brake bias, TC and ABS |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -382,6 +383,37 @@ For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C mode
 A setup brings back direction, zoom and mode (AI tracking, DeskView). Things Link Controller adds to the picture itself, such as a background, blur or filter, do not change.
 
 With its lens straight down the camera goes to sleep by itself and ignores the plugin; lift the lens by hand to wake it.
+
+## Sim Racing
+
+Your race on the Stream Deck. The first version is for **Le Mans Ultimate** (1.2 or later) and has not been tried in the game itself yet. A number the game does not give shows as a dash.
+
+**Connecting**: in the game, turn on **Settings > Gameplay > Enable Plugins** and restart it. The plugin only reads what the game shares; nothing is put in the game folder.
+
+| Key | Shows | Press |
+|---|---|---|
+| **Laps Left** | Laps you can still drive on fuel or virtual energy, whichever runs out first. From your last five clean laps: no pit lane, refill or full course yellow | The numbers behind it |
+| **Tyres** | All four tyres, colored | Temperature, tread, pressure, brakes |
+| **Position** | Your place and the gaps in front and behind | In your class or overall |
+| **Flag** | The whole key in the color of the flag, and the time or laps to go | |
+| **Lap Times** | Delta, last and best lap | |
+| **Pit Limiter** | Blue when it is on | On or off |
+| **Pit Stop** | Requested, in, stopped or out | Request |
+| **Game Key** | Headlights, wipers or a key of your own | Presses that key |
+
+| Dial | Goes through |
+|---|---|
+| **Brake Dial** | Brake bias, brake migration |
+| **TC & ABS Dial** | TC, TC cut, TC slip, ABS, motor map |
+| **Anti-roll Bar Dial** | Front, rear |
+
+Turn to change, click for the next setting, double-click for the value you started with, hold for the first setting. Every gesture can be changed. Settings that the car does not have are skipped.
+
+**Linking the keys**: a game only lets you change these with a key, so the plugin presses one, and only while the game is in front. In the controls of the game, choose for example *TC up* and turn the dial. A dial shows the value the game reports; when that does not change, it says **Key not linked in the game**. The keys can be changed under **Keys for the game**.
+
+**Ready page**: the plugin brings a page for the Stream Deck +. **Save report** in the settings writes what the plugin sees to a text file in Documents.
+
+Self-test without the game: `StanSimRacing.exe --test <folder>`.
 
 ## F1 Party Control
 
