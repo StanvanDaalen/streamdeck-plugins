@@ -22,7 +22,7 @@ internal static unsafe class SelfTest
     {
         Directory.CreateDirectory(folder);
         Is("layout", LmuGame.CheckLayout(), null);
-        const string name = "SimRacing_SelfTest";
+        string name = "SimRacing_SelfTest" + Environment.ProcessId; // several can run at once
         var none = new LmuGame("SimRacing_NotThere");
         Is("no game: nothing", none.Read(), null);
 
@@ -168,7 +168,8 @@ internal static class PluginTest
         Keys.Pretend = k =>
         {
             lock (pressed) pressed.Add(k);
-            _ = Task.Delay(150).ContinueWith(_ => { if (k == "Num5") car.SetTc(car.Tc() + 1); if (k == "Num4") car.SetTc(car.Tc() - 1); if (k == "F13") car.SetLimiter(1 - car.Limiter()); });
+            // One at a time, as a game does: two presses never count as one.
+            _ = Task.Delay(150).ContinueWith(_ => { lock (car) { if (k == "Num5") car.SetTc(car.Tc() + 1); if (k == "Num4") car.SetTc(car.Tc() - 1); if (k == "F13") car.SetLimiter(1 - car.Limiter()); } });
         };
         Task.Run(async () =>
         {
