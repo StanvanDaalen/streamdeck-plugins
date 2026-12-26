@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Camera Control**: a new plugin for an Insta360 Link, Link 2 or Link 2 Pro. The **Camera Dial** aims the camera: turn for left / right, click for up / down, press and turn to zoom. The **Camera Setups Dial** goes through the setups you saved in Insta360 Link Controller, with their photos, and the **Camera Setup Key** goes to one of them. **AI Tracking Key** switches tracking on and off, **Look Away Key** points the lens down and back. It talks to the camera itself, so Link Controller does not have to run.
 
 ### Improved
 

@@ -1,0 +1,299 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using GameVolume;
+
+namespace CameraControl;
+
+internal static class Art
+{
+    public static readonly Color Accent = ColorTranslator.FromHtml("#FFC933"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
+    private static readonly Color Ink = Color.White, Dim = Color.FromArgb(150, 154, 164), Off = Color.FromArgb(90, 94, 104), Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(60, 62, 70);
+
+    public static string Url(Bitmap b)
+    {
+        using var ms = new MemoryStream();
+        b.Save(ms, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    private static Graphics Open(Bitmap b)
+    {
+        var g = Graphics.FromImage(b);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        return g;
+    }
+
+    // ---------- photos of the setups ----------
+
+    private static readonly Dictionary<string, (DateTime Time, Bitmap? Image)> Photos = new();
+
+    private static Bitmap? Photo(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            var time = File.GetLastWriteTimeUtc(path);
+            if (Photos.TryGetValue(path, out var had) && had.Time == time) return had.Image;
+            Bitmap? image = null;
+            // Read it whole, so Link Controller can always replace the file.
+            if (File.Exists(path)) { using var ms = new MemoryStream(File.ReadAllBytes(path)); using var read = new Bitmap(ms); image = new Bitmap(read); }
+            had.Image?.Dispose();
+            Photos[path] = (time, image);
+            return image;
+        }
+        catch (Exception e) { Log.Write("photo: " + e.Message); return null; }
+    }
+
+    /// <summary>The photo fills the box; what sticks out is cut off.</summary>
+    private static void Fill(Graphics g, Bitmap p, RectangleF r)
+    {
+        float k = Math.Max(r.Width / p.Width, r.Height / p.Height), w = r.Width / k, h = r.Height / k;
+        g.DrawImage(p, r, new RectangleF((p.Width - w) / 2, (p.Height - h) / 2, w, h), GraphicsUnit.Pixel);
+    }
+
+    // ---------- keys ----------
+
+    private const int K = 144;
+
+    /// <summary>The house key style: dark with a soft glow and a border; off is grey.</summary>
+    private static void Tile(Graphics g, Color c, bool on)
+    {
+        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
+        g.Clear(Back);
+        if (on) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(90, c), Color.FromArgb(10, c))) g.FillRectangle(wash, 0, 0, K, K);
+        g.ResetClip();
+        Border(g, on ? c : Track);
+    }
+
+    private static void Border(Graphics g, Color c)
+    {
+        using var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18);
+        using var pen = new Pen(c, 4);
+        g.DrawPath(pen, path);
+    }
+
+    public static string SetupKey(string name, string? photo, bool active, bool connected)
+    {
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        Tile(g, Accent, active);
+        if (Photo(photo) is { } p)
+        {
+            using (var clip = PanelArt.Rounded(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
+            Fill(g, p, new RectangleF(4, 4, K - 8, K - 8));
+            using (var shade = new LinearGradientBrush(new PointF(0, 75), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0))) g.FillRectangle(shade, 0, 76, K, K - 76);
+            if (!connected) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
+            g.ResetClip();
+            Border(g, active ? Accent : Track);
+        }
+        else Icon(g, "camera", new RectangleF(40, 24, 64, 64), connected ? Ink : Off);
+        Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 25, StringAlignment.Center, 13);
+        return Url(b);
+    }
+
+    /// <summary>On is bright, off is dark with a line through it.</summary>
+    public static string Key(string icon, Color c, bool on, bool connected)
+    {
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        on &= connected;
+        Tile(g, c, on);
+        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off, !on && icon == "tracking");
+        return Url(b);
+    }
+
+    // ---------- dials: 200 x 100, drawn at twice that size ----------
+
+    private static Bitmap Canvas(bool panel, out Graphics g)
+    {
+        var b = new Bitmap(400, 200, PixelFormat.Format32bppArgb);
+        g = Open(b);
+        if (!panel) g.Clear(Color.Black);
+        g.ScaleTransform(2, 2);
+        return b;
+    }
+
+    /// <summary>
+    /// Left a map of everywhere the camera can look, with the piece it sees now; right the direction in numbers.
+    /// The arrows on the map are what turning does.
+    /// </summary>
+    public static string Dial(Pose p, string axis, bool away, bool connected, bool panel)
+    {
+        using var b = Canvas(panel, out var g);
+        using var _ = g;
+        if (!connected) { Missing(g); return Url(b); }
+        bool tracking = p.Mode == Device.Tracking;
+        var c = away ? Away : tracking ? On : Accent;
+        var map = new RectangleF(24, 26, 74, 48);
+        using (var pen = new Pen(Track, 1.5f)) using (var path = PanelArt.Rounded(map, 5)) g.DrawPath(pen, path);
+        // Right of the picture is a lower pan, so the map runs from high to low.
+        float zoom = Math.Max(1, p.Zoom / 100f), w = Math.Max(8, 24 / zoom), h = Math.Max(6, 15 / zoom);
+        float x = map.X + map.Width * (float)((Camera.PanMax - p.Pan) / (2 * Camera.PanMax)), y = map.Y + map.Height * (float)((90 - Math.Clamp(p.Tilt, -90, 90)) / 180);
+        var view = new RectangleF(Math.Clamp(x - w / 2, map.X + 2.5f, map.Right - w - 2.5f), Math.Clamp(y - h / 2, map.Y + 2.5f, map.Bottom - h - 2.5f), w, h);
+        using (var fill = new SolidBrush(Color.FromArgb(70, c))) using (var pen = new Pen(c, 2)) using (var path = PanelArt.Rounded(view, 2.5f)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
+        void Arrow(float ax, float ay, float dx, float dy, bool on)
+        {
+            using var pen = new Pen(on ? Ink : Track, 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, new[] { new PointF(ax - dx * 3 + dy * 4, ay - dy * 3 + dx * 4), new PointF(ax, ay), new PointF(ax - dx * 3 - dy * 4, ay - dy * 3 - dx * 4) });
+        }
+        float cx = map.X + map.Width / 2, cy = map.Y + map.Height / 2;
+        Arrow(map.X - 6, cy, -1, 0, axis == "pan"); Arrow(map.Right + 6, cy, 1, 0, axis == "pan");
+        Arrow(cx, map.Y - 6, 0, -1, axis == "tilt"); Arrow(cx, map.Bottom + 6, 0, 1, axis == "tilt");
+
+        var right = new RectangleF(114, 0, 74, 0);
+        string title = away ? "Looking away" : tracking ? "AI tracking" : axis switch { "pan" => "Left / right", "tilt" => "Up / down", _ => "Zoom" };
+        Text(g, title, right with { Y = 20, Height = 16 }, away || tracking ? c : Dim, 12.5f, StringAlignment.Center);
+        string value = axis switch { "pan" => Degrees(p.Pan), "tilt" => Degrees(p.Tilt), _ => Times(p.Zoom) };
+        Text(g, value, right with { Y = 36, Height = 28 }, Ink, 25, StringAlignment.Center);
+        string side = axis switch
+        {
+            "pan" => Math.Round(p.Pan) == 0 ? "center" : p.Pan > 0 ? "left" : "right",
+            "tilt" => Math.Round(p.Tilt) == 0 ? "level" : p.Tilt > 0 ? "up" : "down",
+            _ => "zoom",
+        };
+        // Zoomed in shows beside the direction; without zoom that would be one number too many.
+        if (axis != "zoom" && p.Zoom > 105) side += " · " + Times(p.Zoom);
+        if (axis != "zoom") Text(g, side, right with { Y = 64, Height = 16 }, Dim, 12.5f, StringAlignment.Center);
+        return Url(b);
+    }
+
+    private static string Degrees(double v) => Math.Abs(Math.Round(v)).ToString("0") + "°";
+    private static string Times(int zoom) => (zoom / 100.0).ToString("0.0") + "×";
+
+    /// <summary>The setup you turned to with its photo; dots show which one of how many.</summary>
+    public static string SetupsDial(IReadOnlyList<Setup> setups, int at, bool active, bool photo, string? note, Color noteColor, bool connected, bool panel)
+    {
+        using var b = Canvas(panel, out var g);
+        using var _ = g;
+        if (!connected) { Missing(g); return Url(b); }
+        if (setups.Count == 0)
+        {
+            Text(g, "No setups yet", new RectangleF(14, 28, 172, 22), Ink, 16, StringAlignment.Center);
+            Text(g, "Save them in Link Controller", new RectangleF(14, 52, 172, 18), Dim, 12, StringAlignment.Center);
+            return Url(b);
+        }
+        var s = setups[at];
+        var box = panel ? new RectangleF(PanelArt.X, PanelArt.Y, PanelArt.W, PanelArt.H) : new RectangleF(0, 0, 200, 100);
+        var image = photo ? Photo(s.Photo) : null;
+        if (image != null)
+        {
+            var state = g.Save();
+            using (var clip = PanelArt.Rounded(box, panel ? PanelArt.Radius : .1f)) g.SetClip(clip);
+            Fill(g, image, box);
+            using (var shade = new LinearGradientBrush(new PointF(0, box.Y + box.Height * .35f - 1), new PointF(0, box.Bottom), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(240, 0, 0, 0))) g.FillRectangle(shade, box.X, box.Y + box.Height * .35f, box.Width, box.Height);
+            g.Restore(state);
+            Text(g, s.Name, new RectangleF(16, 56, 168, 24), Ink, 19, StringAlignment.Near);
+        }
+        else Text(g, s.Name, new RectangleF(14, 32, 172, 34), active ? Accent : Ink, 28, StringAlignment.Center);
+        if (note != null)
+        {
+            float w = Width(g, note, 11.5f) + 12;
+            var tag = new RectangleF(184 - w, 14, w, 17);
+            using (var back = new SolidBrush(Color.FromArgb(200, 0, 0, 0))) using (var path = PanelArt.Rounded(tag, 5)) g.FillPath(back, path);
+            Text(g, note, tag, noteColor, 11.5f, StringAlignment.Center);
+        }
+        if (setups.Count > 1)
+            for (int i = 0; i < setups.Count; i++)
+                using (var dot = new SolidBrush(i == at ? Ink : Color.FromArgb(120, 200, 200, 210))) g.FillEllipse(dot, 100 - setups.Count * 3.5f + 1.5f + i * 7, 83, 4, 4);
+        return Url(b);
+    }
+
+    private static void Missing(Graphics g)
+    {
+        Icon(g, "camera", new RectangleF(84, 18, 32, 32), Off, true);
+        Text(g, "No camera", new RectangleF(14, 56, 172, 22), Dim, 15, StringAlignment.Center);
+    }
+
+    // ---------- icons, in a 20 x 20 box ----------
+
+    private static void Icon(Graphics g, string name, RectangleF r, Color c, bool slash = false)
+    {
+        var state = g.Save();
+        g.TranslateTransform(r.X, r.Y);
+        g.ScaleTransform(r.Width / 20, r.Height / 20);
+        using var pen = new Pen(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var fill = new SolidBrush(c);
+        void Corners(float a, float z, float l)
+        {
+            foreach (var (x, y, dx, dy) in new[] { (a, a, 1, 1), (z, a, -1, 1), (a, z, 1, -1), (z, z, -1, -1) })
+                g.DrawLines(pen, new[] { new PointF(x + dx * l, y), new PointF(x, y), new PointF(x, y + dy * l) });
+        }
+        switch (name)
+        {
+            case "tracking": // a person in a viewfinder
+                Corners(1.8f, 18.2f, 3.4f);
+                g.FillEllipse(fill, 7.4f, 4.6f, 5.2f, 5.2f);
+                using (var body = new GraphicsPath()) { body.AddArc(4.8f, 10.8f, 10.4f, 9.6f, 180, 180); body.CloseFigure(); g.FillPath(fill, body); }
+                break;
+            case "setups": // a camera head with two more behind it
+                g.DrawLine(pen, 6, 2.2f, 14, 2.2f);
+                g.DrawLine(pen, 4, 5.4f, 16, 5.4f);
+                using (var path = PanelArt.Rounded(new RectangleF(1.8f, 8.6f, 16.4f, 9.6f), 2)) g.DrawPath(pen, path);
+                g.FillEllipse(fill, 7.6f, 11, 4.8f, 4.8f);
+                break;
+            case "away": // the lens points down
+                g.DrawLine(pen, 10, 1.8f, 10, 4);
+                using (var path = PanelArt.Rounded(new RectangleF(4.2f, 4, 11.6f, 7.4f), 2)) g.DrawPath(pen, path);
+                g.FillPie(fill, 7, 8.4f, 6, 6, 0, 180);
+                g.DrawLines(pen, new[] { new PointF(7.2f, 16), new PointF(10, 18.6f), new PointF(12.8f, 16) });
+                break;
+            default: // a webcam on its foot
+                g.DrawEllipse(pen, 3.6f, 1.6f, 12.8f, 12.8f);
+                g.FillEllipse(fill, 7.4f, 5.4f, 5.2f, 5.2f);
+                g.DrawLine(pen, 10, 14.4f, 10, 18.2f);
+                g.DrawLine(pen, 5.6f, 18.2f, 14.4f, 18.2f);
+                break;
+        }
+        if (slash)
+        {
+            using var cut = new Pen(Back, 4.4f);
+            g.DrawLine(cut, 2.4f, 1.2f, 18.8f, 17.6f);
+            g.DrawLine(pen, 1.8f, 1.8f, 18.2f, 18.2f);
+        }
+        g.Restore(state);
+    }
+
+    private static Font Face(float size) => new("Segoe UI Semibold", size, GraphicsUnit.Pixel);
+
+    private static float Width(Graphics g, string t, float size)
+    {
+        if (t.Length == 0) return 0;
+        using var f = Face(size);
+        return g.MeasureString(t, f, 10000, StringFormat.GenericTypographic).Width;
+    }
+
+    private static void Text(Graphics g, string t, RectangleF r, Color c, float size, StringAlignment align, float min = 9)
+    {
+        while (size > min && Width(g, t, size) > r.Width) size -= .5f;
+        using var f = new StringFormat(StringFormat.GenericTypographic) { Alignment = align, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip, Trimming = StringTrimming.EllipsisCharacter };
+        using var font = Face(size);
+        using var brush = new SolidBrush(c);
+        g.DrawString(t, font, brush, r, f);
+    }
+
+    // ---------- icons in the Stream Deck app ----------
+
+    public static void WriteAssets(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        void Save(string name, int size, Action<Graphics> draw)
+        {
+            foreach (int k in new[] { 1, 2 })
+            {
+                using var b = new Bitmap(size * k, size * k, PixelFormat.Format32bppArgb);
+                using (var g = Open(b)) { g.ScaleTransform(k, k); draw(g); }
+                b.Save(Path.Combine(dir, name + (k == 2 ? "@2x" : "") + ".png"), ImageFormat.Png);
+            }
+        }
+        foreach (var (file, icon) in new[] { ("action", "camera"), ("setups", "setups"), ("tracking", "tracking"), ("away", "away") })
+            Save(file, 20, g => Icon(g, icon, new RectangleF(0, 0, 20, 20), Color.White));
+        // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
+        foreach (var (file, icon, c) in new[] { ("key", "setups", Accent), ("trackingkey", "tracking", On), ("awaykey", "away", Away) })
+            Save(file, 72, g => { g.ScaleTransform(.5f, .5f); Tile(g, c, true); Icon(g, icon, new RectangleF(32, 32, 80, 80), Ink); });
+    }
+}

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  /* One panel for all of them: each part names the actions it belongs to. */
+  body:not([data-kind=dial]) .forDial, body:not([data-kind=setups]) .forSetups, body:not([data-kind=dial]):not([data-kind=setups]) .forDials,
+  body:not([data-kind=setup]) .forKey, body:not([data-kind=tracking]) .forTracking, body:not([data-kind=away]) .forAway, body.stacked .notStacked { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="muted hide" id="problem"></div>
+  <div class="row forKey"><label for="setup">Setup<span class="info" tabindex="0">i<span class="tip">The setups you saved in Insta360 Link Controller. Next setup goes through all of them.</span></span></label><select id="setup"></select></div>
+  <div class="row forKey"><span class="lbl">Photo</span><div class="seg" data-key="photo"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="muted forTracking">Switches AI tracking on and off. The camera keeps looking the same way when you switch it off.</div>
+  <div class="muted forAway">Points the lens straight down. Press again to go back to where it was.</div>
+
+  <div class="forDials">
+  <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="grp">Turning</div>
+  <div class="grpbody">
+  <div class="row forDial"><label for="turn">Turn</label><select id="turn"><option value="both">Left / right and up / down</option><option value="pan">Left / right</option><option value="tilt">Up / down</option><option value="zoom">Zoom</option></select><select id="step" class="step"><option value="0.5">0.5°</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option><option value="5">5°</option><option value="10">10°</option></select></div>
+  <div class="row forSetups"><span class="lbl">Turn</span><span class="fixed">Choose a setup</span></div>
+  <div class="row sub forSetups"><span class="lbl">Go there<span class="info" tabindex="0">i<span class="tip"><div><span>By itself</span><span>The camera goes when you stop turning</span></div><div><span>With a press</span><span>The camera waits for the gesture Go to this setup</span></div></span></span></span><div class="seg" data-key="go"><button value="stop">By itself</button><button value="press">With a press</button></div></div>
+  <div class="row"><label for="pressTurn">Press and turn</label><select id="pressTurn"></select><select id="zoomStep" class="step"><option value="5">0.05×</option><option value="10">0.1×</option><option value="20">0.2×</option><option value="50">0.5×</option></select></div>
+  <div class="row forDial"><span class="lbl">Direction</span><div class="seg" data-key="direction"><button value="normal">Normal</button><button value="reverse">Reversed</button></div></div>
+  </div>
+  <div class="grp">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">With Nothing here, a click reacts a little faster: it does not wait for a second click.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row notStacked"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row forSetups"><span class="lbl">Photo</span><div class="seg" data-key="photo"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Color ring<span class="info up" tabindex="0">i<span class="tip"><div><span>Yellow</span><span>The camera stands still</span></div><div><span>Green</span><span>AI tracking is on</span></div><div><span>Red</span><span>The camera looks away</span></div></span></span></span><div class="seg" data-key="ring"><button value="app">On</button><button value="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info up" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.camera.dial', kind = 'dial';
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', ...GESTURES];
+// Keep in step with Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
+const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'on', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
+const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' } };
+const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', ...GESTURES], look: ['photo', 'ring', 'size', 'sizeAt'] };
+let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null, filled = '';
+let state = { connected: true, stacked: false, setups: [] };
+
+const value = k => settings[k] ?? (k === 'press1' && kind === 'setups' && value('go') === 'press' ? 'go' : OWN[kind]?.[k] ?? DEFAULTS[k]);
+const setupNow = () => settings.setup ?? state.setups[0]?.id ?? '';
+
+/** The lists depend on the action and on your setups. A setup you removed stays in the list while it is chosen. */
+function fill() {
+  const chosen = GESTURES.map(value).concat('setup:' + setupNow()).filter(v => /^setup:./.test(v) && v !== 'setup:next').map(v => v.slice(6));
+  const setups = [...state.setups];
+  for (const id of new Set(chosen)) if (!setups.some(s => s.id === id)) setups.push({ id, name: 'Removed setup' });
+  const key = JSON.stringify([kind, setups, value('turn')]);
+  if (key === filled) return;
+  filled = key;
+  const group = (label, list) => { const g = document.createElement('optgroup'); g.label = label; for (const [v, t] of list) g.append(new Option(t, v)); return g; };
+  const move = kind === 'setups' ? [['go', 'Go to this setup']] : value('turn') === 'both' || value('press1') === 'axis' ? [['axis', 'Left / right or up / down']] : [];
+  for (const k of GESTURES) $(k).replaceChildren(new Option('Nothing', 'none'),
+    group('Camera', [...move, ['tracking', 'AI tracking: on / off'], ['away', 'Look away / back'], ['center', 'Look straight ahead']]),
+    group('Setups', [['next', 'Next setup'], ['previous', 'Previous setup'], ...setups.map(s => ['setup:' + s.id, s.name])]));
+  $('setup').replaceChildren(...setups.map(s => new Option(s.name, s.id)), new Option('Next setup', 'next'));
+  $('pressTurn').replaceChildren(...(kind === 'setups' ? [['zoom', 'Zoom'], ['pan', 'Left / right'], ['tilt', 'Up / down']]
+    : [['zoom', 'Zoom'], ...(value('turn') === 'both' ? [['other', 'The other direction']] : [['pan', 'Left / right'], ['tilt', 'Up / down']])]).map(([v, t]) => new Option(t, v)), new Option('Nothing', 'none'));
+}
+
+function render() {
+  fill();
+  for (const k of SELECTS) $(k).value = k === 'setup' ? setupNow() : value(k);
+  // A choice that no longer fits this list, such as the other direction when there is only one.
+  if ($('pressTurn').selectedIndex < 0) $('pressTurn').value = 'zoom';
+  $('step').classList.toggle('hide', value('turn') === 'zoom');
+  $('zoomStep').classList.toggle('hide', value('pressTurn') !== 'zoom' && !(kind === 'dial' && value('turn') === 'zoom'));
+  document.querySelectorAll('.seg[data-key] button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));
+  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
+  document.body.classList.toggle('stacked', !!state.stacked);
+  const problem = !state.connected ? 'No Insta360 Link found. Connect the camera with USB.'
+    : !state.setups.length && ['setup', 'setups'].includes(kind) ? 'No setups found. Save them in Insta360 Link Controller first.' : '';
+  $('problem').textContent = problem;
+  $('problem').classList.toggle('hide', !problem);
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+for (const k of SELECTS) $(k).addEventListener('change', () => {
+  settings[k] = $(k).value;
+  if (k === 'turn') delete settings.pressTurn;
+  save();
+});
+document.querySelectorAll('.seg[data-key] button').forEach(b => b.addEventListener('click', () => { settings[b.parentElement.dataset.key] = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+
+const CONFIRM = {
+  controls: 'Put turning and every gesture back to the defaults?',
+  look: 'Put everything under Look back to the defaults?',
+  all: 'Put everything here back to the defaults?',
+};
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => {
+  confirmPart = b.dataset.part;
+  $('confirmText').textContent = CONFIRM[confirmPart];
+  $('confirm').classList.remove('hide');
+}));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => {
+  const keys = confirmPart === 'all' ? Object.values(PARTS).flat() : PARTS[confirmPart];
+  for (const k of keys) delete settings[k];
+  if (keys.includes('size')) dialSize = 'panel';
+  $('confirm').classList.add('hide');
+  save();
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secControls', 'secLook'];
+try {
+  const open = JSON.parse(localStorage.getItem('cameraSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('cameraSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+    setInterval(() => toPlugin({ cmd: 'status' }), 3000); // a setup you save or a camera you connect shows up by itself
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      const before = JSON.stringify([state, dialSize]);
+      state = Object.assign(state, m.payload || {});
+      if (m.payload?.size) dialSize = m.payload.size;
+      if (JSON.stringify([state, dialSize]) !== before) render(); // an open list stays open
+    }
+  };
+}
+</script>
+</body>
+</html>

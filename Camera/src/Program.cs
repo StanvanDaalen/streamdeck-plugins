@@ -1,0 +1,94 @@
+using System.Drawing;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using GameVolume;
+
+namespace CameraControl;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        // Stream Deck starts us inside the plugin folder; anything we launch would keep it locked. Work from the user folder.
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        PanelArt.Log = Log.Write;
+        DialSize.Logger = Log.Write;
+        if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        if (Arg("--art") is { } art) { Pictures(art); return 0; }
+        // Diagnostic: --do "setup Desk;wait 3000;pan -5;tracking" moves the real camera and says where it went.
+        if (Arg("--do") is { } steps) { await Try(steps); return 0; }
+
+        var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
+        if (port == null || uuid == null || register == null) return 1;
+        try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
+        catch (Exception e) { Log.Write("fatal: " + e); return 1; }
+        return 0;
+    }
+
+    private static void Pictures(string dir)
+    {
+        void Save(string name, string url) => File.WriteAllBytes(Path.Combine(dir, name + ".png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+        var l = Setups.Load(null);
+        Save("dial-pan", Art.Dial(new(-50, -13, 140, 0), "pan", false, true, false));
+        Save("dial-tilt", Art.Dial(new(12, 20, 100, 0), "tilt", false, true, false));
+        Save("dial-tracking", Art.Dial(new(-8, -9, 100, 1), "pan", false, true, true));
+        Save("dial-away", Art.Dial(new(-8, -90, 100, 0), "tilt", true, true, false));
+        Save("dial-zoom", Art.Dial(new(-140, -80, 400, 0), "zoom", false, true, false));
+        Save("dial-none", Art.Dial(default, "pan", false, false, false));
+        Save("setups-empty", Art.SetupsDial(new List<Setup>(), 0, false, true, null, Color.White, true, false));
+        for (int i = 0; i < l.Count; i++)
+        {
+            Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i != 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
+            Save("key-setup-" + i, Art.SetupKey(l[i].Name, i == 5 ? null : l[i].Photo, i == 3, i != 4));
+        }
+        foreach (var on in new[] { true, false }) { Save("key-tracking-" + on, Art.Key("tracking", Art.On, on, true)); Save("key-away-" + on, Art.Key("away", Art.Away, on, true)); }
+    }
+
+    private static async Task Try(string steps)
+    {
+        var c = new Camera { Watched = true };
+        await Task.Delay(2500);
+        void Show(string what) => Console.WriteLine($"{DateTime.Now:ss.fff} {what,-16} connected={c.Connected} pan={c.Pose.Pan:0.0} tilt={c.Pose.Tilt:0.0} zoom={c.Pose.Zoom} mode={c.Pose.Mode} away={c.Away} setup={c.Active(Setups.Load(c.Serial))?.Name}");
+        Show("start");
+        foreach (var step in steps.Split(';'))
+        {
+            var p = step.Split(' ', 2);
+            var list = Setups.Load(c.Serial);
+            switch (p[0])
+            {
+                case "setup": c.Go(list.First(s => s.Name == p[1])); break;
+                case "pan": c.Nudge(double.Parse(p[1]), 0); break;
+                case "tilt": c.Nudge(0, double.Parse(p[1])); break;
+                case "zoom": c.NudgeZoom(int.Parse(p[1])); break;
+                case "tracking": c.ToggleTracking(); break;
+                case "away": c.ToggleAway(list); break;
+                case "center": c.Center(); break;
+                case "wait": await Task.Delay(int.Parse(p[1])); break;
+            }
+            Show(step);
+        }
+    }
+}
+
+internal static class Log
+{
+    private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanCamera");
+    private static readonly object Lock = new();
+
+    public static void Write(string msg)
+    {
+        lock (Lock)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                var path = Path.Combine(Dir, "plugin.log");
+                if (new FileInfo(path) is { Exists: true, Length: > 1_000_000 }) File.Move(path, Path.ChangeExtension(path, ".old.log"), true);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {msg}\n");
+            }
+            catch { }
+        }
+    }
+}

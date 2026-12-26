@@ -27,6 +27,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
+| [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -56,7 +57,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
-**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console Audio Dial keeps everything in its own plugin folder.
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanCamera`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console Audio Dial keeps everything in its own plugin folder.
 
 If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
 
@@ -357,6 +358,19 @@ How your PC is doing, on a key or a Stream Deck + dial.
 - Graphics card stats need an NVIDIA card.
 
 Nothing is measured while no key or dial of the plugin is in sight.
+
+## Camera Control
+
+For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C models have no motor and do not work.) The plugin talks to the camera itself, beside the app that shows the picture; Insta360 Link Controller does not have to run.
+
+- **Camera Dial**: turn to aim the camera, click to switch between left / right and up / down, press and turn to zoom. The map shows where the camera looks. Two dials instead of one? Set **Turn** to **Left / right** on one and **Up / down** on the other.
+- **Camera Setups Dial**: turn through the setups you saved in Insta360 Link Controller, with their photos. The camera goes when you stop turning, or only when you press (**Go there**).
+- **Camera Setup Key**: goes to one setup, or to the next one. Yellow border: the camera is there now.
+- **AI Tracking Key**: AI tracking on and off. The camera keeps looking the same way when you switch it off. Turning a dial also switches it off, because it would turn the camera back.
+- **Look Away Key**: points the lens straight down, and back to where it was with the next press. The camera itself stays on.
+- On the dials, a tap or click switches AI tracking and holding looks away. Every gesture can be changed, also to one of your setups.
+
+A setup brings back direction, zoom and mode (AI tracking, DeskView). Things Link Controller adds to the picture itself, such as a background, blur or filter, do not change.
 
 ## F1 Party Control
 

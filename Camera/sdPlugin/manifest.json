@@ -1,0 +1,70 @@
+{
+  "UUID": "com.stan.camera",
+  "Name": "Camera Control",
+  "Author": "Stan",
+  "Description": "Aim an Insta360 Link camera from a Stream Deck + dial, go to the setups you saved in Insta360 Link Controller, and switch AI tracking on and off.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Camera Control",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanCamera.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.camera.dial",
+      "Name": "Camera Dial",
+      "Tooltip": "Turn: aim the camera. Click: switch between left / right and up / down. Press and turn: zoom. Tap: AI tracking. Hold: look away. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/action" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/action",
+        "TriggerDescription": { "Rotate": "Aim (pressed: zoom)", "Push": "Left / right or up / down", "Touch": "AI tracking", "LongTouch": "Look away" }
+      }
+    },
+    {
+      "UUID": "com.stan.camera.setups",
+      "Name": "Camera Setups Dial",
+      "Tooltip": "Turn: choose one of the setups you saved in Insta360 Link Controller. Click: AI tracking. Hold: look away. Every gesture can be changed.",
+      "Icon": "images/setups",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/setups" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/setups",
+        "TriggerDescription": { "Rotate": "Choose a setup", "Push": "AI tracking", "Touch": "Go to this setup", "LongTouch": "Look away" }
+      }
+    },
+    {
+      "UUID": "com.stan.camera.setup",
+      "Name": "Camera Setup Key",
+      "Tooltip": "Goes to one setup you saved in Insta360 Link Controller, or to the next one.",
+      "Icon": "images/setups",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.camera.tracking",
+      "Name": "AI Tracking Key",
+      "Tooltip": "Switches AI tracking on and off. The camera stays where it is when you switch it off.",
+      "Icon": "images/tracking",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/trackingkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.camera.away",
+      "Name": "Look Away Key",
+      "Tooltip": "Points the lens straight down, and back to where it was with the next press.",
+      "Icon": "images/away",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/awaykey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}
