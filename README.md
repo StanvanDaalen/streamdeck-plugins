@@ -28,6 +28,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
+| [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -57,7 +58,7 @@ On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), op
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
-**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanCamera`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console Audio Dial keeps everything in its own plugin folder.
+**Removing**: in Stream Deck, open **Preferences → Plugins**, select the plugin and click **–** (or right-click → Uninstall). Nothing else is installed on your PC. Settings and cached pictures stay behind in a small folder, which you can delete by hand: `%APPDATA%\StanGameVolume` (Volume & Launcher), `%APPDATA%\ScarlettSwitch`, `%APPDATA%\StanMonitor`, `%APPDATA%\StanSpotify`, `%APPDATA%\StanDiscord`, `%APPDATA%\StanF1`, `%APPDATA%\StanHue`, `%APPDATA%\StanCamera`, `%APPDATA%\StanClipper`, `%APPDATA%\StanDeck` (shared by the dials), and for the Volume & Launcher Chrome extension `%LOCALAPPDATA%\Stream Deck Now Playing` (remove the extension in `chrome://extensions` first). Console Audio Dial keeps everything in its own plugin folder.
 
 If Stream Deck says it cannot remove or update a plugin from version 1.1.77 or older, close the apps you started from its keys or dials (such as Steam, a game, Spotify or Chrome) or restart the PC, then try again. Newer versions no longer have this problem.
 
@@ -382,6 +383,19 @@ For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C mode
 A setup brings back direction, zoom and mode (AI tracking, DeskView). Things Link Controller adds to the picture itself, such as a background, blur or filter, do not change.
 
 With its lens straight down the camera goes to sleep by itself and ignores the plugin; lift the lens by hand to wake it.
+
+## Clipper Control
+
+For the clip recorder **Clipper** on Windows. The plugin reads what Clipper is doing and presses the shortcuts you set in Clipper, so set those first (Settings, Shortcuts). It never changes Clipper's own settings.
+
+- **Clip Key**: press to save a clip, double-press to start or stop a recording, hold for clipping on or off. The rim fills until a whole clip is ready. After a press you see a flash, and once Clipper has saved the clip its last picture with a check mark. If Clipper is closed a press starts it, and if clipping is off a press switches it on.
+- The Clip Key also warns: the rim fades in and out when a game runs while clipping is off, and the key turns orange when Clipper found a problem with its sound.
+- **Last Clip Key**: shows the newest clip. Press to copy it (paste it in Discord with Ctrl+V), double-press to play it, hold until the rim is full to move it to the recycle bin. Let go earlier and nothing happens.
+- **Clips Dial**: shows the game and how much of a clip is ready. Turn to go through your clips; click to copy the one you see, or to save a new clip when you are not browsing. Tap to play, hold for clipping on or off.
+- **Shorten a clip**: press and turn the dial to choose how much of the end to keep, then click. You get a short copy beside the original, which is also ready to paste.
+- The color is the accent color you chose in Clipper, or one of your own. Every gesture can be changed.
+
+In Clipper's editor mode nothing is recorded: the key shows scissors and a press opens Clipper.
 
 ## F1 Party Control
 
