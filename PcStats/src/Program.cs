@@ -23,6 +23,7 @@ internal static class Program
             var s = new Sensors();
             for (int i = 0; i < int.Parse(Arg("--seconds") ?? "5"); i++) { s.Read(true, Plugin.PingHost); s.TopApps(false); await Task.Delay(1000); }
             foreach (var x in Stat.All) Console.WriteLine($"{x.Id,-9} {x.Text(s[x.Id].Now)} {x.Unit}");
+            Console.WriteLine("programs: " + Programs.State().ToJsonString());
             Console.WriteLine($"cpu temperature from: {s.CpuTempFrom ?? "nothing"}, gpu: {s.GpuName}, fps from: {s.FpsFrom ?? "nothing"}");
             Console.WriteLine("cpu: " + string.Join(", ", s.TopApps(false).Select(a => $"{a.Name} {a.Value:0.0}%")) + " | ram: " + string.Join(", ", s.TopApps(true).Select(a => $"{a.Name} {a.Value:0.0} GB")));
             var empty = new JsonObject();
@@ -217,7 +218,14 @@ internal sealed class Plugin
             case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
             case "propertyInspectorDidAppear": _pi = id; await SendPi(ctx); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
-            case "sendToPlugin": await SendPi(ctx); break;
+            case "sendToPlugin":
+                switch ((string?)payload?["cmd"])
+                {
+                    case "download": Programs.Download((string?)payload?["program"]); break;
+                    case "start": Programs.Start((string?)payload?["program"]); break;
+                }
+                await SendPi(ctx);
+                break;
         }
     }
 
@@ -327,7 +335,7 @@ internal sealed class Plugin
         double[] h = x[s.Id].Values;
         switch (s.Group)
         {
-            case "cpu" when s.Id == "cpuTemp" && x.CpuTempFrom == null: return new() { ("Start Core Temp or", ""), ("MSI Afterburner", "") };
+            case "cpu" when s.Id == "cpuTemp" && x.CpuTempFrom == null: return new() { ("See Sources", ""), ("in the settings", "") };
             case "cpu":
                 var rows = new List<(string, string)> { (V("cpuLoad"), V("cpuClock")) };
                 rows.AddRange(x.TopApps(false).Take(3).Select(a => (a.Name, a.Value.ToString("0") + "%")));
@@ -342,7 +350,7 @@ internal sealed class Plugin
                 var disk = new List<(string, string)> { ("Now", $"{x.DiskMb:0} MB/s") };
                 foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Take(3)) disk.Add((d.Name[..2] + " free", $"{d.AvailableFreeSpace / 1073741824.0:0} GB"));
                 return disk;
-            case "fps" when h.Length == 0: return new() { x.FpsFrom == null ? ("Start RivaTuner", "") : ("No game running", "") };
+            case "fps" when h.Length == 0: return new() { x.FpsFrom == null ? ("See Sources", "") : ("No game running", "") };
             default: return h.Length == 0 ? new() { ("No answer", "") } : new() { ("Average", s.Text(h.Average())), ("Lowest", s.Text(h.Min())), ("Highest", s.Text(h.Max())) };
         }
     }
@@ -384,7 +392,7 @@ internal sealed class Plugin
         ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
         ["payload"] = new JsonObject
         {
-            ["cpuTemp"] = _sensors.CpuTempFrom, ["gpu"] = _sensors.HasGpu ? _sensors.GpuName : null, ["fps"] = _sensors.FpsFrom,
+            ["cpuTemp"] = _sensors.CpuTempFrom, ["gpu"] = _sensors.HasGpu ? _sensors.GpuName : null, ["fps"] = _sensors.FpsFrom, ["programs"] = Programs.State(),
             ["size"] = DialSize.Effective(c.Settings), ["stacked"] = DialStack.StackLink.Stacked(c.Id),
             ["all"] = new JsonArray(Stat.All.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["name"] = s.Name }).ToArray()),
         },

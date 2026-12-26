@@ -17,6 +17,10 @@ public sealed class Place
     public int H { get; set; }
     /// <summary>normal | max | min</summary>
     public string State { get; set; } = "normal";
+    /// <summary>A chosen part of the monitor, see <see cref="Desk.Parts"/>; "" = the rectangle.</summary>
+    public string Part { get; set; } = "";
+    /// <summary>The rectangle is what you see of the window, without the invisible borders Windows gives it.</summary>
+    [JsonIgnore] public bool Frame { get; set; }
 }
 
 public sealed class SavedTab
@@ -51,6 +55,9 @@ public sealed class SavedWindow
     public string Profile { get; set; } = "";
     public List<SavedTab> Tabs { get; set; } = new();
     public Place Place { get; set; } = new();
+    /// <summary>A place chosen in the panel, instead of where the window was when it was saved.</summary>
+    public Place? Spot { get; set; }
+    [JsonIgnore] public Place At => Spot ?? Place;
 }
 
 public sealed class Devices
@@ -72,8 +79,16 @@ public sealed class SavedSetup
     public string Color { get; set; } = "#4C8DFF";
     /// <summary>Apps that are closed: start them.</summary>
     public bool Start { get; set; } = true;
-    /// <summary>Windows that are not in the setup: leave | minimize</summary>
+    /// <summary>Windows that are not in the setup: leave | room (those in the way move aside) | minimize</summary>
     public string Others { get; set; } = "leave";
+    /// <summary>Only windows you add yourself; saving renews their places and never adds others.</summary>
+    public bool Pick { get; set; }
+    /// <summary>Another press puts everything back as it was before.</summary>
+    public bool Back { get; set; }
+    /// <summary>An icon of <see cref="Icons"/>, "app" for the logo of its first app, "" = one that fits the name.</summary>
+    public string Icon { get; set; } = "";
+    /// <summary>The Chrome profile its windows open in; "" = see <see cref="Prefs"/>.</summary>
+    public string Profile { get; set; } = "";
     public DateTime SavedAt { get; set; }
     public List<SavedWindow> Windows { get; set; } = new();
     public Devices Devices { get; set; } = new();
@@ -114,6 +129,46 @@ internal static class Store
     }
 
     public static SavedSetup? Find(string id) => All.FirstOrDefault(s => s.Id == id);
+}
+
+/// <summary>
+/// The Chrome profile for setups that have none of their own: the last one you chose, one for work and one for the rest.
+/// In %APPDATA%\StanSetup\chrome.json, on this PC only.
+/// </summary>
+internal sealed class Prefs
+{
+    public string Work { get; set; } = "";
+    public string Other { get; set; } = "";
+
+    private static readonly string FilePath = Path.Combine(Store.Dir, "chrome.json");
+    private static readonly Prefs Now = Load();
+
+    private static Prefs Load()
+    {
+        try { return JsonSerializer.Deserialize<Prefs>(File.ReadAllText(FilePath)) ?? new(); }
+        catch { return new(); } // nothing chosen yet
+    }
+
+    private static bool IsWork(SavedSetup s) => System.Text.RegularExpressions.Regex.IsMatch(s.Name, "work|werk|office|kantoor", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public static string Of(SavedSetup s) => IsWork(s) ? Now.Work : Now.Other;
+
+    public static void Choose(SavedSetup s, string profile)
+    {
+        s.Profile = profile;
+        if (profile.Length == 0) return;
+        if (IsWork(s)) Now.Work = profile; else Now.Other = profile;
+        try { Directory.CreateDirectory(Store.Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(Now)); }
+        catch (Exception e) { Log.Write("chrome.json: " + e.Message); }
+    }
+
+    /// <summary>All Chrome windows of a setup open in its profile, also when they were saved from another one.</summary>
+    public static void Apply(SavedSetup s)
+    {
+        var p = s.Profile.Length > 0 ? s.Profile : Of(s);
+        if (p.Length == 0 || !Chrome.Profiles().ContainsKey(p)) return;
+        foreach (var w in s.Windows.Where(w => w.Kind == "chrome")) w.Profile = p;
+    }
 }
 
 internal static class Log

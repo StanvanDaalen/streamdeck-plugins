@@ -235,7 +235,7 @@ Spotify on a Stream Deck + dial, with the same screen as the official Spotify pl
 - **Turn**: Spotify volume or previous/next. **Volume via** chooses the Windows mixer or, with the Spotify login, Spotify's own volume slider (then the mixer can stay at 100%). **Press and turn** seeks 5, 10, 15, 30 or 60 seconds per step (**Seek step**), or does the other one.
 - **Look editor** (*Edit look* under Look): a window with every look option and previews of the dial (playing, a liked song, turning the volume, Spotify closed) on your own touch strip background (Panel) or on black (Full); Apply puts them on the dial, Cancel leaves it as it is. **Style**: Picture (the default: the cover across the whole screen) or Player (like the official dial). **Size**: Panel (inside the rounded panel of a touch-strip background) or Full (the whole screen). **Spotify green** on the play button, the timeline and/or the small Spotify logo, which can also be white (each can be ticked), makes the dial recognizable next to other media dials. In Picture the green liked ring runs just around the picture (around the rounded panel with Size Panel), clear of the timeline and volume bar, and stays visible while you turn the volume.
 - **Controls** are grouped as **Turn the dial**, **Press the dial** and **Touch the screen**.
-- **Lyrics** (dial or key, or **Show / hide lyrics** on the player dial): the line that is sung in white with the ones around it fainter, gliding up in time with the music, on a background in the color of the cover. Three dots count down during a break. Settings: text size, side, background (color, blurred cover or none) and movement. On the Lyrics dial, turn to scroll (or for volume or previous/next) and click to go to that line. Lyrics dials next to each other make one wide display. The words come from [lrclib.net](https://lrclib.net), a free database that gets the title, artist and length of the song; it is only asked while lyrics show, and it does not have every song.
+- **Lyrics** (dial or key, or **Show / hide lyrics** on the player dial): the words turn from grey to white as they are sung (with the exact moment of every word for many songs, else at the pace of the line), and lines glide up in time with the music, on a background in the color of the cover. Three dots count down during a break. Settings: text size, side, background (color, blurred cover or none), words and movement. On the Lyrics dial, turn to scroll (or for volume or previous/next) and click to go to that line. Lyrics dials next to each other make one wide display. The words come from [lrclib.net](https://lrclib.net), a free database that gets the title, artist and length of the song; it is only asked while lyrics show, and it does not have every song.
 - **Queue** (dial or key): what comes next. Dial: turn to scroll, press to play from there. Key: the next song (or the second to fifth) with its cover; press to play it.
 - **Keys**: **Now Playing** (cover, title, timeline; own action for click, double-click, triple-click and hold), **Playback** (play/pause, next, previous, seek), **Add to Liked Songs**, **Add to Playlist** (both green when the song is in there; press again to remove it), **Play Playlist** (also an album, artist or podcast), **Saved Search**, **Shuffle**, **Repeat**, **Volume** (hold to keep going), **Sleep Timer** (counts down; hold stops it), **Play on Device** and **Show / Hide Spotify**. Play Playlist, Saved Search and Play on Device are also dials with a list. The queue, Add to Playlist, Saved Search and devices need the Spotify account.
 - If Spotify is closed, every action starts Spotify.
@@ -328,16 +328,25 @@ Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses 
 
 ## Setup
 
-One key for a whole setup, such as Gaming, Series or Work. The key shows your monitors with the windows of the setup on them.
+One key for a whole setup, such as Gaming, Series or Work, or for one app or a few that each get their own place.
 
 1. Put your windows and Chrome tabs the way you want them.
-2. Drag **Setup** onto a key and click **New** in its settings.
+2. Drag **Setup** onto a key and choose **Whole desk** in its settings for everything that is open, or **Choose apps** and add the windows you want under **Opens**.
 3. Choose lights, sound and a monitor input if you want those to change too.
 
 - **Click**: starts apps that are closed, opens missing Chrome windows and tabs, and puts every window back on its monitor. Windows and tabs that are already open are used again. Nothing is ever closed.
+- **Place**: a window goes back to where it was when you saved it. Or click it under **Opens** and choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
+- **Chrome window**: when the tabs are not open yet and Chrome is already open on that monitor, they are added to that window. The tabs of the setup go first, in their order; the page with extensions goes last.
+- **Chrome profile**: under **Chrome tabs**, choose the profile a setup opens in. **Automatic** uses the profile you chose last, with a separate one for setups that have Work in their name. Your choice stays on your PC.
+- **Size**: the plugin asks each app how small and large its window may be. An app that needs more than its part gets it, and the windows beside it make room. One that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is; the settings show **too small** at that monitor. MultiViewer and Ultimate F1 Viewer windows are left alone, because F1 Race Control places those.
+- **Pages**: click a Chrome window under **Opens** to add a page or take one out. A tab saved as the front page of a site, such as `netflix.com`, counts as open on every page of that site.
+- **Other windows**: what happens to windows that are not in the setup. **Leave**, **Make room** (windows in the way move beside it and get smaller if they must; without room they stay behind it) or **Minimize**. On a monitor with a game in fullscreen nothing moves aside.
+- **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New setups with **Choose apps** start with **Make room** and **Put back**.
+- **Name and look**: an icon, an icon with the name, or an icon with small monitors (white where something goes). Choose the icon yourself, or the logo of the app.
+- A warning on the key means something went wrong; the settings say what, and also have the smaller notes of the last press.
 - **Hold**: only puts the windows that are open back in place.
-- **Double-click**: nothing, or your own choice, such as saving what is open now.
-- Untick or remove windows and tabs you do not want in the setup.
+- **Double-click**: nothing, or your own choice: **Show the next setup** puts your next setup on the key (nothing opens until you press), so one key is enough for several setups. Or save what is open now.
+- Untick windows of a whole desk that you do not want in the setup, take apps you chose out with ✕, and do the same with tabs.
 - Games and videos in fullscreen, MultiViewer and Video Snap are never saved or moved.
 - Windows of apps that run as administrator cannot be moved.
 
@@ -354,7 +363,7 @@ How your PC is doing, on a key or a Stream Deck + dial.
 - **PC Stats Dial**: **Graph**, or **Overview** with the first four stats as gauges. Turning goes to the next stat.
 - **Click**: more numbers for six seconds, such as the apps that use the most CPU or memory. **Double-click** (key): next stat. **Hold**: Task Manager. Each can be changed.
 - **Temperature colors**: green, orange and red, with your own limits for CPU and GPU.
-- **CPU temperature** needs [Core Temp](https://www.alcpu.com/CoreTemp/) or MSI Afterburner running, because Windows does not share it. **FPS** needs RivaTuner Statistics Server, which comes with MSI Afterburner. **Sources** in the settings shows what was found.
+- **CPU temperature** needs [Core Temp](https://www.alcpu.com/CoreTemp/) or MSI Afterburner running, because Windows does not share it. **FPS** needs RivaTuner Statistics Server, which comes with MSI Afterburner. MSI Afterburner alone is enough for both: take **4.6.6 Final** or a newer Final version (not the beta), and leave RivaTuner ticked while installing. **Sources** in the settings shows what you have, which version to take, and opens the download page or starts the program.
 - Graphics card stats need an NVIDIA card.
 
 Nothing is measured while no key or dial of the plugin is in sight.

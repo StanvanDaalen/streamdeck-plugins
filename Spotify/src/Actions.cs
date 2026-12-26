@@ -286,6 +286,8 @@ internal sealed partial class Plugin
     /// <summary>The next line starts to glide in this much early, so it stands there when it is sung.</summary>
     private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(350);
     private static readonly TimeSpan GlideTime = TimeSpan.FromMilliseconds(450), FadeTime = TimeSpan.FromMilliseconds(300), Frame = TimeSpan.FromMilliseconds(50);
+    /// <summary>A picture takes a moment to reach the dial: the words light up this much ahead.</summary>
+    private static readonly TimeSpan WordsLead = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan ScrollShown = TimeSpan.FromSeconds(5);
 
     private bool ShowsLyrics(Ctx c) => c.Action == LyricsAction || _lyricsOn.Contains(c.Id);
@@ -298,20 +300,25 @@ internal sealed partial class Plugin
     {
         Lyrics? drawn = null;
         int drawnLine = -2, drawnDots = 0;
+        double drawnSung = 0;
         using var timer = new PeriodicTimer(Frame);
         while (_ws.State == System.Net.WebSockets.WebSocketState.Open && await timer.WaitForNextTickAsync())
         {
             if (!_lyricsShown) continue;
             var lyrics = _lyricsNow;
             int line = -1, dots = 0;
+            double sung = 0;
             if (lyrics != null)
             {
                 var now = _media.State.Now + LyricsLead;
                 line = lyrics.IndexAt(now);
                 dots = Dots(lyrics, line, now);
+                // The line before is still being finished while this one glides in.
+                now = _media.State.Now + WordsLead;
+                if (lyrics.Synced) sung = Math.Round(lyrics.SungAt(line, now) + lyrics.SungAt(line - 1, now), 2);
             }
-            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots))) continue;
-            (drawn, drawnLine, drawnDots) = (lyrics, line, dots);
+            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots && sung == drawnSung))) continue;
+            (drawn, drawnLine, drawnDots, drawnSung) = (lyrics, line, dots, sung);
             await WithGate(() => InOneFrame(async () =>
             {
                 bool moving = false;
@@ -457,13 +464,16 @@ internal sealed partial class Plugin
         int at = row.IndexOf(c);
         double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
         var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted);
+        // Turned to another line: that one is white as a whole, to see where a click goes.
+        bool scrolled = first.ScrollLine != null && DateTime.UtcNow < first.ScrollUntil;
+        TimeSpan? sung = Flag(first, "words", true) && !scrolled ? s.NowAt(FrameNow) + WordsLead : null;
         var cover = track ? s.KeyCover : null;
         var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
 
         await UseLayout(c, "layouts/lyrics.json");
         bool panel = DialSize.IsPanel(c.Settings);
         string canvas = lyrics != null
-            ? LyricsArt.Text(lyrics, position, _lyricsDots, fade, at, options)
+            ? LyricsArt.Text(lyrics, position, sung, _lyricsDots, fade, at, options)
             : LyricsArt.Card(cover, track ? s.Title : message, track ? s.Artist : "", track ? message : "", at, options);
         await SendChanged(c, new()
         {

@@ -5,7 +5,7 @@ using GameVolume;
 
 namespace SetupKey;
 
-/// <summary>The key: your monitors as they stand on the desk, with the windows of the setup on them.</summary>
+/// <summary>The key: the icon of the setup, if you like with its name or your monitors below it.</summary>
 internal static class Art
 {
     private const int K = 144;
@@ -16,17 +16,18 @@ internal static class Art
     public static List<Screen> Screens() => WindowPlacement.Monitors().Select(m =>
         new Screen(m.Id, m.Model, RectangleF.FromLTRB(m.Bounds.Left, m.Bounds.Top, m.Bounds.Right, m.Bounds.Bottom))).ToList();
 
-    /// <param name="active">The setup used last: bright.</param>
+    /// <param name="style">icon | name (the icon with the name below it) | screens (the icon with small monitors below it)</param>
+    /// <param name="on">The setup is on and the next press puts it back: a brighter glow.</param>
     /// <param name="step">While it is being put back: which dot of the running light is lit; -1 = not busy.</param>
-    public static string Key(SavedSetup? setup, List<Screen> screens, bool active, bool showName, int step = -1)
+    public static string Key(SavedSetup? setup, List<Screen> screens, string style, bool on, int step = -1)
     {
-        using var bmp = Draw(setup, screens, active, showName, step);
+        using var bmp = Draw(setup, screens, style, on, step);
         using var ms = new MemoryStream();
         bmp.Save(ms, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
-    private static Bitmap Draw(SavedSetup? setup, List<Screen> screens, bool active, bool showName, int step)
+    private static Bitmap Draw(SavedSetup? setup, List<Screen> screens, string style, bool on, int step)
     {
         var bmp = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -34,64 +35,53 @@ internal static class Art
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         Color accent;
-        try { accent = ColorTranslator.FromHtml(setup?.Color ?? "#6A6E78"); } catch { accent = Color.DodgerBlue; }
-        bool lit = active || step >= 0;
+        try { accent = ColorTranslator.FromHtml(setup?.Color ?? "#8A8F9C"); } catch { accent = Color.DodgerBlue; }
 
-        // The house key style: dark, with a soft glow and a border in the setup's color.
+        // The house key style: dark, a glow behind a white icon and a border in the setup's color.
         using (var tile = Rounded(new RectangleF(0, 0, K, K), 20))
         {
-            g.SetClip(tile);
-            g.Clear(Color.FromArgb(16, 16, 20));
-            using var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(lit ? 90 : 34, accent), Color.FromArgb(0, accent));
-            g.FillRectangle(wash, 0, 0, K, K);
-            g.ResetClip();
+            using var back = new SolidBrush(Color.FromArgb(17, 17, 21));
+            g.FillPath(back, tile);
+            using var round = new GraphicsPath();
+            round.AddEllipse(-6, -6, K + 12, K + 12);
+            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(on || step >= 0 ? 190 : 100, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
+            glow.SetSigmaBellShape(1f);
+            g.FillPath(glow, tile);
         }
         using (var path = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18))
-        using (var border = new Pen(lit ? accent : Mix(accent, Color.FromArgb(16, 16, 20), .45f), 4f)) g.DrawPath(border, path);
+        using (var border = new Pen(accent, 4f)) g.DrawPath(border, path);
 
-        string text = setup == null ? "Choose setup" : showName ? setup.Name : "";
-        var room = new RectangleF(14, 15, K - 28, text.Length > 0 ? 82 : K - 30);
-        if (screens.Count > 0)
-        {
-            var all = screens.Select(s => s.Bounds).Aggregate(RectangleF.Union);
-            float scale = Math.Min(room.Width / all.Width, room.Height / all.Height);
-            float ox = room.X + (room.Width - all.Width * scale) / 2, oy = room.Y + (room.Height - all.Height * scale) / 2;
-            foreach (var s in screens)
-            {
-                var r = new RectangleF(ox + (s.Bounds.X - all.X) * scale + 1, oy + (s.Bounds.Y - all.Y) * scale + 1, s.Bounds.Width * scale - 2, s.Bounds.Height * scale - 2);
-                using var frame = Rounded(r, 3);
-                using (var back = new SolidBrush(Color.FromArgb(38, 40, 48))) g.FillPath(back, frame);
-                if (setup != null)
-                {
-                    var state = g.Save();
-                    g.SetClip(frame, CombineMode.Intersect);
-                    // From the back to the front, each with a dark edge so windows on top of each other stay apart.
-                    foreach (var w in Enumerable.Reverse(setup.Windows).Where(w => w.On && w.Place.State != "min" && On(w.Place, s, screens)))
-                    {
-                        var p = w.Place;
-                        float sx = r.Width / Math.Max(1, p.MonitorW), sy = r.Height / Math.Max(1, p.MonitorH);
-                        var box = p.State == "max" ? r : new RectangleF(r.X + p.X * sx, r.Y + p.Y * sy, p.W * sx, p.H * sy);
-                        using var fill = new SolidBrush(Mix(accent, Color.White, .12f + .1f * (Math.Abs(w.Name.Sum(c => c)) % 4)));
-                        using var edge = new Pen(Color.FromArgb(38, 40, 48), 1.5f);
-                        g.FillRectangle(fill, box);
-                        g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
-                    }
-                    g.Restore(state);
-                }
-                using var line = new Pen(Color.FromArgb(lit ? 235 : 150, Color.White), 2f);
-                g.DrawPath(line, frame);
-            }
-        }
+        string text = setup == null ? "Choose" : style == "name" ? setup.Name : "";
+        bool small = text.Length > 0 || style == "screens" && screens.Count > 0;
+        Icons.Draw(g, setup == null ? "desk" : Icons.Of(setup), K / 2f, small ? 56 : step >= 0 ? 66 : 72, small ? 58 : 74, Color.White, setup);
         if (step >= 0)
         {
             for (int i = 0; i < 3; i++)
             {
                 using var dot = new SolidBrush(i == step % 3 ? Color.White : Color.FromArgb(70, Color.White));
-                g.FillEllipse(dot, K / 2f - 24 + i * 20, 111, 8, 8);
+                g.FillEllipse(dot, K / 2f - 24 + i * 20, 116, 8, 8);
             }
         }
-        else if (text.Length > 0) Text(g, text, new RectangleF(8, 101, K - 16, 32), Color.FromArgb(lit ? 255 : 200, Color.White));
+        else if (text.Length > 0) Text(g, text, new RectangleF(10, 97, K - 20, 32), Color.White);
+        else if (small) Monitors(g, setup!, screens, new RectangleF(32, 96, K - 64, 34));
         return bmp;
+    }
+
+    /// <summary>The monitors as they stand on the desk; white where the setup puts something.</summary>
+    private static void Monitors(Graphics g, SavedSetup setup, List<Screen> screens, RectangleF room)
+    {
+        var all = screens.Select(s => s.Bounds).Aggregate(RectangleF.Union);
+        float scale = Math.Min(room.Width / all.Width, room.Height / all.Height);
+        float ox = room.X + (room.Width - all.Width * scale) / 2, oy = room.Y + (room.Height - all.Height * scale) / 2;
+        foreach (var s in screens)
+        {
+            using var frame = Rounded(new RectangleF(ox + (s.Bounds.X - all.X) * scale + 1, oy + (s.Bounds.Y - all.Y) * scale + 1, s.Bounds.Width * scale - 2, s.Bounds.Height * scale - 2), 2);
+            bool used = setup.Windows.Any(w => w.On && w.At.State != "min" && On(w.At, s, screens));
+            using var white = new SolidBrush(Color.White);
+            using var line = new Pen(used ? Color.White : Color.FromArgb(120, 122, 132), 1.5f);
+            if (used) g.FillPath(white, frame);
+            g.DrawPath(line, frame);
+        }
     }
 
     private static bool On(Place p, Screen s, List<Screen> all) =>
@@ -113,9 +103,6 @@ internal static class Art
         }
     }
 
-    private static Color Mix(Color a, Color b, float part) =>
-        Color.FromArgb((int)(a.R + (b.R - a.R) * part), (int)(a.G + (b.G - a.G) * part), (int)(a.B + (b.B - a.B) * part));
-
     private static GraphicsPath Rounded(RectangleF r, float radius)
     {
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
@@ -131,7 +118,7 @@ internal static class Art
     // ---------- icons in the Stream Deck app ----------
 
     /// <summary>Two screens with windows, white, in a 20x20 box.</summary>
-    private static void Logo(Graphics g, float s, Color c)
+    public static void Logo(Graphics g, float s, Color c)
     {
         float u = s / 20f;
         using var pen = new Pen(c, 1.5f * u) { LineJoin = LineJoin.Round };
@@ -157,6 +144,6 @@ internal static class Art
         }
         Save("action", 20, (g, s) => Logo(g, s, Color.White));
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
-        Save("key", 72, (g, s) => { using var b = Draw(null, new(), false, false, -1); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, s, s); g.TranslateTransform(s * .2f, s * .14f); Logo(g, s * .6f, Color.White); });
+Save("key", 72, (g, s) => { using var b = Draw(new SavedSetup { Icon = "desk", Color = "#8A8F9C" }, new(), "icon", false, -1); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, s, s); });
     }
 }

@@ -59,6 +59,18 @@
   .range input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #e6e6e6; border: 2px solid #2d2d2d; box-sizing: border-box; pointer-events: auto; cursor: ew-resize; }
   .range input:focus { outline: none; } .range input:focus-visible::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 2px #7a7a7a; }
   .deg { flex: 0 0 30px; text-align: right; font-variant-numeric: tabular-nums; } .deg.warm { color: #FF9F2E; margin-left: 4px; } .deg.hot { color: #FF4545; }
+  /* The same boxes as the trackers in Volume & Launcher. */
+  .card { margin: 8px 0; border: 1px solid #454545; border-radius: 5px; background: #333; overflow: hidden; }
+  #works .card { margin: 4px 0; }
+  .cardHead { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; }
+  .cardHead .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6a6a6a; }
+  .cardHead b { flex: none; color: #fff; font-weight: 600; }
+  .cardHead .what { flex: 1; min-width: 0; color: #8a8a8a; font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.good .dot { background: #43C463; } .card.better .dot { background: #ffb020; } .card.bad .dot { background: #ff5c5c; }
+  .card.good .what { color: #43C463; } .card.better .what, .sumState.better { color: #ffb020; } .card.bad .what, .sumState.bad { color: #ff7a7a; }
+  .cardBody { padding: 8px 10px 9px; border-top: 1px solid #454545; background: #2d2d2d; }
+  .cardBody .say { margin: 0; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
+  .cardButtons { display: flex; gap: 6px; } .say + .cardButtons { margin-top: 8px; }
   .hint { color: #8a8a8a; font-size: 11px; }
   .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
@@ -110,10 +122,10 @@
   </div>
   </details>
 
-  <details class="section" id="secSources" open><summary><span class="sumTitle">Sources</span><span class="info" tabindex="0">i<span class="tip">Windows does not share the CPU temperature or FPS itself, so these need a free program that runs in the background. Everything else works without.</span></span></summary>
-  <div class="row"><span class="lbl">CPU temp</span><span id="srcCpu" class="status"></span></div>
-  <div class="row"><span class="lbl">Graphics card</span><span id="srcGpu" class="status"></span></div>
-  <div class="row"><span class="lbl">FPS</span><span id="srcFps" class="status"></span></div>
+  <details class="section" id="secSources" open><summary><span class="sumTitle">Sources<span class="info" tabindex="0">i<span class="tip">Windows does not share the CPU temperature or FPS itself, so these need a free program that runs in the background. Everything else works without.</span></span></span><span class="sumState" id="sourcesState"></span></summary>
+  <div id="works"></div>
+  <div class="grp">Programs<span class="info" tabindex="0">i<span class="tip"><div><span>Afterburner</span><span>CPU temperature and FPS. This one is enough. Take the Final version; the beta is not needed.</span></div><div><span>RivaTuner</span><span>FPS. Comes with Afterburner: leave it ticked while installing.</span></div><div><span>Core Temp</span><span>Only the CPU temperature, for when you do not want Afterburner.</span></div></span></span></div>
+  <div id="programs"></div>
   </details>
 
   <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
@@ -238,10 +250,71 @@ function render() {
   for (const [id, v] of [['styleKey', value('style')], ['styleDial', value('style')], ['ring', value('ring')], ['size', dialSize]])
     $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
   document.body.classList.toggle('stacked', !!state.stacked);
-  const source = (id, ok, text) => { $(id).textContent = text; $(id).classList.toggle('ok', !!ok); };
-  source('srcCpu', state.cpuTemp, state.cpuTemp || 'Start Core Temp or MSI Afterburner');
-  source('srcGpu', state.gpu, state.gpu || 'No NVIDIA card found');
-  source('srcFps', state.fps, state.fps || 'Start RivaTuner (with MSI Afterburner)');
+  renderPrograms();
+}
+
+/** One box per thing: its state on top, below that only what you can do about it. Green works, orange can be better, red is missing, gray is not needed. */
+function card(tone, name, what, say, buttons = []) {
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+  const c = el('div', 'card ' + tone, el('div', 'cardHead', el('span', 'dot'), el('b', '', name), el('span', 'what', what)));
+  if (say || buttons.length) {
+    const body = el('div', 'cardBody', ...(say ? [el('p', 'say', say)] : []));
+    if (buttons.length) body.append(el('div', 'cardButtons', ...buttons.map(([text, cmd, program]) => {
+      const b = el('button', '', text);
+      b.addEventListener('click', () => toPlugin({ cmd, program }));
+      return b;
+    })));
+    c.append(body);
+  }
+  return c;
+}
+
+function renderPrograms() {
+  const all = state.programs;
+  if (!all) { $('sourcesState').textContent = '\u00b7 checking'; return; }
+  const { afterburner: ab, rivatuner: rt, coretemp: ct } = all;
+  const cpu = !!state.cpuTemp, fps = !!state.fps, byCoreTemp = state.cpuTemp === 'Core Temp';
+
+  // What works now.
+  $('works').replaceChildren(
+    card(state.gpu ? 'good' : '', 'Graphics card', state.gpu || 'No NVIDIA card found'),
+    card(cpu ? 'good' : 'bad', 'CPU temperature', cpu ? 'Works, from ' + state.cpuTemp : 'Does not work yet'),
+    card(fps ? 'good' : 'bad', 'FPS', fps ? 'Works, from ' + state.fps : 'Does not work yet'));
+
+  // Per program: its version, what an update brings, and the next step.
+  const start = p => ['Start', 'start', p], get = (p, text) => [text, 'download', p];
+  const cards = [];
+  const abNeeded = !(byCoreTemp && rt.version);
+  let abFirst = false; // RivaTuner comes along with Afterburner, so then that one goes first
+  if (!ab.version) {
+    abFirst = abNeeded;
+    cards.push(abNeeded
+      ? card('bad', 'MSI Afterburner', 'Not installed', `Gives the CPU temperature and FPS. Take ${ab.wanted}, not the beta, and leave RivaTuner ticked while installing.`, [get('afterburner', 'Download')])
+      : card('', 'MSI Afterburner', 'Not needed'));
+  } else if (ab.old) {
+    abFirst = true;
+    cards.push(card('better', 'MSI Afterburner', `${ab.version} \u2192 ${ab.wanted}`,
+      'The update adds Ryzen 9000 and Core Ultra 200, closes a security hole in its driver and brings a newer RivaTuner. Take the Final, not the beta.',
+      [get('afterburner', 'Update'), ...(ab.running ? [] : [start('afterburner')])]));
+  } else if (!ab.running) cards.push(card(abNeeded ? 'better' : '', 'MSI Afterburner', `${ab.version}, not running`, abNeeded ? 'Up to date. Start it to get the CPU temperature.' : '', [start('afterburner')]));
+  else if (!cpu) cards.push(card('better', 'MSI Afterburner', `${ab.version}, no CPU temperature`, 'In Afterburner, open Settings > Monitoring and tick CPU temperature.'));
+  else cards.push(card('good', 'MSI Afterburner', `${ab.version}, up to date`, 'For after a restart: in Afterburner, Settings > General, tick Start with Windows and Start minimized.'));
+
+  if (abFirst && (!rt.version || rt.old)) cards.push(card(rt.version ? 'better' : 'bad', 'RivaTuner', rt.version ? `${rt.version} \u2192 ${rt.wanted}` : 'Not installed', rt.version ? 'Updated along with Afterburner.' : 'Comes with Afterburner.'));
+  else if (!rt.version) cards.push(card('bad', 'RivaTuner', 'Not installed', `Gives the FPS. Take ${rt.wanted}.`, [get('rivatuner', 'Download')]));
+  else if (rt.old) cards.push(card('better', 'RivaTuner', `${rt.version} \u2192 ${rt.wanted}`, 'The update works with more games and newer frame generation.', [get('rivatuner', 'Update'), ...(rt.running ? [] : [start('rivatuner')])]));
+  else if (!rt.running) cards.push(card('better', 'RivaTuner', `${rt.version}, not running`, 'Up to date. Start it to get the FPS.', [start('rivatuner')]));
+  else cards.push(card('good', 'RivaTuner', `${rt.version}, up to date`));
+
+  if (!ct.version) cards.push(card('', 'Core Temp', 'Not needed with Afterburner'));
+  else if (ct.old) cards.push(card(byCoreTemp || !ab.version ? 'better' : '', 'Core Temp', `${ct.version} \u2192 ${ct.wanted}`, 'The update closes security holes in its driver.', [get('coretemp', 'Update')]));
+  else if (ct.running) cards.push(card('good', 'Core Temp', `${ct.version}, up to date`));
+  else cards.push(card('', 'Core Temp', `${ct.version}, not running`, '', [start('coretemp')]));
+  $('programs').replaceChildren(...cards);
+
+  const missing = [!cpu && 'CPU temperature', !fps && 'FPS'].filter(Boolean), better = cards.some(c => c.classList.contains('better'));
+  $('sourcesState').textContent = '\u00b7 ' + (missing.length ? 'no ' + missing.join(' or ') : better ? 'works, can be better' : 'all good');
+  $('sourcesState').className = 'sumState ' + (missing.length ? 'bad' : better ? 'better' : 'ok');
 }
 
 function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }

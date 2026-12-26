@@ -22,7 +22,7 @@ internal sealed record ChromeWindow(int Id, int Left, int Top, int Width, int He
 /// </summary>
 internal static class Chrome
 {
-    private const int Port = 38621; // the same number as in chrome-extension\background.js
+    private static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("STAN_SETUP_PORT"), out int test) ? test : 38621; // the same number as in chrome-extension\background.js
     /// <summary>Follows from "key" in the extension's manifest. Only this extension may connect: any web page can try.</summary>
     private const string ExtensionId = "cljffmoomikijcahcielkklccoonpbib";
 
@@ -42,10 +42,20 @@ internal static class Chrome
         {
             var state = JsonNode.Parse(ReadShared(Path.Combine(UserData, "Local State")));
             _profiles = state?["profile"]?["info_cache"]?.AsObject().ToDictionary(p => p.Key, p => (string?)p.Value?["name"] ?? p.Key) ?? new();
+            _accounts = state?["profile"]?["info_cache"]?.AsObject().ToDictionary(p => p.Key, p => (string?)p.Value?["user_name"] ?? "") ?? new();
             _profilesAt = DateTime.UtcNow;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         return _profiles;
+    }
+
+    private static Dictionary<string, string> _accounts = new();
+
+    /// <summary>The profiles by name; those with the same name also by the account Chrome shows for them. Only for the panel.</summary>
+    public static Dictionary<string, string> Labels()
+    {
+        var all = Profiles();
+        return all.ToDictionary(p => p.Key, p => all.Values.Count(n => n == p.Value) > 1 ? $"{p.Value} · {(_accounts.GetValueOrDefault(p.Key) is { Length: > 0 } a ? a : p.Key)}" : p.Value);
     }
 
     /// <summary>"Chrome.UserData.Profile10" → "Profile 10"; Chrome's first profile has no name in it.</summary>
@@ -88,6 +98,8 @@ internal static class Chrome
     {
         public string Id => id;
         public string? Profile;
+        /// <summary>The files in the folder are newer than what Chrome runs.</summary>
+        public bool Old;
         private int _n;
         private readonly Dictionary<int, TaskCompletionSource<JsonNode?>> _waiting = new();
         private readonly SemaphoreSlim _one = new(1, 1);
@@ -130,6 +142,21 @@ internal static class Chrome
     }
 
     public static bool Connected(string profile) => For(profile) != null;
+    public static bool Outdated(string profile) => For(profile)?.Old == true;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Reloaded = new();
+
+    private static bool Older(string? version)
+    {
+        try { return Version.Parse(version ?? "0.0") < Version.Parse((string?)JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "manifest.json")))?["version"] ?? "0.0"); }
+        catch { return false; }
+    }
+
+    private static async void Restart(Link link)
+    {
+        try { await link.Ask(new JsonObject { ["cmd"] = "reload" }); }
+        catch (Exception e) { Log.Write("extension: " + e.Message); }
+    }
 
     public static async Task Serve()
     {
@@ -187,9 +214,11 @@ internal static class Chrome
                 if (JsonNode.Parse(ms.ToArray()) is not JsonObject m) continue;
                 if ((string?)m["hello"] is { } id)
                 {
-                    link = new Link(ws, id);
+                    link = new Link(ws, id) { Old = Older((string?)m["version"]) };
                     lock (Links) { Links.RemoveAll(l => l.Id == id); Links.Add(link); }
                     Changed?.Invoke();
+                    // From 1.1 on it can start itself again with the new files; once, in case Chrome uses another folder.
+                    if (link.Old && Version.TryParse((string?)m["version"], out var v) && v >= new Version(1, 1) && Reloaded.TryAdd(id, true)) Restart(link);
                 }
                 else if (m["n"] != null) link?.Answer(m);
             }
@@ -270,21 +299,84 @@ internal static class Chrome
 
     private static string Plain(string url) => Regex.Replace(url, "#.*$", "").TrimEnd('/');
 
-    /// <summary>The part of the saved tabs that is open in this window.</summary>
+    /// <summary>A page you typed, as a tab: "netflix.com" is enough. Null when it is not a web address.</summary>
+    public static SavedTab? PageOf(string text)
+    {
+        if (!text.Contains("://")) text = "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out var u) && u.Scheme is "https" or "http" && u.Host.Contains('.')
+            ? new SavedTab { Url = u.AbsoluteUri, Title = u.AbsolutePath == "/" ? Bare(u.Host) : Bare(u.Host) + u.AbsolutePath } : null;
+    }
+
+    private static string Bare(string host) => host.StartsWith("www.") ? host[4..] : host;
+
+    /// <summary>The site, when the tab is saved as its front page: then every page of that site is this tab.</summary>
+    private static string? Site(SavedTab t) =>
+        Uri.TryCreate(t.Url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http" && u.PathAndQuery == "/" ? Bare(u.Host) : null;
+
+    private static bool On(string site, string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http" && (Bare(u.Host) == site || u.Host.EndsWith("." + site));
+
+    /// <summary>For each saved tab the one that is open in this window, or null.</summary>
+    private static List<SavedTab?> Open(SavedWindow s, ChromeWindow c)
+    {
+        var left = c.Tabs.ToList();
+        SavedTab? Take(Func<SavedTab, bool> fits) { var t = left.FirstOrDefault(fits); if (t != null) left.Remove(t); return t; }
+        var found = s.Tabs.Select(t => Take(o => Plain(o.Url) == Plain(t.Url))).ToList();
+        for (int i = 0; i < found.Count; i++)
+            if (found[i] == null && Site(s.Tabs[i]) is { } site) found[i] = Take(o => On(site, o.Url));
+        return found;
+    }
+
+    /// <summary>The part of the saved tabs that is open in this window; 0 when that is too little to be the same window.</summary>
     private static double Same(SavedWindow s, ChromeWindow c)
     {
         if (s.Tabs.Count == 0) return 0;
-        var left = c.Tabs.Select(t => Plain(t.Url)).ToList();
-        return (double)s.Tabs.Count(t => left.Remove(Plain(t.Url))) / s.Tabs.Count;
+        double part = (double)Open(s, c).Count(t => t != null) / s.Tabs.Count;
+        // Half your windows have a YouTube tab somewhere: sites have to match for more than ordinary pages.
+        return part >= (s.Tabs.Any(t => Site(t) != null) ? .5 : 1 / 3.0) ? part : 0;
+    }
+
+    /// <summary>Adds what is missing and puts the tabs first, in their order. A site that is open on another page counts as open, and what you watch stays in front.</summary>
+    private static async Task Fill(Link link, SavedWindow s, ChromeWindow c)
+    {
+        var tabs = s.Tabs;
+        if (tabs.Any(t => Site(t) != null))
+        {
+            var open = Open(s, c);
+            tabs = tabs.Select((t, i) => new SavedTab
+            {
+                Url = open[i]?.Url ?? t.Url, Title = t.Title, Pinned = t.Pinned, Muted = t.Muted, Active = t.Active && open[i] == null,
+                Group = t.Group, GroupTitle = t.GroupTitle, GroupColor = t.GroupColor,
+            }).ToList();
+        }
+        await link.Ask(new JsonObject { ["cmd"] = "fill", ["window"] = c.Id, ["tabs"] = Tabs(tabs) }, 40);
+    }
+
+    /// <summary>Whether the extension was ever loaded in this profile. Then it connects by itself once Chrome runs.</summary>
+    private static bool Installed(string profile) => Directory.Exists(Path.Combine(UserData, profile, "Local Extension Settings", ExtensionId));
+
+    /// <summary>
+    /// Windows without tabs to know them by: the one with the same title. Titles change all the time, so what is left
+    /// is used in order, unless more windows are open than there are saved ones.
+    /// </summary>
+    private static void ByTitle(List<SavedWindow> saved, List<OpenWindow> open, Dictionary<SavedWindow, IntPtr> result)
+    {
+        saved = saved.ToList();
+        open = open.Where(w => !result.ContainsValue(w.H)).ToList();
+        void Take(SavedWindow s, OpenWindow w) { result[s] = w.H; saved.Remove(s); open.Remove(w); }
+        foreach (var s in saved.ToList())
+            if (open.FirstOrDefault(w => w.Title == s.Title) is { } w) Take(s, w);
+        if (open.Count <= saved.Count) while (open.Count > 0) Take(saved[0], open[0]);
     }
 
     /// <summary>
-    /// Finds or opens the saved windows of one profile. A window with at least a third of the saved tabs is that window:
+    /// Finds or opens the saved windows of one profile. A window with enough of the saved tabs is that window:
     /// only missing tabs are added, so pressing twice opens nothing twice. No tab is ever closed.
     /// </summary>
     /// <param name="open">False: only find the windows that are there.</param>
-    public static async Task<Dictionary<SavedWindow, IntPtr>> Restore(string profile, List<SavedWindow> saved, bool open, List<string> problems)
+    public static async Task<Dictionary<SavedWindow, IntPtr>> Restore(string profile, List<SavedWindow> saved, bool open, Report report, Func<Dictionary<SavedWindow, IntPtr>, Task>? found = null)
     {
+        var problems = report.Problems;
         var result = new Dictionary<SavedWindow, IntPtr>();
         List<OpenWindow> Mine() => Desk.Windows().Where(w => w.Kind == "chrome" && w.Profile == profile).ToList();
         var now = Mine();
@@ -294,7 +386,7 @@ internal static class Chrome
             // Chrome, or this profile, is closed. Started without the pages: the extension opens those.
             if (Exe(saved) is not { } exe) { problems.Add("Chrome was not found"); return result; }
             Desk.Run(exe, new[] { "--profile-directory=" + profile });
-            for (int i = 0; i < 40 && (link = For(profile)) == null; i++) await Task.Delay(300);
+            for (int i = 0; i < 40 && Installed(profile) && (link = For(profile)) == null; i++) await Task.Delay(300);
             for (int i = 0; i < 20 && (now = Mine()).Count == 0; i++) await Task.Delay(200);
             await Task.Delay(700); // "Continue where you left off" brings its windows back now
             now = Mine();
@@ -302,45 +394,68 @@ internal static class Chrome
 
         if (link == null)
         {
-            // Without the extension: only the windows that are open, by title.
-            problems.Add($"Chrome {ProfileName(profile)}: the extension is not loaded, so its tabs were not checked");
-            foreach (var s in saved)
-                if ((now.FirstOrDefault(w => w.Title == s.Title) ?? (saved.Count == 1 && now.Count == 1 ? now[0] : null)) is { } w) { result[s] = w.H; now.Remove(w); }
+            // Without the extension: only the windows that are open.
+            ByTitle(saved, now, result);
+            // A warning only when something is missing because of it.
+            (open && (saved.Any(s => s.Tabs.Count > 0) || result.Count < saved.Count) ? problems : report.Notes)
+                .Add($"Chrome {ProfileName(profile)}: the extension is not loaded, so its tabs were not checked");
             return result;
         }
 
         var list = await ListAsync(link);
-        var chosen = new Dictionary<SavedWindow, int>();
-        foreach (var (s, c, same) in saved.SelectMany(s => list.Select(c => (S: s, C: c, Same: Same(s, c)))).Where(x => x.Same >= 1 / 3.0)
-            .OrderByDescending(x => x.Same).ThenByDescending(x => x.C.Front?.Title == x.S.Tabs.FirstOrDefault(t => t.Active)?.Title))
-            if (!chosen.ContainsKey(s) && !chosen.ContainsValue(c.Id)) chosen[s] = c.Id;
-
         // First which Windows window is which: opening tabs changes the titles.
         var pairs = Pair(list, now);
+        var chosen = new Dictionary<SavedWindow, int>();
+        foreach (var (s, c, same) in saved.SelectMany(s => list.Select(c => (S: s, C: c, Same: Same(s, c)))).Where(x => x.Same > 0)
+            .OrderByDescending(x => x.Same).ThenByDescending(x => now.Any(w => pairs.GetValueOrDefault(x.C.Id) == w && Desk.OnMonitor(w.H, x.S.At))).ThenByDescending(x => x.C.Front?.Title == x.S.Tabs.FirstOrDefault(t => t.Active)?.Title))
+            if (!chosen.ContainsKey(s) && !chosen.ContainsValue(c.Id)) chosen[s] = c.Id;
+
         foreach (var (s, id) in chosen) if (pairs.TryGetValue(id, out var w)) result[s] = w.H;
+        var without = saved.Where(s => s.Tabs.Count == 0).ToList();
+        if (without.Count > 0)
+        {
+            ByTitle(without, now.Where(w => !result.ContainsValue(w.H)).ToList(), result);
+            (open && !without.All(result.ContainsKey) ? problems : report.Notes).Add("A Chrome window was saved without its tabs: save the setup again");
+        }
         if (!open) return result;
 
-        foreach (var (s, id) in chosen) await link.Ask(new JsonObject { ["cmd"] = "fill", ["window"] = id, ["tabs"] = Tabs(s) }, 40);
+        // Chrome is already open on the monitor where this window goes: its tabs are added there.
+        foreach (var s in saved.Where(s => !chosen.ContainsKey(s) && s.Tabs.Count > 0))
+            if (now.FirstOrDefault(w => !Win.IsIconic(w.H) && !result.ContainsValue(w.H) && pairs.ContainsValue(w) && Desk.OnMonitor(w.H, s.At)) is { } there)
+                (chosen[s], result[s]) = (pairs.First(p => p.Value == there).Key, there.H);
+        if (link.Old) report.Notes.Add($"Chrome {ProfileName(profile)}: the extension has an update. Reload it once in chrome://extensions, or restart Chrome.");
+
+        // Those go to their places while the missing tabs open.
+        var moving = found?.Invoke(new(result)) ?? Task.CompletedTask;
+        foreach (var (s, id) in chosen) await Fill(link, s, list.First(c => c.Id == id));
         foreach (var s in saved.Where(s => !chosen.ContainsKey(s) && s.Tabs.Count > 0))
         {
             // An empty window (Chrome was just started) becomes the saved one.
-            if (list.FirstOrDefault(c => c.Blank && !chosen.ContainsValue(c.Id) && pairs.ContainsKey(c.Id)) is { } blank)
+            if (list.FirstOrDefault(c => c.Blank && !chosen.ContainsValue(c.Id) && pairs.TryGetValue(c.Id, out var p) && !result.ContainsValue(p.H)) is { } blank)
             {
                 chosen[s] = blank.Id;
                 result[s] = pairs[blank.Id].H;
-                await link.Ask(new JsonObject { ["cmd"] = "fill", ["window"] = blank.Id, ["tabs"] = Tabs(s) }, 40);
+                await link.Ask(new JsonObject { ["cmd"] = "fill", ["window"] = blank.Id, ["tabs"] = Tabs(s.Tabs) }, 40);
                 continue;
             }
             var before = Mine().Select(w => w.H).ToHashSet();
-            await link.Ask(new JsonObject { ["cmd"] = "open", ["tabs"] = Tabs(s) }, 40);
+            var opening = link.Ask(new JsonObject { ["cmd"] = "open", ["tabs"] = Tabs(s.Tabs) }, 40);
             OpenWindow? made = null;
-            for (int i = 0; i < 30 && (made = Mine().FirstOrDefault(w => !before.Contains(w.H))) == null; i++) await Task.Delay(100);
-            if (made != null) result[s] = made.H; else problems.Add("A Chrome window did not open");
+            for (int late = 0; late < 75 && (made = Mine().FirstOrDefault(w => !before.Contains(w.H))) == null; late += opening.IsCompleted ? 1 : 0) await Task.Delay(40);
+            if (made != null)
+            {
+                // To its place as soon as it shows; its tabs load there.
+                result[s] = made.H;
+                if (found != null) await found(new() { [s] = made.H });
+            }
+            else problems.Add("A Chrome window did not open");
+            await opening;
         }
+        await moving;
         return result;
     }
 
-    private static JsonNode Tabs(SavedWindow s) => JsonSerializer.SerializeToNode(s.Tabs, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    private static JsonNode Tabs(List<SavedTab> tabs) => JsonSerializer.SerializeToNode(tabs, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
     private static string? Exe(List<SavedWindow> saved) => saved.Select(s => s.Exe).Concat(new[]
     {

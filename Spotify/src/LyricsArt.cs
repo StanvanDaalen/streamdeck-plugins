@@ -29,7 +29,7 @@ internal static class LyricsArt
     // ---------- the words ----------
 
     /// <summary>One line of the song as it is drawn: its rows in its own letter size, and where it stands in the column.</summary>
-    private sealed record Block(string[] Rows, float Size, float Y, float Height);
+    private sealed record Block(string[] Rows, int[] Starts, float Size, float Y, float Height);
 
     private static readonly Dictionary<string, (Lyrics Lyrics, Block[] Blocks)> Columns = new();
 
@@ -61,11 +61,25 @@ internal static class LyricsArt
                     break;
                 }
             float height = rows.Length * own * 1.2f;
-            blocks[i] = new Block(rows, own, y, height);
+            blocks[i] = new Block(rows, Starts(text, rows), own, y, height);
             y += height + gap;
         }
         lock (Columns) { if (Columns.Count > 8) Columns.Clear(); Columns[key] = (lyrics, blocks); }
         return blocks;
+    }
+
+    /// <summary>At which letter of the line each row begins.</summary>
+    private static int[] Starts(string text, string[] rows)
+    {
+        var starts = new int[rows.Length];
+        int at = 0;
+        for (int r = 0; r < rows.Length; r++)
+        {
+            while (at < text.Length && text[at] == ' ') at++;
+            starts[r] = at;
+            at += rows[r].Length;
+        }
+        return starts;
     }
 
     private static readonly object CacheLock = new();
@@ -73,10 +87,13 @@ internal static class LyricsArt
     private static string[] _cache = Array.Empty<string>();
     private static Lyrics? _cacheLyrics;
 
-    /// <summary>The words for dial <paramref name="at"/> of the row, on nothing. <paramref name="position"/>: the line in the middle, 2.5 is halfway to the next.</summary>
-    public static string Text(Lyrics lyrics, double position, int dots, double fade, int at, Options o)
+    /// <summary>The words for dial <paramref name="at"/> of the row, on nothing. <paramref name="position"/>: the line in the middle, 2.5 is halfway to the next.
+    /// <paramref name="sung"/>: the moment in the song, up to where the words are white; null: the whole line in the middle is.</summary>
+    public static string Text(Lyrics lyrics, double position, TimeSpan? sung, int dots, double fade, int at, Options o)
     {
-        var key = $"{position}|{dots}|{fade}|{o}";
+        // Between words nothing changes: the moment itself is not in the key, but how far the lines are.
+        int near = (int)Math.Floor(position);
+        var key = $"{position}|{(sung is { } m ? $"{lyrics.SungAt(near, m):0.00} {lyrics.SungAt(near + 1, m):0.00}" : "")}|{dots}|{fade}|{o}";
         lock (CacheLock)
         {
             if (key != _cacheKey || !ReferenceEquals(lyrics, _cacheLyrics))
@@ -86,7 +103,7 @@ internal static class LyricsArt
                 {
                     float size = (o.Dials > 1 ? 25 : 16.5f) * o.Size switch { "small" => 0.85f, "large" => 1.18f, _ => 1f };
                     var area = new RectangleF(16, 9, 200 * o.Dials - 32, 82);
-                    Words(g, area, lyrics, position, dots, size, 3, o.Align, o.Volume == null ? fade : fade * 0.5);
+                    Words(g, area, lyrics, position, sung, dots, size, 3, o.Align, o.Volume == null ? fade : fade * 0.5);
                 }
                 FadeEdges(bmp, 9 * Scale, (o.Volume == null ? 91 : 56) * Scale, 10 * Scale);
                 if (o.Volume is { } volume) using (var g = Canvas(bmp)) Volume(g, new RectangleF(12, 0, 200 * o.Dials - 24, 100), volume, o.Muted);
@@ -109,7 +126,7 @@ internal static class LyricsArt
         return g;
     }
 
-    private static void Words(Graphics g, RectangleF area, Lyrics lyrics, double position, int dots, float size, int maxRows, string align, double strength)
+    private static void Words(Graphics g, RectangleF area, Lyrics lyrics, double position, TimeSpan? sung, int dots, float size, int maxRows, string align, double strength)
     {
         var blocks = Column(lyrics, area.Width, size, maxRows, size * 0.42f);
         position = Math.Clamp(position, 0, blocks.Length - 1);
@@ -125,7 +142,13 @@ internal static class LyricsArt
             if (y > area.Bottom || y + b.Height < area.Y) continue;
             // 1 for the line that is sung, 0 for the others; in between while they change places.
             double focus = lyrics.Synced ? Math.Clamp(1 - Math.Abs(i - position), 0, 1) : 0.75;
-            using var brush = new SolidBrush(Color.FromArgb((int)(255 * strength * (0.5 + 0.5 * focus)), 255, 255, 255));
+            bool words = sung != null && lyrics.Synced;
+            // Word by word the other lines stay a bit fainter than what is still to be sung of this one.
+            Color White(double part) => Color.FromArgb((int)(255 * strength * part), 255, 255, 255);
+            var full = White(0.5 + 0.5 * focus);
+            var rest = White(0.42 + 0.1 * focus);
+            double letters = words ? lyrics.SungAt(i, sung!.Value) : 0;
+            using var brush = new SolidBrush(full);
             float zoom = 0.93f + 0.07f * (float)focus;
             float anchor = align == "center" ? area.X + area.Width / 2 : align == "right" ? area.Right : area.X;
             var state = g.Save();
@@ -138,13 +161,37 @@ internal static class LyricsArt
                 float rowHeight = b.Size * 1.2f;
                 for (int r = 0; r < b.Rows.Length; r++)
                 {
-                    float w = align == "left" ? 0 : Width(g, b.Rows[r], font);
-                    g.DrawString(b.Rows[r], font, brush, align == "center" ? -w / 2 : align == "right" ? -w : 0,
-                        -b.Height / 2 + r * rowHeight - b.Size * 0.07f, StringFormat.GenericTypographic);
+                    var row = b.Rows[r];
+                    float w = align == "left" && !words ? 0 : Width(g, row, font);
+                    float x = align == "center" ? -w / 2 : align == "right" ? -w : 0, rowY = -b.Height / 2 + r * rowHeight - b.Size * 0.07f;
+                    if (!words) { g.DrawString(row, font, brush, x, rowY, StringFormat.GenericTypographic); continue; }
+                    using var light = Light(g, row, font, x, w, letters - b.Starts[r], b.Size, White(0.42 + 0.58 * focus), rest);
+                    g.DrawString(row, font, light, x, rowY, StringFormat.GenericTypographic);
                 }
             }
             g.Restore(state);
         }
+    }
+
+    /// <summary>White up to the letter that is sung, with a soft edge, and grey after it.</summary>
+    private static Brush Light(Graphics g, string row, Font font, float x, float width, double letters, float size, Color sung, Color rest)
+    {
+        if (letters <= 0 || width <= 0) return new SolidBrush(rest);
+        if (letters >= row.Length) return new SolidBrush(sung);
+        int whole = (int)letters;
+        float before = whole == 0 ? 0 : Width(g, row[..whole], font), after = Width(g, row[..(whole + 1)], font);
+        float soft = size * 0.9f;
+        // The edge runs from before the first letter to past the last one, so both ends are reached smoothly.
+        float edge = (before + (after - before) * (float)(letters - whole)) / width * (width + soft) - soft;
+        float left = Math.Min(0, edge) - 2, right = Math.Max(width, edge + soft) + 2, all = right - left;
+        return new LinearGradientBrush(new RectangleF(x + left, -500, all, 1000), sung, rest, LinearGradientMode.Horizontal)
+        {
+            InterpolationColors = new ColorBlend
+            {
+                Colors = new[] { sung, sung, rest, rest },
+                Positions = new[] { 0, (edge - left) / all, (edge + soft - left) / all, 1 },
+            },
+        };
     }
 
     /// <summary>Nobody sings: three dots that light up one by one until the next line.</summary>
@@ -359,7 +406,7 @@ internal static class LyricsArt
         using var bmp = new Bitmap(72 * Scale, 72 * Scale, PixelFormat.Format32bppArgb);
         using (var words = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format32bppArgb))
         {
-            using (var g = Canvas(words)) Words(g, new RectangleF(6, 3, 60, 66), lyrics, line, dots, 12.5f, 4, "left", 1);
+            using (var g = Canvas(words)) Words(g, new RectangleF(6, 3, 60, 66), lyrics, line, null, dots, 12.5f, 4, "left", 1);
             FadeEdges(words, 3 * Scale, 69 * Scale, 10 * Scale);
             using var under = Graphics.FromImage(bmp);
             under.Clear(Color.Black);

@@ -15,13 +15,12 @@ internal sealed record MediaState(
     string? Backdrop = null, string? BackdropDim = null, string? KeyCover = null, DateTime At = default)
 {
     /// <summary>Where the song is this moment (the state itself is read twice a second).</summary>
-    public TimeSpan Now
+    public TimeSpan Now => NowAt(DateTime.UtcNow);
+
+    public TimeSpan NowAt(DateTime moment)
     {
-        get
-        {
-            var p = Playing && At != default ? Position + (DateTime.UtcNow - At) : Position;
-            return Duration > TimeSpan.Zero && p > Duration ? Duration : p;
-        }
+        var p = Playing && At != default ? Position + (moment - At) : Position;
+        return Duration > TimeSpan.Zero && p > Duration ? Duration : p;
     }
 
     public static readonly MediaState Empty = new(false, false, "", "", null, TimeSpan.Zero, TimeSpan.Zero, null, null, false);
