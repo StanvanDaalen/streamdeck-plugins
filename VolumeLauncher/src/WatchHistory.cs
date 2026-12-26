@@ -56,7 +56,16 @@ internal static class WatchHistory
 
     public static void Load()
     {
-        try { if (File.Exists(FilePath)) lock (Lock) _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            if (File.Exists(FilePath))
+                lock (Lock)
+                {
+                    _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new();
+                    // A trailer on a home page that an older version took for something you watched.
+                    if (_all.RemoveAll(w => w.Info is { } s && PlayPage(s, w.Url) == null) > 0) Save();
+                }
+        }
         catch (Exception e)
         {
             SettingsStore.Log("watched load: " + e.Message);
@@ -155,7 +164,11 @@ internal static class WatchHistory
     private static readonly Dictionary<string, Regex> Players = new()
     {
         ["netflix"] = new(@"^/watch/\d+"), ["disney"] = new(@"/(play|video)/"), ["hbomax"] = new(@"/(video|watch|play)/"), ["youtube"] = new(@"^/watch$"),
+        // Films play on their own page as well as on /movies/video/.
+        ["paramount"] = new(@"/video/|/movies/[^/]+/[^/]+"),
     };
+    // The first page of any other service.
+    private static readonly Regex HomePage = new(@"/(home|browse)/?$");
 
     /// <summary>The address to open again, without what only counted for this visit; null when this page plays nothing to continue.</summary>
     internal static string? PlayPage(StreamingService service, string url)
@@ -163,6 +176,7 @@ internal static class WatchHistory
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https" || u.UserInfo.Length > 0 || u.AbsolutePath.Length < 2) return null;
         if (StreamingServices.ForUrl(u.Host)?.Id != service.Id) return null;
         if ((Players.GetValueOrDefault(service.Id) ?? MoreServices.Players.GetValueOrDefault(service.Id)) is { } player && !player.IsMatch(u.AbsolutePath)) return null;
+        if (HomePage.IsMatch(u.AbsolutePath)) return null;
         var page = $"https://{u.Host}{u.AbsolutePath}";
         if (service.Id != "youtube") return page;
         var id = Regex.Match(u.Query, @"[?&]v=([\w-]{11})(&|$)");

@@ -14,6 +14,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
 
 ### Fixed
+- **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
 - **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
 
 ## 1.1.114 (2026-12-25)
