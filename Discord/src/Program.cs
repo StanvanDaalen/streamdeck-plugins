@@ -187,12 +187,16 @@ internal static partial class Program
     }
 
     /// <summary>A dial gets its own id in its settings, so "Same look on this page / profile" can find where it is; and it
-    /// takes a look given with "Same look on" by any of your plugins that it has not taken yet.</summary>
+    /// takes a look given with "Same look on" by any of your plugins that it has not taken yet. Names that were saved garbled
+    /// are repaired, on keys too.</summary>
     private static async Task KeepDialId(Ctx c)
     {
-        if (!c.Encoder) return;
-        bool changed = DialSize.EnsureId(c.Settings);
-        changed |= TakeSharedLook(c);
+        bool changed = NameRepair.Settings(c.Settings);
+        if (c.Encoder)
+        {
+            changed |= DialSize.EnsureId(c.Settings);
+            changed |= TakeSharedLook(c);
+        }
         if (changed)
             await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
     }
