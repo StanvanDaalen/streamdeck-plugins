@@ -56,7 +56,7 @@ internal static unsafe class SelfTest
         t->Tc = 4; t->TcMax = 11; t->TcCut = 3; t->TcCutMax = 11; t->Abs = 5; t->AbsMax = 11; t->FrontBar = 3; t->FrontBarMax = 6; t->RearBar = 2; t->RearBarMax = 6; t->MotorMap = 1; t->MotorMapMax = 3;
         LmuWheel*[] wheels = [&t->FrontLeft, &t->FrontRight, &t->RearLeft, &t->RearRight];
         double[] temps = [92, 104, 88, 66];
-        for (int i = 0; i < 4; i++) { wheels[i]->CarcassTemperature = temps[i] + 273.15; wheels[i]->OptimalTemp = 90; wheels[i]->Pressure = 180 + i; wheels[i]->Wear = .93 - i * .16; wheels[i]->BrakeTemp = 300 + i * 200; wheels[i]->CompoundType = 1; }
+        for (int i = 0; i < 4; i++) { wheels[i]->CarcassTemperature = temps[i] + 273.15; wheels[i]->OptimalTemp = 90; for (int k = 0; k < 3; k++) wheels[i]->Temperature[k] = temps[i] + 273.15 + (k - 1) * (i % 2 == 0 ? 9 : -9); wheels[i]->Pressure = 180 + i; wheels[i]->Wear = .93 - i * .16; wheels[i]->BrakeTemp = 300 + i * 200; wheels[i]->CompoundType = 1; }
 
         var track = new Tracker();
         RaceState s = null!;
@@ -119,6 +119,9 @@ internal static unsafe class SelfTest
         Save("k1-fuel-first-lap", Art.LapsLeft(s, new Tracker(), 3, 1.5));
         Save("k1-fuel-details", Art.Rows("LAPS", Art.Dim, ("Fuel", "98.0 L"), ("Per lap", "3.10"), ("Energy", "96.0%"), ("Per lap", "4.0"), ("To go", "52.0")));
         foreach (var x in new[] { "temp", "tread", "pressure", "brakes" }) Save("k2-tyres-" + x, Art.Tyres(s, x, "psi"));
+        foreach (var x in new[] { "temp", "tread", "pressure", "brakes" }) for (int i = 0; i < 4; i++) Save($"t-{x}-{i}", Art.Tyre(s.Tyres[i], i, x, "psi"));
+        Save("t-worn-0", Art.Tyre(s.Tyres[0] with { Broken = true }, 0, "temp", "psi")); Save("t-worn-1", Art.Tyre(s.Tyres[1] with { Surface = [], Optimal = null }, 1, "temp", "psi"));
+        Save("k4-flag-None", Art.Flag(s with { Flag = RaceFlag.None, FlagNote = "FORMATION" })); Save("k4-flag-open", Art.Flag(s with { Flag = RaceFlag.FullCourseYellow, FlagNote = "PITS OPEN" }));
         Save("k3-position", Art.Position(s, true)); Save("k3-position-overall", Art.Position(s with { Behind = new Gap(null, 2) }, false));
         foreach (var (f, note) in new[] { (RaceFlag.Green, ""), (RaceFlag.Yellow, "YELLOW"), (RaceFlag.FullCourseYellow, "PITS CLOSED"), (RaceFlag.Blue, "BLUE"), (RaceFlag.Red, "RED"), (RaceFlag.Checkered, "FINISH") })
             Save("k4-flag-" + f, Art.Flag(s with { Flag = f, FlagNote = note, TimeLeft = f == RaceFlag.Checkered ? 0 : 4329 }));
@@ -219,6 +222,10 @@ internal static class PluginTest
             await Task.Delay(200);
             Is("the panel knows the game", (bool?)Panel()?["connected"], true);
             Is("a key the game does not know is noticed", string.Join(",", Panel()!["failed"]!.AsArray().Select(x => (string?)x)), "tcCut,barFront");
+            foreach (var c in new[] { "tyres", "fuel" }) await Say("didReceiveSettings", c, new() { ["settings"] = new JsonObject { ["tyre"] = "FL" } });
+            await Say("keyDown", "tyres", new());
+            await Task.Delay(300);
+            lock (got) Is("a tyre key goes to tread", (string?)got.Last(m => (string?)m["event"] == "setSettings")["payload"]!["show"], "tread");
             await Say("keyDown", "limiter", new());
             await Task.Delay(500);
             Is("limiter on", car.Limiter(), 1);

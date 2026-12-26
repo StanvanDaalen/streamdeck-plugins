@@ -247,8 +247,14 @@ internal sealed class Plugin
             case "fuel": c.DetailsUntil = c.DetailsUntil > DateTime.UtcNow ? DateTime.MinValue : DateTime.UtcNow.AddSeconds(6); break;
             case "tyres":
                 string[] shows = ["temp", "tread", "pressure", "brakes"];
-                c.Settings["show"] = shows[(Array.IndexOf(shows, Str(c.Settings, "show", "temp")) + 1) % shows.Length];
-                await SaveAsync(c);
+                string next = shows[(Array.IndexOf(shows, Str(c.Settings, "show", "temp")) + 1) % shows.Length];
+                // Four keys with a tyre each go together.
+                foreach (var other in CornerOf(c) < 0 ? [c] : _contexts.Values.Where(x => x.Kind == "tyres" && CornerOf(x) >= 0).ToList())
+                {
+                    other.Settings["show"] = next;
+                    await SaveAsync(other);
+                    if (other != c) await RenderAsync(other);
+                }
                 break;
             case "position":
                 c.Settings["scope"] = Str(c.Settings, "scope", "class") == "class" ? "overall" : "class";
@@ -263,6 +269,9 @@ internal sealed class Plugin
         }
         await RenderAsync(c);
     }
+
+    /// <summary>Which tyre a Tyres Key shows; -1: all four.</summary>
+    private static int CornerOf(Ctx c) => Array.IndexOf(Art.Corners, Str(c.Settings, "tyre", "all"));
 
     private static string WhatOf(Ctx c) => c.Kind == "button" ? Str(c.Settings, "what", "lights") : c.Kind;
 
@@ -453,6 +462,7 @@ internal sealed class Plugin
                 rows.Add(("To go", Tracker.LapsToGo(r) is { } go ? $"{go:0.0}" : "–"));
                 return Art.Rows("LAPS", Art.Dim, rows.ToArray());
             case "fuel": return Art.LapsLeft(r, _tracker, Num(c.Settings, "warn", 3), Num(c.Settings, "hot", 1.5));
+            case "tyres" when CornerOf(c) is >= 0 and var corner && corner < r.Tyres.Length: return Art.Tyre(r.Tyres[corner], corner, Str(c.Settings, "show", "temp"), Str(c.Settings, "unit", "psi"));
             case "tyres": return Art.Tyres(r, Str(c.Settings, "show", "temp"), Str(c.Settings, "unit", "psi"));
             case "position": return Art.Position(r, Str(c.Settings, "scope", "class") == "class");
             case "flag": return Art.Flag(r);

@@ -64,6 +64,7 @@
     <div class="row"><label for="hot">Red from</label><select id="hot"></select></div>
   </div>
   <div data-for="tyres">
+    <div class="row"><label for="tyre">Tyre<span class="info" tabindex="0">i<span class="tip">Put four keys together for a tyre each, two by two, and they look like your car from above. A press on one changes all four.</span></span></label><select id="tyre"><option value="all">All four</option><option value="FL">Front left</option><option value="FR">Front right</option><option value="RL">Rear left</option><option value="RR">Rear right</option></select></div>
     <div class="row"><label for="show">Shows</label><select id="show"><option value="temp">Temperature</option><option value="tread">Tread</option><option value="pressure">Pressure</option><option value="brakes">Brakes</option></select></div>
     <div class="row"><span class="lbl">Pressure in</span><div class="seg" id="unit"><button value="psi">psi</button><button value="kPa">kPa</button><button value="bar">bar</button></div></div>
   </div>
@@ -113,8 +114,8 @@ const DIALS = ['brake', 'aids', 'bars'];
 const ACTIONS = [['none', 'Nothing'], ['next', 'Next setting'], ['previous', 'Previous setting'], ['first', 'First setting'], ['last', 'Last setting'], ['start', 'Back to start value']];
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, Picture and WhatOf in Program.cs.
-const DEFAULTS = { warn: 3, hot: 1.5, show: 'temp', unit: 'psi', scope: 'class', what: 'lights', key: '', label: '', press1: 'next', press2: 'start', hold: 'first', tap: 'next', touchHold: 'none' };
-const PARTS = { general: ['warn', 'hot', 'show', 'unit', 'scope', 'what', 'key', 'label', 'item'], controls: GESTURES };
+const DEFAULTS = { warn: 3, hot: 1.5, tyre: 'all', show: 'temp', unit: 'psi', scope: 'class', what: 'lights', key: '', label: '', press1: 'next', press2: 'start', hold: 'first', tap: 'next', touchHold: 'none' };
+const PARTS = { general: ['warn', 'hot', 'tyre', 'show', 'unit', 'scope', 'what', 'key', 'label', 'item'], controls: GESTURES };
 // Keep in step with Keys.Defaults in Keys.cs.
 const DEFAULT_KEYS = { limiter: 'F13', pit: 'F14', lights: 'F15', wipers: 'F22', biasDown: 'Num1', biasUp: 'Num2', migrationDown: 'F16', migrationUp: 'F17',
   tcDown: 'Num4', tcUp: 'Num5', tcCutDown: 'Num7', tcCutUp: 'Num8', tcSlipDown: 'Num3', tcSlipUp: 'Num6', absDown: 'NumMinus', absUp: 'NumPlus', mapDown: 'Num0', mapUp: 'NumPoint',
@@ -156,7 +157,7 @@ function keyOptions(sel) {
 for (const sel of document.querySelectorAll('select.action')) for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
 for (const n of [1, 1.5, 2, 3, 4, 5, 6, 8, 10]) for (const id of ['warn', 'hot']) $(id).add(new Option(n + (n === 1 ? ' lap' : ' laps'), n));
 keyOptions($('key'));
-for (const id of [...GESTURES, 'show', 'what', 'key', 'label']) $(id).addEventListener('change', () => { settings[id] = $(id).value; save(); });
+for (const id of [...GESTURES, 'tyre', 'show', 'what', 'key', 'label']) $(id).addEventListener('change', () => { settings[id] = $(id).value; save(); });
 for (const id of ['warn', 'hot']) $(id).addEventListener('change', () => { settings[id] = Number($(id).value); save(); });
 for (const id of ['unit', 'scope']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[id] = b.value; save(); }));
 $('report').addEventListener('click', () => toPlugin({ cmd: 'report' }));
@@ -191,7 +192,7 @@ function render() {
   $('secGeneral').classList.toggle('hide', dial);
   $('secControls').classList.toggle('hide', !dial);
   $('plain').textContent = PLAIN[kind] ?? '';
-  for (const id of [...GESTURES, 'show', 'what', 'key', 'label', 'warn', 'hot']) $(id).value = value(id);
+  for (const id of [...GESTURES, 'tyre', 'show', 'what', 'key', 'label', 'warn', 'hot']) $(id).value = value(id);
   for (const id of ['unit', 'scope']) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(id)));
   const own = kind === 'button' && value('what') === 'own';
   $('ownKey').classList.toggle('hide', !own); $('ownLabel').classList.toggle('hide', !own);

@@ -290,7 +290,8 @@ internal sealed unsafe class LmuGame : IGame
 
     private static Tyre Wheel(LmuWheel* w) => new(
         Some(w->CarcassTemperature - 273.15, -60, 400), Some(w->OptimalTemp, 20, 200), Some(w->Pressure, 1, 600), Some(w->Wear, 0, 1),
-        Some(w->BrakeTemp, -60, 2000), w->CompoundType switch { 0 => "S", 1 => "M", 2 => "H", 3 => "W", _ => "" }, w->Flat != 0 || w->Detached != 0);
+        Some(w->BrakeTemp, -60, 2000), w->CompoundType switch { 0 => "S", 1 => "M", 2 => "H", 3 => "W", _ => "" }, w->Flat != 0 || w->Detached != 0)
+    { Surface = Enumerable.Range(0, 3).Select(i => w->Temperature[i] - 273.15).ToArray() is var t && t.All(v => v is > -60 and < 500) ? t : [] };
 
     /// <summary>In a race the time on track; before it the difference between the best laps.</summary>
     private static Gap? Between(LmuVehicle* front, LmuVehicle* back, bool race)

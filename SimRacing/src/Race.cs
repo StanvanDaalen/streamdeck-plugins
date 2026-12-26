@@ -4,7 +4,11 @@ internal enum RaceFlag { None, Green, Blue, Yellow, FullCourseYellow, Red, Check
 internal enum PitPhase { None, Requested, Entering, Stopped, Exiting }
 
 /// <summary>Temperature in °C, pressure in kPa, tread from 1 (new) to 0. Null: this game does not tell.</summary>
-internal sealed record Tyre(double? Temp, double? Optimal, double? Pressure, double? Tread, double? Brake, string Compound, bool Broken);
+internal sealed record Tyre(double? Temp, double? Optimal, double? Pressure, double? Tread, double? Brake, string Compound, bool Broken)
+{
+    /// <summary>Temperature of the rubber across the tyre, from left to right as seen from behind; empty: not told.</summary>
+    public double[] Surface { get; init; } = [];
+}
 
 /// <summary>The car in front or behind: seconds, or whole laps when it is a lap or more away.</summary>
 internal sealed record Gap(double? Seconds, int Laps);

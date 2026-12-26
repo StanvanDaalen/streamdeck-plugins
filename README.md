@@ -393,7 +393,7 @@ Your race on the Stream Deck. The first version is for **Le Mans Ultimate** (1.2
 | Key | Shows | Press |
 |---|---|---|
 | **Laps Left** | Laps you can still drive on fuel or virtual energy, whichever runs out first. From your last five clean laps: no pit lane, refill or full course yellow | The numbers behind it |
-| **Tyres** | All four tyres, colored | Temperature, tread, pressure, brakes |
+| **Tyres** | All four tyres, colored, or one tyre per key: the temperature across the rubber, the tread left as its height, and the pressure. Four keys, two by two, look like your car from above | Temperature, tread, pressure, brakes |
 | **Position** | Your place and the gaps in front and behind | In your class or overall |
 | **Flag** | The whole key in the color of the flag, and the time or laps to go | |
 | **Lap Times** | Delta, last and best lap | |
@@ -411,7 +411,7 @@ Turn to change, click for the next setting, double-click for the value you start
 
 **Linking the keys**: a game only lets you change these with a key, so the plugin presses one, and only while the game is in front. In the controls of the game, choose for example *TC up* and turn the dial. A dial shows the value the game reports; when that does not change, it says **Key not linked in the game**. The keys can be changed under **Keys for the game**.
 
-**Ready page**: the plugin brings a page for the Stream Deck +. **Save report** in the settings writes what the plugin sees to a text file in Documents.
+**Ready page**: the plugin brings two pages for the Stream Deck +: the race, and a tyre per key. Swipe the touch strip to go to the other. **Save report** in the settings writes what the plugin sees to a text file in Documents.
 
 Self-test without the game: `StanSimRacing.exe --test <folder>`.
 

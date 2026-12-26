@@ -3,7 +3,7 @@
   "Name": "Sim Racing",
   "Author": "Stan",
   "Description": "Your race on Stream Deck keys and dials: laps left on fuel and energy, tyres, position and gaps, flags, lap times, pit limiter and pit stop, brake bias, TC and ABS. For Le Mans Ultimate.",
-  "Version": "0.1.0.0",
+  "Version": "0.2.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Sim Racing",
@@ -39,7 +39,7 @@
     {
       "UUID": "com.stan.simracing.tyres",
       "Name": "Tyres Key",
-      "Tooltip": "All four tyres. Press: temperature, tread, pressure, brakes.",
+      "Tooltip": "All four tyres, or one tyre per key. Press: temperature, tread, pressure, brakes.",
       "Icon": "images/a-tyres",
       "Controllers": [
         "Keypad"

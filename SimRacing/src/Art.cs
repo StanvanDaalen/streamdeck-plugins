@@ -27,11 +27,12 @@ internal static class Art
     {
         using var tile = Rounded(new RectangleF(0, 0, K, K), 20);
         g.SetClip(tile);
-        g.Clear(filled ? c : Back);
-        if (!filled) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(46, c), Color.FromArgb(0, c))) g.FillRectangle(wash, 0, 0, K, K);
+        g.Clear(Back);
+        if (filled) using (var lit = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K + 1), c, Mix(c, Back, .42f))) g.FillRectangle(lit, 0, 0, K, K);
+        else using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(46, c), Color.FromArgb(0, c))) g.FillRectangle(wash, 0, 0, K, K);
         g.ResetClip();
         using var path = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18);
-        using var pen = new Pen(c, 4);
+        using var pen = new Pen(filled ? Mix(c, Color.White, .45f) : c, 4);
         g.DrawPath(pen, path);
     }
 
@@ -72,39 +73,89 @@ internal static class Art
         }
     });
 
+    public static readonly string[] Corners = ["FL", "FR", "RL", "RR"];
+
+    /// <summary>Only colored when the game tells what the best temperature is.</summary>
+    private static Color Heat(double t, double? optimal) => optimal is not { } best ? Dim : t > best + 20 ? Hot : t > best + 10 ? Warm : t < best - 20 ? Cold : Good;
+
+    private static (string Text, Color Color) TyreValue(Tyre t, string show, string unit) => show switch
+    {
+        _ when t.Broken => ("FLAT", Hot),
+        "tread" => t.Tread is { } w ? ($"{Math.Floor(w * 100):0}%", w < .3 ? Hot : w < .5 ? Warm : Good) : (Dash, Off),
+        "pressure" => t.Pressure is { } p ? (unit switch { "psi" => (p * .1450377).ToString("0.0"), "bar" => (p / 100).ToString("0.00"), _ => p.ToString("0") }, Dim) : (Dash, Off),
+        "brakes" => t.Brake is { } b ? ($"{b:0}°", b > 850 ? Hot : b > 700 ? Warm : b < 150 ? Cold : Good) : (Dash, Off),
+        _ => t.Temp is { } x ? ($"{x:0}°", Heat(x, t.Optimal)) : (Dash, Off),
+    };
+
     public static string Tyres(RaceState s, string show, string unit)
     {
-        (string, Color) Of(Tyre t)
-        {
-            if (t.Broken) return ("FLAT", Hot);
-            switch (show)
-            {
-                case "tread": return t.Tread is { } w ? ($"{Math.Floor(w * 100):0}%", w < .3 ? Hot : w < .5 ? Warm : Good) : (Dash, Off);
-                case "pressure": return t.Pressure is { } p ? (unit switch { "psi" => (p * .1450377).ToString("0.0"), "bar" => (p / 100).ToString("0.00"), _ => p.ToString("0") }, Dim) : (Dash, Off);
-                case "brakes": return t.Brake is { } b ? ($"{b:0}°", b > 850 ? Hot : b > 700 ? Warm : b < 150 ? Cold : Good) : (Dash, Off);
-                default:
-                    if (t.Temp is not { } x) return (Dash, Off);
-                    // Only colored when the game tells what the best temperature is.
-                    return ($"{x:0}°", t.Optimal is not { } best ? Dim : x > best + 20 ? Hot : x > best + 10 ? Warm : x < best - 20 ? Cold : Good);
-            }
-        }
-        var tyres = s.Tyres.Select(Of).ToArray();
-        var edge = tyres.Any(t => t.Item2 == Hot) ? Hot : tyres.Any(t => t.Item2 == Warm) ? Warm : Dim;
+        var tyres = s.Tyres.Select(t => TyreValue(t, show, unit)).ToArray();
+        var edge = tyres.Any(t => t.Color == Hot) ? Hot : tyres.Any(t => t.Color == Warm) ? Warm : Dim;
         string title = show switch { "tread" => "TREAD", "pressure" => unit, "brakes" => "BRAKES", _ => "TYRES" };
-        string compound = s.Tyres.Select(t => t.Compound).Distinct().ToArray() is [{ Length: > 0 } one] ? one : "";
         return Key(edge, g =>
         {
-            Text(g, compound.Length > 0 && show is not "brakes" ? $"{title} · {compound}" : title, new RectangleF(10, 9, K - 20, 22), Dim, 17);
+            Text(g, title, new RectangleF(10, 9, K - 20, 22), Dim, 17);
+            if (s.Tyres.Select(t => t.Compound).Distinct().ToArray() is [{ Length: > 0 } one]) Compound(g, one, new PointF(122, 20), 9);
             for (int i = 0; i < tyres.Length && i < 4; i++)
             {
                 var r = new RectangleF(12 + i % 2 * 62, 34 + i / 2 * 50, 58, 46);
                 using var p = Rounded(r, 9);
-                using (var fill = new SolidBrush(Color.FromArgb(tyres[i].Item2 == Dim ? 40 : 70, tyres[i].Item2))) g.FillPath(fill, p);
-                using (var pen = new Pen(tyres[i].Item2, 2.5f)) g.DrawPath(pen, p);
-                Text(g, tyres[i].Item1, r with { X = r.X + 3, Width = r.Width - 6 }, Ink, 24);
+                using (var fill = new SolidBrush(Color.FromArgb(tyres[i].Color == Dim ? 40 : 70, tyres[i].Color))) g.FillPath(fill, p);
+                using (var pen = new Pen(tyres[i].Color, 2.5f)) g.DrawPath(pen, p);
+                Text(g, tyres[i].Text, r with { X = r.X + 3, Width = r.Width - 6 }, Ink, 24);
             }
         });
     }
+
+    /// <summary>One tyre on a key. The tyre is drawn on its own side of the car, so four keys together look like the car from above.</summary>
+    public static string Tyre(Tyre t, int corner, string show, string unit)
+    {
+        var (big, color) = TyreValue(t, show, unit);
+        bool left = corner % 2 == 0;
+        return Key(color == Dim ? Dim : color, g =>
+        {
+            // The tyre: its width in bands with the temperature of the rubber there, and how much tread is left as its height.
+            var r = new RectangleF(left ? 14 : K - 14 - 38, 16, 38, K - 32);
+            using var shape = Rounded(r, 11);
+            using (var rubber = new SolidBrush(Color.FromArgb(38, 40, 46))) g.FillPath(rubber, shape);
+            var state = g.Save();
+            g.SetClip(shape);
+            float worn = r.Height * (float)(1 - Math.Clamp(t.Tread ?? 1, 0, 1)), top = r.Y + worn, band = r.Width / 3;
+            for (int i = 0; i < 3; i++)
+            {
+                var c = t.Broken ? Hot : t.Surface.Length == 3 ? Heat(t.Surface[i], t.Optimal) : t.Temp is { } x ? Heat(x, t.Optimal) : Off;
+                using var fill = new LinearGradientBrush(new PointF(0, r.Y - 1), new PointF(0, r.Bottom + 1), c, Mix(c, Back, .45f));
+                g.FillRectangle(fill, r.X + i * band, top, band + .5f, r.Bottom - top);
+            }
+            using (var groove = new Pen(Back, 2.5f)) for (int i = 1; i < 3; i++) g.DrawLine(groove, r.X + i * band, r.Y, r.X + i * band, r.Bottom);
+            g.Restore(state);
+            using (var rim = new Pen(Color.FromArgb(110, Color.White), 2)) g.DrawPath(rim, shape);
+
+            float x0 = left ? 60 : 12, w = K - 72;
+            Text(g, Corners[corner], new RectangleF(x0, 13, w - 24, 24), Dim, 20, left ? StringAlignment.Near : StringAlignment.Near);
+            Compound(g, t.Compound, new PointF(x0 + w - 12, 25), 11);
+            Text(g, big, new RectangleF(x0 - 2, 40, w + 4, 46), color is var k && (k == Hot || k == Warm || k == Cold) ? k : Ink, 40);
+            // The two others you want to know, small.
+            string[] rest = show switch { "tread" => ["temp", "pressure"], "pressure" => ["temp", "tread"], "brakes" => ["temp", "tread"], _ => ["tread", "pressure"] };
+            for (int i = 0; i < 2; i++)
+            {
+                var (text, c) = TyreValue(t with { Broken = false }, rest[i], unit);
+                Text(g, text, new RectangleF(x0, 88 + i * 21, w, 21), c == Hot || c == Warm || c == Cold ? c : Dim, 19);
+            }
+        });
+    }
+
+    /// <summary>The compound as on the side of a real tyre: soft red, medium yellow, hard white, wet blue.</summary>
+    private static void Compound(Graphics g, string c, PointF at, float radius)
+    {
+        if (c.Length == 0) return;
+        var color = c switch { "S" => Hot, "M" => Yellow, "W" => Cold, _ => Color.White };
+        using var pen = new Pen(color, radius * .24f);
+        g.DrawEllipse(pen, at.X - radius, at.Y - radius, radius * 2, radius * 2);
+        Text(g, c, new RectangleF(at.X - radius, at.Y - radius, radius * 2, radius * 2), Color.White, radius * 1.25f);
+    }
+
+    private static Color Mix(Color a, Color b, float part) => Color.FromArgb((int)(a.R + (b.R - a.R) * part), (int)(a.G + (b.G - a.G) * part), (int)(a.B + (b.B - a.B) * part));
 
     public static string Position(RaceState s, bool inClass)
     {
@@ -124,31 +175,76 @@ internal static class Art
     public static string Clock(double seconds) => seconds >= 3600 ? $"{(int)seconds / 3600}:{(int)seconds / 60 % 60:00}:{(int)seconds % 60:00}" : $"{(int)seconds / 60}:{(int)seconds % 60:00}";
     public static string LapTime(double? v) => v is { } s ? $"{(int)(s / 60)}:{s - (int)(s / 60) * 60:00.000}" : Dash;
 
+    private static readonly Dictionary<RaceFlag, Bitmap> Cloths = new();
+
+    /// <summary>The flag itself as waving cloth over the top of the key; its lower edge waves too.</summary>
+    private static Bitmap Cloth(RaceFlag flag)
+    {
+        if (Cloths.TryGetValue(flag, out var done)) return done;
+        var c = flag switch { RaceFlag.Blue => Hex("#1F6DFF"), RaceFlag.Yellow or RaceFlag.FullCourseYellow => Hex("#FFCC00"), RaceFlag.Red => Hex("#EE1C25"), RaceFlag.Green => Hex("#1FB954"), _ => Color.White };
+        // Green is how it should be: a strip. The others fill most of the key.
+        float height = flag == RaceFlag.Green ? 46 : 92;
+        var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        for (int x = 0; x < K; x++)
+        {
+            double a = x / (double)K * Math.PI * 2 * 1.25 + .5, wave = Math.Sin(a) * 6, light = 1 + Math.Cos(a) * .22;
+            for (int y = 0; y < K; y++)
+            {
+                double v = y - wave, over = height - v; // over: how far above the lower edge, to soften it
+                if (over <= 0) continue;
+                var p = flag != RaceFlag.Checkered ? c : ((int)Math.Floor(x / 20.6) + (int)Math.Floor((v + 40) / 20.6)) % 2 == 0 ? Color.FromArgb(24, 24, 28) : Color.FromArgb(238, 238, 242);
+                double l = light * (1.06 - .16 * Math.Clamp(v / height, 0, 1));
+                int Of(int part) => (int)Math.Clamp(l <= 1 ? part * l : part + (255 - part) * (l - 1), 0, 255);
+                b.SetPixel(x, y, Color.FromArgb((int)(255 * Math.Min(1, over)), Of(p.R), Of(p.G), Of(p.B)));
+            }
+        }
+        return Cloths[flag] = b;
+    }
+
     public static string Flag(RaceState s)
     {
         string left = s.RaceLaps is { } total ? Math.Max(0, total - s.Laps).ToString() : s.TimeLeft is { } t ? Clock(t) : Dash;
         string unit = s.RaceLaps != null ? "laps to go" : "left";
-        var (c, ink) = s.Flag switch
+        var edge = s.Flag switch { RaceFlag.Blue => Hex("#1F6DFF"), RaceFlag.Yellow or RaceFlag.FullCourseYellow => Hex("#FFCC00"), RaceFlag.Red => Hex("#EE1C25"), RaceFlag.Green => Good, RaceFlag.Checkered => Color.White, _ => Off };
+        return Key(edge, g =>
         {
-            RaceFlag.Blue => (Hex("#1E6BFF"), Color.White), RaceFlag.Yellow or RaceFlag.FullCourseYellow => (Yellow, Color.Black),
-            RaceFlag.Red => (Hex("#E02020"), Color.White), RaceFlag.Checkered => (Color.White, Color.Black), RaceFlag.Green => (Good, Ink), _ => (Off, Ink),
-        };
-        bool full = s.Flag is not (RaceFlag.Green or RaceFlag.None);
-        return Key(c, g =>
-        {
-            if (s.Flag == RaceFlag.Checkered)
+            if (s.Flag != RaceFlag.None)
             {
-                using var clip = Rounded(new RectangleF(0, 0, K, K), 20);
+                using var inside = Rounded(new RectangleF(0, 0, K, K), 20);
                 var state = g.Save();
-                g.SetClip(clip);
-                for (int y = 0; y < 2; y++) for (int x = 0; x < 8; x++) if ((x + y) % 2 == 0) g.FillRectangle(Brushes.Black, x * 18, y * 18, 18, 18);
+                g.SetClip(inside);
+                g.DrawImage(Cloth(s.Flag), 0, 0, K, K);
                 g.Restore(state);
+                using var frame = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18);
+                using var pen = new Pen(edge, 4);
+                g.DrawPath(pen, frame);
             }
-            if (s.FlagNote.Length > 0) Lines(g, s.FlagNote, new RectangleF(8, s.Flag == RaceFlag.Checkered ? 38 : 14, K - 16, 48), full ? ink : Dim, 27);
-            else Icon(g, "flag", new RectangleF(52, 16, 40, 40), c);
-            Text(g, left, new RectangleF(8, s.FlagNote.Length > 0 ? 78 : 58, K - 16, 40), full ? ink : Ink, 38);
-            Text(g, unit, new RectangleF(8, s.FlagNote.Length > 0 ? 114 : 100, K - 16, 22), full ? ink : Dim, 17);
-        }, full);
+            switch (s.Flag)
+            {
+                case RaceFlag.None:
+                    Lines(g, s.FlagNote, new RectangleF(10, 16, K - 20, 40), Dim, 22);
+                    break;
+                case RaceFlag.FullCourseYellow:
+                    // What matters behind it is the pit lane: red closed, green open.
+                    Text(g, "FCY", new RectangleF(8, 8, K - 16, 48), Color.FromArgb(24, 22, 12), 46);
+                    if (s.FlagNote != "FCY") Pill(g, s.FlagNote, new RectangleF(12, 58, K - 24, 25), s.FlagNote switch { "PITS CLOSED" => Hex("#C4161C"), "PITS OPEN" => Hex("#128A3E"), _ => Color.FromArgb(24, 22, 12) });
+                    break;
+                case RaceFlag.Checkered:
+                    Text(g, "FINISH", new RectangleF(8, 101, K - 16, 34), Ink, 32);
+                    return;
+            }
+            bool strip = s.Flag is RaceFlag.Green or RaceFlag.None;
+            Text(g, left, strip ? new RectangleF(8, 58, K - 16, 48) : new RectangleF(8, 101, K - 16, 34), Ink, strip ? 40 : 32);
+            if (strip) Text(g, unit, new RectangleF(8, 104, K - 16, 24), Dim, 18);
+        });
+    }
+
+    private static void Pill(Graphics g, string t, RectangleF r, Color c)
+    {
+        using var p = Rounded(r, 8);
+        using var fill = new SolidBrush(c);
+        g.FillPath(fill, p);
+        Text(g, t, r with { X = r.X + 5, Width = r.Width - 10 }, Color.White, 18);
     }
 
     public static string Laps(RaceState s)
