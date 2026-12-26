@@ -88,6 +88,12 @@ def gauge(x, y, u, pen):
     return (f'<g transform="translate({x} {y}) scale({u})"><path d="M{p[0]}A7.5 7.5 0 1 1 {p[1]}M10 11.5L13.4 7.4" {W} stroke-width="{pen}"/><circle cx="10" cy="11.5" r="1.8" fill="#fff"/></g>')
 
 
+def film(x, y, scale, width=6):
+    """A film frame with a clock that turns back, as on the Clip key (144 x 144)."""
+    return (f'<g transform="translate({x} {y}) scale({scale})"><g {W} stroke-width="{width}"><path d="M62 98H46a11 11 0 0 1-11-11V44a11 11 0 0 1 11-11h40a11 11 0 0 1 11 11v14"/>'
+            f'<path d="M47 47v.5M47 65.5v.5M47 84v.5M85 47v.5" stroke-width="{width + 1.5}"/><path d="M75 78a19 19 0 1 1-3 14M72 68l2 11 11-2"/><path d="M91 79v10l7 4" stroke-width="{width - 1}"/></g></g>')
+
+
 def webcam(x, y, u, pen):
     """Camera Control: a webcam on its foot, a 20 x 20 drawing (Art.Icon in Camera/src/Art.cs)."""
     return (f'<g transform="translate({x} {y}) scale({u})"><path d="M10 14.4V18.2M5.6 18.2H12" {W} stroke-width="{pen}"/>'
@@ -175,6 +181,7 @@ def logos():
             "setup-plugin": svg(256, with_s(256, screens(8, 3, 11.8, 1.5), 180, 181, .6)), "setup-category": svg(56, with_s(56, screens(-2, -3.5, 2.95, 1.6), 40, 40, .152)),
             "pc-stats-plugin": svg(256, with_s(256, gauge(6, -6, 11.8, 1.9), 180, 181, .6)), "pc-stats-category": svg(56, with_s(56, gauge(-2.5, -6, 2.95, 1.9), 40, 40, .152)),
             "camera-plugin": svg(256, with_s(256, webcam(6, 4, 11.8, 1.8), 180, 181, .6)), "camera-category": svg(56, with_s(56, webcam(-2.5, -3, 2.95, 1.9), 40, 40, .152)),
+            "clipper-plugin": svg(256, with_s(256, film(-14, -8, 1.72), 180, 181, .6)), "clipper-category": svg(56, with_s(56, film(-7.5, -6, .43, 6.6), 40, 40, .152)),
             # The extension of Setup has no button in the toolbar, only an icon on the extensions page.
             "setup": svg(128, edged(128, with_s(128, screens(-7, 7, 6.6, 1.6), 87, 4, .35), 3))}
 
@@ -264,7 +271,7 @@ def main():
         (ROOT / folder).mkdir(exist_ok=True)
         for file in ("icon16", "icon32", "icon48", "icon128", "toolbar16", "toolbar32"):
             shutil.copy(OUT / name / f"{file}.png", ROOT / folder)
-    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera")):
+    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera"), ("clipper", "Clipper")):
         images = ROOT / project / "sdPlugin/images"
         for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
             done[f"{logo}-{name}"][small].save(images / f"{name}.png", optimize=True)

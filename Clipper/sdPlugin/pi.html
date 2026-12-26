@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  input[type=color] { width: 40px; height: 24px; padding: 1px; margin-left: 6px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  /* One panel for all of them: each part names the actions it belongs to. */
+  body:not([data-kind=dial]) .forDial, body:not([data-kind=clip]) .forClip, body:not([data-kind=last]) .forLast, body[data-kind=dial] .forKeys, body[data-kind=last] .notLast, body.stacked .notStacked { display: none !important; }
+  .flat { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .flat.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="muted hide" id="problem"></div>
+
+  <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="forDial">
+  <div class="grp">Turning</div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Go through your clips</span></div>
+  <div class="row"><label for="pressTurn">Press and turn<span class="info" tabindex="0">i<span class="tip">Choose how much of the end to keep. A click then saves a short copy beside the clip and copies it for Discord. The clip itself stays as it is.</span></span></label><select id="pressTurn"><option value="trim">Keep the end</option><option value="none">Nothing</option></select><select id="step" class="step"><option value="1">1 sec</option><option value="5">5 sec</option><option value="10">10 sec</option></select></div>
+  </div>
+  </div>
+  <div class="grp" id="pressTitle">Pressing</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">With Nothing here, a click reacts a little faster: it does not wait for a second click.</span></span></label><select id="press2"></select></div>
+  <div class="row notStacked"><label for="hold">Hold<span class="info" tabindex="0">i<span class="tip">The recycle bin needs a longer hold. Let go earlier and nothing happens.</span></span></label><select id="hold"></select></div>
+  </div>
+  <div class="forDial">
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold"></select></div>
+  </div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><span class="lbl">Color<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>The accent color you chose in Clipper. Change it there and it changes here</span></div><div><span>Own</span><span>A color of your own</span></div></span></span></span><div class="seg" id="colorMode"><button value="clipper">Clipper</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
+  <div class="row notLast"><span class="lbl">Game logo</span><div class="seg" data-key="logo"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forClip"><span class="lbl">Reminder<span class="info up" tabindex="0">i<span class="tip">The rim fades in and out when a game runs while clipping is off.</span></span></span><div class="seg" data-key="remind"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forLast"><span class="lbl">Age</span><div class="seg" data-key="age"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forDial"><span class="lbl">Color ring<span class="info up" tabindex="0">i<span class="tip"><div><span>Your color</span><span>Clipping is on</span></div><div><span>Red</span><span>Recording</span></div><div><span>Orange</span><span>A sound problem</span></div></span></span></span><div class="seg" data-key="ring"><button value="app">On</button><button value="off">Off</button></div></div>
+  <div class="row forDial"><span class="lbl">Size<span class="info up" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.clipper.clip', kind = 'clip';
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const SELECTS = ['pressTurn', 'step', ...GESTURES];
+// Keep in step with Gesture, Turn and the drawing part in Plugin.cs.
+const DEFAULTS = { pressTurn: 'trim', step: '5', logo: 'on', remind: 'on', age: 'on', ring: 'app' };
+const OWN = { clip: { press1: 'clip', press2: 'record', hold: 'toggle' }, last: { press1: 'copy', press2: 'play', hold: 'delete' }, dial: { press1: 'auto', hold: 'toggle', tap: 'play' } };
+const PARTS = { controls: SELECTS, look: ['color', 'logo', 'remind', 'age', 'ring', 'size', 'sizeAt'] };
+let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null;
+let state = { installed: true, running: true, editing: false, stacked: false, accent: '#60CDFF', keys: {} };
+
+const value = k => settings[k] || DEFAULTS[k] || (GESTURES.includes(k) ? OWN[kind][k] || 'none' : '');
+
+function fill() {
+  const group = (label, list) => { const g = document.createElement('optgroup'); g.label = label; for (const [v, t] of list) g.append(new Option(t, v)); return g; };
+  const which = kind === 'dial' ? 'the clip you see' : 'the newest clip';
+  for (const k of GESTURES) $(k).replaceChildren(new Option('Nothing', 'none'),
+    group('Clipper', [...(kind === 'dial' ? [['auto', 'Save a clip, or copy the clip you see']] : []), ['clip', 'Save a clip'], ['record', 'Recording: start / stop'], ['toggle', 'Clipping: on / off'], ['screenshot', 'Screenshot'], ['open', 'Open Clipper']]),
+    group('Clips', [['copy', 'Copy ' + which], ['play', 'Play ' + which], ['folder', 'Show ' + which + ' in its folder'], ['delete', 'Recycle bin: ' + which]]));
+}
+
+function render() {
+  for (const k of SELECTS) $(k).value = value(k);
+  $('step').classList.toggle('hide', value('pressTurn') !== 'trim');
+  document.querySelectorAll('.seg[data-key] button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));
+  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
+  $('colorMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'own') === !!settings.color));
+  $('color').classList.toggle('hide', !settings.color);
+  $('color').value = settings.color || state.accent.toLowerCase();
+  document.body.classList.toggle('stacked', !!state.stacked);
+  // A gesture can only do what has a shortcut in Clipper.
+  const NAMES = { clip: 'Save clip', record: 'Record', toggle: 'Clipping on/off', screenshot: 'Screenshot' };
+  const used = GESTURES.filter(k => kind === 'dial' || !['tap', 'touchHold'].includes(k)).map(value).map(v => v === 'auto' ? 'clip' : v);
+  const missing = Object.keys(NAMES).filter(k => used.includes(k) && state.keys[k] === false).map(k => NAMES[k]);
+  const problem = !state.installed ? 'Clipper is not installed.' : state.editing ? 'Clipper is in editor mode, so it does not make clips. A press opens Clipper.'
+    : missing.length ? 'Set a shortcut in Clipper first (Settings, Shortcuts): ' + missing.join(', ') + '.' : '';
+  $('problem').textContent = problem;
+  $('problem').classList.toggle('hide', !problem);
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+for (const k of SELECTS) $(k).addEventListener('change', () => { settings[k] = $(k).value; save(); });
+$('colorMode').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  if (b.value === 'own') settings.color = settings.color || state.accent.toLowerCase(); else delete settings.color;
+  save();
+}));
+$('color').addEventListener('change', () => { settings.color = $('color').value; save(); });
+document.querySelectorAll('.seg[data-key] button').forEach(b => b.addEventListener('click', () => { settings[b.parentElement.dataset.key] = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+
+const CONFIRM = {
+  controls: 'Put every gesture back to the defaults?',
+  look: 'Put everything under Look back to the defaults?',
+  all: 'Put everything here back to the defaults?',
+};
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => {
+  confirmPart = b.dataset.part;
+  $('confirmText').textContent = CONFIRM[confirmPart];
+  $('confirm').classList.remove('hide');
+}));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => {
+  const keys = confirmPart === 'all' ? Object.values(PARTS).flat() : PARTS[confirmPart];
+  for (const k of keys) delete settings[k];
+  if (keys.includes('size')) dialSize = 'panel';
+  $('confirm').classList.add('hide');
+  save();
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secControls', 'secLook'];
+try {
+  const open = JSON.parse(localStorage.getItem('clipperSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('clipperSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  $('pressTitle').textContent = kind === 'dial' ? 'Pressing the dial' : 'Pressing';
+  fill();
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+    setInterval(() => toPlugin({ cmd: 'status' }), 3000); // a shortcut or color you change in Clipper shows up by itself
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      const before = JSON.stringify([state, dialSize]);
+      state = Object.assign(state, m.payload || {});
+      if (m.payload?.size) dialSize = m.payload.size;
+      if (JSON.stringify([state, dialSize]) !== before) render(); // an open list stays open
+    }
+  };
+}
+</script>
+</body>
+</html>

@@ -121,18 +121,21 @@ internal static class Native
     /// <summary>
     /// A hidden OBS that another app brought along in its AppData folder (Clipper records with one). It is not the
     /// user's OBS: muting it in the volume mixer silences its recordings, and closing it stops them.
+    /// Clipper calls it clipper-recorder.exe since 0.8.2.
     /// </summary>
     public static bool IsBundledObs(string? path) =>
-        path != null && System.IO.Path.GetFileName(path).Equals("obs64.exe", StringComparison.OrdinalIgnoreCase)
+        path != null && System.IO.Path.GetFileNameWithoutExtension(path) is var name && Recorders.Contains(name, StringComparer.OrdinalIgnoreCase)
         && new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }
             .Select(Environment.GetFolderPath)
             .Any(dir => dir.Length > 0 && path.StartsWith(dir + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] Recorders = { "obs64", "clipper-recorder" };
 
     /// <summary>The processes of an app, without an OBS that belongs to another app. The caller disposes them.</summary>
     public static System.Diagnostics.Process[] AppProcesses(string app)
     {
         var all = System.Diagnostics.Process.GetProcessesByName(app);
-        if (!app.Equals("obs64", StringComparison.OrdinalIgnoreCase)) return all;
+        if (!Recorders.Contains(app, StringComparer.OrdinalIgnoreCase)) return all;
         var own = new List<System.Diagnostics.Process>();
         foreach (var p in all)
             if (IsBundledObs(ProcessPath((uint)p.Id))) p.Dispose(); else own.Add(p);
