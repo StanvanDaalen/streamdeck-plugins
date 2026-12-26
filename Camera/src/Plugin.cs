@@ -1,0 +1,348 @@
+using System.Drawing;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using GameVolume;
+
+namespace CameraControl;
+
+internal sealed class Ctx
+{
+    public required string Id { get; init; }
+    public required string Kind { get; init; } // dial, setups, setup, tracking or away
+    public bool Dial => Kind is "dial" or "setups";
+    public JsonObject Settings { get; set; } = new();
+    public readonly Dictionary<string, string> Sent = new();
+    public bool LayoutSent, Pressed, HoldFired, Turned;
+    public int Count, Seq, TurnSeq;
+    public DateTime LastUp = DateTime.MinValue, ZoomUntil = DateTime.MinValue;
+    public string Axis = "pan";
+    public string? Chosen; // turned to on the Setups dial, but not gone to yet
+    public string? LastShown;
+}
+
+/// <summary>Aims an Insta360 Link, goes to its setups and switches AI tracking.</summary>
+internal sealed class Plugin
+{
+    private readonly int _port;
+    private readonly string _uuid, _register;
+    private readonly ClientWebSocket _ws = new();
+    private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
+    private readonly Dictionary<string, Ctx> _contexts = new();
+    private readonly Camera _camera = new();
+    private readonly DialStack.StackLink _stack;
+    private string? _pi;
+
+    public Plugin(int port, string uuid, string register)
+    {
+        (_port, _uuid, _register) = (port, uuid, register);
+        _stack = new("com.stan.camera", m => WithGate(() => HandleAsync(m)), Log.Write);
+        _camera.Changed += () => _ = WithGate(RenderAllAsync);
+    }
+
+    public async Task RunAsync()
+    {
+        await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
+        await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
+        _ = _stack.RunAsync();
+        _ = Refresh();
+
+        var buffer = new byte[1 << 16];
+        using var ms = new MemoryStream();
+        while (_ws.State == WebSocketState.Open)
+        {
+            ms.SetLength(0);
+            WebSocketReceiveResult r;
+            do
+            {
+                r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (r.MessageType == WebSocketMessageType.Close) return;
+                ms.Write(buffer, 0, r.Count);
+            } while (!r.EndOfMessage);
+            var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            await WithGate(() => HandleAsync(m));
+        }
+    }
+
+    private async Task WithGate(Func<Task> f)
+    {
+        await _gate.WaitAsync();
+        try { await f(); }
+        catch (Exception e) { Log.Write("error: " + e); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task SendAsync(JsonObject msg)
+    {
+        if (_stack.Route(msg)) return;
+        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
+        await _sendLock.WaitAsync();
+        try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { _sendLock.Release(); }
+    }
+
+    /// <summary>Setups you save, rename or remove in Link Controller show up by themselves.</summary>
+    private async Task Refresh()
+    {
+        while (_ws.State == WebSocketState.Open)
+        {
+            await Task.Delay(2000);
+            await WithGate(async () => { DialSize.Refresh(); await RenderAllAsync(); });
+        }
+    }
+
+    // ---------- settings: keep in step with DEFAULTS in pi.html ----------
+
+    private static string Str(JsonObject s, string key, string fallback) =>
+        s[key] is JsonValue v && v.TryGetValue<string>(out var t) && t.Length > 0 ? t : fallback;
+
+    private static double Num(JsonObject s, string key, double fallback) =>
+        double.TryParse(Str(s, key, ""), System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : fallback;
+
+    private static string Gesture(Ctx c, string key) => key == "hold" && DialStack.StackLink.Stacked(c.Id) ? "none"
+        : Str(c.Settings, key, (c.Kind, key) switch
+        {
+            ("dial", "press1") => "axis",
+            ("dial", "tap") => "tracking",
+            ("setups", "press1") => Str(c.Settings, "go", "stop") == "press" ? "go" : "tracking",
+            ("setups", "tap") => "go",
+            (_, "hold" or "touchHold") => "away",
+            _ => "none",
+        });
+
+    private List<Setup> List => Setups.Load(_camera.Serial);
+
+    /// <summary>What turning does now. With both directions, a click switches between them.</summary>
+    private static string Axis(Ctx c) => Str(c.Settings, "turn", "both") is var t and not "both" ? t : c.Axis;
+
+    // ---------- events ----------
+
+    private async Task HandleAsync(JsonObject m)
+    {
+        var ev = (string?)m["event"];
+        var id = (string?)m["context"];
+        var payload = m["payload"] as JsonObject;
+        if (id == null) return;
+        if (ev == "willAppear")
+        {
+            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            _camera.Watched = true;
+            if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveAsync(c);
+            await RenderAsync(c);
+            return;
+        }
+        if (ev == "willDisappear") { _contexts.Remove(id); _camera.Watched = _contexts.Count > 0; return; }
+        if (!_contexts.TryGetValue(id, out var ctx)) return;
+        switch (ev)
+        {
+            case "didReceiveSettings":
+                ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
+                await RenderAsync(ctx);
+                break;
+            case "keyDown": await Do(ctx, ctx.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(ctx.Settings, "setup", "") }); break;
+            case "dialDown": OnDown(ctx); break;
+            case "dialUp": await OnUp(ctx); break;
+            case "dialRotate":
+                bool pressed = (bool?)payload?["pressed"] == true;
+                if (pressed) ctx.Turned = true;
+                await Turn(ctx, (int?)payload?["ticks"] ?? 0, pressed);
+                break;
+            case "touchTap": await Do(ctx, Gesture(ctx, (bool?)payload?["hold"] == true ? "touchHold" : "tap")); break;
+            case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
+            case "propertyInspectorDidAppear": _pi = id; await SendPi(ctx); break;
+            case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
+            case "sendToPlugin": await SendPi(ctx); break;
+        }
+    }
+
+    private Task SaveAsync(Ctx c) => SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+
+    private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500);
+
+    private void OnDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.HoldFired = c.Turned = false;
+        if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
+        c.Count++;
+        int seq = ++c.Seq;
+        if (c.Count == 1 && Gesture(c, "hold") != "none")
+            _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
+            {
+                if (c.Seq != seq || !c.Pressed || c.Turned) return;
+                c.HoldFired = true;
+                await Do(c, Gesture(c, "hold"));
+            }));
+    }
+
+    private async Task OnUp(Ctx c)
+    {
+        c.Pressed = false;
+        c.LastUp = DateTime.UtcNow;
+        int seq = ++c.Seq;
+        if (c.HoldFired || c.Turned) { c.Count = 0; return; }
+        // Without a double-click a click acts at once.
+        bool twice = Gesture(c, "press2") != "none";
+        if (!twice || c.Count >= 2) { var k = twice ? "press2" : "press1"; c.Count = 0; await Do(c, Gesture(c, k)); return; }
+        _ = Task.Delay(ClickWindow).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Seq != seq || c.Pressed) return;
+            c.Count = 0;
+            await Do(c, Gesture(c, "press1"));
+        }));
+    }
+
+    private async Task Do(Ctx c, string what)
+    {
+        switch (what)
+        {
+            case "axis":
+                if (Str(c.Settings, "turn", "both") == "both") c.Axis = c.Axis == "pan" ? "tilt" : "pan";
+                c.ZoomUntil = DateTime.MinValue;
+                break;
+            case "tracking": _camera.ToggleTracking(); break;
+            case "away": _camera.ToggleAway(List); break;
+            case "center": _camera.Center(); break;
+            case "go": if (Shown(c) is { } s) Go(s); break;
+            case "next": case "setup:next": Step(1); break;
+            case "previous": Step(-1); break;
+            case var x when x.StartsWith("setup:", StringComparison.Ordinal):
+                // A key that was never set up takes the first one.
+                if (Find(x[6..]) is { } to) Go(to);
+                break;
+        }
+        await RenderAllAsync();
+    }
+
+    private Setup? Find(string id) => id.Length == 0 ? List.FirstOrDefault() : List.FirstOrDefault(s => s.Id == id);
+
+    private void Go(Setup s)
+    {
+        foreach (var c in _contexts.Values) { c.Chosen = null; c.TurnSeq++; }
+        _camera.Go(s);
+    }
+
+    private void Step(int dir)
+    {
+        var l = List;
+        if (l.Count == 0) return;
+        int at = _camera.Active(l) is { } a ? l.IndexOf(a) + dir : dir > 0 ? 0 : -1;
+        Go(l[(at % l.Count + l.Count) % l.Count]);
+    }
+
+    /// <summary>The setup on the Setups dial: the one you turned to, else where the camera is, else the last one shown.</summary>
+    private Setup? Shown(Ctx c)
+    {
+        var l = List;
+        var s = l.FirstOrDefault(x => x.Id == c.Chosen) ?? _camera.Active(l);
+        if (s != null) c.LastShown = s.Id;
+        return s ?? l.FirstOrDefault(x => x.Id == c.LastShown) ?? l.FirstOrDefault();
+    }
+
+    private async Task Turn(Ctx c, int ticks, bool pressed)
+    {
+        if (ticks == 0 || !_camera.Connected) return;
+        if (c.Kind == "setups")
+        {
+            var what = pressed ? Str(c.Settings, "pressTurn", "zoom") : "setups";
+            if (what == "setups")
+            {
+                var l = List;
+                if (l.Count == 0 || Shown(c) is not { } now) return;
+                c.Chosen = l[((l.IndexOf(now) + Math.Sign(ticks)) % l.Count + l.Count) % l.Count].Id;
+                int seq = ++c.TurnSeq;
+                // The camera only moves once you stop turning, so it does not visit everything on the way.
+                if (Str(c.Settings, "go", "stop") == "stop")
+                    _ = Task.Delay(600).ContinueWith(_ => WithGate(async () =>
+                    {
+                        if (c.TurnSeq != seq || Shown(c) is not { } s) return;
+                        Go(s);
+                        await RenderAllAsync();
+                    }));
+                await RenderAsync(c);
+            }
+            else Move(c, what, ticks);
+            return;
+        }
+        Move(c, pressed ? Str(c.Settings, "pressTurn", "zoom") : Axis(c), ticks);
+        await RenderAllAsync();
+    }
+
+    private void Move(Ctx c, string what, int ticks)
+    {
+        if (what == "other") what = Axis(c) == "pan" ? "tilt" : "pan";
+        double step = Num(c.Settings, "step", 2) * ticks * (Str(c.Settings, "direction", "normal") == "reverse" ? -1 : 1);
+        switch (what)
+        {
+            // To the right in the picture is a lower pan.
+            case "pan": _camera.Nudge(-step, 0); break;
+            case "tilt": _camera.Nudge(0, step); break;
+            case "zoom":
+                _camera.NudgeZoom((int)Num(c.Settings, "zoomStep", 10) * ticks);
+                c.ZoomUntil = DateTime.UtcNow.AddSeconds(1.5);
+                _ = Task.Delay(1600).ContinueWith(_ => WithGate(() => RenderAsync(c)));
+                break;
+        }
+    }
+
+    // ---------- drawing ----------
+
+    private async Task RenderAllAsync() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
+
+    private async Task RenderAsync(Ctx c)
+    {
+        bool asleep = _camera.Connected && _camera.Asleep, connected = _camera.Connected && !asleep, tracking = _camera.Tracking, away = _camera.Away;
+        var list = List;
+        var active = _camera.Active(list);
+        if (!c.Dial)
+        {
+            string image;
+            if (c.Kind == "setup")
+            {
+                var id = Str(c.Settings, "setup", "");
+                bool photo = Str(c.Settings, "photo", "off") == "on";
+                // The Next setup key shows where the camera is now.
+                var s = id == "next" ? active : Find(id);
+                image = Art.SetupKey(id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed", Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, s != null && s == active, connected);
+            }
+            else image = c.Kind == "tracking" ? Art.Key("tracking", Art.On, tracking, connected) : Art.Key("away", Art.Away, away, connected);
+            if (c.Sent.GetValueOrDefault("key") == image) return;
+            c.Sent["key"] = image;
+            await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+            return;
+        }
+        if (!c.LayoutSent)
+        {
+            c.LayoutSent = true;
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/canvas.json" } });
+        }
+        bool panel = DialSize.IsPanel(c.Settings), zooming = DateTime.UtcNow < c.ZoomUntil;
+        string canvas;
+        if (asleep) canvas = Art.Asleep(panel);
+        else if (c.Kind == "setups")
+        {
+            var s = Shown(c);
+            string? note = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0") + "×" : away ? "Looking away" : tracking ? "AI tracking" : null;
+            canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, Str(c.Settings, "photo", "off") == "on", note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel);
+        }
+        else canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel);
+        // The ring says what the camera does; on the Setups dial it is dark until the camera is at the setup you see.
+        var color = !connected ? (Color?)null : away ? Art.Away : c.Kind == "setups" && (active == null || Shown(c) != active) ? null : tracking ? Art.On : Art.Accent;
+        var payload = new JsonObject();
+        void Put(string key, string value) { if (c.Sent.GetValueOrDefault(key) != value) { c.Sent[key] = value; payload[key] = new JsonObject { ["value"] = value }; } }
+        Put("canvas", canvas);
+        Put("ring", PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" || color == null ? null : ColorTranslator.ToHtml(color.Value), panel));
+        if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private Task SendPi(Ctx c) => _pi != c.Id ? Task.CompletedTask : SendAsync(new JsonObject
+    {
+        ["event"] = "sendToPropertyInspector", ["context"] = c.Id,
+        ["payload"] = new JsonObject
+        {
+            ["connected"] = _camera.Connected, ["asleep"] = _camera.Asleep, ["size"] = DialSize.Effective(c.Settings), ["stacked"] = DialStack.StackLink.Stacked(c.Id),
+            ["setups"] = new JsonArray(List.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["name"] = s.Name }).ToArray()),
+        },
+    });
+}

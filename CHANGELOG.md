@@ -9,12 +9,28 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+
+### Fixed
+
+## 1.1.119 (2026-12-26)
+
+### Improved
 - **Setup**: a site that is open in another Chrome window, on whatever page, counts as open. An episode you are watching stays where it is and in front, and the site does not open a second time. Saving the setup again keeps the site, not the episode.
 - **Setup**: when you are watching something of the setup on the monitor where it opens, also in fullscreen, its other tabs are added to that window. If they are open in a window of their own, they move there.
 
 ### Fixed
 - **Setup**: the windows of a setup come in front of the window you are working in. They could open behind it, so it looked as if nothing happened.
 - **Setup**: a press only puts everything back when you can see the windows of the setup. Behind other windows, the press brings them to the front.
+
+## 1.1.118 (2026-12-26)
+
+### New
+- **Camera Control**: a new plugin for an Insta360 Link, Link 2 or Link 2 Pro. The **Camera Dial** aims the camera: turn for left / right, click for up / down, press and turn to zoom. The **Camera Setups Dial** goes through the setups you saved in Insta360 Link Controller, and the **Camera Setup Key** goes to one of them. **AI Tracking Key** switches tracking on and off, **Look Away Key** turns the camera to the side and back. It talks to the camera itself, so Link Controller does not have to run.
+
+## 1.1.117 (2026-12-26)
+
+### Fixed
+- **Discord Control**: a call name with an emoji or special brackets no longer shows as a row of strange letters (Ã, Â, â) when it was saved garbled in the settings. The dial or key repairs the name by itself.
 
 ## 1.1.116 (2026-12-26)
 
