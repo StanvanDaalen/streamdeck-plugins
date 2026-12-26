@@ -7,13 +7,19 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.121 (2026-12-26)
+
+### New
 - **Clipper Control**: a new plugin for the clip recorder Clipper. The **Clip Key** saves a clip: a flash of light, then the end of your clip with a check mark. Double-press to record, hold for clipping on or off. The rim shows how much of a clip is ready, and fades in and out when a game runs while clipping is off.
 - **Clipper Control**: the **Last Clip Key** shows your newest clip. Press to copy it for Discord, double-press to play it, hold to move it to the recycle bin.
 - **Clipper Control**: the **Clips Dial** goes through your clips. Press and turn to keep only the end of a clip, and click to save that as a short copy that is ready to paste. The clip itself stays as it is.
 - **Clipper Control**: save a normal, a short or a long clip, with the lengths you set in Clipper. Choose one for every gesture. A key for a short or long clip shows its length, and its rim shows how much of that clip is ready.
 - **Clipper Control**: keys and dial take the accent color you chose in Clipper, or a color of your own.
-
-### Improved
 
 ### Fixed
 - **Volume & Launcher**: the recorder of newer versions of Clipper no longer shows up as an app, so a dial or key cannot mute or close it by accident.
