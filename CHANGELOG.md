@@ -11,6 +11,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 
 ### Fixed
+
+## 1.1.117 (2026-12-26)
+
+### Fixed
 - **Discord Control**: a call name with an emoji or special brackets no longer shows as a row of strange letters (Ã, Â, â) when it was saved garbled in the settings. The dial or key repairs the name by itself.
 
 ## 1.1.116 (2026-12-26)
