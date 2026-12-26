@@ -96,6 +96,17 @@
   .lookrow img:not([src]) { visibility: hidden; }
   /* The look is set in the Look window; the old rows stay hidden. */
   body.appLook .lookOpt { display: none !important; }
+  /* App Volume, Apps: the tiles on the dial, in order (drag), and the others below. */
+  .tiles { flex: 1; min-width: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #333; }
+  .tile { display: flex; align-items: center; gap: 7px; padding: 4px 7px; user-select: none; }
+  .tile + .tile { border-top: 1px solid #3d3d3d; }
+  .tile:hover { background: #3d3d3d; }
+  .tile.on { cursor: grab; } .tile.on.drag { background: #4a4a4a; cursor: grabbing; }
+  .tile .grip { flex: none; width: 8px; color: #7a7a7a; font-size: 11px; line-height: 1; } .tile:not(.on) .grip { visibility: hidden; }
+  .tile .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+  .tile input { margin: 0; flex: none; }
+  .tile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tile:not(.on) .nm { color: #9a9a9a; }
+  .tile button { padding: 0 6px; border: 0; background: none; color: #9a9a9a; } .tile button:hover { color: #fff; background: none; }
   /* Game Volume, My games: the list in the user's order, with up / down / remove per game. */
 </style>
 </head>
@@ -171,6 +182,19 @@
   <div class="row lookOpt"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: pictures that fill the screen get its rounded corners</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" data-group="size">
     <button value="panel">Panel</button><button value="full">Full</button></div></div>
   <div class="row lookOpt"><span class="lbl">Same look on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console Audio Dial and Discord Control (F1 takes only the size). What goes: the size and, where a dial has them, the style (Picture, Player, Classic), the color ring, the glow and the app indicator. Each dial can still be changed on its own afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there this dial's look: size, style, color ring, glow and app indicator">Apply</button></div>
+  </details>
+
+  <details class="section browserOnly hide" id="secApps" open><summary><span class="sumTitle">Apps<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Go through the apps</span></div><div><span>Click, tap</span><span>Open the app: its tab when it has one open, otherwise its page</span></div><div><span>Press and turn</span><span>Volume</span></div><div><span>Series</span><span>Your series on this dial, like Continue Watching. Click goes on where you left off, holding goes back to the apps</span></div><div><span>VPN first</span><span>As set in Continue Watching, such as United States for Paramount+</span></div></span></span></span></summary>
+  <div class="row"><label class="check"><input type="checkbox" id="showApps">Show while nothing plays</label><span class="info left" tabindex="0">i<span class="tip">Also after ten minutes of pause and while the browser is closed. To see the apps while something plays, choose Show apps for one of the gestures under Controls; Show series goes straight to your series.</span></span></div>
+  <div id="appsBox">
+  <div class="row"><div class="tiles" id="tiles"></div></div>
+  <div class="grp">Add a website</div>
+  <div class="grpbody">
+  <div class="row"><label for="siteName">Name</label><input type="text" id="siteName" placeholder="e.g. NPO Start" maxlength="40"></div>
+  <div class="row"><label for="siteUrl">Address</label><input type="text" id="siteUrl" placeholder="npo.nl/start"><button id="siteAdd">Add</button></div>
+  <p class="warn hide" id="siteWrong">This is not a web address.</p>
+  </div>
+  </div>
   </details>
 
   <details class="section gameOnly" id="secLibrary"><summary><span class="sumTitle" id="libSummary">Game library<span class="info" tabindex="0">i<span class="tip"><div><span>Found</span><span>Through Steam, Epic, Xbox and Lunar Client</span></div><div><span>Changes</span><span>Show on every dial and key of the game</span></div><div><span>Not a game</span><span>No longer detected as a game</span></div></span></span></span><span class="sumState" id="libCount">· all dials</span></summary>
@@ -265,9 +289,9 @@ const GAME_LOOK = [
 // The App indicator buttons show a sample app color (the dial uses the app's own).
 const APP_COLOR = '#FF4E45';
 const APP_LOOK = [
-  { title: 'Style', tip: "What the dial looks like. Playing: while the app plays something; Player has the picture, title and a timeline, Picture the picture across the whole screen. Not playing: Player has the logo, name and a volume bar, Picture the app's colors across the screen with its logo, Classic the old look with its Logo and Bar choices.", rows: [
+  { title: 'Style', tip: "What the dial looks like. Playing: while the app plays something; Player has the picture, title and a timeline, Picture the picture across the whole screen. Not playing: Player has the logo, name and a volume bar, Picture the app's colors across the screen with its logo, Classic the old look with its Logo and Bar choices, Apps your streaming apps to turn through and open (browsers only; choose them under Apps in the settings).", rows: [
     { key: 'mediaStyle', label: 'Playing', type: 'seg', options: [['player', 'Player'], ['background', 'Picture']] },
-    { key: 'idleStyle', label: 'Not playing', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture'], ['classic', 'Classic']] },
+    { key: 'idleStyle', label: 'Not playing', type: 'seg', options: [['player', 'Player'], ['picture', 'Picture'], ['classic', 'Classic'], ['apps', 'Apps']], disabled: () => window.isBrowser ? [] : ['apps'] },
     { key: 'display', label: 'Logo', type: 'seg', options: [['icon', 'Icon'], ['background', 'Background']], show: d => d.idleStyle === 'classic' },
     { key: 'theme', label: 'Bar', type: 'seg', options: [['standard', 'White'], ['game', 'App color']], show: d => d.idleStyle === 'classic' } ] },
   { title: 'Color', tip: "How you tell this dial apart at a glance. Color ring: a line on the edge in the color of what plays (Spotify green, Netflix red, …) or of the app; faint while the app is closed. App indicator: the play button, timeline and a small logo in that color while something plays.", rows: [
@@ -332,6 +356,7 @@ function apply(p) {
 
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
+  showTiles(p);
   for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';
   $('startFavorite').checked = !!p.startFavorite;
   $('favoriteFor').textContent = p.favoriteFor || (window.isAppDial ? 'No app chosen' : 'No game open');
@@ -456,6 +481,86 @@ $('extensionFold').querySelector('summary').addEventListener('click', () => { ex
 $('startFavorite').addEventListener('change', () => send({ startFavorite: $('startFavorite').checked }));
 $('step').addEventListener('change', () => send({ step: $('step').value }));
 $('seekStep').addEventListener('change', () => send({ seekStep: $('seekStep').value }));
+
+// ---------- Apps: the tiles of the app row ----------
+let tileList = [], tileAll = [], tileDrag = null, idleNow = '', idleBefore = '';
+function showTiles(p) {
+  window.isBrowser = !!(window.isAppDial && p.browser);
+  $('secApps').classList.toggle('hide', !window.isBrowser);
+  // "Show apps" and "Show series" are only gestures of a browser's dial.
+  document.querySelectorAll('.gesture').forEach(s => {
+    for (const [value, text] of [['apps', 'Show apps'], ['series', 'Show series']]) {
+      const have = s.querySelector(`option[value="${value}"]`);
+      if (window.isBrowser && !have) s.insertAdjacentHTML('beforeend', `<option value="${value}">${text}</option>`);
+      else if (!window.isBrowser && have) have.remove();
+    }
+  });
+  if (!window.isBrowser) return;
+  idleNow = p.idleStyle; idleBefore = p.idleBefore || '';
+  $('showApps').checked = p.idleStyle === 'apps';
+  tileAll = p.tiles.all;
+  if (tileDrag) return;
+  tileList = p.tiles.chosen.split('|');
+  drawTiles();
+}
+function tileInfo(id) {
+  if (!id.startsWith('web:')) return tileAll.find(t => t.id === id) || { id, name: id };
+  const [, name, url] = id.split(':').map(decodeURIComponent);
+  return { id, name: name || url, url };
+}
+function drawTiles() {
+  const rest = tileAll.filter(t => !tileList.includes(t.id));
+  const row = (t, on) => `<div class="tile${on ? ' on' : ''}" data-id="${esc(t.id)}"${t.url ? ` title="${esc(t.url)}"` : ''}><span class="grip">⠿</span><input type="checkbox"${on ? ' checked' : ''}${on && tileList.length === 1 ? ' disabled' : ''} aria-label="${esc(t.name)}"><span class="dot" style="background:${/^#[0-9A-Fa-f]{6}$/.test(t.color || '') ? t.color : '#6a6a6a'}"></span><span class="nm">${esc(t.name)}</span>${t.url && tileList.length > 1 ? '<button title="Remove">✕</button>' : ''}</div>`;
+  $('tiles').innerHTML = tileList.map(id => row(tileInfo(id), true)).join('') + rest.map(t => row(t, false)).join('');
+}
+function saveTiles() { drawTiles(); send({ appTiles: tileList.join('|') }); }
+$('showApps').addEventListener('change', () => send($('showApps').checked ? { idleStyle: 'apps', idleBefore: idleNow } : { idleStyle: idleBefore }));
+$('tiles').addEventListener('change', e => {
+  const id = e.target.closest('.tile').dataset.id;
+  tileList = e.target.checked ? [...tileList, id] : tileList.filter(x => x !== id);
+  saveTiles();
+});
+$('tiles').addEventListener('click', e => {
+  if (!e.target.closest('button')) return;
+  tileList = tileList.filter(x => x !== e.target.closest('.tile').dataset.id);
+  saveTiles();
+});
+// Drag to put them in order. By pointer, as Stream Deck's panel does not always pass on real drag and drop.
+$('tiles').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile.on');
+  if (!t || e.button || e.target.closest('input, button')) return;
+  tileDrag = t; t.classList.add('drag'); $('tiles').setPointerCapture(e.pointerId); e.preventDefault();
+});
+$('tiles').addEventListener('pointermove', e => {
+  if (!tileDrag) return;
+  const others = [...$('tiles').querySelectorAll('.tile.on')].filter(x => x !== tileDrag);
+  const before = others.find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  if (before) before.before(tileDrag); else if (others.length) others[others.length - 1].after(tileDrag);
+});
+for (const ev of ['pointerup', 'pointercancel']) $('tiles').addEventListener(ev, () => {
+  if (!tileDrag) return;
+  tileDrag = null;
+  const now = [...$('tiles').querySelectorAll('.tile.on')].map(x => x.dataset.id);
+  const moved = now.join('|') !== tileList.join('|');
+  tileList = now;
+  if (moved) saveTiles(); else drawTiles();
+});
+function addSite() {
+  const text = $('siteUrl').value.trim();
+  if (!text) return;
+  let url = null;
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text); } catch {}
+  const fine = url && /^https?:$/.test(url.protocol) && url.hostname.includes('.');
+  $('siteWrong').classList.toggle('hide', !!fine);
+  if (!fine) return;
+  // A colon parts the name and the address, a | the tiles: encodeURIComponent takes care of both.
+  const id = `web:${encodeURIComponent($('siteName').value.trim() || url.hostname.replace(/^www\./, ''))}:${encodeURIComponent(url.href)}`;
+  if (!tileList.includes(id)) tileList = [...tileList, id];
+  $('siteName').value = $('siteUrl').value = '';
+  saveTiles();
+}
+$('siteAdd').addEventListener('click', addSite);
+$('siteUrl').addEventListener('keydown', e => { if (e.key === 'Enter') addSite(); });
 
 // ---------- app picker ----------
 let appOptions = [], appValue = '';

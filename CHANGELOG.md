@@ -7,6 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.116 (2026-12-26)
+
+### New
 - **Setup**: one key for several setups. Choose **Show the next setup** for a gesture, such as Double-click: the key goes to your next setup without opening anything, and a press opens the one it shows.
 - **Setup**: not only for your whole desk. **Choose apps** makes a key for one app or a few. For each window you can choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
 - **Setup**: add a page to a Chrome window by typing it, such as `netflix.com`. The front page of a site counts as open on every page of it, so what you are watching stays and nothing opens twice.
@@ -17,6 +25,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 - **Setup**: a calmer key in the style of the other keys: one white icon on a glow in your own color. Choose from 22 icons or the logo of the app, and if you like the name or small monitors below it.
 - **Setup**: clearer settings. Your apps come first, each with its logo and where it goes; click one to change its place. Everything else is one line that says how it is set, and opens when you need it.
+- **Setup**: windows go to their place in one move, all at the same time. A window that has to be full screen no longer shows small first, and an app or Chrome window that is just opened moves as soon as it shows.
+- **Setup**: knows how small and how large each app lets its window be. An app that needs more than its part of the monitor gets it, and the windows beside it make room; one that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is, and the settings say so when you choose that monitor.
 - **PC Stats**: **Sources** in the settings now helps you get the CPU temperature and FPS going. A box per program shows in green, orange or red what works, what is missing and what an update brings, with your version and the one to take (MSI Afterburner 4.6.6 Final, not the beta; it brings RivaTuner along), and has buttons that open the maker's download page or start the program.
 
 ### Fixed
@@ -24,8 +34,32 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Setup**: what the last press had to say stays in the settings, with the time. It used to disappear when you opened them.
 - **Setup**: Chrome windows that were saved without their tabs are put in place again, also when their title has changed, and the settings tell you to save the setup again.
 - **Setup**: a window that is slow to move gets more time and tries before the key gives a warning.
-- **Setup**: windows go to their place in one move, all at the same time. A window that has to be full screen no longer shows small first, and an app or Chrome window that is just opened moves as soon as it shows.
-- **Setup**: knows how small and how large each app lets its window be. An app that needs more than its part of the monitor gets it, and the windows beside it make room; one that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is, and the settings say so when you choose that monitor.
+
+## 1.1.115 (2026-12-26)
+
+### Improved
+- **Better Spotify Dial**: the lyrics light up word by word: grey first, and white as they are sung. Many songs have the exact moment of every word, some through another version of the same song; for the others it follows the pace of the line. A word that is held fills more slowly. Turn it off with **Words** in the settings of the Lyrics dial.
+
+## 1.1.114 (2026-12-25)
+
+### New
+- **Volume & Launcher**: App Volume on a browser can show your streaming apps while nothing plays: YouTube, Paramount+, HBO Max, Disney+, Twitch and more next to each other. Turn to choose, click or tap to open; it goes to the tab when one is open, and turns the VPN on first where you set that. The tile **Series** shows your series on the same dial. Turn it on under **Apps**, where you choose the tiles, drag them into your order and add websites of your own. The new gestures **Show apps** and **Show series** bring up the apps, or your series at once, while something plays.
+
+### Improved
+- **Volume & Launcher**: turning through your apps or series (also on Continue Watching) moves smoothly: the frame glides to the next one, the row moves along and the color ring fades to the new color.
+- **Hold Dial Stack**: App Volume in a stack has the new **Apps** settings too.
+
+## 1.1.113 (2026-12-25)
+
+### New
+- **Better Spotify Dial**: lyrics, line by line in time with the music. Choose **Show / hide lyrics** for any click or tap on the dial, or use the new **Lyrics** dial: turn to scroll, click to go to that line. The background takes the color of the cover, lines glide up to the next one, and three dots count down while nobody sings. Lyrics dials next to each other become one wide display. Choose the text size, the background (color, blurred cover or none) and whether lines move. No login needed; the words come from lrclib.net.
+- **Better Spotify Dial**: the queue. Choose **Show queue** for any click or tap, or use the new **Queue** dial or key; press a song to play from there. Needs the Spotify login.
+- **Better Spotify Dial**: keys for everything: Now Playing (cover, title and timeline, with your own clicks), Playback (also seek), Add to Liked Songs, Add to Playlist, Play Playlist, Saved Search, Shuffle, Repeat, Volume, Sleep Timer, Play on Device and Show / Hide Spotify. Play Playlist, Saved Search and Play on Device also work as a dial.
+- **Better Spotify Dial**: more to choose for the clicks and taps of the dial: seek, songs of a playlist, devices, Add to playlist and a sleep timer. Add to playlist asks you to log out and in once, for the new permission.
+- **Hold Dial Stack**: the new Spotify dials (Lyrics, Queue, Play Playlist, Saved Search, Play on Device) can go in a stack.
+
+### Fixed
+- **Better Spotify Dial**: a playlist also starts when Spotify has been paused for a long time, without opening its window first.
 
 ## 1.1.112 (2026-12-25)
 

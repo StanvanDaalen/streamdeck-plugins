@@ -71,6 +71,53 @@ public static class BrowserTabs
         return pages;
     }
 
+    /// <summary>
+    /// Brings a tab of this service or website to the front: a page in front of its window by its address, any other tab by
+    /// a title that signs with the service's name ("... - Twitch"). False when there is none.
+    /// </summary>
+    public static bool Show(string process, string host, IReadOnlyList<string> names)
+    {
+        var task = Task.Run(() =>
+        {
+            foreach (var p in ActivePages(process))
+                if (HostOf(p.Url) is { } at && (at == host || at.EndsWith("." + host, StringComparison.Ordinal))) return (Window: p.Window, Tab: (Tab?)null);
+            _uia ??= new CUIAutomation();
+            var isTab = _uia.CreateAndCondition(_uia.CreatePropertyCondition(ControlTypeProperty, TabItemControl), _uia.CreatePropertyCondition(ClassNameProperty, "Tab"));
+            foreach (var hwnd in names.Count == 0 ? [] : WindowControl.AppWindows(process))
+                try
+                {
+                    var tabs = _uia.ElementFromHandle(hwnd).FindAll(TreeScope.TreeScope_Descendants, isTab);
+                    for (int i = 0; i < tabs.Length; i++)
+                        if (tabs.GetElement(i) is var el && el.CurrentName is { } name && Signs(name, names)
+                            && el.GetCurrentPattern(SelectionItemPattern) is IUIAutomationSelectionItemPattern pattern)
+                            return (Window: hwnd, Tab: new Tab(hwnd, name, false, pattern));
+                }
+                catch { }
+            return (Window: IntPtr.Zero, Tab: null);
+        });
+        try
+        {
+            if (!task.Wait(TimeSpan.FromSeconds(2)) || task.Result.Window == IntPtr.Zero) return false;
+            var (window, tab) = task.Result;
+            WindowControl.Activate(window);
+            tab?.Select();
+            return true;
+        }
+        catch (Exception e) { SettingsStore.Log("show tab: " + e.Message); return false; }
+    }
+
+    internal static string? HostOf(string url) =>
+        Uri.TryCreate(url.Contains("://") ? url : "https://" + url, UriKind.Absolute, out var u) && u.Host.Length > 0
+            ? u.Host.ToLowerInvariant() is var h && h.StartsWith("www.", StringComparison.Ordinal) ? h[4..] : h : null;
+
+    /// <summary>The title is the service's name, or starts or ends with it. Chrome adds memory use and the like behind a tab's name.</summary>
+    internal static bool Signs(string title, IReadOnlyList<string> names)
+    {
+        title = StreamingServices.WithoutCount(System.Text.RegularExpressions.Regex.Replace(title, @"\s+[-–—]\s+(?:Memory usage|Geheugengebruik|Audio|Pinned|Vastgezet|Part of|Onderdeel van).*$", ""));
+        return names.Any(n => title.Equals(n, StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(title, $@"(?:[|\-–—:·•]\s*{System.Text.RegularExpressions.Regex.Escape(n)}\s*$)|^{System.Text.RegularExpressions.Regex.Escape(n)}\s*[|\-–—:·•]", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    }
+
     private static Tab? Search(string process, MediaInfo media)
     {
         var title = media.WindowText;

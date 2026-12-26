@@ -98,6 +98,7 @@ public static class ServiceLogos
 
             var source = Sources[id];
             var bytes = await Http.GetByteArrayAsync(source.Url);
+            SaveTile(id, bytes, source);
             using var input = new Bitmap(new MemoryStream(bytes));
             using var badge = Make(input, source);
             using var ms = new MemoryStream();
@@ -111,6 +112,78 @@ public static class ServiceLogos
             SettingsStore.Log($"logo {id}: {e.Message}");
             return File.Exists(file) ? DataUrl(await File.ReadAllBytesAsync(file)) : null; // an old one beats none
         }
+    }
+
+    // ---------- larger, for the tiles of the app row (PluginApps.cs) ----------
+
+    private const int TileSize = 108;
+    private static readonly ConcurrentDictionary<string, Task<Bitmap?>> Tiles = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string TileFile(string id) => Path.Combine(Dir, id + "-tile.png");
+
+    /// <summary>The logo as a white shape without a circle, once it is ready; null until then, or when there is none.</summary>
+    public static Bitmap? Tile(string id, bool online)
+    {
+        if (!Sources.ContainsKey(id)) return null;
+        var task = Tiles.GetOrAdd(id + online, _ => Task.Run(async () =>
+        {
+            try
+            {
+                if (!File.Exists(TileFile(id)) || DateTime.UtcNow - File.GetLastWriteTimeUtc(TileFile(id)) > MaxAge)
+                    if (online) SaveTile(id, await Http.GetByteArrayAsync(Sources[id].Url), Sources[id]);
+            }
+            catch (Exception e) { SettingsStore.Log($"tile {id}: {e.Message}"); }
+            return Read(TileFile(id));
+        }));
+        return task.IsCompletedSuccessfully ? task.Result : null;
+    }
+
+    /// <summary>The icon of a website of your own, in its own colors; null until it is there. Only the site's name is asked for.</summary>
+    public static Bitmap? Site(string host, bool online)
+    {
+        var file = Path.Combine(Dir, "site-" + string.Concat(host.Select(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' ? ch : '_')) + ".png");
+        var task = Tiles.GetOrAdd("site:" + host + online, _ => Task.Run(async () =>
+        {
+            try
+            {
+                if (online && (!File.Exists(file) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > MaxAge))
+                {
+                    var bytes = await Http.GetByteArrayAsync(Favicon(Uri.EscapeDataString(host)));
+                    using (new Bitmap(new MemoryStream(bytes))) { } // only a real picture is kept
+                    Directory.CreateDirectory(Dir);
+                    await File.WriteAllBytesAsync(file, bytes);
+                }
+            }
+            catch (Exception e) { SettingsStore.Log($"site icon {host}: {e.Message}"); }
+            return Read(file);
+        }));
+        return task.IsCompletedSuccessfully ? task.Result : null;
+    }
+
+    private static Bitmap? Read(string file)
+    {
+        if (!File.Exists(file)) return null;
+        try { using var b = new Bitmap(new MemoryStream(File.ReadAllBytes(file))); return new Bitmap(b); }
+        catch (Exception e) { SettingsStore.Log("tile: " + e.Message); return null; }
+    }
+
+    private static void SaveTile(string id, byte[] bytes, Source source)
+    {
+        try
+        {
+            using var input = new Bitmap(new MemoryStream(bytes));
+            using var shape = Shape(input, source);
+            var box = Bounds(shape);
+            float scale = Math.Min(TileSize * 0.74f / box.Width, TileSize * 0.6f / box.Height), w = box.Width * scale, h = box.Height * scale;
+            using var tile = new Bitmap(TileSize, TileSize, PixelFormat.Format32bppArgb);
+            using (var g = ArtworkService.HighQuality(tile))
+                g.DrawImage(shape, new RectangleF((TileSize - w) / 2, (TileSize - h) / 2, w, h), box, GraphicsUnit.Pixel);
+            Directory.CreateDirectory(Dir);
+            using var ms = new MemoryStream();
+            tile.Save(ms, ImageFormat.Png);
+            File.WriteAllBytes(TileFile(id), ms.ToArray());
+        }
+        catch (Exception e) { SettingsStore.Log($"tile {id}: {e.Message}"); }
     }
 
     private static string DataUrl(byte[] png) => "data:image/png;base64," + Convert.ToBase64String(png);

@@ -33,7 +33,7 @@ internal sealed partial class Plugin
             if (LookFields.Contains(key) && value is JsonValue) settings[key] = value.DeepClone();
         // A size tried here wins over "All dials" for the preview.
         if (draft["size"] != null) settings[DialSize.AtKey] = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000).ToString();
-        var t = new Ctx { Id = c.Id + "#look", Settings = settings, Column = c.Column };
+        var t = new Ctx { Id = c.Id + "#look", Action = c.Action, Settings = settings, Column = c.Column };
 
         // The views are drawn under the gate (the icon cache is shared with the timer), the pictures painted after.
         var drawn = new List<(string Title, string Layout, Dictionary<string, JsonObject> Items)>();

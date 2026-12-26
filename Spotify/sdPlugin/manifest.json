@@ -1,9 +1,9 @@
-﻿{
+{
   "UUID": "com.stan.spotify",
   "Name": "Better Spotify Dial",
   "Author": "Stan",
-  "Description": "Spotify on a Stream Deck + dial, like the official plugin, with your own actions for click, double-click, triple-click and hold.",
-  "Version": "1.6.0.0",
+  "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
+  "Version": "2.1.0.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify Dial",
@@ -48,6 +48,299 @@
           "LongTouch": "Add to Liked Songs"
         }
       }
+    },
+    {
+      "UUID": "com.stan.spotify.lyrics",
+      "Name": "Lyrics",
+      "Tooltip": "The lyrics of the song, line by line in time with the music. Dials next to each other become one wide display.",
+      "Icon": "imgs/glyphs/lyrics",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/lyrics",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/lyrics.json",
+        "Icon": "imgs/glyphs/lyrics",
+        "TriggerDescription": {
+          "Rotate": "Scroll the lyrics",
+          "Push": "Play / pause, or go to the line",
+          "Touch": "Play / pause",
+          "LongTouch": "Add to Liked Songs"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.spotify.queue",
+      "Name": "Queue",
+      "Tooltip": "What comes next. Dial: turn through the queue, press to play from there. Key: the next song with its cover, press to play it.",
+      "Icon": "imgs/glyphs/queue",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/queue",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/browse.json",
+        "Icon": "imgs/glyphs/queue",
+        "TriggerDescription": {
+          "Rotate": "Scroll the queue",
+          "Push": "Play from here",
+          "Touch": "Play from here",
+          "LongTouch": "Back to the start"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.spotify.nowplaying",
+      "Name": "Now Playing",
+      "Tooltip": "The cover, title and timeline of the song on a key. Choose what click, double-click, triple-click and hold do.",
+      "Icon": "imgs/glyphs/nowPlaying",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/nowPlaying",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.playback",
+      "Name": "Playback",
+      "Tooltip": "Play / pause, next, previous, or seek forward and back.",
+      "Icon": "imgs/glyphs/play",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/play",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.like",
+      "Name": "Add to Liked Songs",
+      "Tooltip": "Adds the song to your Liked Songs, or removes it. Green while it is in there.",
+      "Icon": "imgs/glyphs/like",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/like",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.addto",
+      "Name": "Add to Playlist",
+      "Tooltip": "Adds the song to one of your playlists, or removes it. Green while it is in there.",
+      "Icon": "imgs/glyphs/addTo",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/addTo",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.collection",
+      "Name": "Play Playlist",
+      "Tooltip": "Plays a playlist, album, artist, podcast or your Liked Songs. Dial: turn through its songs and press to play one.",
+      "Icon": "imgs/glyphs/playlist",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/playlist",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/browse.json",
+        "Icon": "imgs/glyphs/playlist",
+        "TriggerDescription": {
+          "Rotate": "Scroll the songs",
+          "Push": "Play",
+          "Touch": "Play",
+          "LongTouch": "Back to the start"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.spotify.search",
+      "Name": "Saved Search",
+      "Tooltip": "The results of a search. Key: plays the first one. Dial: turn through them and press to play.",
+      "Icon": "imgs/glyphs/search",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/search",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/browse.json",
+        "Icon": "imgs/glyphs/search",
+        "TriggerDescription": {
+          "Rotate": "Scroll the results",
+          "Push": "Play",
+          "Touch": "Play",
+          "LongTouch": "Back to the start"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.spotify.shuffle",
+      "Name": "Shuffle",
+      "Tooltip": "Turns shuffle on or off. Green while it is on.",
+      "Icon": "imgs/glyphs/shuffle",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/shuffle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.repeat",
+      "Name": "Repeat",
+      "Tooltip": "Repeat: off, playlist or song.",
+      "Icon": "imgs/glyphs/repeat",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/repeat",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.volume",
+      "Name": "Volume",
+      "Tooltip": "Spotify louder, softer or muted. Hold to keep going.",
+      "Icon": "imgs/glyphs/volumeUp",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/volumeUp",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.sleep",
+      "Name": "Sleep Timer",
+      "Tooltip": "Pauses Spotify after a set time and counts down on the key. Hold to stop the timer.",
+      "Icon": "imgs/glyphs/sleep",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/sleep",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.device",
+      "Name": "Play on Device",
+      "Tooltip": "Moves the music to another device, such as a speaker or your phone. Dial: turn to choose, press to move.",
+      "Icon": "imgs/glyphs/device",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/device",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/browse.json",
+        "Icon": "imgs/glyphs/device",
+        "TriggerDescription": {
+          "Rotate": "Choose a device",
+          "Push": "Play there",
+          "Touch": "Play there",
+          "LongTouch": "Back to the start"
+        }
+      }
+    },
+    {
+      "UUID": "com.stan.spotify.window",
+      "Name": "Show / Hide Spotify",
+      "Tooltip": "Brings the Spotify window to the front, or minimizes it.",
+      "Icon": "imgs/glyphs/window",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/window",
+          "ShowTitle": false
+        }
+      ]
     }
   ]
 }
