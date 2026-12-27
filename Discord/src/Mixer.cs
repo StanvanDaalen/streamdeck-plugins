@@ -9,6 +9,7 @@ internal static class Mixer
 
     private static void Each(Action<SimpleAudioVolume> action)
     {
+        if (Store.Testing) return;
         using var enumerator = new MMDeviceEnumerator();
         foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
         {

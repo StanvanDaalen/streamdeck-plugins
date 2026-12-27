@@ -19,6 +19,7 @@ internal static partial class Program
 
     private static bool DiscordRunning()
     {
+        if (Store.Testing) return true;
         bool any = false;
         foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(name)) { any = true; p.Dispose(); }
@@ -45,6 +46,7 @@ internal static partial class Program
     /// <summary>Starts Discord, or shows its window from the tray; then puts it where this dial or key says (Window).</summary>
     private static void OpenDiscord(Ctx c)
     {
+        if (Store.Testing) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("discord://") { UseShellExecute = true }); }
         catch (Exception e) { Store.Log("open discord: " + e.Message); return; }
         GameVolume.WindowPlacement.AfterLaunch(DiscordWindow, GameVolume.WindowPlacement.From(c.Settings), seconds: 60);

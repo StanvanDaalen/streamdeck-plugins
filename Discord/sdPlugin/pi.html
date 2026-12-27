@@ -38,6 +38,11 @@
   details.fold > summary .info { vertical-align: 0; }
   details.fold > summary + .help, details.fold > summary + .row, details.fold > summary + div { margin-top: 8px; }
   .hide { display: none !important; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
+  /* Until the plugin answers there is nothing to show: no settings are known yet. */
+  body.waiting > *:not(#waiting) { display: none !important; }
+  body:not(.waiting) > #waiting { display: none; }
+  #waiting { margin: 4px 0; color: #9a9a9a; line-height: 1.5; }
   /* Help sits behind a small (i): hover shows it, moving away hides it. */
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 6px; border: 1px solid #7a7a7a; border-radius: 50%;
           color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: 1px; }
@@ -90,11 +95,7 @@
   #names .row > label:first-child { flex: 0 1 auto; max-width: 62%; min-width: 96px; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #names .row input { flex: 1 1 90px; min-width: 70px; }
   #names .row.away label { opacity: .55; }
-  /* Reset: red, at the bottom of its section (as in the other plugins). */
-  button.reset { color: #ff7a6e; border-color: #8c2f2a; background: #2b1e1d; }
-  button.reset:hover { color: #ff9b91; background: #3a2421; }
-  button.reset.on { background: #8c2f2a; border-color: #b0443d; color: #fff; }
-  .resetrow { justify-content: flex-end; margin-top: 10px; }
+  button.reset.on { background: #e6e6e6; color: #1e1e1e; }
   .grow { flex: 1; }
   /* Chosen calls: a short preview, one line each, the server dim behind the call. */
   .callsPrev { margin: 6px 0 4px; }
@@ -111,7 +112,8 @@
   .legend div span:last-child { color: #9a9a9a; }
 </style>
 </head>
-<body>
+<body class="waiting">
+  <p id="waiting"></p>
   <!-- Every section folds; which ones are open is remembered. -->
   <details class="fold only dial" id="secGeneral" data-open="1">
     <summary>Calls <span class="info" tabindex="0">i<span class="tip" id="helpDial"></span></span></summary>
@@ -125,8 +127,29 @@
   <details class="fold" id="secControls" data-open="1">
     <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"></span></span></summary>
     <div class="only dial">
-      <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="controls">
+      <div class="row" id="controlsRow"><span class="lbl">Controls</span><div class="seg" data-group="controls">
         <button value="recommended">Recommended</button><button value="custom">Custom</button></div></div>
+      <div id="everyoneBox">
+        <div class="grp">In a call</div>
+        <div class="legend">
+          <div><span>Turn</span><span>Everyone louder or quieter</span></div>
+          <div><span>Click or tap</span><span>All dials become the people in your call</span></div>
+          <div><span>Hold</span><span>Mute yourself. Long touch: leave the call</span></div>
+          <div><span>Press and turn</span><span>Your mic volume</span></div>
+        </div>
+        <div class="grp">People on the dials</div>
+        <div class="legend">
+          <div><span>Turn</span><span>How loud you hear that person (you: your mic)</span></div>
+          <div><span>Click or tap</span><span>Mute them for you (you: mute yourself)</span></div>
+          <div><span>Press and turn</span><span>More people, when there are more than dials</span></div>
+          <div><span>Everyone</span><span>Always on the far left. Click or tap to close; closes by itself after 12 seconds</span></div>
+        </div>
+        <div class="grp">Not in a call</div>
+        <div class="legend">
+          <div><span>Turn</span><span>Choose a call</span></div>
+          <div><span>Click or tap</span><span>Join it</span></div>
+        </div>
+      </div>
       <div id="recoBox">
         <div class="grp">In a call</div>
         <div class="legend">
@@ -179,18 +202,20 @@
       <div class="row"><label>Server</label><select id="textGuildId"></select></div>
       <div class="row"><label>Channel</label><select id="textChannelId"></select></div>
     </div>
-    <div class="row resetrow"><button class="reset" data-reset="controls">Reset controls</button></div>
   </details>
 
   <div class="only dial" id="secLook">
     <h4>Look <span class="info" tabindex="0">i<span class="tip" id="helpLook"></span></span></h4>
-    <div class="row"><button id="editLook">Open look editor</button><span class="grow"></span><button class="reset" data-reset="look">Reset look</button></div>
+    <div class="row"><span class="lbl">Shows</span><div class="seg" id="about">
+      <button value="">One by one</button><button value="everyone">Everyone</button></div></div>
+    <div class="row"><button id="editLook">Open look editor</button></div>
   </div>
 
   <details class="fold only key" id="secKeyLook">
-    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Bright</span><span>What the click does is on</span></div><div><span>Dim</span><span>It is off</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
-    <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
-      <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Outlined</span><span>Dark with a rim. Muted is red, sharing and camera are green, and a call shows its server's picture, grey while you are not in it</span></div><div><span>Own color</span><span>Your own background. A ring while it is on</span></div><div><span>Dim</span><span>It is off</span></div></span></span></summary>
+    <div class="row"><span class="lbl">Key</span><select id="keyStyle">
+      <option value="rim">Outlined</option><option value="icon">Only the icon</option><option value="name">Icon and name</option><option value="full">Icon, name and state</option><option value="color">Own background color</option></select></div>
+    <div class="row" id="keyColorRow"><label for="keyColor">Background</label><input type="color" id="keyColor"></div>
   </details>
 
   <div id="winMount"></div>
@@ -232,7 +257,10 @@
     </div>
   </details>
 
-  <div class="row resetrow" id="resetAllRow"><button class="reset" data-reset="all" id="resetAll">Reset whole dial</button></div>
+  <details class="fold" id="resetFold">
+    <summary>Reset</summary>
+    <div class="row"><button class="reset" data-reset="controls">Controls</button><button class="reset" data-reset="look">Look</button><button class="reset" data-reset="all" id="resetAll">Whole dial</button></div>
+  </details>
 
 <script src="windowpick.js"></script>
 <script>
@@ -244,9 +272,9 @@ const send = payload => ws && ws.readyState === 1 &&
 
 // What a gesture can do, grouped.
 const ACTIONS = [
-  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['ptt', 'Push to talk / voice activity']]],
+  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity']]],
   ['Call', [['join', 'Join / leave a call'], ['switch', 'Switch call'], ['leave', 'Leave the call']]],
-  ['People', [['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
+  ['People', [['people', 'Show the people on the dials'], ['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
   ['Other', [['text', 'Open a text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']]]];
 const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
@@ -257,7 +285,16 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   try { const a = JSON.parse(actionInfo); actionId = a.action; controller = a.controller || ''; } catch {}
   layout(controller === 'Encoder' || actionId.endsWith('.dial'));
   ws = new WebSocket('ws://127.0.0.1:' + port);
-  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    send({});
+    // The plugin may still be starting, or not run at all: say so, and keep asking.
+    const ask = setInterval(() => {
+      if (!document.body.classList.contains('waiting')) { clearInterval(ask); return; }
+      $('waiting').textContent = 'Discord Control is not answering yet. Your settings are safe; they show here as soon as it runs.';
+      send({});
+    }, 2000);
+  };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
@@ -273,6 +310,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
       if (window.bgWindow && !window.bgWindow.closed && window.bgWindow.refresh) window.bgWindow.refresh();
       return;
     }
+    document.body.classList.remove('waiting');
     apply(p);
   };
 }
@@ -288,7 +326,7 @@ function layout(dial) {
     }).join('');
   });
   $('pressBody').classList.toggle('grpbody', dial);
-  $('resetAll').textContent = dial ? 'Reset whole dial' : 'Reset whole key';
+  $('resetAll').textContent = dial ? 'Whole dial' : 'Whole key';
   window.isDial = dial;
   topLine();
 }
@@ -343,10 +381,17 @@ function apply(p) {
   // The dial is about everyone in your call; Recommended controls hide the gestures and show what they do.
   const everyone = !!window.isDial;
   const reco = window.isDial && p.controls !== 'custom';
-  $('recoBox').classList.toggle('hide', !reco);
+  $('recoBox').classList.toggle('hide', p.controls !== 'recommended');
+  $('everyoneBox').classList.toggle('hide', p.controls !== 'everyone');
+  $('controlsRow').classList.toggle('hide', p.controls === 'everyone');
+  $('about').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'everyone') === (p.controls === 'everyone')));
   for (const id of ['pressRow', 'pressGrp', 'touchGrp']) $(id).classList.toggle('hide', reco);
+  if (!window.isDial) $('touchGrp').classList.add('hide'); // a key has no screen
   $('pressBody').classList.toggle('hide', reco);
   $('pressTurn').value = p.pressTurn;
+  $('keyStyle').value = p.keyStyle || 'rim';
+  if (document.activeElement !== $('keyColor')) $('keyColor').value = p.keyColor || '#5865F2';
+  $('keyColorRow').classList.toggle('hide', p.keyStyle !== 'color');
   $('step').value = p.step;
   $('viaRow').classList.toggle('hide', !reco && $('pressTurn').value !== 'output');
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
@@ -361,7 +406,7 @@ function apply(p) {
         ['Switch call', 'Two calls: go to the other one. More: a list on the screen, turn and click to choose (or Leave call), hold to close'],
         ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);
   $('helpLook').innerHTML = everyone
-    ? rows([['Look editor', 'All look options in a window, with a preview of the dial; Apply puts them on the dial'],
+    ? rows([['One by one', 'Choose a person on the dial and turn for their volume'], ['Everyone', 'The dial is about everyone; press it and all dials become the people in your call'], ['Look editor', 'All look options in a window, with a preview of the dial; Apply puts them on the dial'],
         ['Ring', 'Around who is talking, in the speaking color'], ['Red mark', 'Muted or deafened (speaker: muted by you)'],
         ['Dark picture', 'Someone you muted for yourself'], ['Dashed seat', 'Your place: you are not in that call yet, tap to join']])
     : rows([['Name', 'Lights up in the speaking color while they talk']]);
@@ -445,6 +490,12 @@ document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('b
   send(s.dataset.group === 'mode' ? { discordMode: b.value } : s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
   if (['controls', 'size'].includes(s.dataset.group)) { last[s.dataset.group] = b.value; apply(last); }
 })));
+// Back to one by one: the gestures you had before.
+$('about').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ controls: b.value })));
+$('keyStyle').addEventListener('change', () => { last.keyStyle = $('keyStyle').value; send({ keyStyle: last.keyStyle }); apply(last); });
+// While you drag through the colors the key follows, at most ten times a second.
+let colorTimer = 0;
+$('keyColor').addEventListener('input', () => { colorTimer = colorTimer || setTimeout(() => { colorTimer = 0; send({ keyColor: $('keyColor').value }); }, 100); });
 $('keyPerson').addEventListener('change', () => {
   const v = $('keyPerson').value;
   send(v ? { turn: 'person', personId: v, personName: $('keyPerson').selectedOptions[0].textContent } : { turn: 'call' });
@@ -482,12 +533,12 @@ window.lookApi = {
   },
   openBackground,
 };
-// Reset asks once: the first click turns the button red, a second click within a few seconds resets.
+// Reset asks once: the first click lights the button up, a second click within a few seconds resets.
 document.querySelectorAll('button.reset').forEach(b => b.addEventListener('click', () => {
   if (!b.classList.contains('on')) {
     b.dataset.text = b.textContent;
     b.classList.add('on');
-    b.textContent = 'Click again to reset';
+    b.textContent = 'Click again';
     clearTimeout(b.timer);
     b.timer = setTimeout(() => { b.classList.remove('on'); b.textContent = b.dataset.text; }, 3000);
     return;

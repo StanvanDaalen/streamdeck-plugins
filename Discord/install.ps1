@@ -17,6 +17,8 @@ if (Test-Path $target) { Remove-Item $target -Recurse -Force }
 New-Item -ItemType Directory -Force "$target\bin" | Out-Null
 Copy-Item "$root\sdPlugin\*" $target -Recurse -Force
 Copy-Item "$root\out\*" "$target\bin" -Recurse -Force
+# Discord's own logo from the Discord on this PC, in the installed copy only (the repo and the releases have a chat icon).
+Start-Process "$root\out\DiscordControl.exe" -ArgumentList '--brand', "`"$target\images`"" -Wait
 
 # Started through Explorer so Stream Deck never inherits the environment of whatever ran this script
 # (a Store app such as Claude would otherwise redirect %APPDATA% for it).
