@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.122 (2026-12-27)
+
+### New
+- **Scarlett Switch**: the key can show your own logos, such as the maker of your speakers and headphones. It shows the logo of the one in use in a red glow, and slides to the other one when you switch. Pick them under **Logo** in the settings of the key; an icon of your own still comes first.
+
 ## 1.1.121 (2026-12-26)
 
 ### New

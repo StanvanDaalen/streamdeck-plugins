@@ -48,6 +48,14 @@ internal static class Program
             return 0;
         }
 
+        if (Arg("--key-test") is { } keyFile)
+        {
+            // Diagnostic: the key with logos (--logo headphones, --logo2 speakers) at --side 0 (headphones) to 1 (speakers).
+            var url = Plugin.KeyTest(Arg("--logo"), Arg("--logo2"), float.Parse(Arg("--side") ?? "0", System.Globalization.CultureInfo.InvariantCulture), !args.Contains("--offline"));
+            File.WriteAllBytes(keyFile, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
         try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
@@ -95,6 +103,10 @@ internal sealed class Ctx
     public float Up, UpTarget;
     public DateTime UpUntil = DateTime.MinValue;
     public int UpSeq;
+
+    // A key with logos: which one it shows (0 headphones, 1 speakers, in between while sliding); null when it shows none.
+    public float? Side;
+    public int SideSeq;
 }
 
 /// <summary>
@@ -481,18 +493,65 @@ internal sealed partial class Plugin
         bool hp = Hp(c);
         int state = c.Action == SpeakersAction ? (hp ? 0 : 1) : (hp ? 1 : 0);
         var custom = c.Action == SwitchAction ? IconFile(c, hp) : null;
-        var hash = $"{ready}|{state}|{custom}";
+        // An icon of your own comes first, else your logo.
+        bool logo = c.Action == SwitchAction && custom == null && KeyArt.Logo(LogoFile(c, hp)) != null;
+        var hash = $"{ready}|{state}|{custom}|{(logo ? $"{LogoFile(c, true)}|{LogoFile(c, false)}" : "")}";
         if (hash == c.KeyHash) return;
         c.KeyHash = hash;
+        c.SideSeq++;
 
         await SendAsync(new JsonObject { ["event"] = "setState", ["context"] = c.Id, ["payload"] = new JsonObject { ["state"] = state } });
+
+        if (logo)
+        {
+            float side = hp ? 0 : 1;
+            if (ready && c.Side is { } from && from != side) { SlideKey(c, from, side); return; }
+            c.Side = side;
+            await SendImage(c, LogoKey(c, side, ready));
+            return;
+        }
+        c.Side = null;
 
         // Without an image Stream Deck shows the state's own icon, including one the user picked in its editor.
         var image = !ready ? OfflineKey(c.Action switch { SpeakersAction => false, HeadphonesAction => true, _ => hp })
             : custom != null ? ArtworkService.FileImage(custom) : null;
+        await SendImage(c, image);
+    }
+
+    private Task SendImage(Ctx c, string? image)
+    {
         var payload = new JsonObject { ["target"] = 0 };
         if (image != null) payload["image"] = image;
-        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = payload });
+        return SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>The key with your logos; an output without one shows its plain icon in the same style.</summary>
+    private static string LogoKey(Ctx c, float side, bool ready) =>
+        KeyArt.Draw(KeyArt.Logo(LogoFile(c, true)) ?? DeviceLook.Glyph(true), KeyArt.Logo(LogoFile(c, false)) ?? DeviceLook.Glyph(false), side, ready);
+
+    internal static string KeyTest(string? headphones, string? speakers, float side, bool ready) =>
+        LogoKey(new Ctx { Id = "", Action = SwitchAction, Settings = new() { ["logoHeadphones"] = headphones, ["logoSpeakers"] = speakers } }, side, ready);
+
+    /// <summary>A switch: the logos slide past each other in a few frames. A newer change of the key stops it.</summary>
+    private void SlideKey(Ctx c, float from, float to)
+    {
+        int seq = c.SideSeq;
+        const int Frames = 5;
+        _ = Task.Run(async () =>
+        {
+            for (int k = 1; k <= Frames; k++)
+            {
+                bool stop = false;
+                await WithGate(async () =>
+                {
+                    if (c.SideSeq != seq || _contexts.GetValueOrDefault(c.Id) != c) { stop = true; return; }
+                    c.Side = k == Frames ? to : from + (to - from) * k / Frames;
+                    await SendImage(c, LogoKey(c, c.Side.Value, true));
+                });
+                if (stop) return;
+                await Task.Delay(40);
+            }
+        });
     }
 
     private string OfflineKey(bool headphones)
