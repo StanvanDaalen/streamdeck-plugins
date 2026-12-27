@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
     <Compile Include="shared\**\*.cs" />
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
     <!-- Layouts and settings panels of the dials that can be stacked: Stream Deck only loads them from this plugin's own folder. -->
@@ -24,6 +25,7 @@
     <None Include="..\F1\sdPlugin\**\*" Exclude="..\F1\sdPlugin\profiles\**" Link="children\com.stan.f1\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Scarlett\sdPlugin\**\*" Link="children\com.stan.scarlett\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Hue\sdPlugin\**\*" Link="children\com.stan.hue\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Sonos\sdPlugin\**\*" Link="children\com.stan.sonos\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Pictures those layouts name themselves are looked up from the top of this plugin's folder. -->
     <LayoutPicture Include="..\Spotify\sdPlugin\imgs\**\*.svg" To="imgs" />
     <LayoutPicture Include="..\VolumeLauncher\sdPlugin\images\black.svg" To="images" />

@@ -117,15 +117,21 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         new("com.stan.gamevolume.app", "com.stan.gamevolume", "App Volume", "layouts/icon.json"),
         new("com.stan.gamevolume.game", "com.stan.gamevolume", "Game Volume", "layouts/icon.json"),
         new("com.stan.gamevolume.system", "com.stan.gamevolume", "System Volume", "layouts/system-player.json", Pi: "system.html"),
-        new("com.stan.spotify.player", "com.stan.spotify", "Better Spotify Dial", "layouts/player.json"),
+        new("com.stan.gamevolume.watch", "com.stan.gamevolume", "Continue Watching", "layouts/watch.json", Pi: "watch.html"),
+        new("com.stan.spotify.player", "com.stan.spotify", "Spotify Player", "layouts/player.json"),
         new("com.stan.spotify.lyrics", "com.stan.spotify", "Lyrics", "layouts/lyrics.json", Pi: "extra.html"),
         new("com.stan.spotify.queue", "com.stan.spotify", "Queue", "layouts/browse.json", Pi: "extra.html"),
         new("com.stan.spotify.collection", "com.stan.spotify", "Play Playlist", "layouts/browse.json", Pi: "extra.html"),
+        new("com.stan.spotify.playlists", "com.stan.spotify", "Playlists", "layouts/playlists.json", Pi: "extra.html"),
+        new("com.stan.spotify.volume", "com.stan.spotify", "Spotify Volume", "layouts/volume.json", Pi: "extra.html"),
         new("com.stan.spotify.search", "com.stan.spotify", "Saved Search", "layouts/browse.json", Pi: "extra.html"),
         new("com.stan.spotify.device", "com.stan.spotify", "Play on Device", "layouts/browse.json", Pi: "extra.html"),
         new("com.stan.discord.dial", "com.stan.discord", "Discord Dial", "layouts/discord.json"),
         new("com.stan.scarlett.switch", "com.stan.scarlett", "Scarlett Switch", "layouts/icon.json"),
         new("com.stan.hue.dial", "com.stan.hue", "Hue Dial", "layouts/player.json"),
+        new("com.stan.hue.color", "com.stan.hue", "Hue Color Dial", "layouts/slider.json"),
+        new("com.stan.hue.white", "com.stan.hue", "Hue White Dial", "layouts/slider.json"),
+        new("com.stan.sonos.dial", "com.stan.sonos", "Sonos Dial", "layouts/player.json"),
         new("com.stan.ps5.audio", "com.stan.ps5", "Console Volume", "layouts/ps5.json"),
         new("com.stan.f1.volume", "com.stan.f1", "F1 Volume", "layouts/f1.json", "images/action-volume.svg"),
         new("com.stan.f1.latency", "com.stan.f1", "F1 Live delay", "layouts/f1.json", "images/action-latency.svg"),
@@ -142,6 +148,8 @@ internal sealed class Plugin(int port, string uuid, string register, string info
     private readonly Dictionary<string, JsonObject> _devices = new();
     private static List<Kind> _kinds = [.. OwnKinds];
     private string? _piStack, _piChild;
+    /// <summary>Lends the dials to a plugin that shows something on all of them for a moment (VPN\shared\DialCover.cs).</summary>
+    private StanDialCover.CoverHost? _cover;
 
     public async Task RunAsync()
     {
@@ -149,6 +157,8 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         await WithGate(() => { FindKinds(); return Task.CompletedTask; });
         _ = AcceptPlugins();
+        _cover = new("com.stan.dialstack", SendAsync, Log.Write);
+        _ = _cover.RunAsync();
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
         while (_ws.State == WebSocketState.Open)
@@ -162,7 +172,9 @@ internal sealed class Plugin(int port, string uuid, string register, string info
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var message = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(message)) continue; // the dial is lent to another plugin
+            await WithGate(() => HandleAsync(message));
         }
     }
 
@@ -176,6 +188,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (_cover?.Holds(msg) == true) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
