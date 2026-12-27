@@ -204,9 +204,32 @@ if (!self.sideVideoStart) {
   // Zoom to Fill enlarges the video itself.
   const zoomed = v => parseFloat(getComputedStyle(v).scale) > 1.005;
 
+  // Zoom to Fill does not know every service (SkyShowtime, Viaplay, Videoland): there the video is enlarged here, in the
+  // same way. On for the next episode too, and only while the video has the whole page.
+  const KNOWN = /youtube|netflix|hbomax|(^|\.)max\.com|disneyplus|primevideo|amazon|paramountplus/.test(location.hostname);
+  let fillOn = false, filled = null;
+  function bars(v) {
+    const w = v.offsetWidth, h = v.offsetHeight;
+    if (pinned || !v.videoWidth || w < innerWidth * .9 && h < innerHeight * .9) return 1;
+    const whole = /cover|fill/.test(getComputedStyle(v).objectFit), k = Math.min(w / v.videoWidth, h / v.videoHeight);
+    const scale = Math.max(innerWidth / (whole ? w : v.videoWidth * k), innerHeight / (whole ? h : v.videoHeight * k));
+    return scale > 1.01 && scale < 2.1 ? scale : 1; // more than that leaves too little of the picture: a monitor on its side
+  }
+  function fill(v) {
+    const scale = fillOn && v ? bars(v) : 1;
+    if (filled && (filled !== v || scale === 1)) { filled.style.removeProperty('scale'); filled = null; }
+    if (scale === 1) return;
+    const text = scale.toFixed(4);
+    if (filled === v && v.style.getPropertyValue('scale') === text) return;
+    v.style.setProperty('transition', 'scale .25s ease-out');
+    v.style.setProperty('scale', text, 'important');
+    filled = v;
+  }
+
   function deckReport(force) {
     if (!chrome.runtime?.id) return;
     const v = shown = watching();
+    if (fillOn || filled) fill(v);
     if (v && !used) used = v.paused ? 1 : Date.now();
     const state = v && { playing: !v.paused && !v.ended, used, pip: !!document.pictureInPictureElement, zoom: zoomed(v), full: !!document.fullscreenElement };
     const json = JSON.stringify(state);
@@ -234,19 +257,25 @@ if (!self.sideVideoStart) {
     const v = watching();
     if (!v) return 'no video';
     const was = zoomed(v);
+    const changed = async () => {
+      for (let i = 0; i < 20 && zoomed(v) === was; i++) await new Promise(r => setTimeout(r, 50));
+      deckReport();
+      return zoomed(v) === was ? 'nothing to fill' : 'ok';
+    };
+    if (filled) { fillOn = false; fill(v); return changed(); }
     let el = null;
-    for (let i = 0; i < 15 && !(el = find('.ztf-button').pop()); i++) {
+    for (let i = 0; i < (KNOWN ? 15 : 2) && !(el = find('.ztf-button').pop()); i++) {
       if (i % 5 === 0) {
         const r = v.getBoundingClientRect();
         v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, clientX: r.x + r.width / 2 + i, clientY: r.y + r.height / 2 }));
       }
       await new Promise(r => setTimeout(r, 100));
     }
-    if (!el) return 'no Zoom to Fill';
-    el.click();
-    for (let i = 0; i < 20 && zoomed(v) === was; i++) await new Promise(r => setTimeout(r, 50));
-    deckReport();
-    return zoomed(v) === was ? 'nothing to fill' : 'ok';
+    if (el) { fillOn = false; el.click(); return changed(); }
+    fillOn = true;
+    fill(v);
+    if (!filled) fillOn = false;
+    return changed();
   }
 
   if (window === window.top) {
@@ -530,6 +559,7 @@ if (!self.sideVideoStart) {
     const side = sides?.[shape()] || '';
     const turn = ++pinning, el = full(), tried = self.sideVideoTried = [side, innerWidth + 'x' + innerHeight, el?.tagName];
     if (sides && !side) return null;
+    if (side && (fillOn || filled)) { fillOn = false; fill(null); } // on one side there are no bars, and its size is measured
     if (pinned && pinned.side === side && pinned.el.isConnected && pinned.video.isConnected && inPlace(pinned.video, side)) return true;
     unpin();
     if (!side || !el) return false;

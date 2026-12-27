@@ -25,7 +25,7 @@
     {
       "UUID": "com.stan.videosnap.zoom",
       "Name": "Zoom to Fill",
-      "Tooltip": "Fills a wide screen with the video, and back with the next press. Needs the Zoom to Fill extension.",
+      "Tooltip": "Fills a wide screen with the video, and back with the next press.",
       "Icon": "images/zoom",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/zoomkey", "ShowTitle": false }],
