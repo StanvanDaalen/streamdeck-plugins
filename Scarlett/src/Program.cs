@@ -48,6 +48,14 @@ internal static class Program
             return 0;
         }
 
+        if (Arg("--key-test") is { } keyFile)
+        {
+            // Diagnostic: the key with logos (--logo headphones, --logo2 speakers) at --side 0 (headphones) to 1 (speakers).
+            var url = Plugin.KeyTest(Arg("--logo"), Arg("--logo2"), float.Parse(Arg("--side") ?? "0", System.Globalization.CultureInfo.InvariantCulture), !args.Contains("--offline"));
+            File.WriteAllBytes(keyFile, Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            return 0;
+        }
+
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
         try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
@@ -95,6 +103,12 @@ internal sealed class Ctx
     public float Up, UpTarget;
     public DateTime UpUntil = DateTime.MinValue;
     public int UpSeq;
+
+    // Which output it shows (0 headphones, 1 speakers, in between while a switch slides); null when not drawn yet, or on a
+    // key without logos. For a dial also where it is going.
+    public float? Side;
+    public float SideTarget;
+    public int SideSeq;
 }
 
 /// <summary>
@@ -481,19 +495,116 @@ internal sealed partial class Plugin
         bool hp = Hp(c);
         int state = c.Action == SpeakersAction ? (hp ? 0 : 1) : (hp ? 1 : 0);
         var custom = c.Action == SwitchAction ? IconFile(c, hp) : null;
-        var hash = $"{ready}|{state}|{custom}";
+        // An icon of your own comes first, else your logo.
+        bool logo = c.Action == SwitchAction && custom == null && KeyArt.Logo(LogoFile(c, hp)) != null;
+        var hash = $"{ready}|{state}|{custom}|{(logo ? $"{LogoFile(c, true)}|{LogoFile(c, false)}" : "")}";
         if (hash == c.KeyHash) return;
         c.KeyHash = hash;
+        c.SideSeq++;
 
         await SendAsync(new JsonObject { ["event"] = "setState", ["context"] = c.Id, ["payload"] = new JsonObject { ["state"] = state } });
+
+        if (logo)
+        {
+            float side = hp ? 0 : 1;
+            if (ready && c.Side is { } from && from != side) { SlideKey(c, from, side); return; }
+            c.Side = side;
+            await SendImage(c, LogoKey(c, side, ready));
+            return;
+        }
+        c.Side = null;
 
         // Without an image Stream Deck shows the state's own icon, including one the user picked in its editor.
         var image = !ready ? OfflineKey(c.Action switch { SpeakersAction => false, HeadphonesAction => true, _ => hp })
             : custom != null ? ArtworkService.FileImage(custom) : null;
+        await SendImage(c, image);
+    }
+
+    private Task SendImage(Ctx c, string? image)
+    {
         var payload = new JsonObject { ["target"] = 0 };
         if (image != null) payload["image"] = image;
-        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = payload });
+        return SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = payload });
     }
+
+    /// <summary>The key with your logos; an output without one shows its plain icon in the same style.</summary>
+    private static string LogoKey(Ctx c, float side, bool ready) =>
+        KeyArt.Draw(KeyArt.Logo(LogoFile(c, true)) ?? DeviceLook.Glyph(true), KeyArt.Logo(LogoFile(c, false)) ?? DeviceLook.Glyph(false), side, ready);
+
+    internal static string KeyTest(string? headphones, string? speakers, float side, bool ready) =>
+        LogoKey(new Ctx { Id = "", Action = SwitchAction, Settings = new() { ["logoHeadphones"] = headphones, ["logoSpeakers"] = speakers } }, side, ready);
+
+    /// <summary>A switch: the logos slide past each other in a few frames. A newer change of the key stops it.</summary>
+    private void SlideKey(Ctx c, float from, float to)
+    {
+        int seq = c.SideSeq;
+        const int Frames = 5;
+        _ = Task.Run(async () =>
+        {
+            for (int k = 1; k <= Frames; k++)
+            {
+                bool stop = false;
+                await WithGate(async () =>
+                {
+                    if (c.SideSeq != seq || _contexts.GetValueOrDefault(c.Id) != c) { stop = true; return; }
+                    c.Side = k == Frames ? to : from + (to - from) * k / Frames;
+                    await SendImage(c, LogoKey(c, c.Side.Value, true));
+                });
+                if (stop) return;
+                await Task.Delay(40);
+            }
+        });
+    }
+
+    private static readonly Bitmap NoIcon = new(1, 1, PixelFormat.Format32bppArgb);
+    private static readonly TimeSpan SwitchTime = TimeSpan.FromMilliseconds(280);
+
+    /// <summary>Which output the dial's picture shows now; when the output changed this starts the slide to the other one.</summary>
+    private float DialSide(Ctx c, bool hp, bool ready)
+    {
+        float target = hp ? 0 : 1;
+        if (!ready || c.Preview != null || c.Side is not { } now)
+        {
+            c.SideSeq++;
+            c.Side = c.SideTarget = target;
+            return target;
+        }
+        if (c.SideTarget != target) { c.SideTarget = target; SlideDial(c, now, target); }
+        return now;
+    }
+
+    /// <summary>A switch on the dial: frames by the clock, fewer a second with many dials in view, and always the last one.</summary>
+    private void SlideDial(Ctx c, float from, float to)
+    {
+        int seq = ++c.SideSeq;
+        int step = _contexts.Values.Count(x => x.Encoder) > 2 ? 60 : 40;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _ = Task.Run(async () =>
+        {
+            bool done = false;
+            while (!done)
+            {
+                await Task.Delay(step);
+                await WithGate(async () =>
+                {
+                    if (c.SideSeq != seq || _contexts.GetValueOrDefault(c.Id) != c) { done = true; return; }
+                    float t = Math.Min(1f, (float)(clock.Elapsed / SwitchTime));
+                    done = t >= 1;
+                    c.Side = done ? to : from + (to - from) * t * t * (3 - 2 * t);
+                    await RenderAsync(c);
+                });
+            }
+        });
+    }
+
+    /// <summary>One picture at rest, or a frame of the one sliding past the other.</summary>
+    private static string SlideOf(Func<bool, string> picture, float side, float radius = 0, Color? fill = null) =>
+        side <= 0 ? picture(true) : side >= 1 ? picture(false) : DialArt.Slide(picture(true), picture(false), side, radius, fill);
+
+    /// <summary>The two tiles at rest, or a frame of the light moving to the other one; picture(-1) has neither lit.</summary>
+    private static string LightOf(Func<int, string> picture, bool ready, float side, (RectangleF Left, RectangleF Right, float Radius) at, string? ring) =>
+        !ready ? picture(-1) : side <= 0 ? picture(0) : side >= 1 ? picture(1)
+            : DialArt.Light(picture(-1), picture(0), picture(1), at.Left, at.Right, at.Radius, side, ring);
 
     private string OfflineKey(bool headphones)
     {
@@ -560,7 +671,7 @@ internal sealed partial class Plugin
         var items = new Dictionary<string, JsonObject>
         {
             ["base"] = Base(c),
-            ["cover"] = new() { ["value"] = DeviceLook.Cover(_art, hp, ready, ready ? IconFile(c, hp) : null) },
+            ["cover"] = new() { ["value"] = SlideOf(x => DeviceLook.Cover(_art, x, ready, ready ? IconFile(c, x) : null), DialSide(c, hp, ready), 12, Color.FromArgb(0x2E, 0x2E, 0x2E)) },
             ["title"] = new() { ["value"] = title, ["color"] = ready ? Standard : Dim },
             ["artist"] = new() { ["value"] = artist },
         };
@@ -623,7 +734,11 @@ internal sealed partial class Plugin
         bool hp = Hp(c);
         var (title, artist) = Names(c, hp, ready);
         var (glow, level) = GlowOf(c, ready);
-        var backdrop = DeviceLook.Picture(_art, "scarlett", hp, ready ? IconFile(c, hp) : null, LogoFile(c, hp), glow, !ready, level);
+        string Shown(bool x) => DeviceLook.Picture(_art, "scarlett", x, ready ? IconFile(c, x) : null, LogoFile(c, x), glow, !ready, level);
+        float side = DialSide(c, hp, ready);
+        var backdrop = side is > 0 and < 1
+            ? DialArt.Swap(PictureArt.Backdrop("scarlett|empty", NoIcon, null, glow, !ready, level), Shown(true), Shown(false), side)
+            : Shown(side <= 0);
         var items = new Dictionary<string, JsonObject>
         {
             ["backdrop"] = new() { ["value"] = InPanel(c) ? PanelArt.Cut(backdrop, FullScreen, PluginDir) : backdrop },
@@ -645,10 +760,11 @@ internal sealed partial class Plugin
         bool ready = Ready(c);
         bool hp = Hp(c);
         var (glow, level) = GlowOf(c, ready);
-        var backdrop = DeviceLook.Split(_art, "scarlett",
-            new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
-            new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
-            !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), RingColor(c));
+        var backdrop = LightOf(active => DeviceLook.Split(_art, "scarlett",
+                new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
+                new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
+                active, glow, !ready, level, !InPanel(c), RingColor(c)),
+            ready, DialSide(c, hp, ready), (PictureArt.LeftCard, PictureArt.RightCard, 6), RingColor(c));
         JsonObject Text(string value, bool on) => new() { ["value"] = value, ["color"] = on ? Standard : "#8C8C8C" };
         var items = new Dictionary<string, JsonObject>
         {
@@ -686,11 +802,12 @@ internal sealed partial class Plugin
         bool hp = Hp(c);
         var (glow, level) = GlowOf(c, ready);
         string Name(bool headphones) => OwnName(c, headphones) is { Length: > 0 } n ? n : DeviceLook.Kind(headphones);
-        var backdrop = DeviceLook.Tiles(_art, "scarlett",
-            new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
-            new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
-            Name(true), Name(false), !ready ? -1 : hp ? 0 : 1, glow, !ready, level, !InPanel(c), c.Up,
-            InPanel(c) ? TouchStrip.Seam("com.stan.scarlett.") : null, RingColor(c));
+        var seam = InPanel(c) ? TouchStrip.Seam("com.stan.scarlett.") : null;
+        var backdrop = LightOf(active => DeviceLook.Tiles(_art, "scarlett",
+                new DeviceLook.SideInfo(true, IconFile(c, true), LogoFile(c, true)),
+                new DeviceLook.SideInfo(false, IconFile(c, false), LogoFile(c, false)),
+                Name(true), Name(false), active, glow, !ready, level, !InPanel(c), c.Up, seam, RingColor(c)),
+            ready, DialSide(c, hp, ready), DialArt.TileRects(!InPanel(c), c.Up), RingColor(c));
         // Not cut to the panel: the two tiles are the panels, with your background's own seam between them.
         var items = new Dictionary<string, JsonObject> { ["backdrop"] = new() { ["value"] = backdrop } };
         bool shown = c.Up >= 1;
@@ -766,7 +883,9 @@ internal sealed partial class Plugin
         bool muted = _masterVolume.Muted;
         string title = !ready ? "Offline" : OwnName(c, hp) is { Length: > 0 } own ? own : DeviceLook.Kind(hp);
         if (ready && Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom) title = custom;
-        var art = DeviceLook.ClassicArt(_art, hp, ready, IconFile(c, hp));
+        float side = DialSide(c, hp, ready);
+        var icon = SlideOf(x => DeviceLook.ClassicArt(_art, x, ready, IconFile(c, x)).IconUrl, side);
+        var iconId = $"{DeviceLook.ClassicArt(_art, hp, ready, IconFile(c, hp)).Id}|{side:0.000}";
 
         var payload = new JsonObject
         {
@@ -776,10 +895,10 @@ internal sealed partial class Plugin
             ["base"] = Base(c),
             ["ring"] = new JsonObject { ["value"] = PanelArt.Ring(RingColor(c), InPanel(c), ready ? 1f : 0.4f) },
         };
-        var state = payload.ToJsonString() + art.Id;
+        var state = payload.ToJsonString() + iconId;
         if (state == c.LastJson) return;
         c.LastJson = state;
-        if (c.ArtId != art.Id) { c.ArtId = art.Id; payload["icon"] = art.IconUrl; }
+        if (c.ArtId != iconId) { c.ArtId = iconId; payload["icon"] = icon; }
         await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 

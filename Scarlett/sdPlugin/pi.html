@@ -99,17 +99,17 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="lookrow encOnly"><button id="editLook">Edit look</button></div>
-  <div class="grp">Speakers<span class="info" tabindex="0">i<span class="tip"><div><span>Name</span><span>Shown as the title, with Speakers below it; empty: Speakers</span></div><div><span>Icon</span><span>The default speakers, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo (Yamaha, Beyerdynamic, …) in white in the Picture style, instead of the large icon. PNG, SVG or WebP with a transparent background</span></div></span></span></div>
+  <div class="grp">Speakers<span class="info" tabindex="0">i<span class="tip"><div><span>Name</span><span>Shown as the title, with Speakers below it; empty: Speakers</span></div><div><span>Icon</span><span>The default speakers, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo (Yamaha, Beyerdynamic, …) in white: on a dial in the Picture style, instead of the large icon; on a key while Icon is Default. PNG, SVG or WebP with a transparent background</span></div></span></span></div>
   <div class="grpbody">
   <div class="row encOnly"><label for="speakersName">Name</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
   <div class="row"><span class="lbl">Icon</span><span class="slot" data-pick="iconSpeakers" data-kind="icon" data-label="Speakers"></span></div>
-  <div class="row encOnly pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoSpeakers" data-kind="logo"></span></div>
+  <div class="row pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoSpeakers" data-kind="logo"></span></div>
   </div>
   <div class="grp">Headphones</div>
   <div class="grpbody">
   <div class="row encOnly"><label for="headphonesName">Name</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
   <div class="row"><span class="lbl">Icon</span><span class="slot" data-pick="iconHeadphones" data-kind="icon" data-label="Headphones"></span></div>
-  <div class="row encOnly pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoHeadphones" data-kind="logo"></span></div>
+  <div class="row pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoHeadphones" data-kind="logo"></span></div>
   </div>
   <div id="libPanel" class="hide"></div>
   </details>
@@ -191,7 +191,7 @@ function apply(p) {
   if (p.encoder) LookWindow.settings(p);
   for (const k of ['speakersName', 'headphonesName'])
     if (document.activeElement !== $(k)) $(k).value = p[k] || '';
-  document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', !p.encoder || p.look !== 'picture'));
+  document.querySelectorAll('.pictureOnly').forEach(r => r.classList.toggle('hide', p.encoder && p.look !== 'picture'));
   for (const k of PICKS) DevicePick.show('pick-' + k, p[k], p[k + 'Thumb']);
   for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
     if (document.activeElement !== $(k)) $(k).value = String(p[k]);
