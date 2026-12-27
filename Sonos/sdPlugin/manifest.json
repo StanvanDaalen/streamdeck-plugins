@@ -1,0 +1,39 @@
+{
+  "UUID": "com.stan.sonos",
+  "Name": "Sonos Control",
+  "Author": "Stan",
+  "Description": "Sonos speakers on Stream Deck keys and a Stream Deck + dial, straight over your home network. Key: put the rooms you choose together, each at its own volume, and start a Sonos favorite or a Spotify playlist. Dial: the volume of a room or its group, play and pause, next and previous song.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Sonos Control",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanSonos.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.sonos.setup",
+      "Name": "Sonos Setup",
+      "Tooltip": "Puts the rooms you choose together, each at its own volume, and starts something if you want. Press again to separate them.",
+      "Icon": "images/action-setup",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "images/key", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.sonos.dial",
+      "Name": "Sonos Dial",
+      "Tooltip": "A room or its group. Turn: volume. Click: play or pause. Double-click: next song. Press and turn: songs. Every gesture can be changed.",
+      "Icon": "images/action-dial",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/action-dial" }],
+      "Encoder": {
+        "layout": "layouts/player.json",
+        "Icon": "images/action-dial",
+        "TriggerDescription": { "Rotate": "Volume / songs", "Push": "Play / pause, next song", "Touch": "Play / pause" }
+      }
+    }
+  ]
+}

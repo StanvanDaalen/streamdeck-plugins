@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #2EC4B6; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #2EC4B6; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  /* A room: tick it, and its volume (empty: leave it as it is). */
+  .room { display: flex; align-items: center; gap: 6px; margin: 3px 0; padding: 3px 6px; background: #353535; border-radius: 3px; }
+  .room label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
+  .room label span { overflow: hidden; text-overflow: ellipsis; }
+  .room input[type=checkbox] { margin: 0; flex: none; }
+  .room input[type=number] { width: 52px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 2px 4px; font: inherit; }
+  .error { color: #ff8a80; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+  /* One panel for the key and the dial: each shows only what it has. */
+  body[data-kind=dial] .forKey, body[data-kind=setup] .forDial { display: none !important; }
+</style>
+</head>
+<body data-kind="setup">
+  <details class="section first" id="secGeneral" open><summary><span class="sumTitle" id="generalTitle">Rooms</span></summary>
+  <div class="forKey">
+  <div class="row"><span class="lbl">Together<span class="info" tabindex="0">i<span class="tip"><div><span>All rooms</span><span>Every Sonos room there is, also one you add later</span></div><div><span>Choose</span><span>Only the rooms you tick. Other rooms are left alone, unless they were grouped with these</span></div></span></span></span><div class="seg" id="rooms"><button value="all">All rooms</button><button value="some">Choose</button></div></div>
+  <div class="grp">Volume per room<span class="info" tabindex="0">i<span class="tip">Set when you press the key. Leave it empty to keep the volume a room has.</span></span></div>
+  <div id="roomList"></div>
+  <div class="row"><button id="volumesNow">Use the volumes of now</button><button id="volumesClear">Clear</button></div>
+  </div>
+  <div class="forDial">
+  <div class="row"><label for="room">Room<span class="info" tabindex="0">i<span class="tip">Automatic: the rooms that are playing.</span></span></label><select id="room"></select></div>
+  <div class="row" id="volumeOfRow"><span class="lbl">Volume of<span class="info up" tabindex="0">i<span class="tip"><div><span>Group</span><span>All rooms that play together with this one; the difference between them stays</span></div><div><span>This room</span><span>Only this room</span></div></span></span></span><div class="seg" id="volumeOf"><button value="group">Group</button><button value="room">This room</button></div></div>
+  </div>
+  </details>
+
+  <details class="section forKey" id="secMusic" open><summary><span class="sumTitle">Music</span><span class="info" tabindex="0">i<span class="tip"><div><span>Keep playing</span><span>What plays in one of the rooms goes on in all of them</span></div><div><span>Play</span><span>The same, and presses play when it is quiet</span></div><div><span>Sonos favorite</span><span>One of the favorites in your Sonos app</span></div><div><span>Spotify link</span><span>A playlist, album, song or podcast, through the Spotify account in your Sonos app</span></div></span></span></summary>
+  <div class="row"><label for="start">Start</label><select id="start"><option value="keep">Keep playing</option><option value="resume">Play</option><option value="favorite">Sonos favorite</option><option value="spotify">Spotify link</option></select></div>
+  <div class="row sub" id="favoriteRow"><label for="favorite">Favorite</label><select id="favorite"></select></div>
+  <div class="row sub" id="linkRow"><label for="link">Link<span class="info" tabindex="0">i<span class="tip">In Spotify: right-click, Share, Copy link. A list of 2000 songs takes Sonos about 13 seconds; what plays goes on until then. It replaces the queue.</span></span></label><input type="text" id="link" placeholder="https://open.spotify.com/…" spellcheck="false"></div>
+  <p class="error hide" id="linkError">This is not a link to a Spotify playlist, album, song or podcast.</p>
+  <div class="row sub" id="shuffleRow"><span class="lbl">Shuffle</span><div class="seg" id="shuffle"><button value="off">Off</button><button value="on">On</button></div></div>
+  </details>
+
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="forKey">
+  <div class="row"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Separate</span><span>Every room by itself again. The room that has the music keeps playing</span></div><div><span>Pause</span><span>Pause and play</span></div><div><span>Set again</span><span>The volumes and the music once more</span></div></span></span></span><div class="seg" id="again"><button value="separate">Separate</button><button value="playPause">Pause</button><button value="set">Set again</button></div></div>
+  </div>
+  <div class="forDial">
+  <div class="grp">Turning</div>
+  <div class="grpbody">
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span><select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select></div>
+  <div class="row"><label for="pressTurn">Press and turn</label><select id="pressTurn"><option value="songs">Next / previous song</option><option value="none">Nothing</option></select></div>
+  </div>
+  <div class="grp">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double- and triple-click to Nothing and a single click reacts a little faster: it no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row"><label for="press3">Triple-click</label><select id="press3" class="action"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="forKey">
+  <div class="row"><span class="lbl">Style<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a colored border; filled while the rooms are together</span></div><div><span>Icon</span><span>Only the speakers; colored while the rooms are together</span></div><div><span>Color</span><span>A background color of your own; darker while the rooms are not together</span></div></span></span></span><div class="seg" id="style"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row sub" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
+  <div class="row"><span class="lbl">Name</span><div class="seg" id="showName"><button value="on">Show</button><button value="off">Hide</button></div></div>
+  <div class="row sub" id="nameRow"><label for="name">Text</label><input type="text" id="name" maxlength="30" placeholder="By itself" spellcheck="false"></div>
+  </div>
+  <div class="forDial">
+  <div class="row"><span class="lbl">Color ring<span class="info up" tabindex="0">i<span class="tip">A line on the edge of the dial; faint while nothing plays.</span></span></span><div class="seg" id="ring"><button value="app">On</button><button value="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info up" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="rooms">Rooms</button><button data-part="music" class="forKey">Music</button><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+
+  <details class="section" id="secSpeakers"><summary><span class="sumTitle">Speakers</span><span class="sumState" id="found">· searching</span></summary>
+  <div class="row"><label for="address">IP address<span class="info up" tabindex="0">i<span class="tip">Only when searching does not find them. In the Sonos app: Settings, About my system. One speaker is enough.</span></span></label><input type="text" id="address" placeholder="Found by itself" spellcheck="false"></div>
+  <div class="row"><span class="lbl"></span><button id="search">Search</button></div>
+  <p class="muted hide" id="message"></p>
+  </details>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.sonos.setup', kind = 'setup';
+const ACTIONS = [['none', 'Nothing'], ['playPause', 'Play / pause'], ['next', 'Next song'], ['previous', 'Previous song'], ['mute', 'Mute'], ['together', 'All rooms together'], ['separate', 'Separate the rooms']];
+const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
+// Keep in step with Gesture, Step and the Str(...) fallbacks in Program.cs.
+const DEFAULTS = { rooms: 'all', start: 'keep', shuffle: 'off', again: 'separate', style: 'border', color: '#2ec4b6', showName: 'on', name: '', link: '',
+                   room: 'auto', volumeOf: 'group', step: 2, pressTurn: 'songs', press1: 'playPause', press2: 'next', press3: 'previous', hold: 'none', tap: 'playPause', touchHold: 'none', ring: 'app' };
+const SEGS = ['rooms', 'shuffle', 'again', 'style', 'showName', 'volumeOf', 'ring'];
+const SELECTS = ['start', 'room', 'pressTurn', ...GESTURES];
+const PARTS = {
+  rooms: ['rooms', 'picked', 'volumes', 'room', 'volumeOf'],
+  music: ['start', 'favorite', 'favoriteName', 'link', 'shuffle'],
+  controls: ['again', 'step', 'pressTurn', ...GESTURES],
+  look: ['style', 'color', 'showName', 'name', 'ring', 'size', 'sizeAt'],
+};
+let ws, uuid, settings = {}, state = { online: false, message: '', rooms: [], favorites: [] }, dialSize = 'panel', confirmPart = null;
+
+for (const sel of document.querySelectorAll('select.action')) for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
+const value = k => settings[k] ?? DEFAULTS[k];
+const picked = () => Array.isArray(settings.picked) ? settings.picked : [];
+const volumes = () => settings.volumes && typeof settings.volumes === 'object' ? settings.volumes : {};
+const isSpotify = t => /(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?|spotify:)(playlist|album|track|show|episode)[/:][A-Za-z0-9]{10,40}/.test(t);
+
+function render() {
+  for (const k of SEGS) $(k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(k)));
+  renderRooms();
+
+  // The room of the dial; one that is off now stays in the list.
+  const room = $('room');
+  room.innerHTML = '';
+  room.add(new Option('Automatic', 'auto'));
+  for (const r of state.rooms) room.add(new Option(r.name, r.id));
+  if (value('room') !== 'auto' && !state.rooms.some(r => r.id === value('room'))) room.add(new Option('Not found now', value('room')));
+  $('volumeOfRow').classList.toggle('hide', value('room') === 'auto');
+
+  // Favorites; Sonos cannot start the ones that only open a page in its app.
+  const fav = $('favorite');
+  fav.innerHTML = '';
+  const cur = state.favorites.find(f => f.id === settings.favorite && f.name === settings.favoriteName) || state.favorites.find(f => settings.favoriteName && f.name === settings.favoriteName);
+  if (!cur) fav.add(new Option(settings.favoriteName ? settings.favoriteName + ' (not found)' : state.favorites.length ? 'Choose a favorite' : 'No favorites in the Sonos app', ''));
+  for (const f of state.favorites) { const o = new Option(f.ok ? f.name : f.name + ' (only in the Sonos app)', f.id); o.disabled = !f.ok; fav.add(o); }
+  fav.value = cur ? cur.id : '';
+
+  for (const k of SELECTS) $(k).value = value(k);
+  $('step').value = String(value('step'));
+  $('favoriteRow').classList.toggle('hide', value('start') !== 'favorite');
+  $('linkRow').classList.toggle('hide', value('start') !== 'spotify');
+  $('shuffleRow').classList.toggle('hide', !['favorite', 'spotify'].includes(value('start')));
+  $('linkError').classList.toggle('hide', value('start') !== 'spotify' || !value('link') || isSpotify(value('link')));
+  for (const k of ['link', 'name']) if (document.activeElement !== $(k)) $(k).value = value(k);
+  $('color').value = value('color');
+  $('colorRow').classList.toggle('hide', value('style') !== 'color');
+  $('nameRow').classList.toggle('hide', value('showName') === 'off');
+  $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
+
+  $('found').textContent = state.online ? `· ${state.rooms.length} found` : '· not found';
+  $('found').classList.toggle('ok', state.online);
+  $('message').textContent = state.message || '';
+  $('message').classList.toggle('hide', !state.message);
+}
+
+function renderRooms() {
+  const box = $('roomList');
+  if (box.contains(document.activeElement) && document.activeElement.type === 'number') return; // you are typing
+  box.innerHTML = '';
+  const some = value('rooms') === 'some';
+  const list = state.rooms.slice();
+  if (some) for (const id of picked()) if (!list.some(r => r.id === id)) list.push({ id, name: 'A room that is not found now' });
+  for (const r of list) {
+    const row = document.createElement('div'), label = document.createElement('label'), name = document.createElement('span'), vol = document.createElement('input');
+    row.className = 'room';
+    if (some) {
+      const tick = document.createElement('input');
+      tick.type = 'checkbox'; tick.checked = picked().includes(r.id);
+      tick.addEventListener('change', () => { settings.picked = tick.checked ? [...picked(), r.id] : picked().filter(x => x !== r.id); save(); });
+      label.append(tick);
+    }
+    name.textContent = r.name; name.title = r.name;
+    label.append(name);
+    vol.type = 'number'; vol.min = 0; vol.max = 100; vol.placeholder = 'keep'; vol.title = 'Volume, 0 to 100';
+    vol.value = volumes()[r.id] ?? '';
+    vol.classList.toggle('hide', some && !picked().includes(r.id));
+    vol.addEventListener('change', () => {
+      const all = { ...volumes() };
+      if (vol.value === '') delete all[r.id]; else all[r.id] = vol.value = Math.min(100, Math.max(0, Math.round(Number(vol.value))));
+      settings.volumes = all; save();
+    });
+    row.append(label, vol);
+    box.append(row);
+  }
+  if (!list.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No speakers found yet. See Speakers below.'; box.append(p); }
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+for (const k of SEGS) $(k).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  // From all to choosing: start with all of them ticked.
+  if (k === 'rooms' && b.value === 'some' && !picked().length) settings.picked = state.rooms.map(r => r.id);
+  settings[k] = b.value; save();
+}));
+for (const k of SELECTS) $(k).addEventListener('change', e => { settings[k] = e.target.value; save(); });
+$('step').addEventListener('change', e => { settings.step = Number(e.target.value); save(); });
+$('favorite').addEventListener('change', e => { settings.favorite = e.target.value; settings.favoriteName = state.favorites.find(f => f.id === e.target.value)?.name; save(); });
+for (const k of ['link', 'name', 'color']) $(k).addEventListener('change', e => { settings[k] = e.target.value.trim(); save(); });
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save(); }));
+$('volumesNow').addEventListener('click', () => {
+  settings.volumes = Object.fromEntries(state.rooms.filter(r => typeof r.volume === 'number' && (value('rooms') === 'all' || picked().includes(r.id))).map(r => [r.id, r.volume]));
+  save();
+});
+$('volumesClear').addEventListener('click', () => { delete settings.volumes; save(); });
+$('search').addEventListener('click', () => toPlugin({ cmd: 'search', address: $('address').value.trim() }));
+
+// Reset to defaults: a small box asks first.
+const CONFIRM = { rooms: 'Put the rooms and volumes back to the defaults?', music: 'Put everything under Music back to the defaults?', controls: 'Put everything under Controls back to the defaults?', look: 'Put everything under Look back to the defaults?', all: 'Put everything here back to the defaults?' };
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => { confirmPart = b.dataset.part; $('confirmText').textContent = CONFIRM[confirmPart]; $('confirm').classList.remove('hide'); }));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => {
+  for (const k of confirmPart === 'all' ? Object.values(PARTS).flat() : PARTS[confirmPart]) delete settings[k];
+  $('confirm').classList.add('hide');
+  save();
+});
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secGeneral', 'secMusic', 'secControls', 'secLook'];
+try {
+  const open = JSON.parse(localStorage.getItem('sonosSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('sonosSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try { const a = JSON.parse(actionInfo); ACTION_UUID = a.action; settings = a.payload.settings || {}; } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  if (kind === 'dial') $('generalTitle').textContent = 'General';
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); toPlugin({ cmd: 'status' }); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      state = Object.assign(state, m.payload || {});
+      if (m.payload?.dialSize) dialSize = m.payload.dialSize;
+      if (state.message && !state.online) $('secSpeakers').open = true;
+      render();
+    }
+  };
+}
+</script>
+</body>
+</html>
