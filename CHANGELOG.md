@@ -7,8 +7,15 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **F1 Party Control**: the race weekend on your keys. **Grand Prix** shows the flag, the name and the round; press it to look one weekend further. Up to five **Weekend session** keys show every session with its time and day, sprint weekends too. The next one is lit and counts down. Press a session to open it live, or its replay when it is over.
+- **F1 Party Control**: **Top 3** shows the first three of the session you watch with their gaps, at your own delay, so without spoilers.
+- **F1 Party Control**: **Standings** shows the top 3 of the championship. Press for drivers or teams. While you watch a race you see how it would stand now.
+- **F1 Party Control**: **Weather** shows air, track and rain at the circuit, and the forecast before a session.
 
 ### Improved
+- **F1 Party Control**: a new look for all keys: dark with a bright red rim, white icons and the F1 style of text. Icons move for a moment when you press them. The old choice between two key styles is gone.
+- **F1 Party Control**: the **Track status** key is now the light panel beside the track: green, yellow, double yellow, red, the finish, and the SC and VSC board. It also works without Philips Hue. A press still sets whether your lights join in.
+- **F1 Party Control**: the **Party** key keeps its drawing in the new look, without the party code under it. A double-press still copies the code.
 
 ### Fixed
 

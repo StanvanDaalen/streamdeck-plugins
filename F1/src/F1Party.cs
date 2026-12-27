@@ -15,7 +15,8 @@ public static class F1Party
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     private static string AppInfoFile =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "f1party", "app.json");
+        Store.TestDir != null ? Path.Combine(Store.TestDir, "f1party.json")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "f1party", "app.json");
 
     /// <summary>The party for the Sync key: mode ("idle", "host", "guest"), code, members and how well they are in sync.</summary>
     /// <param name="Desktop">F1's own desktop as set in F1 Party ("" = none), null from an older F1 Party.</param>

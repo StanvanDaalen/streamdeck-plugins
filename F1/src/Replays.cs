@@ -66,7 +66,7 @@ public static class Replays
     public static int? LastMeetingKey { get; private set; }
 
     /// <summary>The F1 TV replay of one session (F1 TV's own search on the weekend; F1 TV stays open during live sessions).</summary>
-    private static async Task<(string Id, string Title)?> FindOnF1TvAsync(int meeting, int session, string sessionName)
+    public static async Task<(string Id, string Title)?> FindOnF1TvAsync(int meeting, int session, string sessionName)
     {
         try
         {

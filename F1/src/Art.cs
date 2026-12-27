@@ -6,96 +6,15 @@ using Svg.Skia;
 namespace F1;
 
 /// <summary>
-/// All artwork in one style: dark tile with a thin edge, white glyph with F1-red accents,
-/// white label at the bottom and an optional status pill top right. Glyphs are drawn around
-/// (0,0) in a box of roughly 90×70.
+/// The shared drawing: PNG rendering, the user's own logo, the dials' icons and the static files. The keys
+/// themselves are in ArtKeys.cs, their moving parts in Motion.cs.
 /// </summary>
-public static class Art
+public static partial class Art
 {
     // formula1.com palette: F1 red, the near-black navy of the site, carbon greys.
     public const string Red = "#E10600", Tile = "#15151E", Edge = "#38383F", White = "#FFFFFF", Grey = "#949498";
     public const string Green = "#21C55D", Amber = "#FFB800";
     private const string Font = "Segoe UI Black, Segoe UI, Arial Black, sans-serif";
-
-    // ------------------------------------------------------------ keys
-
-    /// <summary>
-    /// A key in the style of formula1.com cards: dark navy tile with the red border that runs along
-    /// the top and round the top-right corner, glyph in the middle, heavy capitals at the bottom,
-    /// optional status tag top left.
-    /// </summary>
-    /// <param name="upper">Labels are capitals; times like "-40s" keep their small s.</param>
-    /// <param name="caption">Optional small line under the label (for example which race a key opens); without it the key is unchanged.</param>
-    public static string Key(string glyph, string label, string? pill = null, string pillColor = Green, string labelColor = White, bool upper = true,
-        string? caption = null, string captionColor = Grey)
-    {
-        // With a tag the icon is a little smaller and lower, so the tag top left keeps clear of it.
-        // No text at all: the icon in the middle of the key.
-        // Main menu look with labels off: the icon alone, a little larger, in the middle (the tag stays).
-        if (Main && !Store.Current.KeyLabels) { label = ""; caption = null; }
-        double y = caption == null ? (label.Length == 0 && pill == null ? 72 : 62) : 57, scale = caption == null ? 1 : 0.92;
-        if (Main && label.Length == 0 && pill == null) scale = 1.15;
-        if (pill != null) { y += 5; scale *= 0.82; }
-        var icon = $"<g transform='translate(72 {N(y)}) scale({N(scale)})'>{glyph}</g>";
-        var text = E(upper ? label.ToUpperInvariant() : label);
-        return caption == null
-            ? Frame(pill, pillColor, y) + icon +
-              $"<text x='72' y='124' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{labelColor}'>{text}</text>" +
-              "</svg>"
-            : Frame(pill, pillColor, y) + icon +
-              $"<text x='72' y='114' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{labelColor}'>{text}</text>" +
-              $"<text x='72' y='132' font-family='{Font}' font-size='{(caption.Length > 13 ? 10 : 12)}' font-weight='700' text-anchor='middle' fill='{captionColor}'>{E(caption)}</text>" +
-              "</svg>";
-    }
-
-    /// <summary>The "Main menu" key style: like the user's own page keys, not the formula1.com card.</summary>
-    private static bool Main => Store.Current.KeyStyle == "main";
-
-    private static string Frame(string? pill, string pillColor, double glowY = 72)
-    {
-        // The tag: a small rounded label top left, inside the corner's curve and clear of the edges.
-        double w = pill == null ? 0 : Math.Max(22, 10 + pill.Length * 8);
-        var p = pill == null ? "" :
-            $"<rect x='13' y='13' width='{N(w)}' height='18' rx='9' fill='{pillColor}'/>" +
-            $"<text x='{N(13 + w / 2)}' y='26.5' font-family='{Font}' font-size='12' font-weight='900' text-anchor='middle' fill='{Tile}'>{E(pill)}</text>";
-        if (Main)
-            // Dark key, a faint red wash from the top, a soft red glow behind the icon and a red ring right at the edge.
-            return "<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'><defs>" +
-                   $"<linearGradient id='mw' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{Red}' stop-opacity='0.16'/><stop offset='1' stop-color='{Red}' stop-opacity='0'/></linearGradient>" +
-                   $"<radialGradient id='mg' cx='72' cy='{N(glowY)}' r='64' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='{Red}' stop-opacity='0.28'/>" +
-                   $"<stop offset='0.5' stop-color='{Red}' stop-opacity='0.09'/><stop offset='1' stop-color='{Red}' stop-opacity='0'/></radialGradient></defs>" +
-                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='#111116'/>" +
-                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='url(#mw)'/>" +
-                   "<rect x='0' y='0' width='144' height='144' rx='20' fill='url(#mg)'/>" +
-                   $"<rect x='2' y='2' width='140' height='140' rx='18' fill='none' stroke='{Red}' stroke-width='4'/>" + p;
-        return "<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'>" +
-               $"<rect x='1' y='1' width='142' height='142' rx='18' fill='{Tile}' stroke='{Edge}' stroke-width='1.5'/>" +
-               // the F1 site's red corner: along the top edge, round the corner and down the right side
-               $"<path d='M62 1.75 H124 A18.25 18.25 0 0 1 142.25 20 V82' fill='none' stroke='{Red}' stroke-width='3.5' stroke-linecap='round'/>" +
-               p;
-    }
-
-    /// <summary>
-    /// An information key: a small title on top, one big value (a time, laps, a temperature) and
-    /// a caption under it, like the timing graphics.
-    /// </summary>
-    public static string InfoKey(string title, string big, string caption, string bigColor, string? captionLead = null) =>
-        Frame(null, Green) +
-        $"<text x='72' y='38' font-family='{Font}' font-size='15' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{Red}'>{E(title.ToUpperInvariant())}</text>" +
-        $"<text x='72' y='84' font-family='{Font}' font-size='{(big.Length > 6 ? 28 : 36)}' font-weight='900' text-anchor='middle' fill='{bigColor}'>{E(big)}</text>" +
-        $"<text x='72' y='112' font-family='{Font}' font-size='13' font-weight='700' text-anchor='middle' fill='{Grey}'>{E((captionLead != null ? captionLead + " · " : "") + caption)}</text>" +
-        "</svg>";
-
-    /// <summary>The next session: NEXT, where (the race weekend), what (FP1, Quali …) and when.</summary>
-    /// <param name="countdown">Time left ("6d 21h", "3h 25m", "12m"); amber in the last hour.</param>
-    public static string NextKey(string where, string what, string when, string countdown, bool soon) =>
-        Frame(null, Green) +
-        $"<text x='72' y='29' font-family='{Font}' font-size='12' font-weight='900' letter-spacing='0.6' text-anchor='middle' fill='{Red}'>NEXT</text>" +
-        $"<text x='72' y='48' font-family='{Font}' font-size='{(where.Length > 10 ? 12 : 14)}' font-weight='900' letter-spacing='0.3' text-anchor='middle' fill='{White}'>{E(where.ToUpperInvariant())}</text>" +
-        $"<text x='72' y='84' font-family='{Font}' font-size='{(what.Length > 6 ? 24 : 32)}' font-weight='900' text-anchor='middle' fill='{White}'>{E(what)}</text>" +
-        $"<text x='72' y='106' font-family='{Font}' font-size='12' font-weight='700' text-anchor='middle' fill='{Grey}'>{E(when)}</text>" +
-        $"<text x='72' y='127' font-family='{Font}' font-size='15' font-weight='900' text-anchor='middle' fill='{(soon ? Amber : White)}'>{E(countdown)}</text>" +
-        "</svg>";
 
     private static string? LogoFile => new[] { "f1-logo.svg", "f1-logo.png" }.Select(f => Path.Combine(Store.Dir, f)).FirstOrDefault(File.Exists);
     public static bool HasLogo => LogoFile != null;
@@ -110,11 +29,10 @@ public static class Art
         if (file == null) return null;
         try
         {
-            if (Main && !Store.Current.KeyLabels) label = "";
-            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}|{Store.Current.KeyStyle}";
-            if (PngCache.TryGetValue(key, out var hit)) return hit;
-            var tile = Frame(pill, pillColor, label.Length > 0 ? 62 : 74) +
-                $"<text x='72' y='124' font-family='{Font}' font-size='17' font-weight='900' letter-spacing='0.4' text-anchor='middle' fill='{White}'>{E(label.ToUpperInvariant())}</text></svg>";
+            if (!Store.Current.KeyLabels) label = "";
+            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}";
+            lock (PngCache) if (PngCache.TryGetValue(key, out var hit)) return hit;
+            var tile = Frame((label.Length > 0 ? Under(label.ToUpperInvariant()) : "") + Tag(pill, pillColor));
             using var bmp = new SKBitmap(144, 144);
             using (var canvas = new SKCanvas(bmp))
             {
@@ -125,7 +43,9 @@ public static class Art
                 else DrawLogo(canvas, file, 72, 74, 112, 64);
             }
             var ms = EncodePng(bmp);
-            return PngCache[key] = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+            var url = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+            lock (PngCache) PngCache[key] = url;
+            return url;
         }
         catch (Exception e) { Store.Log("logo: " + e.Message); return null; }
     }
@@ -184,15 +104,16 @@ public static class Art
         var file = LogoFile;
         if (file == null) return 0;
         void Png(string name, byte[] png) => File.WriteAllBytes(Path.Combine(dir, name), png);
-        byte[] Url(string? dataUrl) => dataUrl == null ? throw new InvalidOperationException("logo could not be drawn") : Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]);
+        byte[] Url(string? dataUrl) => dataUrl == null ? throw new InvalidOperationException("logo could not be drawn") : Bytes(dataUrl);
 
         Png("action-mode.png", LogoIcon(file, 20)); Png("action-mode@2x.png", LogoIcon(file, 40));
         var mode = Url(KeyWithLogo("F1 Mode"));
         Png("key-mode.png", mode); Png("key-mode@2x.png", mode);
-        foreach (var n in new[] { "action-mode", "key-mode" })
-            File.Delete(Path.Combine(dir, n + ".svg"));
+        File.Delete(Path.Combine(dir, "action-mode.svg"));
         return 2;
     }
+
+    private static byte[] Bytes(string dataUrl) => Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]);
 
     /// <summary>"F1" in heavy italic with speed lines, in the spirit of F1 graphics (not the trademarked logo).</summary>
     public static string F1Mark(string color = Red) =>
@@ -208,11 +129,12 @@ public static class Art
 
     private static readonly Dictionary<string, string> PngCache = new();
 
-    /// <summary>SVG rendered to a PNG data URL (the touch strip shows PNG reliably).</summary>
-    public static string Png(string svg, int size)
+    /// <summary>SVG rendered to a PNG data URL (Stream Deck shows PNG reliably; its own SVG drawing has no glow or clipping).</summary>
+    /// <param name="keep">Off for the pictures of a movement: they come once.</param>
+    public static string Png(string svg, int size, bool keep = true)
     {
         var key = size + svg;
-        if (PngCache.TryGetValue(key, out var hit)) return hit;
+        lock (PngCache) if (PngCache.TryGetValue(key, out var hit)) return hit;
         using var bmp = new SKBitmap(size, size);
         using (var canvas = new SKCanvas(bmp))
         {
@@ -221,8 +143,8 @@ public static class Art
         }
         var ms = EncodePng(bmp);
         var url = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
-        if (PngCache.Count > 64) PngCache.Clear();
-        return PngCache[key] = url;
+        if (keep) lock (PngCache) { if (PngCache.Count > 64) PngCache.Clear(); PngCache[key] = url; }
+        return url;
     }
 
     /// <summary>Draws SVG markup scaled to fill <paramref name="width"/>×<paramref name="height"/>.</summary>
@@ -250,178 +172,12 @@ public static class Art
     private static string E(string s) => WebUtility.HtmlEncode(s);
     private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-    // ------------------------------------------------------------ glyphs
+    // ------------------------------------------------------------ dial icons, drawn around (0,0)
 
     /// <summary>Waving flag on a pole.</summary>
     public static string Flag(string color = Red) =>
         $"<path d='M-26 -32 V34' stroke='{White}' stroke-width='6' stroke-linecap='round'/>" +
         $"<path d='M-23 -30 C-6 -38 6 -22 30 -28 V4 C6 10 -6 -6 -23 2 Z' fill='{color}'/>";
-
-    /// <summary>Chequered flag (race).</summary>
-    public static string Chequered()
-    {
-        var squares = "";
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 6; c++)
-                if ((r + c) % 2 == 0) squares += $"<rect x='{-23 + c * 9}' y='{-30 + r * 8}' width='9' height='8' fill='{White}'/>";
-        return $"<path d='M-26 -32 V34' stroke='{White}' stroke-width='6' stroke-linecap='round'/>" +
-               $"<rect x='-23' y='-30' width='54' height='32' fill='#050507' stroke='{White}' stroke-width='2'/>" + squares;
-    }
-
-    /// <summary>Stopwatch with a red hand (qualifying).</summary>
-    public static string Stopwatch(string hand = Red) =>
-        $"<circle cx='0' cy='4' r='27' fill='none' stroke='{White}' stroke-width='6'/>" +
-        $"<rect x='-7' y='-33' width='14' height='7' rx='2' fill='{White}'/>" +
-        $"<path d='M19 -20 L24 -25' stroke='{White}' stroke-width='5' stroke-linecap='round'/>" +
-        $"<path d='M0 4 L12 -10' stroke='{hand}' stroke-width='5' stroke-linecap='round'/>" +
-        $"<circle cx='0' cy='4' r='4' fill='{hand}'/>";
-
-    /// <summary>Red "on air" dot with rings plus LIVE.</summary>
-    public static string Live(string dot = Red) =>
-        $"<circle cx='-38' cy='-2' r='7' fill='{dot}'/>" +
-        $"<circle cx='-38' cy='-2' r='12' fill='none' stroke='{dot}' stroke-width='3' opacity='0.55'/>" +
-        $"<text x='14' y='9' font-family='{Font}' font-size='26' font-weight='900' text-anchor='middle' fill='{White}'>LIVE</text>";
-
-    /// <summary>Two clockwise arrows around a circle.</summary>
-    public static string Sync() => Arc(200, 320, 26, White) + Arc(20, 140, 26, Red);
-
-    /// <summary>Timing tower: three rows with position bars (session info).</summary>
-    public static string Tower() =>
-        $"<rect x='-30' y='-28' width='12' height='12' rx='2' fill='{Red}'/><rect x='-12' y='-28' width='42' height='12' rx='2' fill='{White}'/>" +
-        $"<rect x='-30' y='-6' width='12' height='12' rx='2' fill='{White}'/><rect x='-12' y='-6' width='34' height='12' rx='2' fill='{White}'/>" +
-        $"<rect x='-30' y='16' width='12' height='12' rx='2' fill='{White}'/><rect x='-12' y='16' width='26' height='12' rx='2' fill='{White}'/>";
-
-    /// <summary>Power symbol (End session): a short stem in the ring's opening.</summary>
-    public static string Power() =>
-        $"<path d='{ArcPath(-50, 230, 27)}' fill='none' stroke='{Red}' stroke-width='7' stroke-linecap='round'/>" +
-        $"<path d='M0 -32 V-12' stroke='{White}' stroke-width='7' stroke-linecap='round'/>";
-
-    /// <summary>
-    /// Four people in front of a screen (F1 Party). In a party the screen shows how many watch, in the sync
-    /// colour; otherwise a play sign. Off: grey with a stroke through it, like the other on/off keys.
-    /// </summary>
-    public static string Party(bool on = true, string? count = null, string countColor = Green)
-    {
-        string c = on ? White : Grey, people = "";
-        // one person per viewer, at most four, centred under the screen (not in a party: four)
-        int n = count != null && int.TryParse(count, out var k) ? Math.Clamp(k, 1, 4) : 4;
-        foreach (var x in Enumerable.Range(0, n).Select(i => (i - (n - 1) / 2.0) * 18))
-            people += $"<circle cx='{N(x)}' cy='17' r='5' fill='{c}'/><path d='M{N(x - 7)} 36 Q{N(x - 7)} 25 {N(x)} 25 Q{N(x + 7)} 25 {N(x + 7)} 36 Z' fill='{c}'/>";
-        var inside = count != null
-            ? $"<text x='0' y='-6' font-family='{Font}' font-size='{(count.Length > 1 ? 26 : 30)}' font-weight='900' text-anchor='middle' fill='{countColor}'>{E(count)}</text>"
-            : $"<path d='M-7 -26 L9 -17 L-7 -8 Z' fill='{(on ? Red : Grey)}'/>";
-        return $"<rect x='-38' y='-40' width='76' height='46' rx='6' fill='none' stroke='{c}' stroke-width='5'/>" + inside + people +
-               (on ? "" : $"<path d='M-40 36 L40 -42' stroke='{Tile}' stroke-width='12' stroke-linecap='round'/><path d='M-40 36 L40 -42' stroke='{c}' stroke-width='6' stroke-linecap='round'/>");
-    }
-
-    /// <summary>A calendar page with a red top (Start session: pick one in F1 Party's calendar).</summary>
-    public static string Calendar()
-    {
-        var s = $"<rect x='-30' y='-26' width='60' height='54' rx='6' fill='none' stroke='{White}' stroke-width='6'/>" +
-                $"<path d='M-30 -14 H30' stroke='{White}' stroke-width='6'/>" +
-                $"<rect x='-27' y='-23' width='54' height='9' fill='{Red}'/>" +
-                $"<path d='M-16 -34 V-20 M16 -34 V-20' stroke='{White}' stroke-width='6' stroke-linecap='round'/>";
-        for (int r = 0; r < 2; r++)
-            for (int c = 0; c < 3; c++)
-                s += $"<rect x='{-19 + c * 15}' y='{-4 + r * 14}' width='8' height='8' rx='1.5' fill='{White}'/>";
-        return s;
-    }
-
-    /// <summary>
-    /// A monitor with an arrow (Hide / Show): down while F1 shows (press to put it away), up in grey while it is
-    /// out of sight (press to bring it back).
-    /// </summary>
-    public static string Screen(bool hidden)
-    {
-        string c = hidden ? Grey : White;
-        string arrow = hidden
-            ? "M-12 -8 L0 -20 L12 -8 M0 -20 V2"
-            : "M-12 -12 L0 0 L12 -12 M0 0 V-22";
-        return $"<rect x='-36' y='-32' width='72' height='46' rx='6' fill='none' stroke='{c}' stroke-width='5'/>" +
-               $"<path d='M0 14 V24 M-14 26 H14' stroke='{c}' stroke-width='5' stroke-linecap='round'/>" +
-               $"<path d='{arrow}' fill='none' stroke='{Red}' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/>";
-    }
-
-    /// <summary>
-    /// The Hide / Show monitor with a small refresh arrow at its bottom right: holding the key refreshes the
-    /// streams.
-    /// </summary>
-    public static string ScreenRefresh(bool hidden) => Screen(hidden) +
-        $"<circle cx='35' cy='15' r='17' fill='{Tile}'/>" +
-        $"<g transform='translate(35 15) scale(0.5)'>{Arc(-50, 220, 22, hidden ? Grey : White)}</g>";
-
-    /// <summary>Two arrows going round (Refresh), turned by angle degrees while it is busy.</summary>
-    public static string Refresh(double angle = 0, string? color = null) =>
-        $"<g transform='rotate({N(angle)})'>{Arc(-20, 140, 27, color ?? White)}{Arc(160, 320, 27, color ?? Red)}</g>";
-
-    /// <summary>
-    /// A key with a line running round its edge, filled to share (0–1): how long the key has been held, so you
-    /// see the moment the hold counts.
-    /// </summary>
-    public static string WithEdgeProgress(string keySvg, double share)
-    {
-        const double len = 2 * (139 + 139) - (8 - 2 * Math.PI) * 17; // the rounded square's length round
-        var ring = $"<rect x='2.5' y='2.5' width='139' height='139' rx='17' fill='none' stroke='{White}' stroke-width='5' " +
-                   $"stroke-dasharray='{N(len * Math.Clamp(share, 0, 1))} {N(len)}'/>";
-        int end = keySvg.LastIndexOf("</svg>", StringComparison.Ordinal);
-        return end < 0 ? keySvg : keySvg[..end] + ring + keySvg[end..];
-    }
-
-    /// <summary>Arrow back to the left (Back, Page 1), all white: the key's red corner is the accent.</summary>
-    public static string Back() =>
-        $"<path d='M-8 -24 L-30 0 L-8 24 M-28 0 H30' fill='none' stroke='{White}' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/>";
-
-    /// <summary>A circular arrow going back (anticlockwise) with the seconds inside (Replay).</summary>
-    public static string Rewind(int seconds) =>
-        // a clockwise arc with its arrowhead, mirrored: the arrow runs anticlockwise and ends top left
-        $"<g transform='scale(-1 1)'>{Arc(-40, 250, 29, White)}</g>" +
-        $"<text x='0' y='8' font-family='{Font}' font-size='22' font-weight='900' text-anchor='middle' fill='{Red}'>{seconds}</text>";
-
-    /// <summary>An eye: open (shown) or shut with a stroke (hidden).</summary>
-    public static string Eye(bool open = true)
-    {
-        string c = open ? White : Grey;
-        var s = $"<path d='M-36 0 Q0 -30 36 0 Q0 30 -36 0 Z' fill='none' stroke='{c}' stroke-width='6' stroke-linejoin='round'/>" +
-                $"<circle cx='0' cy='0' r='10' fill='{(open ? Red : Grey)}'/>";
-        return open ? s : s + $"<path d='M-34 30 L34 -30' stroke='{Tile}' stroke-width='12' stroke-linecap='round'/><path d='M-34 30 L34 -30' stroke='{c}' stroke-width='6' stroke-linecap='round'/>";
-    }
-
-    /// <summary>A paper plane (send the invite): white with a grey fold, red speed lines behind it.</summary>
-    public static string Plane() =>
-        $"<path d='M-26 -2 L38 -30 L20 28 L4 12 Z' fill='{White}' stroke='{White}' stroke-width='3' stroke-linejoin='round'/>" +
-        $"<path d='M4 12 L38 -30 L10 30 Z' fill='#B9BCC4' stroke='#B9BCC4' stroke-width='3' stroke-linejoin='round'/>" +
-        $"<path d='M-40 14 H-22 M-34 26 H-12' stroke='{Red}' stroke-width='5' stroke-linecap='round'/>";
-
-    /// <summary>The five start lights in their bar; lit = how many are red (Start together's countdown).</summary>
-    public static string Lights(int lit)
-    {
-        var s = $"<rect x='-52' y='-14' width='104' height='28' rx='14' fill='none' stroke='{White}' stroke-width='3'/>";
-        for (int i = 0; i < 5; i++)
-            s += $"<circle cx='{-40 + i * 20}' cy='0' r='8' fill='{(i < lit ? Red : "#3A3A44")}'/>";
-        return s;
-    }
-
-    public static string Play() => $"<path d='M-16 -26 L26 0 L-16 26 Z' fill='{White}'/>";
-    public static string Pause() =>
-        $"<rect x='-22' y='-26' width='15' height='52' rx='4' fill='{White}'/><rect x='7' y='-26' width='15' height='52' rx='4' fill='{White}'/>";
-
-    /// <summary>Four corner arrows pointing out (go fullscreen).</summary>
-    public static string Expand(string color = White) => Corners(color, outward: true);
-
-    /// <summary>Four corner arrows pointing in (leave fullscreen).</summary>
-    public static string Collapse(string color = White) => Corners(color, outward: false);
-
-    private static string Corners(string color, bool outward)
-    {
-        // Each corner: an L-shaped bracket; outward brackets sit at the corners, inward ones near the centre.
-        double o = outward ? 30 : 10, l = 16;
-        string Br(int sx, int sy) =>
-            outward
-                ? $"M{N(sx * o)} {N(sy * (o - l))} V{N(sy * o)} H{N(sx * (o - l))}"
-                : $"M{N(sx * o)} {N(sy * (o + l))} V{N(sy * o)} H{N(sx * (o + l))}";
-        return $"<path d='{Br(-1, -1)} {Br(1, -1)} {Br(-1, 1)} {Br(1, 1)}' fill='none' stroke='{color}' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/>" +
-               (outward ? $"<rect x='-12' y='-9' width='24' height='18' rx='2' fill='{Red}'/>" : "");
-    }
 
     public static string Bulb(string color = White) =>
         $"<path d='M0 -34 A22 22 0 0 1 13 6 V14 H-13 V6 A22 22 0 0 1 0 -34 Z' fill='{color}'/>" +
@@ -437,57 +193,70 @@ public static class Art
         $"<circle cx='0' cy='0' r='28' fill='none' stroke='{color}' stroke-width='6'/>" +
         $"<path d='M0 0 V-16 M0 0 L12 8' stroke='{color}' stroke-width='6' stroke-linecap='round'/>";
 
-    // An arc from a to b degrees (clockwise on screen) with an arrowhead at the end.
-    private static string Arc(double a, double b, double r, string color)
-    {
-        double rad = b * Math.PI / 180, ex = r * Math.Cos(rad), ey = r * Math.Sin(rad);
-        double tx = -Math.Sin(rad), ty = Math.Cos(rad);    // direction of travel at the end
-        double nx = Math.Cos(rad), ny = Math.Sin(rad);     // outward normal
-        double tipX = ex + tx * 11, tipY = ey + ty * 11;
-        return $"<path d='{ArcPath(a, b, r)}' fill='none' stroke='{color}' stroke-width='7' stroke-linecap='round'/>" +
-               $"<path d='M{N(ex + nx * 10)} {N(ey + ny * 10)} L{N(tipX)} {N(tipY)} L{N(ex - nx * 10)} {N(ey - ny * 10)} Z' fill='{color}'/>";
-    }
-
-    private static string ArcPath(double a, double b, double r)
-    {
-        double ra = a * Math.PI / 180, rb = b * Math.PI / 180;
-        int large = b - a > 180 ? 1 : 0;
-        return $"M{N(r * Math.Cos(ra))} {N(r * Math.Sin(ra))} A{N(r)} {N(r)} 0 {large} 1 {N(r * Math.Cos(rb))} {N(r * Math.Sin(rb))}";
-    }
-
     // ------------------------------------------------------------ static files
 
-    /// <summary>Static images written into the plugin folder at build time (name → svg).</summary>
-    public static IEnumerable<(string Name, string Svg)> Assets()
+    /// <summary>A 24×24 icon for the action list.</summary>
+    private static string ListIcon(string icon, double scale = 3.6) => Icon($"<g transform='scale({N(scale)}) translate(-12 -12)'>{icon}</g>", 40);
+
+    /// <summary>The icons in the action list, written into the plugin folder at build time (name → svg).</summary>
+    public static IEnumerable<(string Name, string Svg)> ActionIcons()
     {
         // The plugin and category logos are drawn files in the repo, not made here.
-        foreach (var (name, glyph) in new[]
+        var m = Motion.Rest;
+        foreach (var (name, icon) in new[]
         {
-            ("mode", F1Mark(White)), ("session", Tower()), ("flags", Flag(White)), ("zone", Bulb()), ("volume", Speaker()),
-            ("latency", Clock()), ("live", Live(White)), ("sync", Party()), ("pause", Pause()),
-            ("race", Chequered()), ("quali", Stopwatch(White)), ("fullscreen", Expand()), ("close", Power()), ("start", Lights(5)),
-            ("replay", Rewind(10)), ("hide", ScreenRefresh(false)), ("refresh", Refresh()), ("invite", Plane()), ("back", Back()), ("profile", F1Mark(White)),
+            ("session", Tower()), ("flags", PanelIcon()), ("live", Live(m)), ("pause", Pause(m)), ("race", Chequered(m)), ("quali", Stopwatch(m)),
+            ("fullscreen", Fullscreen(false, m)), ("close", Power(m)), ("replay", Rewind(10, m)), ("hide", Eye(false, m)), ("refresh", Refresh(m)),
+            ("invite", Plane(m)), ("back", Back(m)), ("gp", Fill("M4 2h2.4v20H4zM7.500 3h14l-3.500 5.500L21.500 14h-14z")), ("weekend", Calendar(m)),
+            ("weather", Dot(12, 12, 4.6) + Line("M12 2.500v2.300M12 19.200v2.300M2.500 12h2.300M19.200 12h2.300M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M18.700 5.300l-1.600 1.600M6.900 17.100l-1.600 1.600", 2.4)),
+            ("top3", Podium()), ("standings", Cup()),
         })
+            yield return ("action-" + name, ListIcon(icon));
+        yield return ("action-start", ListIcon(Lights(5), 2.8));
+        yield return ("action-sync", Icon(PartyIcon(4, White, m), 40));
+        foreach (var (name, glyph) in new[] { ("mode", F1Mark(White)), ("profile", F1Mark(White)), ("zone", Bulb()), ("volume", Speaker()), ("latency", Clock()) })
             yield return ("action-" + name, Icon(glyph, 40));
-        yield return ("key-mode", Key(F1Mark(), "F1 Mode"));
+    }
+
+    /// <summary>What a key shows before the plugin runs, and in Stream Deck's list (name → svg; written as PNG).</summary>
+    public static IEnumerable<(string Name, string Svg)> KeyImages()
+    {
+        var m = Motion.Rest;
+        yield return ("key-mode", Key(F1Mark(m), "F1 Mode"));
         yield return ("key-session", InfoKey("Session", "--:--", "Remaining", White));
-        yield return ("key-flags", Key(Flag(), "Flags", "ON"));
-        yield return ("key-live", Key(Live(), "Go live"));
-        yield return ("key-sync", Key(Party(), "Party"));
-        yield return ("key-close", Key(Power(), "End session"));
-        yield return ("key-open", Key(Calendar(), "Start", caption: "pick a session"));
-        yield return ("key-start", Key(Lights(0), "Start", caption: "together"));
-        yield return ("key-replay", Key(Rewind(10), "Replay"));
-        yield return ("key-hide", Key(ScreenRefresh(false), "Hide"));
-        yield return ("key-refresh", Key(Refresh(), "Refresh"));
-        yield return ("key-invite", Key(Plane(), "Invite"));
-        yield return ("key-page1", Key(Back(), "Page 1"));
-        yield return ("key-page", Key(Back(), "")); // without text, the arrow in the middle: for Stream Deck's own Go to Page
-        yield return ("key-back", Key(Back(), "Back"));
-        yield return ("key-profile", Key(F1Mark(), "F1"));
-        yield return ("key-pause", Key(Pause(), "Pause"));
-        yield return ("key-race", Key(Chequered(), "Race"));
-        yield return ("key-quali", Key(Stopwatch(), "Quali"));
-        yield return ("key-fullscreen", Key(Expand(), "Fullscreen"));
+        yield return ("key-flags", TrackKey(TrackState.Clear, 99, m));
+        yield return ("key-live", Key(Live(m), "Live"));
+        yield return ("key-sync", PartyKey(4, Green, m));
+        yield return ("key-close", Key(Power(m), "End session"));
+        yield return ("key-start", Key(Lights(0), "Start"));
+        yield return ("key-replay", Key(Rewind(10, m), "Replay"));
+        yield return ("key-hide", Key(Eye(false, m), "Hide"));
+        yield return ("key-refresh", Key(Refresh(m), "Refresh"));
+        yield return ("key-invite", Key(Plane(m), "Invite"));
+        yield return ("key-page1", Key(Back(m), "Page 1"));
+        yield return ("key-page", Key(Back(m), "")); // without text, the arrow in the middle: for Stream Deck's own Go to Page
+        yield return ("key-back", Key(Back(m), "Back"));
+        yield return ("key-profile", Key(F1Mark(m), "F1"));
+        yield return ("key-pause", Key(Pause(m), "Pause"));
+        yield return ("key-race", Key(Chequered(m), "Race"));
+        yield return ("key-quali", Key(Stopwatch(m), "Quali"));
+        yield return ("key-fullscreen", Key(Fullscreen(false, m), "Fullscreen"));
+        yield return ("key-gp", GrandPrixKey("nl", "Dutch", 15, false, false, m));
+        yield return ("key-weekend", WeekendKey("Race", "15:00", "Sun 30 Aug", SessionLook.Coming, true, false, false, m));
+        yield return ("key-weather", WeatherKey(Sky.Sun, "24°", "TRACK 38°", "RAIN 0%", true, m));
+        yield return ("key-top3", TowerKey("Top 3", new TowerRow[] { new("VER", "#4781d7", ""), new("NOR", "#ff8000", "+2.4"), new("LEC", "#e8002d", "+5.1") }, m));
+        yield return ("key-standings", TowerKey("Standings", new TowerRow[] { new("NOR", "#ff8000", "218"), new("VER", "#4781d7", "206"), new("LEC", "#e8002d", "187") }, m));
+    }
+
+    /// <summary>Build step: every static image into the plugin's images folder.</summary>
+    public static void WriteAssets(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        foreach (var (name, svg) in ActionIcons()) File.WriteAllText(Path.Combine(dir, name + ".svg"), svg);
+        foreach (var (name, svg) in KeyImages())
+        {
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), Bytes(Png(svg, 72)));
+            File.WriteAllBytes(Path.Combine(dir, name + "@2x.png"), Bytes(Png(svg, 144)));
+        }
     }
 }

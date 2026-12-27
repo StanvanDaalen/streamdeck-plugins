@@ -20,7 +20,7 @@ const HELP = {
   hide:
     ctl('Press', 'F1 on its own desktop: over to your first desktop (where F1 Party is), press again to go back. Otherwise: minimizes the F1 windows and mutes everything; press again to bring it all back.') +
     ctl('Hold 1 s', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. Then the onboards sync to the main stream and the best of the rest is picked again. While F1 is hidden or on another desktop, nothing new is started.') +
-    shows('<b>…</b> while refreshing. <b>HIDE</b> with an arrow down while you see F1, <b>SHOW</b> in grey with an arrow up while it is out of sight.'),
+    shows('<b>…</b> while refreshing. <b>HIDE</b> while you see F1; lit with <b>SHOW</b> while it is out of sight.'),
   refresh:
     ctl('Press', 'Refreshes only the streams that are stuck (loading circle, frozen or broken), in their own place and with their own sound, and starts streams that went missing again where they were. The same as holding Hide.') +
     shows('<b>…</b> while refreshing.'),
@@ -45,10 +45,11 @@ const HELP = {
     ctl('Press', 'A session on track? Opens it with its own layout (practice, qualifying or race). Otherwise the next page: weather, wind, chance of rain (live only), leader, fastest lap (race) and safety cars or red flags (when there were any). Back to the first page after 30 seconds.') +
     shows('The time remaining (qualifying, practice) or laps (race). With nothing on track, the next session with a countdown. Follows replays too.'),
   flags:
-    ctl('Press', 'Flags on the lights on or off.') +
+    ctl('Press', 'Your lights join in or not (key).') +
     ctl('Turn', 'Flag brightness.') +
     ctl('Click', 'Flags on or off.') +
     ctl('Tap', 'Tests all colors.') +
+    ctl('The key', 'The light panel beside the track: green, yellow, double yellow, red and the finish, and the SC and VSC board. Also without Hue. A small crossed-out bulb: your lights do not join in.') +
     shows('Your Hue lights show the track status: yellow, Safety Car/VSC (orange), red and the chequered flag; then green briefly and back to your own lighting.'),
   zone:
     ctl('Turn', 'Chooses which lights show the flags: the rooms and zones of your Hue bridge.') +
@@ -71,7 +72,7 @@ const HELP = {
     ctl('Triple-press', 'Sends the invite to Discord.') +
     ctl('Hold 1 s', 'Leaves the party (as the host: ends it).') +
     ctl('F1 Party', 'Works with the F1 Party app (it opens by itself). Set up Discord invites in F1 Party once. Without F1 Party, a press syncs your streams to the main screen.') +
-    shows('In an F1 Party: how many watch (green: all in sync, amber: someone is not yet, red: no connection) and the party code.'),
+    shows('In an F1 Party: how many watch (green: all in sync, amber: someone is not yet, red: no connection).'),
   pause:
     ctl('Press', 'Pause or play. In an F1 Party: see Pause everyone.') +
     shows('Time spent paused counts as delay behind live.'),
@@ -87,7 +88,23 @@ const HELP = {
     shows('For the live qualifying, or the replay open in MultiViewer. Starts F1 Mode first when it isn\'t running.'),
   fullscreen:
     ctl('Press', 'The main MultiViewer screen fullscreen, or back.') +
-    shows('<b>ON</b> while it is fullscreen.'),
+    shows('<b>EXIT FULL</b> while it is fullscreen.'),
+  gp:
+    ctl('Press', 'One weekend further; the session keys show that weekend too. After 15 seconds back to the weekend that is on or comes next.') +
+    shows('Flag, name and round. Put the Weekend session keys right beside it and they become one block.'),
+  weekend:
+    ctl('Press, on now', 'Opens it live, with its own layout.') +
+    ctl('Press, over', 'Opens its replay.') +
+    ctl('Press, still to come', 'How long it still takes; the next session, which counts down already, shows its day.') +
+    shows('Name, time (of this PC) and day. The next session is lit and counts down. Sprint weekends too.'),
+  weather:
+    ctl('Press', 'Looks again now (it does so by itself every 15 minutes).') +
+    shows('While you watch: air and track temperature at that moment, and wet or dry (live: the chance of rain for the next hour). Otherwise the forecast for the next session, from 15 days ahead.'),
+  top3:
+    shows('The first three of the session you are watching, with the gap to the first: in a race the distance, otherwise the difference in lap time. It follows the picture with your delay, so nothing is given away.'),
+  standings:
+    ctl('Press', 'Drivers or teams.') +
+    shows('The championship after the last race. While you watch a race: as it would stand if it ended now, at your delay.'),
 };
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
@@ -103,10 +120,11 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
   // Size is for the dial's screen only (Flags is a key too), and is this dial's own setting.
   if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); }
-  // Keys: the Look section holds the key style (all F1 keys); dials keep their own size there.
-  if (!isDial) $('secLook').classList.remove('hide');
-  $('keyStyleRow').classList.toggle('hide', isDial);
+  // Keys: the Look section holds the text under the icon (all F1 keys); dials keep their own size there.
+  if (!isDial && !['session', 'gp', 'weekend', 'weather', 'top3', 'standings'].includes(kind)) $('secLook').classList.remove('hide');
+  $('keyLabelsRow').classList.toggle('hide', isDial || ['session', 'gp', 'weekend', 'weather', 'top3', 'standings'].includes(kind));
   showSize();
+  showOwn();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
   // The first section that shows has no line above it. A key without Controls settings has no Controls section:
   // what the key does then sits in the (i) of the first section that shows, or as plain lines without any section.
@@ -127,7 +145,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event === 'sendToPropertyInspector') apply(m.payload);
-    if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); }
+    if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); showOwn(); }
     if (m.event === 'sendToPropertyInspector' && m.payload?.dialSize) { dialSize = m.payload.dialSize; showSize(); }
   };
 }
@@ -163,8 +181,6 @@ function apply(p) {
   $('placeMv').textContent = p.placeMv || '–';
   $('placeUf1').textContent = p.placeUf1 || '–';
   $('latencyPush').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (s.LatencyPush || 'live')));
-  $('keyStyle').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (s.KeyStyle || 'f1')));
-  $('keyLabelsRow').classList.toggle('hide', isDial || s.KeyStyle !== 'main');
   $('latencyTouch').textContent = s.LatencyPush === 'pause' ? 'Go live' : 'Pause / play';
 
   // Race/Quali: any of the viewer's layouts can be chosen.
@@ -195,7 +211,17 @@ document.addEventListener('change', e => {
   send({ [k]: el.type === 'checkbox' ? el.checked : el.value });
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
-$('keyStyle').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ KeyStyle: b.value })));
+// Settings of this one key (Stream Deck's own per-action settings): which session, drivers or teams.
+function showOwn() {
+  for (const [id, key] of [['slot', 'slot'], ['teams', 'teams']])
+    $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === String(dialSettings[key] || '')));
+}
+for (const [id, key] of [['slot', 'slot'], ['teams', 'teams']])
+  $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    dialSettings = { ...dialSettings, [key]: b.value };
+    showOwn();
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: dialSettings }));
+  }));
 // Look → Size: stored with this dial (Stream Deck's own per-action settings); Panel unless set to Full.
 // The plugin tells which size the dial has now: its own choice, or the one set with Same size on.
 let dialSize = 'panel';

@@ -3,7 +3,7 @@
     "Name": "F1 Party Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.33.0.0",
+    "Version": "1.34.0.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Party Control",
@@ -53,9 +53,41 @@
             ]
         },
         {
+            "UUID": "com.stan.f1.gp",
+            "Name": "Grand Prix",
+            "Tooltip": "The race weekend that is on or comes next. Press: one weekend further, back after 15 seconds.",
+            "Icon": "images/action-gp",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-gp",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.weekend",
+            "Name": "Weekend session",
+            "Tooltip": "Put up to five side by side: every session with day and time. Press: open it live, or its replay.",
+            "Icon": "images/action-weekend",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-weekend",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
             "UUID": "com.stan.f1.flags",
-            "Name": "Flags",
-            "Tooltip": "Track status on your Hue lights. Press: flags on/off. Turn: brightness. Push: on/off. Touch: test.",
+            "Name": "Track status",
+            "Tooltip": "The light panel beside the track: green, yellow, SC, VSC, red, finish. Press: your Hue lights join in or not.",
             "Icon": "images/action-flags",
             "Controllers": [
                 "Keypad",
@@ -77,6 +109,54 @@
                     "Touch": "Test"
                 }
             }
+        },
+        {
+            "UUID": "com.stan.f1.weather",
+            "Name": "Weather",
+            "Tooltip": "Air, track and rain at the circuit; before a weekend the forecast. Press: look again.",
+            "Icon": "images/action-weather",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-weather",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.top3",
+            "Name": "Top 3",
+            "Tooltip": "The first three of the session you watch with their gaps, at your own delay, so no spoilers.",
+            "Icon": "images/action-top3",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-top3",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.standings",
+            "Name": "Standings",
+            "Tooltip": "The top 3 of the championship. Press: drivers or teams. During a race: as it stands now.",
+            "Icon": "images/action-standings",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-standings",
+                    "ShowTitle": false
+                }
+            ]
         },
         {
             "UUID": "com.stan.f1.zone",
