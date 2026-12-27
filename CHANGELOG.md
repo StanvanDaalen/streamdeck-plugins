@@ -11,12 +11,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Hue Control**: **Color Dial**: turn through every color for the lights that are on, click to save it as a scene of your own.
 - **Hue Control**: **White Dial**: turn from warm to cool white, click to go back to the scene.
 - **Hue Control**: **Hue** key: one key for all your lights, with a rim in the color they have now.
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
 - **Hue Control**: a scene key has a rim and a glow in the color of its scene, or two colors, and is filled with the bright color while the scene is on. Reading, Nightlight, Dim and a few other names get a small icon. Put your own picture in `%APPDATA%\StanHue\icons` to use that, such as `red bull.png`.
 - **Hue Control**: a new Hue Lights key or Hue Dial shows a drawn lamp that fits the room, in the color it has now. Hold the key to give only these lights the scene you chose last. Keys and dials you already have stay as they are; choose the drawing under **Look → Picture**.
 - **Hue Control**: a dial for a part of a zone can use the scenes of the whole zone, on its own lights only.
 - **Hue Control**: a scene also shows as on when it was set in the Hue app or with a wall switch.
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
 - **Hue Control**: a Hue smart plug is never switched, also not as part of a room, a scene or all lights.
