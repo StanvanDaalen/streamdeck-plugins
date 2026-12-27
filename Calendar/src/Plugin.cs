@@ -22,6 +22,7 @@ internal sealed class Ctx
     public Item? Peek;
     public bool List;
     public int Page;
+    public DateTime Appeared = DateTime.UtcNow;
 
     public void Home() { PeekUntil = DateTime.MinValue; Peek = null; List = false; Page = 0; }
 }
@@ -29,7 +30,7 @@ internal sealed class Ctx
 /// <summary>Your next appointment on a key or a dial.</summary>
 internal sealed class Plugin
 {
-    private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500), PeekKey = TimeSpan.FromSeconds(8), PeekDial = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ClickWindow = TimeSpan.FromMilliseconds(350), HoldTime = TimeSpan.FromMilliseconds(500), PeekKey = TimeSpan.FromSeconds(8), PeekDial = TimeSpan.FromSeconds(10), NewKey = TimeSpan.FromSeconds(1);
     private readonly int _port;
     private readonly string _uuid, _register;
     private readonly ClientWebSocket _ws = new();
@@ -38,6 +39,7 @@ internal sealed class Plugin
     private readonly Calendars _calendars = new();
     private readonly DialStack.StackLink _stack;
     private string? _pi;
+    private readonly DateTime _started = DateTime.UtcNow;
 
     public Plugin(int port, string uuid, string register)
     {
@@ -155,6 +157,14 @@ internal sealed class Plugin
             var c = _contexts[id] = new Ctx { Id = id, Dial = ((string?)m["action"])?.EndsWith(".dial") == true, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveAsync(c);
             await RenderAsync(c);
+            if (!c.Dial && c.Settings["look"] == null)
+                _ = Task.Delay(NewKey).ContinueWith(_ => WithGate(async () =>
+                {
+                    // Nobody just put it there: a key from 1.0.0. Written down, so that a later version leaves it alone as well.
+                    if (_contexts.GetValueOrDefault(c.Id) != c || c.Settings["look"] != null) return;
+                    c.Settings["look"] = "plain";
+                    await SaveAsync(c);
+                }));
             return;
         }
         if (ev == "willDisappear") { _contexts.Remove(id); return; }
@@ -175,7 +185,13 @@ internal sealed class Plugin
                 break;
             case "touchTap": await Do(ctx, Gesture(ctx, (bool?)payload?["hold"] == true ? "touchHold" : "tap")); break;
             case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
-            case "propertyInspectorDidAppear": _pi = id; await SendPi(ctx); break;
+            case "propertyInspectorDidAppear":
+                _pi = id;
+                // Stream Deck opens the settings of a key at the moment you drop it on the deck. Only a key that is new and empty gets the border;
+                // what is there right after starting was there already, also when its settings are open.
+                if (!ctx.Dial && ctx.Settings.Count == 0 && DateTime.UtcNow - ctx.Appeared < NewKey && ctx.Appeared - _started > TimeSpan.FromSeconds(3)) { ctx.Settings["look"] = "border"; await SaveAsync(ctx); await RenderAsync(ctx); }
+                await SendPi(ctx);
+                break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
             case "sendToPlugin": await FromPi(ctx, payload ?? new()); break;
         }
@@ -303,6 +319,7 @@ internal sealed class Plugin
         if (!Peeking(c) && (c.Peek != null || c.List)) c.Home();
         var only = Only(c);
         bool panel = c.Dial && DialSize.IsPanel(c.Settings), stale = _calendars.Stale(only);
+        var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
         string style = c.Dial ? "dial" : Str(c.Settings, "style", "countdown"), ring = Agenda.Gray, sign;
         Func<string> draw;
 
@@ -320,7 +337,7 @@ internal sealed class Plugin
             int more = Math.Max(0, items.Count - (c.Page + 1) * per);
             ring = "#5B8DEF";
             sign = "list|" + panel + day + more + string.Join('|', rows);
-            draw = () => c.Dial ? Art.DialList(day, rows, more, panel) : Art.KeyList(day, rows, more);
+            draw = () => c.Dial ? Art.DialList(day, rows, more, panel) : Art.KeyList(day, rows, more, look);
         }
         else
         {
@@ -332,12 +349,13 @@ internal sealed class Plugin
                 string? dot = only == null && _calendars.All.Count > 1 ? ColorOf(item) : null;
                 ring = v.Color;
                 sign = $"{style}|{panel}|{stale}|{dot}|{v.Phase}|{v.Big}|{v.Sub}|{v.Minutes}|{v.Color}|{v.More}|{v.Item.Title}|{v.Item.Call != null}";
-                draw = () => c.Dial ? Art.Dial(v, dot, stale, panel) : Art.Key(style, v, dot, stale);
+                draw = () => c.Dial ? Art.Dial(v, dot, stale, panel) : Art.Key(style, v, dot, stale, look);
             }
         }
 
         if (!c.Dial)
         {
+            sign += "|" + look;
             if (c.Drawn == sign) return;
             c.Drawn = sign;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
@@ -356,7 +374,7 @@ internal sealed class Plugin
     }
 
     private static (string, Func<string>) Message(Ctx c, bool panel, string first, string second) =>
-        ($"message|{panel}|{first}|{second}", () => c.Dial ? Art.DialMessage(first, second, panel) : Art.KeyMessage(first, second));
+        ($"message|{panel}|{first}|{second}", () => c.Dial ? Art.DialMessage(first, second, panel) : Art.KeyMessage(first, second, Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""))));
 
     /// <summary>The settings get names, colors and states; never a link.</summary>
     private Task SendPi(Ctx c) => _pi != c.Id ? Task.CompletedTask : SendAsync(new JsonObject

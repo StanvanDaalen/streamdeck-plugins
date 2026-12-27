@@ -11,6 +11,7 @@ internal static class Program
         PanelArt.Log = Log.Write;
         DialSize.Logger = Log.Write;
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        if (Arg("--looks") is { } looks) { Test.Looks(looks); return 0; }
         if (Arg("--test") is { } test) return Test.Run(test, Arg("--ics")!, Arg("--at")!, Arg("--orange"), Arg("--red"));
 
         // Stream Deck starts us inside the plugin folder; anything we launch would keep it locked. Work from the user folder.
@@ -27,6 +28,38 @@ internal static class Program
 /// StanCalendar.exe --test folder --ics file.ics --at "2027-01-04 09:10,2027-01-04 15:03"</summary>
 internal static class Test
 {
+    /// <summary>Every look, style and state of the key on one picture, with made-up appointments. StanCalendar.exe --looks file.png</summary>
+    public static void Looks(string file)
+    {
+        var now = DateTime.SpecifyKind(new DateTime(2027, 1, 4, 13, 35, 0), DateTimeKind.Local).ToUniversalTime();
+        Item At(string title, int start, int length, bool call = false) => new("a", title, now.AddMinutes(start), now.AddMinutes(start + length), false, false, call ? "x" : null);
+        var moments = new[] { At("Dentist", 145, 30), At("Project review", 25, 60, true), At("Project review", 12, 60, true), At("Haircut", 3, 30), At("Team call", 0, 30, true), At("Team call", -15, 60, true), At("Dinner", 60 * 24, 90) };
+        var looks = new (string Name, Look Look)[] { ("no look (1.0.0)", Look.Plain), ("border", Look.Of("border", null)), ("icon", Look.Of("icon", null)), ("color #2b4a7a", Look.Of("color", null)), ("color #f2d15c", Look.Of("color", "#f2d15c")), ("color #ff4545", Look.Of("color", "#ff4545")) };
+        var rows = new[] { new Row("14:00", "Project review", "#B07BE8"), new Row("16:00", "Dentist", "#5B8DEF"), new Row("19:30", "Dinner", "#5B8DEF") };
+        const int cell = 152, left = 120, head = 26;
+        int columns = moments.Length + 4;
+        using var sheet = new System.Drawing.Bitmap(left + columns * cell, looks.Length * (cell + head));
+        using var g = System.Drawing.Graphics.FromImage(sheet);
+        g.Clear(System.Drawing.Color.Black);
+        using var font = new System.Drawing.Font("Segoe UI", 13, System.Drawing.GraphicsUnit.Pixel);
+        for (int y = 0; y < looks.Length; y++)
+        {
+            var look = looks[y].Look;
+            g.DrawString(looks[y].Name, font, System.Drawing.Brushes.White, 6, y * (cell + head) + 80);
+            View V(Item i) => Agenda.Look(i, new[] { i }, now, 15, 5, "#5B8DEF");
+            var pictures = moments.Select((m, x) => Art.Key("countdown", V(m), x % 2 == 0 ? null : "#B07BE8", false, look))
+                .Append(Art.Key("ring", V(moments[3]), null, false, look)).Append(Art.Key("card", V(moments[2]), "#B07BE8", true, look))
+                .Append(Art.KeyList(null, rows, 5, look)).Append(Art.KeyMessage("Add calendar", "in the settings", look)).ToList();
+            for (int x = 0; x < pictures.Count; x++)
+            {
+                using var ms = new MemoryStream(Convert.FromBase64String(pictures[x][(pictures[x].IndexOf(',') + 1)..]));
+                using var picture = System.Drawing.Image.FromStream(ms);
+                g.DrawImage(picture, left + x * cell, y * (cell + head) + head, 144, 144);
+            }
+        }
+        sheet.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+    }
+
     public static int Run(string dir, string file, string at, string? orange, string? red)
     {
         int o = int.Parse(orange ?? "15"), r = int.Parse(red ?? "5");
@@ -46,17 +79,17 @@ internal static class Test
             {
                 var v = Agenda.Look(queue[0], queue, now, o, r, "#5B8DEF");
                 Console.WriteLine($"  {v.Phase} | {v.Sub} | {v.Big} | {v.Color} | +{v.More}");
-                foreach (var style in new[] { "countdown", "ring", "card" }) Save($"{n:00}-{style}", Art.Key(style, v, n % 2 == 0 ? null : "#B07BE8", false));
+                foreach (var style in new[] { "countdown", "ring", "card" }) Save($"{n:00}-{style}", Art.Key(style, v, n % 2 == 0 ? null : "#B07BE8", false, Look.Plain));
                 Save($"{n:00}-dial", Art.Dial(v, n % 2 == 0 ? null : "#B07BE8", false, false));
             }
             var (day, rest) = Agenda.Rest(items, now);
             Console.WriteLine($"  rest: {day} " + string.Join(", ", rest.Select(i => Agenda.Clock(i.Start) + " " + i.Title)));
             int size = day == null ? 4 : 3, per = rest.Count > size ? size - 1 : size;
             var rows = rest.Take(per).Select(i => new Row(i.AllDay ? "" : Agenda.Clock(i.Start), i.Title, "#5B8DEF")).ToList();
-            Save($"{n:00}-list", Art.KeyList(day, rows, rest.Count - rows.Count));
+            Save($"{n:00}-list", Art.KeyList(day, rows, rest.Count - rows.Count, Look.Plain));
             Save($"{n:00}-diallist", Art.DialList(day, rows, rest.Count - rows.Count, false));
         }
-        Save("message", Art.KeyMessage("Add calendar", "in the settings"));
+        Save("message", Art.KeyMessage("Add calendar", "in the settings", Look.Plain));
         Save("dialmessage", Art.DialMessage("Add calendar", "in the settings", false));
         return 0;
     }

@@ -9,10 +9,33 @@ namespace StanCalendar;
 /// <summary>A line of the list: the time, the name and the color of its calendar.</summary>
 internal sealed record Row(string Time, string Title, string Color);
 
+/// <summary>The background of a key. Border: dark with a rim in the color of the moment. Icon: without a background and a rim.
+/// Color: a background of your own. Plain: dark without a rim, as every key was in 1.0.0. The settings "look" and "color" are called the same in the other plugins.</summary>
+internal readonly record struct Look(string Style, string Color)
+{
+    public const string DefaultColor = "#2b4a7a"; // keep in step with pi.html
+    public static readonly Look Plain = new("plain", DefaultColor);
+
+    /// <summary>Without a (known) look a key is one from 1.0.0 and stays as it was.</summary>
+    public static Look Of(string? style, string? color) =>
+        new(style is "border" or "icon" or "color" ? style : "plain", color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit) ? color : DefaultColor);
+    public bool Icon => Style == "icon";
+    public bool Own => Style == "color";
+    /// <summary>What is drawn on it goes dark on a light color.</summary>
+    public bool Light => Own && ColorTranslator.FromHtml(Color) is var c && .299 * c.R + .587 * c.G + .114 * c.B > 150;
+}
+
 internal static class Art
 {
     private const int K = 144;
-    private static readonly Color Ink = Color.White, Soft = Color.FromArgb(227, 229, 234), Dim = Color.FromArgb(176, 180, 190), Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(58, 61, 70);
+    private static readonly Color Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(58, 61, 70), Night = Color.FromArgb(17, 19, 24);
+
+    /// <summary>The look of the key that is being drawn; <see cref="Picture"/> sets it and puts it back.</summary>
+    [ThreadStatic] private static Look _look;
+    private static Color Ink => _look.Light ? Night : Color.White;
+    private static Color Soft => _look.Light ? Color.FromArgb(40, 43, 51) : Color.FromArgb(227, 229, 234);
+    private static Color Dim => _look.Light ? Color.FromArgb(64, 68, 78) : _look.Own ? Color.FromArgb(222, 225, 231) : Color.FromArgb(176, 180, 190);
+    private static Color Names => _look.Light ? Color.FromArgb(40, 43, 51) : _look.Own ? Color.FromArgb(236, 238, 242) : Color.FromArgb(213, 216, 223);
 
     public static string Url(Bitmap b)
     {
@@ -34,10 +57,40 @@ internal static class Art
 
     // ---------- the key ----------
 
-    private static string Picture(string color, int top, int bottom, Action<Graphics> draw)
+    /// <param name="state">It is almost time, it starts or it is going on: on your own color a rim tells.</param>
+    private static string Picture(Look look, string color, int top, int bottom, bool state, Action<Graphics> draw)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
+        _look = look;
+        try
+        {
+            if (look.Own) using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) using (var fill = new SolidBrush(Hex(look.Color))) g.FillPath(fill, tile);
+            else if (!look.Icon) Tile(g, color, top, bottom);
+            draw(g);
+            if (look.Style == "border") Rim(g, 0, 4, Hex(color));
+            else if (look.Own && state)
+            {
+                // The line inside it keeps the rim visible on a background of nearly the same color.
+                Rim(g, 0, 6, Hex(color));
+                Rim(g, 6, 1.5f, Ink);
+            }
+            else if (look.Own) Rim(g, 0, 2.5f, Color.FromArgb(76, Ink));
+        }
+        finally { _look = default; }
+        return Url(b);
+    }
+
+    private static void Rim(Graphics g, float inset, float width, Color c)
+    {
+        float at = inset + width / 2;
+        using var path = PanelArt.Rounded(new RectangleF(at, at, K - 2 * at, K - 2 * at), 20 - at);
+        using var pen = new Pen(c, width);
+        g.DrawPath(pen, path);
+    }
+
+    private static void Tile(Graphics g, string color, int top, int bottom)
+    {
         using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
         {
             using var back = new SolidBrush(Back);
@@ -45,17 +98,18 @@ internal static class Art
             using var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K + 1), Color.FromArgb(top, Hex(color)), Color.FromArgb(bottom, Hex(color)));
             g.FillPath(wash, tile);
         }
-        draw(g);
-        return Url(b);
     }
 
     /// <param name="calendar">The color of its calendar, or null when there is only one.</param>
-    public static string Key(string style, View v, string? calendar, bool stale)
+    public static string Key(string style, View v, string? calendar, bool stale, Look look)
     {
         var (top, bottom) = v.Alert ? (216, 112) : v.Color == Agenda.Orange ? (136, 12) : (66, 12);
         bool minutes = v.Big.All(char.IsAsciiDigit) && v.Phase is Phase.Soon or Phase.Running && v.Big.Length < 3;
-        return Picture(v.Color, top, bottom, g =>
+        bool state = v.Phase is Phase.Now or Phase.Running || v.Color is Agenda.Orange or Agenda.Red;
+        return Picture(look, v.Color, top, bottom, state, g =>
         {
+            // Without a background the number itself has the color of the moment.
+            var number = look.Icon && state ? Hex(v.Color) : Ink;
             var title = v.Item.Title;
             float right = 132;
             if (stale && style == "ring") Warning(g, 118, 8, 19);
@@ -66,23 +120,23 @@ internal static class Art
 
             if (style == "card")
             {
-                using (var bar = new SolidBrush(Hex(calendar ?? v.Color))) using (var p = PanelArt.Rounded(new RectangleF(12, 16, 5, 112), 2.5f)) g.FillPath(bar, p);
+                using (var bar = new SolidBrush(look.Own && calendar == null ? Ink : Hex(calendar ?? v.Color))) using (var p = PanelArt.Rounded(new RectangleF(12, 16, 5, 112), 2.5f)) { g.FillPath(bar, p); Edge(g, p); }
                 Top(g, v.Sub, plus, 26, 33, 19, right);
                 // A little smaller when that keeps a long word whole.
                 float name = 25;
                 while (name > 18.5f && title.Split(' ').Take(2).Any(w => Width(g, w, name) > 110)) name -= .5f;
                 var lines = Lines(g, title, 110, name);
                 for (int i = 0; i < lines.Count; i++) Text(g, lines[i], 26, 64 + i * 28, name, Ink);
-                Shrink(g, minutes ? v.Big + (v.Phase == Phase.Running ? " min left" : " min") : v.Big, 26, 127, 24, 110, Ink, true);
+                Shrink(g, minutes ? v.Big + (v.Phase == Phase.Running ? " min left" : " min") : v.Big, 26, 127, 24, 110, number, true);
             }
             else if (style == "ring")
             {
                 using (var track = new Pen(Color.FromArgb(38, Ink), 9)) g.DrawEllipse(track, 26, 14, 92, 92);
-                if (v.Part > 0) using (var pen = new Pen(v.Alert ? Ink : Hex(v.Color), 9) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, 26, 14, 92, 92, -90, (float)Math.Clamp(360 * v.Part, 1, 359.9));
-                if (minutes) { Text(g, v.Big, 72, 70, 42, Ink, true, StringAlignment.Center); Text(g, "min", 72, 88, 16, Soft, false, StringAlignment.Center); }
+                if (v.Part > 0) using (var pen = new Pen(look.Own || v.Alert && !look.Icon ? Ink : Hex(v.Color), 9) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, 26, 14, 92, 92, -90, (float)Math.Clamp(360 * v.Part, 1, 359.9));
+                if (minutes) { Text(g, v.Big, 72, 70, 42, number, true, StringAlignment.Center); Text(g, "min", 72, 88, 16, Soft, false, StringAlignment.Center); }
                 else
                 {
-                    Shrink(g, v.Big, 72, 69, 32, 76, Ink, true, StringAlignment.Center);
+                    Shrink(g, v.Big, 72, 69, 32, 76, number, true, StringAlignment.Center);
                     if (v.Phase is Phase.Later or Phase.AllDay && v.Sub != "Today") Shrink(g, v.Sub, 72, 86, 15, 74, Soft, false, StringAlignment.Center);
                 }
                 if (plus != "") Text(g, plus, 137, stale || v.Item.Call != null ? 106 : 24, 17, Soft, false, StringAlignment.Far);
@@ -98,10 +152,10 @@ internal static class Art
                 if (minutes)
                 {
                     float size = two ? 58 : 66, y = two ? 80 : 90;
-                    Text(g, v.Big, 10, y, size, Ink, true);
+                    Text(g, v.Big, 10, y, size, number, true);
                     Text(g, "min", 15 + Width(g, v.Big, size, true), y, 22, Ink);
                 }
-                else Shrink(g, v.Big, 10, two ? 76 : 84, two ? 44 : 48, 124, Ink, true);
+                else Shrink(g, v.Big, 10, two ? 76 : 84, two ? 44 : 48, 124, number, true);
                 if (!two) Text(g, title, 12, 126, 21, Ink);
                 else { var lines = Lines(g, title, 124, 18.5f); for (int i = 0; i < lines.Count; i++) Text(g, lines[i], 12, lines.Count == 1 ? 124 : 109 + i * 21, 18.5f, Ink); }
             }
@@ -117,7 +171,7 @@ internal static class Art
     }
 
     /// <summary>The rest of the day, four lines at a time.</summary>
-    public static string KeyList(string? day, IReadOnlyList<Row> rows, int more) => Picture("#5B8DEF", 40, 8, g =>
+    public static string KeyList(string? day, IReadOnlyList<Row> rows, int more, Look look) => Picture(look, "#5B8DEF", 40, 8, false, g =>
     {
         if (rows.Count == 0) { Text(g, "Nothing", 72, 68, 22, Ink, false, StringAlignment.Center); Text(g, "planned", 72, 95, 22, Ink, false, StringAlignment.Center); return; }
         int at = 0;
@@ -128,14 +182,14 @@ internal static class Art
 
     private static void Line(Graphics g, Row r, float x, float y, float width, float size)
     {
-        using (var bar = new SolidBrush(Hex(r.Color))) using (var p = PanelArt.Rounded(new RectangleF(x, y - size * .88f, size * .22f, size * 1.1f), size * .11f)) g.FillPath(bar, p);
+        using (var bar = new SolidBrush(Hex(r.Color))) using (var p = PanelArt.Rounded(new RectangleF(x, y - size * .88f, size * .22f, size * 1.1f), size * .11f)) { g.FillPath(bar, p); Edge(g, p); }
         float left = x + size * .5f, name = left + (r.Time == "" ? 0 : Width(g, "00:00", size, true) + size * .3f);
         Text(g, r.Time, left, y, size, Ink, true);
-        Text(g, Fit(g, r.Title, x + width - name, size), name, y, size, Color.FromArgb(213, 216, 223));
+        Text(g, Fit(g, r.Title, x + width - name, size), name, y, size, Names);
     }
 
     /// <summary>Two lines of text with the calendar above it: not set up yet, nothing planned, no connection.</summary>
-    public static string KeyMessage(string first, string second) => Picture(Agenda.Gray, 66, 12, g =>
+    public static string KeyMessage(string first, string second, Look look) => Picture(look, Agenda.Gray, 66, 12, false, g =>
     {
         var s = g.Save(); g.TranslateTransform(47, 17); Logo(g, 50, Ink); g.Restore(s);
         Shrink(g, first, 72, 100, 21, 126, Ink, false, StringAlignment.Center);
@@ -193,6 +247,14 @@ internal static class Art
 
     // ---------- parts ----------
 
+    /// <summary>On your own color a calendar can have nearly the same one.</summary>
+    private static void Edge(Graphics g, GraphicsPath p)
+    {
+        if (!_look.Own) return;
+        using var pen = new Pen(Ink, 1);
+        g.DrawPath(pen, p);
+    }
+
     private static void Dot(Graphics g, string color, float x, float y, float r = 5)
     {
         using var b = new SolidBrush(Hex(color));
@@ -211,11 +273,12 @@ internal static class Art
     /// <summary>The calendar did not come in for over an hour.</summary>
     private static void Warning(Graphics g, float x, float y, float s)
     {
-        using var line = new Pen(Hex("#FFC23C"), s * .16f) { LineJoin = LineJoin.Round };
-        using var b = new SolidBrush(Hex("#FFC23C"));
+        var yellow = Hex(_look.Light ? "#8A4B00" : "#FFC23C");
+        using var line = new Pen(yellow, s * .16f) { LineJoin = LineJoin.Round };
+        using var b = new SolidBrush(yellow);
         g.FillPolygon(b, new[] { new PointF(x + s / 2, y + s * .1f), new PointF(x + s * .95f, y + s * .88f), new PointF(x + s * .05f, y + s * .88f) });
         g.DrawPolygon(line, new[] { new PointF(x + s / 2, y + s * .1f), new PointF(x + s * .95f, y + s * .88f), new PointF(x + s * .05f, y + s * .88f) });
-        Text(g, "!", x + s / 2, y + s * .85f, s * .75f, Back, true, StringAlignment.Center);
+        Text(g, "!", x + s / 2, y + s * .85f, s * .75f, _look.Light ? Color.White : Back, true, StringAlignment.Center);
     }
 
     private static Font Face(float size, bool bold) => bold ? new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel) : new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel);
