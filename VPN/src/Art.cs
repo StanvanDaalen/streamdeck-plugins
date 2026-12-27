@@ -7,6 +7,20 @@ namespace VpnControl;
 
 internal enum Look { Off, Busy, On, Error }
 
+/// <summary>
+/// The look of a key, called the same in the settings of the other plugins ("look" and "color"). Without a look a key
+/// stays as it was before there was a choice.
+/// </summary>
+internal readonly record struct Style(string Kind, Color Back)
+{
+    private const string DefaultColor = "#2b4a7a"; // keep in step with pi.html
+    public static Style Of(string kind, string color) => new(kind is "border" or "icon" or "color" ? kind : "",
+        ColorTranslator.FromHtml(color.Length == 7 && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit) ? color : DefaultColor));
+    public bool Chosen => Kind.Length > 0;
+    /// <summary>What is drawn on it goes dark on a light color.</summary>
+    public Color Ink => Kind == "color" && .299 * Back.R + .587 * Back.G + .114 * Back.B > 150 ? Color.FromArgb(17, 19, 24) : Color.White;
+}
+
 /// <summary>The key and the dial: the country's flag, bright while Chrome goes through it.</summary>
 internal static class Art
 {
@@ -48,6 +62,55 @@ internal static class Art
             if (text.Length > 0) Text(g, text, new RectangleF(10, 97, 124, 30), 22, look == Look.Off ? Color.FromArgb(150, 150, 150) : Color.White, StringAlignment.Center);
         }
         return Url(b);
+    }
+
+    /// <summary>A key in a look of your own choice. The state is in the mark on the flag, so it also shows without an edge.</summary>
+    /// <param name="text">Below the flag, may be empty.</param>
+    /// <param name="open">The countries are on the dials now.</param>
+    public static string StyledKey(Country c, Look look, string text, Style style, bool open) => Styled(look, style, open, g =>
+    {
+        var flag = text.Length > 0 ? new RectangleF(24, 20, 96, 64) : new RectangleF(22, 38, 100, 68);
+        Flag(g, c.Code, flag, 10, look == Look.On ? 1f : .45f);
+        if (look != Look.Off) Mark(g, flag.Right - 6, flag.Bottom - 4, look);
+        if (text.Length > 0) Text(g, text, new RectangleF(10, 99, 124, 30), 22, look == Look.Off ? Color.FromArgb(180, style.Ink) : style.Ink, StringAlignment.Center);
+    });
+
+    /// <summary>Four flags in a look of your own choice.</summary>
+    public static string StyledFour(IReadOnlyList<string> codes, Look look, Style style, bool open) => Styled(look, style, open, g =>
+    {
+        for (int i = 0; i < Math.Min(4, codes.Count); i++) Flag(g, codes[i], new RectangleF(19 + i % 2 * 56, 33 + i / 2 * 43, 50, 35), 6, 1);
+        if (look != Look.Off) Mark(g, 72, 72, look);
+    });
+
+    private static string Styled(Look look, Style style, bool open, Action<Graphics> draw)
+    {
+        using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+        using (var g = Canvas(b))
+        {
+            if (style.Kind == "border") g.Clear(Color.Black);
+            if (style.Kind == "color") using (var shape = Rounded(new RectangleF(0, 0, 144, 144), 20)) using (var back = new SolidBrush(style.Back)) g.FillPath(back, shape);
+            draw(g);
+            if (style.Kind == "border") Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
+            // The color of the state could vanish on a color of your own.
+            else if (style.Kind == "color") Edge(g, open || look != Look.Off ? style.Ink : Color.FromArgb(76, style.Ink), open || look != Look.Off ? 5 : 2.5f);
+            else if (open) using (var line = Rounded(new RectangleF(42, 127, 60, 7), 3.4f)) g.FillPath(Brushes.White, line);
+        }
+        return Url(b);
+    }
+
+    /// <summary>The state on the corner of a flag, large enough for a key.</summary>
+    private static void Mark(Graphics g, float x, float y, Look look)
+    {
+        if (look == Look.On) { Check(g, x, y, 15, 4); return; }
+        g.FillEllipse(Brushes.Black, x - 19, y - 19, 38, 38);
+        using (var fill = new SolidBrush(Of(look))) g.FillEllipse(fill, x - 15, y - 15, 30, 30);
+        if (look == Look.Busy) foreach (int d in new[] { -7, 0, 7 }) g.FillEllipse(Brushes.Black, x + d - 2.4f, y - 2.4f, 4.8f, 4.8f);
+        else
+        {
+            using var pen = new Pen(Color.Black, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, x, y - 8, x, y + 1);
+            g.FillEllipse(Brushes.Black, x - 2.6f, y + 5, 5.2f, 5.2f);
+        }
     }
 
     /// <summary>Only the flag: in color with a check mark while it is on, dimmed while it is off.</summary>

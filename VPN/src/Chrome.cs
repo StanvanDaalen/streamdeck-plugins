@@ -200,6 +200,13 @@ internal static class Chrome
         }
     }
 
+    /// <summary>The version in the folder that Chrome uses.</summary>
+    public static string? FolderVersion()
+    {
+        try { return (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "manifest.json")))?["version"]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
+    }
+
     /// <summary>
     /// Copies the extension to its own folder, which stays when the plugin is updated. Chrome takes a new version when it
     /// starts. The extension is not told to reload: Chrome lets the extension that was installed or reloaded last control

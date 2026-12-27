@@ -109,8 +109,10 @@
   <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="player">Player</button><button value="picture">Picture</button></div></div>
   <div class="row"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">State color</button><button value="off">Off</button></div></div>
   <div class="row"><span class="lbl">Size</span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div></div>
-  <div class="key" id="keyLook"><h2>Look</h2>
-  <div class="row"><span class="lbl">Name</span><div class="seg" id="showName"><button value="off">Off</button><button value="on">On</button></div></div></div>
+  <div class="key"><h2>Look<span class="info" tabindex="0">i<span class="tip"><div><span>Basic</span><span>As it always was</span></div><div><span>Border</span><span>Dark, always with a border: green while connected</span></div><div><span>Icon</span><span>Only the flag, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></h2>
+  <div class="row"><span class="lbl">Style</span><div class="seg" id="style"><button value="">Basic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color" class="pick"></div>
+  <div class="row" id="nameRow"><span class="lbl">Name</span><div class="seg" id="showName"><button value="off">Off</button><button value="on">On</button></div></div></div>
   <h2>NordVPN login<span class="info" tabindex="0">i<span class="tip">The token is used once, to ask NordVPN for the login of the connection, and then forgotten. That login stays on this PC, encrypted for your Windows account. While you log in, the plugin looks whether you copied a token; at no other time.</span></span></h2>
   <div class="row hide" id="in"><span class="fixed ok">Logged in</span><button id="logout">Log out</button></div>
   <div class="hide" id="out">
@@ -127,7 +129,7 @@
 <script>
 const $ = id => document.getElementById(id);
 let ws, context, action, settings = {}, state = { countries: [], usual: [] }, dial = false;
-const defaults = () => ({ country: '', click: 'toggle', hold: dial || settings.pick ? 'off' : 'new', tap: 'pick', showName: 'on', look: 'player', ring: 'app' }); // keep in step with Program.cs
+const defaults = () => ({ country: '', click: 'toggle', hold: dial || settings.pick ? 'off' : 'new', tap: state.oldTap || settings.click || 'toggle', showName: 'on', look: 'player', ring: 'app' }); // keep in step with Program.cs
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo);
   context = uuid; action = a.action; settings = a.payload.settings || {}; dial = action.endsWith('.dial');
@@ -201,7 +203,11 @@ function render() {
   for (const b of $('which').children) b.classList.toggle('on', b.value === (s.pick ? 'pick' : s.country ? 'one' : 'last'));
   const pick = !dial && !!s.pick;
   if (!dial) $('oneRow').classList.toggle('hide', pick || !s.country);
-  if (!dial) $('keyLook').classList.toggle('hide', pick);
+  $('nameRow').classList.toggle('hide', pick);
+  const style = ['border', 'icon', 'color'].includes(settings.look) ? settings.look : '';
+  for (const b of $('style').children) b.classList.toggle('on', b.value === style);
+  $('colorRow').classList.toggle('hide', style !== 'color');
+  $('color').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : '#2b4a7a'; // keep in step with Art.cs
   $('listBox').classList.toggle('hide', !dial && !pick);
   $('listHead').classList.toggle('first', dial);
   $('pickRow').classList.toggle('hide', !pick);
@@ -248,6 +254,8 @@ $('which').onclick = e => {
   set('country', v === 'one' ? settings.one || state.last || state.usual[0] : '');
 };
 for (const k of ['showName', 'look', 'ring']) $(k).onclick = e => { if (e.target.value) set(k, e.target.value); };
+$('style').onclick = e => { if (e.target.tagName !== 'BUTTON') return; if (!e.target.value) delete settings.look; set(...(e.target.value ? ['look', e.target.value] : ['showName', settings.showName || 'on'])); };
+$('color').onchange = e => set('color', e.target.value);
 $('size').onclick = e => { if (e.target.value) { state.dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', e.target.value); } };
 $('edit').onclick = () => { $('edit').textContent = $('editor').classList.toggle('hide') ? 'Edit' : 'Done'; };
 $('login').onclick = () => send({ cmd: 'login' });

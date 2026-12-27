@@ -64,6 +64,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
 - **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or set **Tap** of the VPN Dial to it (a new dial does that by itself): every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
+
+### Improved
+- **VPN Control**: choose a **Style** for every VPN Key: Border, Icon (only the flag) or Color (your own background). A mark on the flag shows whether it is on, busy or failed. Your keys keep the look they have until you choose another.
+- **VPN Control**: what a tap on the VPN Dial does has its own setting, **Tap**. Dials you already have keep doing the same as a click.
 
 ### Fixed
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).

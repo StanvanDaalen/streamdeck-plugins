@@ -50,6 +50,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
 
     public async Task RunAsync()
     {
+        Store.ReadOldTap(Chrome.FolderVersion());
         Chrome.Sync();
         Login.Load();
         PanelArt.Log = Store.Log;
@@ -111,11 +112,13 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
 
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => "pick", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
+        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => Store.OldTap.Length > 0 ? Store.OldTap : Str(c, "click"), "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
+
+    private static Style StyleOf(Ctx c) => Style.Of(Str(c, "look"), Str(c, "color"));
 
     private static List<Country> ListFor(Ctx c, string[]? usual = null)
     {
-        var codes = (c.Settings["countries"] as JsonArray)?.Select(x => (string?)x ?? "").Where(x => x.Length == 2).ToArray() is { Length: > 0 } own ? own : usual ?? Usual;
+        var codes = (c.Settings["countries"] as JsonArray)?.Select(x => x is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Where(x => x.Length == 2).ToArray() is { Length: > 0 } own ? own : usual ?? Usual;
         // Your own list, in your order. The country Chrome is on now is there too, so you can always see and turn it off.
         var now = Chrome.State is { On: true, Country.Length: 2 } s ? new[] { s.Country } : [];
         return codes.Concat(now).Distinct().Select(Nord.Find).ToList();
@@ -135,7 +138,11 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         if (ev == "willAppear")
         {
             var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
-            if (added.Dial && DialSize.EnsureId(added.Settings)) await SaveSettings(added);
+            if (added.Dial)
+            {
+                if (added.Settings.Count == 0) added.Settings["tap"] = "pick"; // a new dial; one from before has its id by now
+                if (DialSize.EnsureId(added.Settings)) await SaveSettings(added);
+            }
             await Render(added);
             return;
         }
@@ -422,7 +429,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             return;
         }
         text = look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "";
-        image = Picks(c) ? PickKey(c) : text.Length == 0 ? Art.FlagKey(Nord.Find(code), look, false) : Art.Key(Nord.Find(code), look, text);
+        image = Picks(c) ? PickKey(c) : StyleOf(c) is { Chosen: true } style ? Art.StyledKey(Nord.Find(code), look, text, style, false) : Art.Key(Nord.Find(code), look, text);
         if (image == c.Sent) return;
         c.Sent = image;
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -439,7 +446,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             {
                 ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
                 ["usual"] = new JsonArray((_all.TryGetValue(_pi, out var shown) && Picks(shown) ? OnDials : Usual).Select(x => (JsonNode)x).ToArray()),
-                ["last"] = Store.Last, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
+                ["last"] = Store.Last, ["oldTap"] = Store.OldTap, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
             },
         });
     }
