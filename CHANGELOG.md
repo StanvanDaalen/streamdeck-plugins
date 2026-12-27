@@ -15,8 +15,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
-- **Spotify**: new keys have a green frame, and move for a moment when you press them, like the buttons in Spotify. Keys you already have keep their look; choose under **Style**.
-- **Spotify**: the key for the next song in the queue shows its cover over the whole key.
+- **Spotify**: every key has a **Style**: **Border** (green, for new keys), **Icon** (only the icon or the picture, as before) or **Color** (a background of your own). With **Movement** on, a key moves for a moment when you press it, like the buttons in Spotify. Keys and dials you already have look and work exactly as they did.
+- **Spotify**: **Play on Device** explains why a device can be missing: Spotify only tells plugins about devices that are awake and have Spotify open, and does not let them control Sonos speakers.
 - **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
 - **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.

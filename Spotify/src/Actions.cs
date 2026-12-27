@@ -19,7 +19,7 @@ internal sealed partial class Plugin
         [LyricsAction] = new()
         {
             ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "none",
-            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "auto", ["align"] = "center", ["lines"] = "three",
+            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left", ["lines"] = "all",
         },
         [NowPlayingAction] = new() { ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "window" },
         [PlaybackAction] = new() { ["command"] = "playPause" },
@@ -30,7 +30,7 @@ internal sealed partial class Plugin
             ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "none",
         },
         [CoverAction] = new() { ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
-        [TitleAction] = new() { ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
+        [TitleAction] = new() { ["look"] = "border", ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
         [SearchAction] = new() { ["searchType"] = "track" },
         [SleepAction] = new() { ["whileRunning"] = "stop" },
     };
@@ -401,6 +401,9 @@ internal sealed partial class Plugin
         return Enumerable.Range(from, to - from + 1).Select(i => i == c.Column ? c : all[i]).ToList();
     }
 
+    /// <summary>Going through the song shows the time on the lyrics. Dials that only seek with press and turn never did, unless they have the three lines.</summary>
+    private bool ShowsSeek(Ctx c) => c.Action == LyricsAction && !c.IsKey && (TurnOf(c) == "seek" || Str(c, "lines") == "three");
+
     /// <summary>What turning does. Automatic: the last of the Lyrics dials next to each other goes through the song, the others through the lyrics.</summary>
     private string TurnOf(Ctx c)
     {
@@ -482,7 +485,7 @@ internal sealed partial class Plugin
         int at = row.IndexOf(c);
         double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
         var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted, Str(first, "lines"));
-        if (track && FrameNow < c.SeekUntil && s.Duration > TimeSpan.Zero)
+        if (track && FrameNow < c.SeekUntil && (Str(first, "lines") == "three" || LyricsRow(c).Any(ShowsSeek)) && s.Duration > TimeSpan.Zero)
             options = options with { Volume = null, Seek = c.SeekTarget / s.Duration, Time = Clock(c.SeekTarget) + " / " + Clock(s.Duration) };
         // Turned to another line: that one is white as a whole, to see where a click goes.
         bool scrolled = first.ScrollLine != null && DateTime.UtcNow < first.ScrollUntil;
@@ -595,9 +598,11 @@ internal sealed partial class Plugin
     private async Task RenderKey(Ctx c)
     {
         var s = _media.State;
-        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0, framed = Framed(c);
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0, framed = LookOf(c) != "icon";
+        var back = BackOf(c);
         if (c.Action == CoverAction) { ShowCover(s, track); return; }
         c.Motion ??= new KeyMotion(image => SendImageAsync(c, image));
+        c.Motion.Moves = c.Action == TitleAction || Flag(c, "moves", false);
         if (c.Action == TitleAction) { c.Motion.Show(TitleLook(c, s, running, track)); return; }
         var white = running ? System.Drawing.Color.White : KeyArt.Dim;
         string Cover(ListItem item) => PlaylistCovers.Get(item, () => WithGate(() => RenderAsync(c)), 144) ?? "";
@@ -607,11 +612,16 @@ internal sealed partial class Plugin
         void Icon(string glyph, System.Drawing.Color color, string text = "", System.Drawing.Color? textColor = null, bool? dot = null)
         {
             bool one = framed && glyph == "repeatOne", asleep = framed && color == KeyArt.Dim && (dot == null || !running);
-            var icon = new IconLook(one ? "repeat" : glyph, framed && color == KeyArt.Dim ? System.Drawing.Color.White : color, text, textColor, framed, framed && dot == true, one, asleep);
+            bool on = color == KeyArt.Green;
+            if (back is { } b) (color, textColor) = (KeyArt.Ink(b), KeyArt.Ink(b));
+            else if (framed && color == KeyArt.Dim) color = System.Drawing.Color.White;
+            var icon = new IconLook(one ? "repeat" : glyph, color, text, textColor, framed, framed && dot == true, one, asleep, on, back);
             look = new KeyLook(icon.ToString(), () => KeyArt.Icon(icon), icon);
         }
         void Sleeve(string cover, string glyph, string title, bool rim) =>
-            look = new KeyLook($"{cover.GetHashCode()}|{glyph}|{title}|{rim}|{running}", () => KeyArt.Sleeve(cover == "" ? null : cover, glyph, title, "", rim, !running), Fade: cover.GetHashCode().ToString());
+            look = new KeyLook($"{cover.GetHashCode()}|{glyph}|{title}|{rim}|{running}|{back?.ToArgb()}", () => back != null
+                ? KeyArt.Dress(() => KeyArt.Sleeve(cover == "" ? null : cover, glyph, title, "", false, !running), back, !running)
+                : KeyArt.Sleeve(cover == "" ? null : cover, glyph, title, "", rim, !running), Fade: cover.GetHashCode().ToString());
         void Picture(string? cover, string glyph, string title, string sub, double? progress = null, string? corner = null, System.Drawing.Color? cornerColor = null)
         {
             if (cover == "") cover = null;
@@ -676,7 +686,7 @@ internal sealed partial class Plugin
                 var name = uri == "liked" ? "Liked Songs" : Str(c, "uriName");
                 if (framed)
                 {
-                    Sleeve(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } own ? own : null)), "playlist", Flag(c, "showName", true) ? name : "", rim: false);
+                    Sleeve(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } own ? own : null)), "playlist", Flag(c, "showName", true) ? name : "", rim: true);
                     break;
                 }
                 Picture(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } image ? image : null)), "playlist", Flag(c, "showName", true) ? name : "", "");
@@ -703,6 +713,12 @@ internal sealed partial class Plugin
                 int dots = _lyricsDots;
                 look = new KeyLook($"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}", () => LyricsArt.Key(lyrics, line, dots, s.KeyCover));
                 break;
+        }
+        // The picture of a song or its lyrics gets the border or the background around it.
+        if (framed && look.Icon == null && (c.Action is NowPlayingAction or LyricsAction))
+        {
+            var plain = look;
+            look = plain with { Sig = $"{plain.Sig}|border|{back?.ToArgb()}", Paint = () => KeyArt.Dress(plain.Paint, back, false) };
         }
         c.Motion.Show(look);
     }

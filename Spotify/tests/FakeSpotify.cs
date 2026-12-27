@@ -17,7 +17,7 @@ internal sealed partial class SpotifyMedia
     private int _song;
     private TimeSpan _from = TimeSpan.FromSeconds(70);
     private DateTime _since = DateTime.UtcNow;
-    private bool _plays = true, _shuffles;
+    private bool _plays = Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_PAUSED") == null, _shuffles;
     private MediaPlaybackAutoRepeatMode _repeats = MediaPlaybackAutoRepeatMode.None;
 
     public static bool IsRunning => Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_CLOSED") == null;

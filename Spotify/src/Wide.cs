@@ -38,10 +38,10 @@ internal sealed partial class Plugin
             var keys = device.Where(c => c.Row >= 0).ToList();
             var cells = keys.Select(CellOf).ToList();
             // A key put beside a block that is already set up joins it.
-            foreach (var c in keys.Where(c => c.Settings["press1"] == null && c.Settings["coverSize"] == null && c.Settings["frame"] == null))
+            foreach (var c in keys.Where(c => !IsSet(c)))
             {
                 var near = Blocks.Touching(cells, c.Id);
-                if (keys.FirstOrDefault(o => near.Contains(o.Id) && (o.Settings["press1"] ?? o.Settings["coverSize"] ?? o.Settings["frame"]) != null) is { } example)
+                if (keys.FirstOrDefault(o => near.Contains(o.Id) && IsSet(o)) is { } example)
                     await CopySettings(example, c);
             }
             if (device.Key.Action == TitleAction)
@@ -57,6 +57,8 @@ internal sealed partial class Plugin
         _coverKeys = covers.ToArray();
         foreach (var c in _contexts.Values.Where(InBlock).ToList()) await RenderAsync(c);
     }
+
+    private static bool IsSet(Ctx c) => c.Settings.Count > 0;
 
     private async Task CopySettings(Ctx from, Ctx to)
     {
@@ -194,37 +196,66 @@ internal sealed partial class Plugin
         int keys = Math.Max(1, c.PlaceCount), key = Math.Clamp(c.PlaceColumn, 0, keys - 1);
         var title = Spread(track ? s.Title : running ? "Nothing playing" : "Spotify is closed", true, keys);
         var artist = Spread(track ? s.Artist : "", false, keys);
-        bool framed = Framed(c);
+        bool framed = LookOf(c) != "icon";
+        var back = BackOf(c);
         double? played = track && Flag(c, "showTimeline", true) && s.Duration > TimeSpan.Zero ? s.Now / s.Duration : null;
         // The timeline only changes the key where it ends.
         int end = played is { } p ? Math.Clamp(BlockArt.BarEnd(p, keys), key * BlockArt.Side - 8, (key + 1) * BlockArt.Side + 8) : -1;
-        return new KeyLook($"{title.Parts[key]}|{title.Size}|{artist.Parts[key]}|{artist.Size}|{end}|{framed}|{running}|{key}|{keys}",
-            () => BlockArt.Title(title, artist, played, 1, framed, running, key, keys), Fade: SongKey(s) + running);
+        return new KeyLook($"{title.Parts[key]}|{title.Size}|{artist.Parts[key]}|{artist.Size}|{end}|{framed}|{back?.ToArgb()}|{running}|{key}|{keys}",
+            () => BlockArt.Title(title, artist, played, 1, framed, running, key, keys, back), Fade: SongKey(s) + running);
     }
 
-    // ---------- keys: frame ----------
+    // ---------- keys: the look ----------
 
-    private static bool Framed(Ctx c) => Str(c, "frame") != "plain";
+    /// <summary>"border", "icon" (only the icon or the picture) or "color" (a background of your own).</summary>
+    private static string LookOf(Ctx c) => Str(c, "look") switch { "border" => "border", "color" => "color", _ => "icon" };
+
+    /// <summary>The background, when the key has one of its own.</summary>
+    private static System.Drawing.Color? BackOf(Ctx c)
+    {
+        if (LookOf(c) != "color") return null;
+        var color = Str(c, "color");
+        return color.Length == 7 && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit)
+            ? System.Drawing.ColorTranslator.FromHtml(color) : System.Drawing.ColorTranslator.FromHtml("#14623A");
+    }
 
     /// <summary>
-    /// Keys and Lyrics dials from before version 2.2 that were set up keep how they look; new ones get the frame and the three
-    /// lines. True when the settings changed and must be saved.
+    /// What a new key or dial starts with. It is written in its settings: whatever is not there is how it was before
+    /// version 2.2, so a key from before that keeps its look and what it does, also when nothing was ever set on it.
     /// </summary>
-    private static bool PinLooks(Ctx c)
+    private static JsonObject? Newest(Ctx c) => InBlock(c) ? null
+        : c.IsKey ? new() { ["look"] = "border", ["moves"] = true }
+        : c.Action == LyricsAction ? new() { ["lines"] = "three", ["align"] = "center", ["turn"] = "auto" } : null;
+
+    private static readonly TimeSpan JustAdded = TimeSpan.FromSeconds(1.5), Settled = TimeSpan.FromSeconds(3);
+    private readonly DateTime _startedAt = DateTime.UtcNow;
+    private DateTime _piAt = DateTime.MinValue;
+    private readonly List<(string Id, string Place, DateTime At)> _moved = new();
+
+    /// <summary>A key came or went.</summary>
+    private void Moved(string id, string place)
     {
-        if (c.Settings["looks"] != null || !c.IsKey && c.Action != LyricsAction) return false;
-        if (c.Settings.Count > 0 && !InBlock(c))
-        {
-            if (c.IsKey) c.Settings["frame"] ??= "plain";
-            else
-            {
-                c.Settings["lines"] ??= "all";
-                c.Settings["turn"] ??= "scroll";
-                c.Settings["align"] ??= "left";
-            }
-        }
-        c.Settings["looks"] = 1;
-        return true;
+        _moved.RemoveAll(m => DateTime.UtcNow - m.At > Settled);
+        _moved.Add((id, place, DateTime.UtcNow));
+    }
+
+    private static string PlaceOf(Ctx c) => $"{c.Device}|{c.IsKey}|{c.Column}|{c.Row}";
+
+    /// <summary>
+    /// Stream Deck does not say that a key was just added. It is, when it is empty, came by itself (so not with a page) and
+    /// Stream Deck opened its settings right away. In doubt it is an old one, which stays as it is.
+    /// </summary>
+    private async Task TakeNew(Ctx c)
+    {
+        var now = DateTime.UtcNow;
+        if (!c.Blank || _piContext != c.Id || now - c.CameAt > JustAdded || now - _piAt > JustAdded || c.CameAt - _startedAt < Settled) return;
+        if (_moved.Any(m => m.Id != c.Id && m.Place != PlaceOf(c) && (m.At - c.CameAt).Duration() < JustAdded)) return;
+        c.Blank = false;
+        if (Newest(c) is not { } fresh) return;
+        foreach (var (name, value) in fresh) c.Settings[name] ??= value?.DeepClone();
+        await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+        c.Sent.Clear();
+        await RenderAsync(c);
     }
 
     // ---------- the volume dial ----------

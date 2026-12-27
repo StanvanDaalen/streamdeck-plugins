@@ -125,6 +125,39 @@ internal static class KeyArt
         Rim(g, asleep);
     }
 
+    /// <summary>Black or white, whichever reads best on a background.</summary>
+    public static Color Ink(Color back) => 0.299 * back.R + 0.587 * back.G + 0.114 * back.B > 150 ? Color.FromArgb(0x11, 0x11, 0x11) : Color.White;
+
+    /// <summary>A background in your own color. On: a ring, which shows on every color.</summary>
+    private static void Plate(Graphics g, Color back, bool on)
+    {
+        using (var shape = PanelArt.Rounded(new RectangleF(0, 0, 144, 144), 20))
+        using (var fill = new SolidBrush(back)) g.FillPath(fill, shape);
+        if (!on) return;
+        using var ring = PanelArt.Rounded(new RectangleF(8, 8, 128, 128), 14);
+        using var pen = new Pen(Ink(back), 6);
+        g.DrawPath(pen, ring);
+    }
+
+    /// <summary>A key with a picture in the chosen look: a border around it, or smaller on a background in your own color.</summary>
+    public static Bitmap Dress(Func<Bitmap> paint, Color? back, bool asleep)
+    {
+        using var picture = paint();
+        return Draw(g =>
+        {
+            if (back is { } color) Plate(g, color, false);
+            float at = back != null ? 13 : 0, side = 144 - 2 * at;
+            using (var shape = PanelArt.Rounded(new RectangleF(at, at, side, side), back != null ? 12 : 20))
+            using (var brush = new TextureBrush(picture, WrapMode.TileFlipXY))
+            {
+                brush.TranslateTransform(at, at);
+                brush.ScaleTransform(side / picture.Width, side / picture.Height);
+                g.FillPath(brush, shape);
+            }
+            if (back == null) Rim(g, asleep);
+        });
+    }
+
     private static void Rim(Graphics g, bool asleep)
     {
         using var rim = PanelArt.Rounded(new RectangleF(2, 2, 140, 140), 18);
@@ -133,14 +166,15 @@ internal static class KeyArt
     }
 
     /// <summary>One frame around several keys in a row; this draws the part on key <paramref name="key"/>.</summary>
-    public static void WideFrame(Graphics g, int key, int keys, bool running)
+    public static void WideFrame(Graphics g, int key, int keys, bool running, Color? back = null)
     {
         int step = BlockArt.Side + BlockArt.Gap, wide = keys * step - BlockArt.Gap;
         var state = g.Save();
         g.TranslateTransform(-key * step, 0);
         using (var shape = PanelArt.Rounded(new RectangleF(0, 0, wide, 144), 20))
         {
-            using (var fill = new SolidBrush(Under)) g.FillPath(fill, shape);
+            using (var fill = new SolidBrush(back ?? Under)) g.FillPath(fill, shape);
+            if (back != null) { g.Restore(state); return; }
             using var glow = new LinearGradientBrush(new RectangleF(-1, -1, wide + 2, 146), Color.FromArgb(running ? 115 : 45, Green), Color.FromArgb(18, Green), 35f);
             g.FillPath(glow, shape);
         }
@@ -169,7 +203,8 @@ internal static class KeyArt
     /// </summary>
     public static Bitmap IconFrame(IconLook look, IconLook? from, double changed, double pressed, int slide) => Draw(g =>
     {
-        if (look.Framed) Frame(g, look.Asleep);
+        if (look.Back is { } plate) Plate(g, plate, look.On);
+        else if (look.Framed) Frame(g, look.Asleep);
         bool label = look.Text.Length > 0;
         var middle = new PointF(72, label ? look.Framed ? 58 : 57 : 72);
 
@@ -197,7 +232,7 @@ internal static class KeyArt
         double dot = look.Dot ? from is { Dot: false } ? Back(m) : 1 : from is { Dot: true } ? 1 - Math.Min(1, m * 2) : 0;
         if (dot > 0)
         {
-            using var green = new SolidBrush(Green);
+            using var green = new SolidBrush(look.Back is { } b ? Ink(b) : Green);
             float r = 4.8f * (float)dot;
             g.FillEllipse(green, 72 - r, 119 - r, 2 * r, 2 * r);
         }
@@ -230,6 +265,12 @@ internal static class KeyArt
         {
             icon = Glyph(look.Glyph, look.Color, label ? 148 : 176);
             w = h = size = (label ? 74 : 88) * (float)zoom;
+            if (zoom == 1 && seen == 1 && shift == 0)
+            {
+                // At rest exactly as it always was.
+                using (icon) g.DrawImage(icon, (144 - (int)size) / 2, label ? 20 : 28, (int)size, (int)size);
+                return;
+            }
         }
         using var fade = new ImageAttributes();
         fade.SetWrapMode(WrapMode.TileFlipXY);
@@ -241,7 +282,7 @@ internal static class KeyArt
         {
             // Repeat this one song: a 1 on the upper edge.
             float r = size * 0.23f, cx = middle.X + (float)shift, cy = y + h * 0.12f;
-            using var hole = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(seen, 0, 1)), 0x12, 0x20, 0x18));
+            using var hole = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(seen, 0, 1)), look.Back ?? Color.FromArgb(0x12, 0x20, 0x18)));
             using var one = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(seen, 0, 1)), look.Color));
             g.FillEllipse(hole, cx - r, cy - r, 2 * r, 2 * r);
             using var font = new Font("Segoe UI", r * 1.75f, FontStyle.Bold, GraphicsUnit.Pixel);

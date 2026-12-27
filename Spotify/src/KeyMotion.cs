@@ -2,8 +2,9 @@ using System.Drawing;
 
 namespace StanSpotify;
 
-/// <summary>What an icon key shows.</summary>
-internal sealed record IconLook(string Glyph, Color Color, string Text = "", Color? TextColor = null, bool Framed = false, bool Dot = false, bool One = false, bool Asleep = false);
+/// <summary>What an icon key shows. <paramref name="Framed"/>: with a border, or with <paramref name="Back"/> on a background of that color.</summary>
+internal sealed record IconLook(string Glyph, Color Color, string Text = "", Color? TextColor = null, bool Framed = false, bool Dot = false, bool One = false, bool Asleep = false,
+    bool On = false, Color? Back = null);
 
 /// <summary>What a key shows: an icon that can move, or a picture. <paramref name="Fade"/>: another value fades from one picture to the next.</summary>
 internal sealed record KeyLook(string Sig, Func<Bitmap> Paint, IconLook? Icon = null, string? Fade = null);
@@ -23,6 +24,9 @@ internal sealed class KeyMotion(Func<string, Task> send)
     private DateTime _changed = DateTime.MinValue, _pressed = DateTime.MinValue;
     private int _slide; // 1: next, -1: previous
     private bool _running, _gone;
+
+    /// <summary>Off: every change is there at once.</summary>
+    public bool Moves = true;
     private string _sent = "";
 
     /// <summary>The key was pressed. <paramref name="slide"/>: 1 next, -1 previous, 0 only the dip.</summary>
@@ -30,7 +34,7 @@ internal sealed class KeyMotion(Func<string, Task> send)
     {
         lock (_lock)
         {
-            if (_look?.Icon == null) return; // pictures stay still under a press
+            if (_look?.Icon == null || !Moves) return; // pictures stay still under a press
             _pressed = DateTime.UtcNow;
             _slide = slide;
         }
@@ -42,7 +46,7 @@ internal sealed class KeyMotion(Func<string, Task> send)
         lock (_lock)
         {
             if (_look?.Sig == look.Sig && _sent == look.Sig) return;
-            bool moves = _look != null && (look.Icon is { } to && _look.Icon is { } from
+            bool moves = Moves && _look != null && (look.Icon is { } to && _look.Icon is { } from
                 ? from.Glyph != to.Glyph || from.Color != to.Color || from.Dot != to.Dot || from.One != to.One
                 : look.Fade != null && _look.Fade != null && look.Fade != _look.Fade);
             if (moves) { _from = _look; _changed = DateTime.UtcNow; }

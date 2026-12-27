@@ -138,7 +138,7 @@ internal static class BlockArt
     /// <summary>
     /// One key of the title. <paramref name="played"/>: 0-1, null: no timeline. <paramref name="strength"/>: the words fade in with a new song.
     /// </summary>
-    public static Bitmap Title(Line title, Line artist, double? played, double strength, bool framed, bool running, int key, int keys)
+    public static Bitmap Title(Line title, Line artist, double? played, double strength, bool framed, bool running, int key, int keys, Color? back = null)
     {
         var bmp = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -146,22 +146,23 @@ internal static class BlockArt
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        if (framed) KeyArt.WideFrame(g, key, keys, running);
+        if (framed) KeyArt.WideFrame(g, key, keys, running, back);
+        var ink = back is { } color ? KeyArt.Ink(color) : Color.White;
         float x = key == 0 ? First : Inner;
         bool bar = played != null, two = artist.Parts.Any(p => p.Length > 0);
         float titleY = (bar ? 50 : 64) - (two ? 0 : -14) - title.Size * 0.66f, artistY = (bar ? 84 : 100) - artist.Size * 0.66f;
         int alpha = (int)(255 * Math.Clamp(strength, 0, 1));
         using (var font = FontOf(true, title.Size))
-        using (var white = new SolidBrush(Color.FromArgb(running ? alpha : alpha / 2, 255, 255, 255)))
+        using (var white = new SolidBrush(Color.FromArgb(running ? alpha : alpha / 2, ink)))
             g.DrawString(title.Parts[key], font, white, x, titleY, StringFormat.GenericTypographic);
         using (var font = FontOf(false, artist.Size))
-        using (var grey = new SolidBrush(Color.FromArgb(alpha, 0xB9, 0xBD, 0xC7)))
+        using (var grey = new SolidBrush(back != null ? Color.FromArgb(alpha * 4 / 5, ink) : Color.FromArgb(alpha, 0xB9, 0xBD, 0xC7)))
             g.DrawString(artist.Parts[key], font, grey, x, artistY, StringFormat.GenericTypographic);
         if (played is { } p)
         {
             float from = First + 2, to = keys * Side - First - 2, shift = key * Side;
-            using var track = new SolidBrush(Color.FromArgb(0x45, 0x48, 0x50));
-            using var fill = new SolidBrush(KeyArt.Green);
+            using var track = new SolidBrush(back != null ? Color.FromArgb(70, ink) : Color.FromArgb(0x45, 0x48, 0x50));
+            using var fill = new SolidBrush(back != null ? ink : KeyArt.Green);
             using (var path = PanelArt.Rounded(new RectangleF(from - shift, 108, to - from, BarWidth), BarWidth / 2f)) g.FillPath(track, path);
             using (var path = PanelArt.Rounded(new RectangleF(from - shift, 108, Math.Max(BarWidth, BarEnd(p, keys) - from), BarWidth), BarWidth / 2f)) g.FillPath(fill, path);
         }

@@ -55,6 +55,9 @@ internal sealed class Ctx
 
     /// <summary>The key's row on the device; -1: none (in a multi action).</summary>
     public int Row = -1;
+    /// <summary>It came without any setting; perhaps it was added just now.</summary>
+    public bool Blank;
+    public DateTime CameAt = DateTime.UtcNow;
     /// <summary>The place in a row of Title and Artist keys, and how many there are.</summary>
     public int PlaceColumn, PlaceCount = 1;
     /// <summary>The piece of the cover this key shows; anything else is sent.</summary>
@@ -834,7 +837,7 @@ internal sealed partial class Plugin
     // ---------- events ----------
 
     /// <summary>Settings a dial needs before it is used; true when they changed and must be saved.</summary>
-    private static bool Prepare(Ctx c) => PinLooks(c) | (!c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings)));
+    private static bool Prepare(Ctx c) => !c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings));
 
     private async Task HandleAsync(JsonObject msg)
     {
@@ -856,7 +859,8 @@ internal sealed partial class Plugin
                 if (payload != null) _ = Task.Run(() => OnPropertyInspectorMessage(context, payload));
                 return;
             case "propertyInspectorDidAppear":
-                _piContext = context;
+                (_piContext, _piAt) = (context, DateTime.UtcNow);
+                if (_contexts.TryGetValue(context, out var shown)) await TakeNew(shown);
                 return;
             // The settings of a dial in a Hold Dial Stack: Stream Deck keeps the account settings for this plugin only,
             // so they are read and saved here. Nothing is sent before Stream Deck gave them.
@@ -873,18 +877,22 @@ internal sealed partial class Plugin
                 var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0, Row = (int?)payload?["coordinates"]?["row"] ?? -1 };
                 if (_contexts.TryGetValue(context, out var before)) { before.Gone = true; before.Motion?.Stop(); }
                 _contexts[context] = c;
+                c.Blank = c.Settings.Count == 0;
+                Moved(context, PlaceOf(c));
                 if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
                 if (Prepare(c) | (!key && TakeLook(c)))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
                 await _media.RefreshAsync();
                 await RenderAsync(c);
+                await TakeNew(c);
                 return;
             case "willDisappear":
                 if (_contexts.Remove(context, out var gone))
                 {
                     gone.Seq++; gone.Pressed = false; gone.Gone = true; // cancels pending clicks/holds
                     gone.Motion?.Stop();
+                    Moved(context, PlaceOf(gone));
                     if (InBlock(gone)) LayoutSoon();
                 }
                 return;
@@ -895,9 +903,7 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 int size = CoverSize(ctx);
-                bool pinned = ctx.Settings["looks"] != null;
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
-                if (pinned) ctx.Settings["looks"] ??= 1; // the settings window was opened a moment too early to know it
                 if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
                 if (Prepare(ctx))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
@@ -1024,8 +1030,10 @@ internal sealed partial class Plugin
             var target = from + TimeSpan.FromSeconds(ticks * SeekStep(c));
             if (target < TimeSpan.Zero) target = TimeSpan.Zero;
             if (target > s.Duration) target = s.Duration - TimeSpan.FromSeconds(1);
-            var row = LyricsRow(c);
-            foreach (var o in row) { o.SeekTarget = target; o.SeekUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.5); o.ScrollLine = null; }
+            c.SeekTarget = target;
+            c.SeekUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.5);
+            var row = ShowsSeek(c) ? LyricsRow(c) : new() { c };
+            if (ShowsSeek(c)) foreach (var o in row) (o.SeekTarget, o.SeekUntil, o.ScrollLine) = (c.SeekTarget, c.SeekUntil, null);
             Log.Write($"seek: {Clock(from)} -> {Clock(target)}");
             try { await _media.Seek(target); } catch (Exception e) { Log.Write("seek: " + e.Message); }
             await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });

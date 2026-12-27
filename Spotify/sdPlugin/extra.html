@@ -112,9 +112,11 @@ const PRESS = [
   { key: 'press3', label: 'Triple-click', type: 'select', options: PLAYER_ACTIONS },
   { key: 'pressHold', label: 'Hold', type: 'select', options: PLAYER_ACTIONS },
 ];
-const FRAME = { key: 'frame', label: 'Style', type: 'seg', options: [['frame', 'Frame'], ['plain', 'Plain']],
-  tip: '<div><span>Frame</span><span>A green frame with a white icon</span></div><div><span>Plain</span><span>Only the icon, on black</span></div>' };
-const KEYLOOK = ['Look', [FRAME], 'key'];
+const STYLE = [{ key: 'look', label: 'Style', type: 'seg', options: [['border', 'Border'], ['icon', 'Icon'], ['color', 'Color']],
+  tip: '<div><span>Border</span><span>A green border with a white icon. A dot or a green icon while it is on</span></div><div><span>Icon</span><span>Only the icon or the picture. Green while it is on</span></div><div><span>Color</span><span>Your own background. A ring while it is on</span></div>' },
+  { key: 'color', label: 'Background', type: 'color', when: s => s.look === 'color' }];
+const MOVES = { key: 'moves', label: 'Movement', type: 'check', text: 'Move when pressed or changed' };
+const KEYLOOK = ['Look', [...STYLE, MOVES], 'key'];
 // Which rows each action has. login: works only with the Spotify login. dial / key: only there.
 const SCHEMA = {
   lyrics: { groups: [
@@ -131,19 +133,19 @@ const SCHEMA = {
       { key: 'background', label: 'Background', type: 'seg', options: [['color', 'Color'], ['cover', 'Cover'], ['none', 'None']],
         tip: '<div><span>Color</span><span>The color of the cover, like in Spotify</span></div><div><span>Cover</span><span>The cover itself, blurred</span></div><div><span>None</span><span>Only the words</span></div>' },
       { key: 'words', label: 'Words', type: 'check', text: 'Light up as they are sung' },
-      { key: 'glide', label: 'Movement', type: 'check', text: 'Lines glide to the next' }, ...LOOK.map(o => o.key === 'ring' ? { ...o, text: 'Ring in the color of the background' } : o)], 'dial'],
+      { key: 'glide', label: 'Movement', type: 'check', text: 'Lines glide to the next' }, ...LOOK.map(o => o.key === 'ring' ? { ...o, text: 'Ring in the color of the background' } : o)], 'dial'], KEYLOOK,
   ], note: 'Lyrics come from lrclib.net, which gets the title, artist and length of the song. Not every song has them.' },
   queue: { login: true, groups: [
     ['Key', [{ key: 'position', label: 'Shows', type: 'select', number: true, options: [[1, 'Next song'], [2, 'Second song'], [3, 'Third song'], [4, 'Fourth song'], [5, 'Fifth song']] }, NAME], 'key'], KEYLOOK,
     ['Look', LOOK, 'dial']], dialHelp: 'Turn to go through the queue. Click or tap to play from there; hold to go back to the next song.' },
   nowplaying: { groups: [['Press', PRESS], ['Look', [{ ...NAME, text: 'Show title and artist' }, { key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' },
-    { key: 'showLiked', label: 'Liked mark', type: 'check', text: 'Green check for Liked Songs', when: () => apiOn() }]]] },
+    { key: 'showLiked', label: 'Liked mark', type: 'check', text: 'Green check for Liked Songs', when: () => apiOn() }, ...STYLE, MOVES]]] },
   cover: { help: 'Put these keys together in a square. Every key finds its own piece, and what you set here counts for the whole square.', groups: [
     ['Look', [{ key: 'coverSize', label: 'Size', type: 'seg', options: [['2', '2 × 2'], ['3', '3 × 3'], ['4', '4 × 4']],
       tip: '<div><span>2 × 2</span><span>4 keys, also fits a Stream Deck +</span></div><div><span>3 × 3</span><span>9 keys, for a Stream Deck XL or + XL</span></div><div><span>4 × 4</span><span>16 keys, the full height of an XL</span></div>' }]],
     ['Press', PRESS]] },
   title: { help: 'Put these keys next to each other: they become one wide display. What you set here counts for all of them.', groups: [
-    ['Look', [{ key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' }, FRAME]], ['Press', PRESS]] },
+    ['Look', [{ key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' }, ...STYLE]], ['Press', PRESS]] },
   playlists: { groups: [['Look', LOOK, 'dial']], dialHelp: 'Turn to go through Liked Songs and all your playlists. Click or tap to play. After a while it goes back to the one that plays. Without the Spotify login only the playlists you chose for the player dial are here.' },
   playback: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['playPause', 'Play / pause'], ['play', 'Play'], ['pause', 'Pause'], ['next', 'Next track'], ['previous', 'Previous track'], ['seekForward', 'Seek forward'], ['seekBack', 'Seek back']] },
     { key: 'seekStep', label: 'Step', type: 'select', number: true, options: SEEK, when: s => s.command.startsWith('seek') }]], KEYLOOK] },
@@ -167,16 +169,17 @@ const SCHEMA = {
     ['Look', [{ key: 'showNext', label: 'Up next', type: 'check', text: 'Show the next song', when: () => apiOn() }, ...LOOK], 'dial'], KEYLOOK] },
   sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
     { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]], KEYLOOK] },
-  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Only devices that are on and have Spotify open are listed.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
-    dialHelp: 'Turn to choose a device. Click or tap to move the music there.' },
+  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Spotify only tells plugins about devices that are awake and have Spotify open. A TV or console shows up after you open Spotify on it. Sonos speakers can not be controlled by plugins.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
+    dialHelp: 'Turn to choose a device. Click or tap to move the music there. Spotify only tells plugins about devices that are awake and have Spotify open, so open Spotify on a TV or console first. Sonos speakers can not be controlled by plugins.' },
   window: { help: 'Brings the Spotify window to the front, or minimizes it.', groups: [KEYLOOK] },
 };
-// Keep in step with ActionDefaults and Defaults in the plugin.
+// Keep in step with ActionDefaults and Defaults in the plugin. These are for keys and dials from before 2.2;
+// what a new one starts with is written in its settings (Newest in Wide.cs).
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, frame: 'frame', showNext: true },
-  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'auto', align: 'center', lines: 'three' },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, look: 'icon', color: '#14623A', moves: false, showNext: true },
+  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left', lines: 'all' },
   cover: { coverSize: '3', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
-  title: { press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
+  title: { look: 'border', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
   nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
   playback: { command: 'playPause' }, volume: { command: 'volumeUp', pressTurn: 'queue', press1: 'mute', pressHold: 'none', touch: 'playPause', touchHold: 'none' }, search: { searchType: 'track', searchText: '' },
   sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },
@@ -221,6 +224,9 @@ function row(f, s) {
       const c = el('label', 'check'), i = el('input'); i.type = 'checkbox'; i.checked = f.on ? v !== f.off : !!v;
       i.addEventListener('change', () => save({ [f.key]: f.on ? (i.checked ? f.on : f.off) : i.checked }));
       c.append(i, f.text); r.append(c); break;
+    }
+    case 'color': {
+      const i = el('input'); i.type = 'color'; i.value = v; i.addEventListener('change', () => save({ [f.key]: i.value })); r.append(i); break;
     }
     case 'text': {
       const i = el('input'); i.type = 'text'; i.value = v || ''; i.placeholder = f.placeholder || ''; i.spellcheck = false;
