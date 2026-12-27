@@ -1,0 +1,104 @@
+{
+  "UUID": "com.stan.obs",
+  "Name": "OBS Control",
+  "Author": "Stan",
+  "Description": "Keys for OBS Studio: scenes, sources, going live, recording and saving a clip. Can switch your stream mic off once when you choose Starting, Be right back or Ending.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "OBS Control",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanObs.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "Actions": [
+    {
+      "UUID": "com.stan.obs.scene",
+      "Name": "Scene Key",
+      "Tooltip": "Switches OBS to a scene. The key is filled while that scene is on. Starting, Be right back and Ending can switch your stream mic off once.",
+      "Icon": "images/scene",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/scenekey",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.obs.source",
+      "Name": "Source Key",
+      "Tooltip": "Switches a sound or picture in OBS on or off: your stream mic, facecam, Discord. Red with a line while it is off.",
+      "Icon": "images/source",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/sourcekey",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.obs.live",
+      "Name": "Go Live Key",
+      "Tooltip": "Hold to start or stop your stream. Shows how long you are live.",
+      "Icon": "images/live",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/livekey",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.obs.record",
+      "Name": "Record Key",
+      "Tooltip": "Press to start or stop recording in OBS. Shows how long it runs.",
+      "Icon": "images/record",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/recordkey",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.obs.clip",
+      "Name": "Clip Key",
+      "Tooltip": "Press to save the last part with the replay buffer of OBS. Hold: replay buffer on or off.",
+      "Icon": "images/clip",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "images/clipkey",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false
+    }
+  ]
+}
