@@ -19,6 +19,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Hue Control**: **White Dial**: turn from warm to cool white, click to go back to the scene.
 - **Hue Control**: choose the style of each key under **Look**: with a border, only the icon, on a background color of your own, or filled with the color of the light.
 - **Hue Control**: **Hue** key: one key for all your lights, with a rim in the color they have now.
+- **Sonos Control**: a new plugin for Sonos speakers, straight over your home network, without logging in. The **Sonos Setup** key puts the rooms you choose together, each at its own volume, and can start a Sonos favorite or a Spotify playlist, album, song or podcast. What was playing goes on in all rooms. Press again to separate them.
+- **Sonos Control**: the **Sonos Speakers** key turns all dials into your speakers, on the page you are on: everything together, one dial for each room (press to let it take part or not), ready-made setups and what plays. Press again and your own dials are back. It works on four and on six dials.
+- **Sonos Control**: the **Sonos Dial** has the volume of a room or its whole group, with play and pause, next and previous song, and the cover of what plays. Every gesture can be changed.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 - **Volume & Launcher**: the **Series Key**: a key for each of your series, with its service, episode and how far you are. Place several and they fill themselves, what you watched last first, or choose one series for a key. Press to go on (through the VPN when that service needs it), press again to pause. What plays has a white rim, and a dot means a new episode came out.
 - **Volume & Launcher**: the **Video Control** key: back, play / pause, forward, next episode, fullscreen or watched, for the series or video in your browser. Choose how many seconds it jumps. Netflix and Disney+ need version 1.13.0 of the Now Playing extension for that. **Watched** marks the episode at your trackers; press again to take it back at Trakt and Simkl. **One block** gives keys beside each other one border together.
@@ -65,6 +68,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 - **Camera Control**: choose a **Style** for each key: the look you know (**Classic**), a pink **Border**, only the **Icon**, or a background **Color** of your own. **Name** hides the name under the icon. Keys you already have keep their look.
 - **Camera Control**: the Camera Dial can be easier to read. Set **Text** to **Simple** for one large number with the direction below it, and an icon while the camera follows you or looks away.
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).

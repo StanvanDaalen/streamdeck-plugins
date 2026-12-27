@@ -1,0 +1,87 @@
+using System.Security;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace SonosControl;
+
+/// <summary>One of the favorites in the Sonos app. Some only open a page there and cannot be started: <see cref="Uri"/> is empty.</summary>
+internal sealed record Favorite(string Id, string Name, string Uri, string Meta);
+
+/// <summary>Starts music on a group: a Sonos favorite or a Spotify link, through the account that is linked in the Sonos app.</summary>
+internal static partial class Music
+{
+    public static async Task<List<Favorite>> Favorites(string host)
+    {
+        var xml = (await Soap.Call(host, "ContentDirectory", "Browse", 6, ("ObjectID", "FV:2"), ("BrowseFlag", "BrowseDirectChildren"), ("Filter", "*"),
+            ("StartingIndex", 0), ("RequestedCount", 200), ("SortCriteria", ""))).GetValueOrDefault("Result");
+        return Home.Didl(xml)?.Elements().Select(x => new Favorite((string?)x.Attribute("id") ?? "", Home.Value(x, "title"), Home.Value(x, "res"), Home.Value(x, "resMD"))).ToList() ?? [];
+    }
+
+    /// <param name="Uri">What the queue is given.</param>
+    private sealed record Item(string Uri, string Id, string Class);
+
+    [GeneratedRegex(@"(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(playlist|album|track|show|episode)[/:]([A-Za-z0-9]{10,40})")]
+    private static partial Regex Link();
+
+    public static bool IsSpotify(string text) => Link().IsMatch(text);
+
+    private static Item? Spotify(string text)
+    {
+        if (Link().Match(text) is not { Success: true } m) return null;
+        var id = $"spotify%3a{m.Groups[1].Value}%3a{m.Groups[2].Value}";
+        return m.Groups[1].Value switch
+        {
+            "album" => new("x-rincon-cpcontainer:1004206c" + id, "00040000" + id, "object.container.album.musicAlbum"),
+            "track" or "episode" => new(id, "00032020" + id, "object.item.audioItem.musicTrack"),
+            _ => new("x-rincon-cpcontainer:1006206c" + id, "1006206c" + id, "object.container.playlistContainer"),
+        };
+    }
+
+    private static string Didl(Item i, int service) =>
+        "<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\">"
+        + $"<item id=\"{SecurityElement.Escape(i.Id)}\" parentID=\"-1\" restricted=\"true\"><dc:title></dc:title><upnp:class>{i.Class}</upnp:class>"
+        + $"<desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON{service}_X_#Svc{service}-0-Token</desc></item></DIDL-Lite>";
+
+    private static Task<Dictionary<string, string>> Av(Room lead, string action, int seconds, params (string, object)[] args) => Soap.Call(lead.Host, "AVTransport", action, seconds, [("InstanceID", 0), .. args]);
+
+    public static async Task PlaySpotify(Room lead, string link, bool shuffle)
+    {
+        var item = Spotify(link) ?? throw new FormatException("not a Spotify link");
+        // The number Sonos has for Spotify differs per region.
+        int service = 2311;
+        try
+        {
+            var list = (await Soap.Call(lead.Host, "MusicServices", "ListAvailableServices", 6)).GetValueOrDefault("AvailableServiceDescriptorList");
+            if (Home.Didl(list)?.Descendants("Service").FirstOrDefault(s => (string?)s.Attribute("Name") == "Spotify")?.Attribute("Id") is { } id && int.TryParse(id.Value, out var n)) service = n * 256 + 7;
+        }
+        catch (Exception e) when (Soap.Expected(e)) { Log.Write("services: " + e.Message); }
+        await Queue(lead, item.Uri, Didl(item, service), shuffle);
+    }
+
+    public static async Task PlayFavorite(Room lead, Favorite f, bool shuffle)
+    {
+        if (f.Uri.Length == 0) throw new FormatException("this favorite cannot be started");
+        string[] queued = ["x-rincon-cpcontainer:", "x-rincon-playlist:", "x-sonos-spotify:", "x-sonos-http:", "x-file-cifs:", "file:"];
+        if (queued.Any(q => f.Uri.StartsWith(q, StringComparison.Ordinal))) { await Queue(lead, f.Uri, f.Meta, shuffle); return; }
+        await Av(lead, "SetAVTransportURI", 15, ("CurrentURI", f.Uri), ("CurrentURIMetaData", f.Meta));
+        await Av(lead, "Play", 15, ("Speed", 1));
+    }
+
+    /// <summary>
+    /// Behind what is in the queue, then play it, and only then take the old part away: what plays goes on until the new list is
+    /// there, and nothing is lost when Sonos refuses it. A list of 2000 songs takes Sonos about 13 seconds.
+    /// </summary>
+    private static async Task Queue(Room lead, string uri, string meta, bool shuffle)
+    {
+        var added = await Av(lead, "AddURIToQueue", 90, ("EnqueuedURI", uri), ("EnqueuedURIMetaData", meta), ("DesiredFirstTrackNumberEnqueued", 0), ("EnqueueAsNext", 0));
+        int first = int.TryParse(added.GetValueOrDefault("FirstTrackNumberEnqueued"), out var f) ? f : 1, count = int.TryParse(added.GetValueOrDefault("NumTracksAdded"), out var c) ? c : 1;
+        if (count < 1) throw new FormatException("the list is empty");
+        await Av(lead, "SetAVTransportURI", 10, ("CurrentURI", $"x-rincon-queue:{lead.Id}#0"), ("CurrentURIMetaData", ""));
+        // In order while the old part goes away, so that shuffle cannot pick a song from it.
+        await Av(lead, "SetPlayMode", 5, ("NewPlayMode", "NORMAL"));
+        await Av(lead, "Seek", 10, ("Unit", "TRACK_NR"), ("Target", first + (shuffle ? Random.Shared.Next(count) : 0)));
+        await Av(lead, "Play", 15, ("Speed", 1));
+        if (first > 1) await Av(lead, "RemoveTrackRangeFromQueue", 20, ("UpdateID", 0), ("StartingIndex", 1), ("NumberOfTracks", first - 1));
+        if (shuffle) await Av(lead, "SetPlayMode", 5, ("NewPlayMode", "SHUFFLE_NOREPEAT"));
+    }
+}

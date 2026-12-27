@@ -13,6 +13,7 @@ $plugins = @(
     @{ Project = 'ConsoleAudioDial'; Id = 'com.stan.ps5'; File = 'ConsoleAudioDial' },
     @{ Project = 'Discord'; Id = 'com.stan.discord'; File = 'DiscordControl' },
     @{ Project = 'Hue'; Id = 'com.stan.hue'; File = 'HueControl' },
+    @{ Project = 'Sonos'; Id = 'com.stan.sonos'; File = 'SonosControl' },
     @{ Project = 'VPN'; Id = 'com.stan.vpn'; File = 'VPNControl' },
     @{ Project = 'DialStack'; Id = 'com.stan.dialstack'; File = 'HoldDialStack' },
     @{ Project = 'Setup'; Id = 'com.stan.setup'; File = 'Setup' },

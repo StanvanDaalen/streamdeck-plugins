@@ -24,6 +24,8 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | Plugin | File | What it's for |
 |---|---|---|
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on dials and keys: brightness, on/off, scenes, colors and Sleep |
+| [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
+| [Sonos Control](#sonos-control) | `SonosControl.streamDeckPlugin` | Sonos speakers: put rooms together with one key, start music, and the volume on a dial |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and dials, and the heaviest programs |
@@ -319,6 +321,26 @@ Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spot
 - **Hue bridge**: on a PC where F1 Party Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
 
 Settings are stored in `%APPDATA%\StanHue`.
+
+## Sonos Control
+
+Sonos speakers, straight over your home network: no login and no cloud. It finds the speakers by itself, also with a VPN on; when it does not, type the IP address of one of them under **Speakers**.
+
+- **Sonos Speakers** (key): turns the dials into your speakers, on the page you are on; press again for your own dials. It borrows dials of plugins from this list that can lend them.
+  - **All**: turn for the volume of the rooms that take part, press to pause, press and turn for the next or previous song. **A room**: turn for its volume, press to let it take part or not; the last room cannot leave, it pauses. **Setup**: turn to choose (all together, TV only, the others), press to set. **What plays**: turn for the next or previous song, press to pause.
+  - With three rooms that is six dials. With fewer, Setup and then What plays are left out: four dials are All and the three rooms. With more rooms than dials, turning the last one goes through the rest.
+  - The TV cannot be paused and has no next song: there a press mutes. **Logo**: a picture from your PC on the key instead of the speakers.
+- **Names** (in the settings of every key and dial): how your rooms are called on the Stream Deck. The Sonos app keeps its own names.
+- **Sonos Setup** (key): puts rooms together. **All rooms**, or the ones you tick; other rooms are left alone. What plays in one of the rooms goes on in all of them.
+  - **Volume per room**: set when you press the key. Empty keeps the volume a room has; **Use the volumes of now** fills them in.
+  - **Music**: keep playing, press play, a **Sonos favorite**, or a **Spotify link** (playlist, album, song or podcast), with shuffle if you want. Spotify goes through the account that is linked in the Sonos app. It replaces the queue, but only once the new list is there: a list of 2000 songs takes Sonos about 13 seconds.
+  - **Press again**: separate the rooms, pause, or set everything again.
+  - The key is filled while the rooms are together, has an orange border and three dots while it is working and a red border when something failed. **Style**: Border, Icon or a background color of your own.
+- **Sonos Dial**: turn for the volume of a room or of its whole group (the difference between the rooms stays), press and turn for the next or previous song. Click: play or pause, double-click: next song, triple-click: previous song; every gesture can be changed, also to mute, all rooms together or separate the rooms. The TV cannot be paused, so there play and pause mutes. **Room** on Automatic follows the rooms that play.
+
+A soundbar with its Sub and surrounds, or a stereo pair, is one room and always stays whole. Favorites that only open a page in the Sonos app, such as those of Sonos Radio, cannot be started. Spotify has no share link for Liked Songs.
+
+Settings are stored in `%APPDATA%\StanSonos`. Testing without speakers: `Sonos/tests/deck.py`; `StanSonos.exe --dump` shows what the plugin sees on your network.
 
 ## VPN Control
 
