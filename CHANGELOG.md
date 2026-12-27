@@ -30,6 +30,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: the **Now Open Key** shows the game, the playing series or the AI app you are busy with. Press to bring it to the front, or to go to the next one when more is open.
 - **Volume & Launcher**: open your series, or your series and apps, over all dials at once, on four or six dials. Choose **All dials** for a tap on Continue Watching, or **Series and apps on all dials** for a gesture of a browser dial. The last dial goes back and turns through the rest.
 - **Volume & Launcher**: every new key has its own **Style**: a border, only the icon, or a background color you pick.
+- **Scarlett Switch**: choose the **Look** of each key: **Border** (dark with a red border, the default for a new key), **Icon** (nothing behind it) or **Color** (a background of your own). Keys you already have stay as they are; that look is called **Classic**.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 - **OBS Control**: a new plugin with keys for OBS Studio. Scenes, with the active one filled. Your stream mic, facecam, Discord or any other source on or off, red with a line while it is off. Go live, record and save a clip, with the time on the key.
 - **OBS Control**: Starting, Be right back and Ending switch your stream mic off once. You can switch it on again whenever you want, and back on another scene it is on again if it was on before.
@@ -73,6 +74,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 - **VPN Control**: choose a **Style** for every VPN Key: Border, Icon (only the flag) or Color (your own background). A mark on the flag shows whether it is on, busy or failed. Your keys keep the look they have until you choose another.
 - **VPN Control**: what a tap on the VPN Dial does has its own setting, **Tap**. Dials you already have keep doing the same as a click.
+- **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
+- **Scarlett Switch**: the dial makes room when another plugin shows something on all dials for a moment, such as the countries of VPN Control, and comes back as it was.
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).
