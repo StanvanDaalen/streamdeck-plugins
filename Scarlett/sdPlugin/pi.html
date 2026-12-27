@@ -22,6 +22,7 @@
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .hide { display: none !important; }
   .side { margin-left: 6px; flex: none; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
@@ -99,6 +100,12 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="lookrow encOnly"><button id="editLook">Edit look</button></div>
+  <div class="keyOnly">
+  <div class="row"><span class="lbl">Look<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a red border</span></div><div><span>Icon</span><span>Only the icon or logo, with nothing behind it</span></div><div><span>Color</span><span>On a background color of your own</span></div><div><span>Classic</span><span>The look from before 1.7: the plain icon, or your logo with a red border</span></div></span></span></span>
+    <div class="seg" id="keyLook"><button data-v="border">Border</button><button data-v="icon">Icon</button><button data-v="color">Color</button><button data-v="classic">Classic</button></div></div>
+  <div class="row hide" id="keyColorRow"><label for="keyColor">Background</label><input type="color" id="keyColor"></div>
+  </div>
+  <div class="swOnly">
   <div class="grp">Speakers<span class="info" tabindex="0">i<span class="tip"><div><span>Name</span><span>Shown as the title, with Speakers below it; empty: Speakers</span></div><div><span>Icon</span><span>The default speakers, an icon from Stream Deck's library or your own file</span></div><div><span>Logo</span><span>The maker's logo (Yamaha, Beyerdynamic, …) in white: on a dial in the Picture style, instead of the large icon; on a key while Icon is Default. PNG, SVG or WebP with a transparent background</span></div></span></span></div>
   <div class="grpbody">
   <div class="row encOnly"><label for="speakersName">Name</label><input type="text" id="speakersName" placeholder="e.g. Yamaha HS5"></div>
@@ -110,6 +117,7 @@
   <div class="row encOnly"><label for="headphonesName">Name</label><input type="text" id="headphonesName" placeholder="e.g. DT 1990 Pro"></div>
   <div class="row"><span class="lbl">Icon</span><span class="slot" data-pick="iconHeadphones" data-kind="icon" data-label="Headphones"></span></div>
   <div class="row pictureOnly"><span class="lbl">Logo</span><span class="slot" data-pick="logoHeadphones" data-kind="logo"></span></div>
+  </div>
   </div>
   <div id="libPanel" class="hide"></div>
   </details>
@@ -172,19 +180,24 @@ document.querySelectorAll('.gesture').forEach(s => {
 });
 
 function apply(p) {
-  // The Speakers and Headphones keys only have the Focusrite part; the switch key has no turning, touch, style or names.
+  // The Speakers and Headphones keys only have their look and the Focusrite part; the switch key has no turning, touch, style or names.
   const sw = !!p.switchAction;
-  for (const id of ['secControls', 'secLook']) $(id).classList.toggle('hide', !sw);
+  $('secControls').classList.toggle('hide', !sw);
+  document.querySelectorAll('.swOnly').forEach(el => el.classList.toggle('hide', !sw));
+  document.querySelectorAll('.keyOnly').forEach(el => el.classList.toggle('hide', !!p.encoder));
+  document.querySelectorAll('#keyLook button').forEach(b => b.classList.toggle('on', b.dataset.v === p.keyLook));
+  $('keyColorRow').classList.toggle('hide', p.keyLook !== 'color');
+  if (document.activeElement !== $('keyColor')) $('keyColor').value = p.keyColor;
   document.querySelectorAll('.encOnly').forEach(el => el.classList.toggle('hide', !p.encoder));
   $('pressTitle').textContent = p.encoder ? 'Press the dial' : 'Press the key';
   $('secControls').classList.toggle('first', sw);
-  $('secFocusrite').classList.toggle('first', !sw);
+  $('secLook').classList.toggle('first', !sw);
   for (const k of ['press1', 'press2', 'hold', 'tap', 'touchHold']) $(k).value = p[k];
   $('status').textContent = p.status;
   $('status').classList.toggle('ok', !!p.ready);
   $('focusriteSummary').textContent = '· ' + (p.ready ? 'connected' : 'not connected');
   $('focusriteSummary').classList.toggle('ok', !!p.ready);
-  // Opens by itself while something needs fixing, and on the keys that only have this part.
+  // Opens by itself while something needs fixing, and on the Speakers and Headphones keys.
   if (!focusriteToggled) $('secFocusrite').open = !p.ready || !sw;
   $('device').textContent = p.device;
   $('port').textContent = p.port;
@@ -216,6 +229,8 @@ const LOOK = [
     { key: 'size', label: 'Size', type: 'seg', options: [['panel', 'Panel'], ['full', 'Full']] } ] },
 ];
 LookWindow.setup({ send, button: $('editLook'), keys: LOOK_KEYS, schema: LOOK });
+document.querySelectorAll('#keyLook button').forEach(b => b.addEventListener('click', () => send({ look: b.dataset.v })));
+$('keyColor').addEventListener('change', () => send({ color: $('keyColor').value }));
 for (const k of ['speakersName', 'headphonesName'])
   $(k).addEventListener('change', () => send({ [k]: $(k).value.trim() }));
 for (const k of ['speakerMix', 'headphoneMix', 'volumeStep', 'focusriteMode'])
