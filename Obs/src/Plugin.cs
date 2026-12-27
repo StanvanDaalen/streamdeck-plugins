@@ -264,7 +264,9 @@ internal sealed class Plugin
         var label = c.Str("label");
         string Icon(string own) => icon == "auto" ? own : icon;
         string Label(string own) => label.Length > 0 ? label : own;
-        Look Make(string i, string l, string color, bool usable) => new(i, c.Note ?? l, c.Str("color", color), !_state.Ready || !usable ? Mode.Grey : Mode.Normal);
+        // Keys from before there was a choice have no "look" and keep their border.
+        var style = c.Str("look"); if (style is not ("icon" or "color")) style = "border";
+        Look Make(string i, string l, string color, bool usable) => new(i, c.Note ?? l, c.Str("color", style == "color" ? Art.Background : color), !_state.Ready || !usable ? Mode.Grey : Mode.Normal, style);
         switch (c.Kind)
         {
             case "scene":

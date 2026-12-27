@@ -410,7 +410,7 @@ Keys for **OBS Studio** on this PC. In OBS, open **Tools → WebSocket Server Se
 - **Record Key**: starts and stops recording, with the time on the key.
 - **Clip Key**: saves the last part with the replay buffer of OBS (Settings, Output, Replay Buffer). While the buffer is off the key is dim and a press switches it on; hold to switch it on or off.
 
-Icon, text and color of every key can be changed. While OBS is closed the keys are grey and do nothing. A hidden OBS that another program brings along, such as the recorder of Clipper, is left alone.
+Icon, text and color of every key can be changed, and so can its style: **Border** (dark with a colored border), **Icon** (no background or border) or **Color** (your own background). While OBS is closed the keys are grey and do nothing. A hidden OBS that another program brings along, such as the recorder of Clipper, is left alone.
 
 ## F1 Party Control
 

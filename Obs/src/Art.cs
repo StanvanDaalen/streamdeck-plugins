@@ -11,11 +11,13 @@ namespace ObsControl;
 internal enum Mode { Normal, Lit, Off, Red, Dim, Grey }
 
 /// <summary>Everything a key shows. Two equal ones are the same picture, so it is not sent again.</summary>
-internal sealed record Look(string Icon, string Label, string Color, Mode Mode);
+/// <param name="Style">"border" as designed, also for keys from before there was a choice. "icon": no background and no rim. "color": a background of your own.</param>
+/// <param name="Color">The rim of a border, the background with "color", and with "icon" what is on now.</param>
+internal sealed record Look(string Icon, string Label, string Color, Mode Mode, string Style = "border");
 
 internal static class Art
 {
-    public const string Orange = "#ff8330", Purple = "#b45cff";
+    public const string Orange = "#ff8330", Purple = "#b45cff", Background = "#2b4a7a"; // keep in step with pi.html
     private static readonly Color Back = ColorTranslator.FromHtml("#111115"), Red = ColorTranslator.FromHtml("#f23f43"), Grey = Color.FromArgb(112, 115, 124), Track = Color.FromArgb(52, 54, 61);
     private const int K = 144;
 
@@ -39,8 +41,48 @@ internal static class Art
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
+    private static double Light(Color c) => .299 * c.R + .587 * c.G + .114 * c.B;
+    private static Color Mix(Color a, Color b, double part) => Color.FromArgb((int)(a.R + (b.R - a.R) * part), (int)(a.G + (b.G - a.G) * part), (int)(a.B + (b.B - a.B) * part));
+    private static bool Alike(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 190;
+
+    /// <summary>Only what is on it. On now: in its color, light enough to see on black.</summary>
+    private static Bitmap DrawIcon(Look look)
+    {
+        var on = Hex(look.Color);
+        while (Light(on) < 120) on = Mix(on, Color.White, .15);
+        var ink = look.Mode switch { Mode.Grey => Grey, Mode.Dim => Color.FromArgb(150, 154, 164), Mode.Off or Mode.Red => Red, Mode.Lit => on, _ => Color.White };
+        var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        g.DrawImage(Layer(look.Icon, ink, look.Mode == Mode.Off, look.Mode == Mode.Grey ? Grey : on), 0, 0, K, K);
+        Text(g, look.Label, new RectangleF(9, 96, K - 18, 30), look.Mode is Mode.Off or Mode.Red ? Color.White : ink);
+        return b;
+    }
+
+    /// <summary>On your own background. On now: a thick rim. What is red turns white or black where red would not show.</summary>
+    private static Bitmap DrawColor(Look look)
+    {
+        bool grey = look.Mode == Mode.Grey;
+        var back = grey ? Color.FromArgb(34, 35, 41) : Hex(look.Color);
+        var ink = grey ? Grey : Light(back) > 150 ? Color.FromArgb(17, 19, 24) : Color.White;
+        var red = Alike(back, Red) ? ink : Red;
+        bool on = look.Mode is Mode.Lit or Mode.Red;
+        var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        using (var fill = new SolidBrush(back)) using (var tile = PanelArt.Rounded(new RectangleF(1, 1, K - 2, K - 2), 19)) g.FillPath(fill, tile);
+        // A dark rim would vanish against the black of the deck, so on a light color it lies a little inward.
+        float w = on ? 7 : 2.5f, e = on && ink != Color.White ? 6 : 1;
+        using (var rim = new Pen(on ? ink : Mix(back, ink, .3), w)) using (var path = PanelArt.Rounded(new RectangleF(e + w / 2, e + w / 2, K - 2 * e - w, K - 2 * e - w), 20 - e - w / 2)) g.DrawPath(rim, path);
+        var draw = look.Mode switch { Mode.Dim => Mix(back, ink, .5), Mode.Off or Mode.Red => red, _ => ink };
+        g.DrawImage(Layer(look.Icon, draw, look.Mode == Mode.Off, draw, back, red), 0, 0, K, K);
+        Text(g, look.Label, new RectangleF(16, 95, K - 32, 30), look.Mode == Mode.Dim ? Mix(back, ink, .65) : ink);
+        return b;
+    }
+
     public static Bitmap Draw(Look look)
     {
+        if (look.Style == "icon") return DrawIcon(look);
+        if (look.Style == "color") return DrawColor(look);
         var c = Hex(look.Color);
         bool grey = look.Mode == Mode.Grey, dim = look.Mode == Mode.Dim;
         var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
@@ -106,11 +148,11 @@ internal static class Art
     private static readonly Dictionary<string, Bitmap> Layers = new();
 
     /// <summary>The icon on a transparent key at twice its size, with a gap around the line and the badge.</summary>
-    private static Bitmap Layer(string icon, Color ink, bool slash, Color badge)
+    private static Bitmap Layer(string icon, Color ink, bool slash, Color badge, Color? person = null, Color? line = null)
     {
         if (!Shapes.ContainsKey(icon)) icon = "scene";
         bool cam = icon is "padcam" or "moncam";
-        var key = $"{icon}|{ink.ToArgb()}|{slash}|{(cam ? badge.ToArgb() : 0)}";
+        var key = $"{icon}|{ink.ToArgb()}|{slash}|{(cam ? badge.ToArgb() : 0)}|{person?.ToArgb()}|{line?.ToArgb()}";
         if (Layers.TryGetValue(key, out var done)) return done;
         if (Layers.Count > 80) { foreach (var l in Layers.Values) l.Dispose(); Layers.Clear(); }
 
@@ -126,11 +168,11 @@ internal static class Art
         {
             Erase(() => Dot(Color.Transparent, 21.5f, 17.8f, 7.2f));
             Dot(badge, 21.5f, 17.8f, 5.7f);
-            Dot(Color.White, 21.5f, 16.1f, 1.75f);
-            using var white = new SolidBrush(Color.White);
+            Dot(person ?? Color.White, 21.5f, 16.1f, 1.75f);
+            using var white = new SolidBrush(person ?? Color.White);
             g.FillPie(white, 44 + 18.3f * 2.35f, 26 + 18.4f * 2.35f, 6.4f * 2.35f, 5.4f * 2.35f, 180, 180);
         }
-        if (slash) { Erase(() => Line(Color.Transparent, 13)); Line(Red, 5); }
+        if (slash) { Erase(() => Line(Color.Transparent, 13)); Line(line ?? Red, 5); }
         return Layers[key] = b;
     }
 

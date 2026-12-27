@@ -31,7 +31,7 @@ internal sealed class Obs
     private static string ConfigPath => Environment.GetEnvironmentVariable("STAN_OBS_CONFIG") is { Length: > 0 } test ? test : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "obs-studio", "plugin_config", "obs-websocket", "config.json");
 
-    public static bool Running => Pids().Count > 0;
+    public static bool Running => Pids().Count > 0 || Environment.GetEnvironmentVariable("STAN_OBS_CONFIG") is { Length: > 0 }; // a test brings its own OBS
 
     /// <summary>
     /// The user's own OBS. Other apps bring a hidden OBS along in their AppData folder (Clipper records with one):

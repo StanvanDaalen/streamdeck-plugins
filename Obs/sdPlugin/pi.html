@@ -73,7 +73,8 @@
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><label for="label">Text</label><input type="text" id="label" maxlength="24"></div>
   <div class="row"><label for="icon">Icon</label><select id="icon"></select></div>
-  <div class="row"><span class="lbl">Color</span><div class="seg" id="colorMode"><button value="auto">Standard</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
+  <div class="row"><span class="lbl">Style<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a border in the color</span></div><div><span>Icon</span><span>Only the icon and text, without a background or border. What is on now gets the color</span></div><div><span>Color</span><span>Your own background. What is on now gets a thick border</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row"><span class="lbl" id="colorName">Color</span><div class="seg" id="colorMode"><button value="auto">Standard</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
   </details>
 
   <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
@@ -86,7 +87,7 @@ const $ = id => document.getElementById(id);
 let ACTION_UUID = 'com.stan.obs.scene', kind = 'scene';
 let ws, uuid, settings = {}, confirmPart = null;
 let state = { ready: false, running: false, error: '', scenes: [], sounds: [], pictures: [], mic: '', micFound: '', micOff: false, replay: true, label: '' };
-const PARTS = { look: ['label', 'icon', 'color'], all: ['label', 'icon', 'color', 'scene', 'micOff', 'source', 'with', 'press'] };
+const PARTS = { look: ['label', 'icon', 'look', 'color'], all: ['label', 'icon', 'look', 'color', 'scene', 'micOff', 'source', 'with', 'press'] };
 // Keep in step with Shapes in Art.cs.
 const ICONS = [['auto', 'Automatic'], ['pad', 'Controller'], ['padcam', 'Controller + camera'], ['mon', 'Monitor'], ['moncam', 'Monitor + camera'], ['user', 'Person'], ['soon', 'Clock'], ['brb', 'Cup'], ['end', 'Stop'], ['scene', 'Scene'], ['mic', 'Microphone'], ['video', 'Camera'], ['chat', 'Chat'], ['speaker', 'Speaker'], ['music', 'Music'], ['image', 'Picture'], ['live', 'Live'], ['record', 'Record'], ['clip', 'Clip']];
 
@@ -119,7 +120,10 @@ function render() {
   $('press').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (settings.press || 'hold')));
   if (document.activeElement !== $('label')) $('label').value = settings.label || '';
   $('label').placeholder = state.label || '';
-  const standard = kind === 'scene' ? '#ff8330' : '#b45cff';
+  const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border';
+  $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === look));
+  $('colorName').textContent = look === 'color' ? 'Background' : look === 'icon' ? 'Color when on' : 'Color';
+  const standard = look === 'color' ? '#2b4a7a' : kind === 'scene' ? '#ff8330' : '#b45cff';
   $('colorMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'own') === !!settings.color));
   $('color').classList.toggle('hide', !settings.color);
   $('color').value = settings.color || standard;
@@ -140,7 +144,7 @@ $('with').addEventListener('change', () => set('with', $('with').value));
 $('icon').addEventListener('change', () => set('icon', $('icon').value === 'auto' ? '' : $('icon').value));
 $('label').addEventListener('input', () => set('label', $('label').value.trim()));
 $('mic').addEventListener('change', () => { state.mic = $('mic').value; toPlugin({ mic: state.mic }); });
-for (const id of ['micOff', 'press']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (id === 'micOff') state.micOff = b.value === 'on'; set(id, b.value); }));
+for (const id of ['micOff', 'press', 'look']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (id === 'micOff') state.micOff = b.value === 'on'; set(id, b.value); }));
 $('colorMode').querySelectorAll('button').forEach(b => b.addEventListener('click', () => set('color', b.value === 'own' ? settings.color || $('color').value : '')));
 $('color').addEventListener('change', () => set('color', $('color').value));
 

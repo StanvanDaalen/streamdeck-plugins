@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 - **OBS Control**: a new plugin with keys for OBS Studio. Scenes, with the active one filled. Your stream mic, facecam, Discord or any other source on or off, red with a line while it is off. Go live, record and save a clip, with the time on the key.
 - **OBS Control**: Starting, Be right back and Ending switch your stream mic off once. You can switch it on again whenever you want, and back on another scene it is on again if it was on before.
+- **OBS Control**: choose a style for every key: a colored border, only the icon, or your own background color.
 
 ### Improved
 
