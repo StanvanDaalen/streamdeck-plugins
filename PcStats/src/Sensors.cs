@@ -27,13 +27,16 @@ internal sealed record Stat(string Id, string Name, string Short, string Unit, s
         new("gpuPower", "GPU power", "GPU", "W", "#43C463", 0, "gpu"),
         new("gpuFan", "GPU fan", "FAN", "%", "#43C463", 100, "gpu"),
         new("gpuClock", "GPU speed", "GPU", "MHz", "#43C463", 0, "gpu"),
-        new("fps", "FPS", "FPS", "", "#FFB84D", 0, "fps"),
+        new("fps", "FPS", "FPS", "", "#FFD24A", 0, "fps"),
         new("ram", "Memory", "RAM", "%", "#A66BFF", 100, "ram"),
         new("netDown", "Download", "DOWN", "Mb", "#25BFD0", 0, "net"),
         new("netUp", "Upload", "UP", "Mb", "#25BFD0", 0, "net"),
-        new("ping", "Ping", "PING", "ms", "#25BFD0", 0, "ping"),
-        new("disk", "Disk activity", "DISK", "%", "#FF6FA5", 100, "disk"),
+        new("ping", "Ping", "PING", "ms", "#FF6FA5", 0, "ping"),
+        new("disk", "Disk activity", "DISK", "%", "#FF8A3D", 100, "disk"),
     };
+
+    /// <summary>The color on everything that came after 1.2.1: network stats alike, and no two that look the same beside each other. Older keys and dials keep theirs.</summary>
+    public string NewColor => Id switch { "ping" => "#25BFD0", "disk" => "#FF6FA5", "fps" => "#FFB84D", _ => Color };
 
     public static Stat? Find(string? id) => All.FirstOrDefault(s => s.Id == id);
 
@@ -69,15 +72,14 @@ internal sealed class History
         Top = Math.Max(Top ?? x, x);
     }
 
-    /// <summary>The last minute, without what came before a break.</summary>
+    /// <summary>The last minute that was measured, without what came before a break.</summary>
     public double[] Values
     {
         get
         {
             if (Now == null) return Array.Empty<double>();
-            double from = Math.Max(_since, _values[^1].At - Seconds);
-            int i = _values.Count;
-            while (i > 0 && _values[i - 1].At > from) i--;
+            int i = _values.Count, first = Math.Max(0, i - Seconds);
+            while (i > first && _values[i - 1].At > _since) i--;
             return _values.Skip(i).Select(p => p.Value).ToArray();
         }
     }
@@ -222,8 +224,11 @@ internal sealed class Sensors
     public readonly Apps Apps = new();
 
     /// <summary>The three apps that use the most: CPU in percent (over the time since the last call) or memory in GB.</summary>
-    public List<(string Name, double Value)> TopApps(bool memory) =>
-        Apps.Read().Select(a => (a.Name, Value: memory ? a.Memory / 1073741824.0 : a.Cpu)).Where(a => a.Value > 0).OrderByDescending(a => a.Value).Take(3).ToList();
+    public List<(string Name, double Value)> TopApps(bool memory)
+    {
+        var top = Apps.Read().Select(a => (a.Name, Value: memory ? a.Memory / 1073741824.0 : a.Cpu)).OrderByDescending(a => a.Value).Take(3).ToList();
+        return top.All(a => a.Value == 0) ? new() : top; // the first look only starts the measurement
+    }
 }
 
 /// <summary>NVIDIA's own library, part of the driver.</summary>

@@ -215,9 +215,14 @@ internal sealed class Plugin
     private static int Int(JsonObject s, string key, int fallback) =>
         s[key] is JsonValue v ? v.TryGetValue<int>(out var n) ? n : v.TryGetValue<string>(out var t) && int.TryParse(t, out n) ? n : fallback : fallback;
 
+    private static string? Id(JsonNode? x) => x is JsonValue v && v.TryGetValue<string>(out var id) ? id : null;
+
+    /// <summary>What came after 1.2.1 has the new colors; a key or dial from before keeps its own.</summary>
+    private static bool IsNew(Ctx c) => c.Kind is not ("dial" or "key") || c.Kind == "key" && Str(c.Settings, "style", "graph") == "small";
+
     private static List<Stat> StatsOf(Ctx c)
     {
-        var list = (c.Settings["stats"] as JsonArray)?.Select(x => Stat.Find((string?)x)).OfType<Stat>().Distinct().ToList() ?? new();
+        var list = (c.Settings["stats"] as JsonArray)?.Select(x => Stat.Find(Id(x))).OfType<Stat>().Distinct().ToList() ?? new();
         if (c.Kind == "wide") return new() { list.Count > 0 ? list[0] : Stat.Find("cpuLoad")! };
         if (c.Kind == "history") return new() { Stat.Find(Str(c.Settings, "show", "cpu") switch { "gpu" => "gpuLoad", "net" => "netDown", _ => "cpuLoad" })! };
         if (list.Count == 0) list = new[] { "gpuTemp", "cpuLoad", "gpuLoad", "ram" }.Select(i => Stat.Find(i)!).ToList();
@@ -403,7 +408,7 @@ internal sealed class Plugin
             if (turn != _pairing) return;
             _pairs.Clear();
             var wide = _contexts.Values.Where(c => c.Kind == "wide").ToList();
-            foreach (var (left, right) in Pairs(wide.Where(c => c.Place != null).Select(c => (c.Id, c.Place!.Value, (string?)(c.Settings["stats"] as JsonArray)?.FirstOrDefault())).ToList()))
+            foreach (var (left, right) in Pairs(wide.Where(c => c.Place != null).Select(c => (c.Id, c.Place!.Value, Id((c.Settings["stats"] as JsonArray)?.FirstOrDefault()))).ToList()))
             {
                 _pairs[left] = _pairs[right] = (left, right);
                 var (l, r) = (_contexts[left], _contexts[right]);
@@ -573,23 +578,24 @@ internal sealed class Plugin
 
     private static readonly Color Good = ColorTranslator.FromHtml("#43C463"), Warm = ColorTranslator.FromHtml("#FF9F2E"), HotColor = ColorTranslator.FromHtml("#FF4545"), None = Color.FromArgb(90, 94, 104);
 
-    public static Shown Show(Stat s, Sensors sensors, JsonObject settings)
+    public static Shown Show(Stat s, Sensors sensors, JsonObject settings, bool newColors = false)
     {
         var h = sensors[s.Id];
         var values = h.Values;
-        var color = ColorTranslator.FromHtml(s.Color);
-        bool hot = false;
+        var color = ColorTranslator.FromHtml(newColors ? s.NewColor : s.Color);
+        bool hot = false, warmNow = false;
         if (h.Now is not { } v) color = None;
         else if (s.Temp)
         {
             // An X3D runs warmer than a graphics card under load, so each has its own limits.
             int warm = Int(settings, s.Group + "Warm", s.Group == "cpu" ? 75 : 70), top = Int(settings, s.Group + "Hot", s.Group == "cpu" ? 88 : 83);
             hot = v >= top;
+            warmNow = !hot && v >= warm;
             color = hot ? HotColor : v >= warm ? Warm : Good;
         }
         else if (s.Id is "ram" or "vram" && v >= 93) { hot = true; color = HotColor; }
         double max = s.Top(values);
-        return new Shown(s, s.Text(h.Now), h.Now == null ? "" : s.Unit == "Mb" ? "Mb/s" : s.Unit, color, values, Math.Clamp((h.Now ?? 0) / max, 0, 1), hot);
+        return new Shown(s, s.Text(h.Now), h.Now == null ? "" : s.Unit == "Mb" ? "Mb/s" : s.Unit, color, values, Math.Clamp((h.Now ?? 0) / max, 0, 1), hot, warmNow);
     }
 
     /// <summary>What a click shows for a few seconds: the numbers behind the stat, or the apps that use it.</summary>
@@ -635,7 +641,7 @@ internal sealed class Plugin
             var (left, right) = _pairs[c.Id].Left == c.Id ? (c, other) : (other, c);
             var stat = StatsOf(left)[0];
             var until = left.DetailsUntil > right.DetailsUntil ? left.DetailsUntil : right.DetailsUntil;
-            var (l, r) = Art.WideKey(Show(stat, _sensors, left.Settings), DateTime.UtcNow < until ? Details(stat, _sensors, true) : null);
+            var (l, r) = Art.WideKey(Show(stat, _sensors, left.Settings, true), DateTime.UtcNow < until ? Details(stat, _sensors, true) : null, Look.Of(left.Settings));
             await SendImage(left, l);
             await SendImage(right, r);
             return;
@@ -643,14 +649,14 @@ internal sealed class Plugin
         var stats = StatsOf(c);
         int at = IndexOf(c, stats);
         List<(string, string)>? details = DateTime.UtcNow < c.DetailsUntil ? Details(stats[at], _sensors) : null;
-        var now = Show(stats[at], _sensors, c.Settings);
+        var now = Show(stats[at], _sensors, c.Settings, IsNew(c));
         string style = Str(c.Settings, "style", "graph");
         if (!c.Dial)
         {
             // In the list all of them, otherwise the one that is shown.
             var list = style == "list" ? stats.Take(4).Select(s => Show(s, _sensors, c.Settings)).ToList() : new List<Shown> { now };
             if (style == "list" && details != null) list[0] = now;
-            var image = Art.Key(style, list, details);
+            var image = Art.Key(c.Kind == "wide" ? "alone" : style, list, details, Look.Of(c.Settings));
             await SendImage(c, image);
             return;
         }
@@ -700,10 +706,10 @@ internal sealed class Plugin
         }
         foreach (var id in new[] { "cpuLoad", "ram", "gpuLoad", "fps", "netDown" })
         {
-            var (l, r) = Art.WideKey(Show(Stat.Find(id)!, s, new()), null);
+            var (l, r) = Art.WideKey(Show(Stat.Find(id)!, s, new(), true), null, new Look());
             save($"wide-{id}-1", l); save($"wide-{id}-2", r);
         }
-        var (dl, dr) = Art.WideKey(Show(Stat.Find("ram")!, real, new()), Details(Stat.Find("ram")!, real, true));
+        var (dl, dr) = Art.WideKey(Show(Stat.Find("ram")!, real, new()), Details(Stat.Find("ram")!, real, true), new Look());
         save("wide-details-1", dl); save("wide-details-2", dr);
         foreach (var show in new[] { "cpu", "gpu", "net" }) foreach (int m in Spans) save($"history-{show}-{m}", HistoryArt(show, m, s, false, now));
         save("history-real", HistoryArt("cpu", 1, real, false, Environment.TickCount64 / 1000.0));
@@ -711,6 +717,22 @@ internal sealed class Plugin
         var rows = list.Select(a => (a.Name, Apps.Size(a.Memory))).ToList();
         foreach (int i in new[] { 0, 1, rows.Count - 1 }) save("programs-" + i, Art.ProgramList(rows, i, null, false));
         save("programs-note", Art.ProgramList(rows, 1, "Closing…", false));
+        // Every look with every style, normal and too hot.
+        var hot = new JsonObject { ["gpuWarm"] = 20, ["gpuHot"] = 30 };
+        foreach (var (name, look) in new[] { ("border", new Look()), ("plain", new Look("icon")), ("dark", new Look("color", "#7a1f5c")), ("light", new Look("color", "#f0d060")) })
+        {
+            foreach (var style in new[] { "graph", "small", "gauge", "list" })
+                save($"look-{name}-{style}", Art.Key(style, new[] { "cpuLoad", "gpuTemp", "ram", "netDown" }.Select(i => Show(Stat.Find(i)!, s, hot, true)).ToList(), null, look));
+            save($"look-{name}-hot", Art.Key("graph", new[] { Show(Stat.Find("gpuTemp")!, s, hot, true) }, null, look));
+            save($"look-{name}-warm", Art.Key("small", new[] { Show(Stat.Find("gpuTemp")!, s, new JsonObject { ["gpuWarm"] = 40 }, true) }, null, look));
+            save($"look-{name}-alone", Art.Key("alone", new[] { Show(Stat.Find("netDown")!, s, hot, true) }, null, look));
+            foreach (var parts in new[] { "number", "graph" }) save($"look-{name}-{parts}", Art.Key("graph", new[] { Show(Stat.Find("cpuLoad")!, s, hot, true) }, null, look with { Parts = parts }));
+            foreach (var parts in new[] { "both", "graph" })
+            {
+                var (l, r) = Art.WideKey(Show(Stat.Find("netDown")!, s, hot, true), null, look with { Parts = parts });
+                save($"look-{name}-wide-{parts}-1", l); save($"look-{name}-wide-{parts}-2", r);
+            }
+        }
         save("programs-ask", Art.AskClose(list[0].Name, false, false));
         foreach (var a in list) Console.WriteLine($"  {a.Name,-24} {Apps.Size(a.Memory),8} {a.Cpu,5:0.0}%  {a.Pids.Count,3} processes, {Apps.WindowsOf(a).Count} windows  {a.Key}");
         (string, (string, int, int), string?) K(string id, int row, int col, string? stat) => (id, ("xl", row, col), stat);

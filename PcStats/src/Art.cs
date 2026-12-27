@@ -7,11 +7,57 @@ using GameVolume;
 namespace PcStats;
 
 /// <summary>A stat as it is drawn: its value, color and last minute.</summary>
-internal sealed record Shown(Stat Stat, string Value, string Unit, Color Color, double[] History, double Part, bool Hot);
+internal sealed record Shown(Stat Stat, string Value, string Unit, Color Color, double[] History, double Part, bool Hot, bool Warm = false);
+
+/// <summary>How a key looks. The same names as in the other plugins: "border" (dark with a border), "icon" (no tile, no border) or "color" (a background of your own).</summary>
+/// <param name="Parts">"both", "number" or "graph": for the styles that have a number and a graph.</param>
+internal sealed record Look(string Style = "border", string Color = "#24548f", string Parts = "both")
+{
+    /// <summary>From a key's settings. What is not there or makes no sense is as it was before there were looks.</summary>
+    public static Look Of(System.Text.Json.Nodes.JsonObject s)
+    {
+        string Text(string key) => s[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
+        var color = Text("color");
+        return new(Text("look") is "icon" or "color" ? Text("look") : "border",
+            color.Length == 7 && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit) ? color : new Look().Color,
+            Text("parts") is "number" or "graph" ? Text("parts") : "both");
+    }
+}
 
 internal static class Art
 {
-    private static readonly Color Ink = Color.White, Dim = Color.FromArgb(150, 154, 164), Back = Color.FromArgb(16, 16, 20);
+    private static readonly Color Back = Color.FromArgb(16, 16, 20), TooHot = Color.FromArgb(214, 40, 40);
+
+    // On a background of your own, everything takes one color that reads well on it. Set per key by Dress; drawing is never at the same time.
+    private static readonly Color White = Color.White, Gray = Color.FromArgb(150, 154, 164), Rail = Color.FromArgb(52, 54, 62);
+    private static Color Ink = White, Dim = Gray, Track = Rail;
+    private static bool _own;
+
+    /// <summary>The stat in the colors of the look.</summary>
+    private static Shown Dress(Shown s, Look look, bool list)
+    {
+        (Ink, Dim, Track, _own) = (White, Gray, Rail, look.Style == "color");
+        if (!_own) return s;
+        var c = s.Hot && !list ? TooHot : ColorTranslator.FromHtml(look.Color);
+        Ink = .299 * c.R + .587 * c.G + .114 * c.B > 150 ? Color.FromArgb(17, 17, 17) : White;
+        (Dim, Track) = (Color.FromArgb(200, Ink), Color.FromArgb(70, Ink));
+        return s with { Color = Ink };
+    }
+
+    private static void Undress() => (Ink, Dim, Track, _own) = (White, Gray, Rail, false);
+
+    /// <summary>A background of your own. Too hot: red with a ring, whatever its color was. Warm: an orange dot.</summary>
+    private static void OwnTile(Graphics g, Shown s, Look look, int width, bool list)
+    {
+        bool hot = s.Hot && !list;
+        using (var back = new SolidBrush(hot ? TooHot : ColorTranslator.FromHtml(look.Color))) using (var tile = PanelArt.Rounded(new RectangleF(0, 0, width, K), 20)) g.FillPath(back, tile);
+        if (hot) using (var pen = new Pen(Ink, 5)) using (var ring = PanelArt.Rounded(new RectangleF(5, 5, width - 10, K - 10), 16)) g.DrawPath(pen, ring);
+        if (!s.Warm || list) return;
+        using var dot = new SolidBrush(Color.FromArgb(255, 159, 46));
+        using var edge = new Pen(Ink, 2.5f);
+        g.FillEllipse(dot, 14, 14, 15, 15);
+        g.DrawEllipse(edge, 14, 14, 15, 15);
+    }
 
     public static string Url(Bitmap b)
     {
@@ -33,21 +79,34 @@ internal static class Art
 
     private const int K = 144;
 
-    public static string Key(string style, IReadOnlyList<Shown> stats, List<(string Left, string Right)>? details)
+    public static string Key(string style, IReadOnlyList<Shown> stats, List<(string Left, string Right)>? details, Look? look = null)
+    {
+        look ??= new();
+        bool list = style == "list" && details == null;
+        stats = stats.Select(x => Dress(x, look, list)).ToList();
+        Dress(stats[0], look, list); // the first one says which background it is on
+        try { return KeyArt(style, stats, details, look, list); }
+        finally { Undress(); }
+    }
+
+    private static string KeyArt(string style, IReadOnlyList<Shown> stats, List<(string Left, string Right)>? details, Look look, bool list)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         var s = stats[0];
-        if (style == "small" && details == null) { Small(g, s); return Url(b); }
-        Tile(g, s.Color, s.Hot);
+        if (_own) OwnTile(g, s, look, K, list);
+        if (style == "small" && details == null) { Small(g, s, look); return Url(b); }
+        if (look.Style == "border") Tile(g, s.Color, s.Hot);
         if (details != null) Details(g, s, details, new RectangleF(12, 10, K - 24, K - 20), 21, 20);
         else if (style == "list") List(g, stats);
         else if (style == "gauge") Gauge(g, s);
+        else if (look.Parts == "number") JustNumber(g, s);
+        else if (look.Parts == "graph") Graph(g, s, new RectangleF(4, 14, K - 8, 124), true);
         else
         {
             Graph(g, s, new RectangleF(4, 82, K - 8, 56), true);
             Text(g, s.Stat.Short, new RectangleF(12, 12, K - 24, 24), Dim, 20, StringAlignment.Center);
-            Number(g, s, new RectangleF(8, 32, K - 16, 54), 56);
+            Number(g, s, new RectangleF(8, 32, K - 16, 54), 56, brief: style == "alone"); // half of a wide key without the other half
         }
         return Url(b);
     }
@@ -66,18 +125,11 @@ internal static class Art
     }
 
     /// <summary>The number with a small line in the corner: quieter, for beside a wide key.</summary>
-    private static void Small(Graphics g, Shown s)
+    private static void Small(Graphics g, Shown s, Look look)
     {
-        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
-        {
-            using var back = new SolidBrush(Back);
-            g.FillPath(back, tile);
-            using var round = new GraphicsPath();
-            round.AddEllipse(0, 0, K, K);
-            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(s.Hot ? 170 : 107, s.Color), SurroundColors = new[] { Color.FromArgb(0, s.Color) } };
-            g.FillPath(glow, round);
-        }
-        using (var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
+        if (look.Style == "border") Glow(g, s);
+        if (look.Parts == "number") { JustNumber(g, s); return; }
+        if (look.Parts == "graph") { Graph(g, s, new RectangleF(4, 14, K - 8, 124), true); return; }
         Text(g, s.Stat.Short, new RectangleF(12, 18, K - 24, 26), Dim, 21, StringAlignment.Center);
         Number(g, s, new RectangleF(8, 42, K - 16, 58), 48, brief: true);
         if (s.History.Length < 2) return;
@@ -89,28 +141,60 @@ internal static class Art
         g.DrawLines(line, few.Select((v, i) => new PointF(130 - (few.Length - 1 - i) * 3, 126 - (float)Math.Clamp(v / max, 0, 1) * 20)).ToArray());
     }
 
+    private static void JustNumber(Graphics g, Shown s)
+    {
+        Text(g, s.Stat.Short, new RectangleF(12, 26, K - 24, 26), Dim, 21, StringAlignment.Center);
+        Number(g, s, new RectangleF(8, 50, K - 16, 64), 56, brief: true);
+    }
+
+    private static void Glow(Graphics g, Shown s)
+    {
+        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
+        {
+            using var back = new SolidBrush(Back);
+            g.FillPath(back, tile);
+            using var round = new GraphicsPath();
+            round.AddEllipse(0, 0, K, K);
+            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(s.Hot ? 170 : 107, s.Color), SurroundColors = new[] { Color.FromArgb(0, s.Color) } };
+            g.FillPath(glow, round);
+        }
+        using (var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
+    }
+
     // ---------- the wide key: one picture over two keys ----------
 
     /// <summary>The space between two keys. The picture goes on behind it, so a line looks straight across both.</summary>
     private const int Gap = 21, Wide = 2 * K + Gap;
 
     /// <summary>Number on the left, the last minute over both keys. With details those are on the right and the number stays.</summary>
-    public static (string Left, string Right) WideKey(Shown s, List<(string Left, string Right)>? details)
+    public static (string Left, string Right) WideKey(Shown s, List<(string Left, string Right)>? details, Look look)
+    {
+        s = Dress(s, look, false);
+        try { return WideArt(s, details, look); }
+        finally { Undress(); }
+    }
+
+    private static (string Left, string Right) WideArt(Shown s, List<(string Left, string Right)>? details, Look look)
     {
         using var b = new Bitmap(Wide, K, PixelFormat.Format32bppArgb);
         using (var g = Open(b))
         {
-            using (var tile = PanelArt.Rounded(new RectangleF(0, 0, Wide, K), 20))
+            if (_own) OwnTile(g, s, look, Wide, false);
+            if (look.Style == "border") using (var tile = PanelArt.Rounded(new RectangleF(0, 0, Wide, K), 20))
             {
                 using var back = new SolidBrush(Back);
                 g.FillPath(back, tile);
                 using var wash = new LinearGradientBrush(new PointF(-1, -1), new PointF(Wide, K), Color.FromArgb(s.Hot ? 170 : 128, s.Color), Color.FromArgb(s.Hot ? 60 : 20, s.Color));
                 g.FillPath(wash, tile);
             }
-            if (details == null) WideGraph(g, s);
-            using (var path = PanelArt.Rounded(new RectangleF(2, 2, Wide - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
-            Text(g, s.Stat.Short, new RectangleF(12, 18, K - 24, 26), Color.FromArgb(190, 194, 204), 22, StringAlignment.Center);
-            Number(g, s, new RectangleF(8, 46, K - 16, 62), 52, brief: true);
+            bool number = look.Parts != "graph" || details != null;
+            if (details == null) WideGraph(g, s, number);
+            if (look.Style == "border") using (var path = PanelArt.Rounded(new RectangleF(2, 2, Wide - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
+            if (number)
+            {
+                Text(g, s.Stat.Short, new RectangleF(12, 18, K - 24, 26), _own ? Dim : Color.FromArgb(190, 194, 204), 22, StringAlignment.Center);
+                Number(g, s, new RectangleF(8, 46, K - 16, 62), 52, brief: true);
+            }
             if (details != null)
             {
                 float h = Math.Min(30, (K - 28f) / Math.Max(1, details.Count)), top = (K - h * details.Count) / 2;
@@ -122,13 +206,14 @@ internal static class Art
         string Part(int x) { using var half = b.Clone(new Rectangle(x, 0, K, K), PixelFormat.Format32bppArgb); return Url(half); }
     }
 
-    private static void WideGraph(Graphics g, Shown s)
+    private static void WideGraph(Graphics g, Shown s, bool number)
     {
         if (s.History.Length < 2) return;
         var state = g.Save();
         using (var clip = PanelArt.Rounded(new RectangleF(4, 4, Wide - 8, K - 8), 16)) g.SetClip(clip);
         double max = s.Stat.Top(s.History);
-        const float top = 36, bottom = K - 8;
+        float top = number ? 36 : 16;
+        const float bottom = K - 8;
         float step = (Wide - 8f) / (History.Seconds - 1), x0 = Wide - 4 - step * (s.History.Length - 1);
         var line = s.History.Select((v, i) => new PointF(x0 + i * step, bottom - (float)Math.Clamp(v / max, 0, 1) * (bottom - top))).ToArray();
         // Faint behind the number, full once past it.
@@ -141,10 +226,10 @@ internal static class Art
             area.AddLines(line);
             area.AddLine(line[^1], new PointF(line[^1].X, K));
             area.AddLine(new PointF(line[^1].X, K), new PointF(x0, K));
-            using var fill = Fade(28, 64);
+            using var fill = Fade(number ? 28 : 64, 64);
             g.FillPath(fill, area);
         }
-        using var brush = Fade(80, 255);
+        using var brush = Fade(number ? 80 : 255, 255);
         using var pen = new Pen(brush, 4) { LineJoin = LineJoin.Round };
         g.DrawLines(pen, line);
         g.Restore(state);
@@ -159,7 +244,14 @@ internal static class Art
             var s = stats[i];
             float y = 12 + i * h;
             Text(g, s.Stat.Short, new RectangleF(13, y, 60, h - 6), Dim, size * .78f, StringAlignment.Near);
-            Text(g, s.Value + s.Unit, new RectangleF(50, y, K - 63, h - 6), s.Hot ? s.Color : Ink, size, StringAlignment.Far);
+            if (_own && s.Hot)
+            {
+                float w = Width(g, s.Value + s.Unit, size) + 10;
+                using var red = new SolidBrush(TooHot);
+                using var pill = PanelArt.Rounded(new RectangleF(K - 8 - w, y, w, h - 7), 5);
+                g.FillPath(red, pill);
+            }
+            Text(g, s.Value + s.Unit, new RectangleF(50, y, K - 63, h - 6), _own && s.Hot ? White : s.Hot ? s.Color : Ink, size, StringAlignment.Far);
             Bar(g, new RectangleF(13, y + h - 6, K - 26, 4), s);
         }
     }
@@ -167,7 +259,7 @@ internal static class Art
     private static void Gauge(Graphics g, Shown s)
     {
         var r = new RectangleF(24, 20, 96, 96);
-        using (var track = new Pen(Color.FromArgb(52, 54, 62), 11) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(track, r, 135, 270);
+        using (var track = new Pen(Track, 11) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(track, r, 135, 270);
         if (s.Part > 0)
             using (var fill = new Pen(s.Color, 11) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(fill, r, 135, (float)Math.Max(1, 270 * s.Part));
         Number(g, s, new RectangleF(32, 42, 80, 50), 36, .5f);
@@ -337,13 +429,13 @@ internal static class Art
             using var pen = new Pen(s.Color, key ? 3 : 1.8f) { LineJoin = LineJoin.Round };
             g.DrawLines(pen, line);
         }
-        else using (var pen = new Pen(Color.FromArgb(60, 62, 70), 2)) g.DrawLine(pen, r.Left, r.Bottom - 2, r.Right, r.Bottom - 2);
+        else using (var pen = new Pen(_own ? Track : Color.FromArgb(60, 62, 70), 2)) g.DrawLine(pen, r.Left, r.Bottom - 2, r.Right, r.Bottom - 2);
         g.Restore(state);
     }
 
     private static void Bar(Graphics g, RectangleF r, Shown s)
     {
-        using (var track = new SolidBrush(Color.FromArgb(52, 54, 62))) using (var p = PanelArt.Rounded(r, r.Height / 2)) g.FillPath(track, p);
+        using (var track = new SolidBrush(Track)) using (var p = PanelArt.Rounded(r, r.Height / 2)) g.FillPath(track, p);
         if (s.Part <= 0) return;
         using var fill = new SolidBrush(s.Color);
         using var f = PanelArt.Rounded(r with { Width = Math.Max(r.Height, r.Width * (float)s.Part) }, r.Height / 2);

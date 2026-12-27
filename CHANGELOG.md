@@ -11,11 +11,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **PC Stats**: the **PC Stats History Dial** shows load and temperature of the CPU or graphics card, or download and upload, over the last 1, 5 or 30 minutes. Turn to change the time. It keeps measuring while you are on another page.
 - **PC Stats**: the **Heaviest Programs Dial** lists the programs that use the most memory or CPU. Turn to choose, click to go to that program, hold to close it. It always asks first, and a program that wants to save something is left open.
 - **PC Stats**: new key style **Small**: the number with a small line in the corner.
+- **PC Stats**: choose a look for each key under **Look**: with a border, plain without a tile, or on a background color of your own. Show the number, the graph or both. Keys you already have stay as they are.
 
 ### Improved
 - **PC Stats**: measuring takes far less work, about 0.4 instead of 14 milliseconds per second.
 - **PC Stats**: programs are listed under their own name with the memory Task Manager counts, and parts of a program count with that program.
-- **PC Stats**: ping is now teal, like the other network stats, and disk activity pink.
 
 ### Fixed
 - **PC Stats**: CPU load is counted the way Task Manager does since the Windows 11 update of May 2025. It used to show a few percent more.
