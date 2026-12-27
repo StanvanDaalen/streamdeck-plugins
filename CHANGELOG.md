@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.123 (2026-12-27)
+
+### Improved
+- **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
+
 ## 1.1.122 (2026-12-27)
 
 ### New
