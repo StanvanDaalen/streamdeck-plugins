@@ -1,5 +1,6 @@
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -10,11 +11,12 @@ namespace StanSpotify;
 
 /// <summary>
 /// The remote control of a Google TV or Android TV, as in the Google Home app: turns the TV on and opens Spotify on it. The TV
-/// shows a code once; after that it knows this PC by a certificate, kept encrypted for this Windows user in tv.dat.
+/// shows a code once; after that it knows this PC by a certificate. Its key is kept in Windows Credential Manager and nowhere else;
+/// tv.json only holds which TVs are connected.
 /// </summary>
 internal sealed class TvRemote
 {
-    private static readonly string File_ = Path.Combine(Log.Dir, "tv.dat");
+    private static readonly string File_ = Path.Combine(Log.Dir, "tv.json");
     private static readonly int PairPort = Port("STANSPOTIFY_TEST_TVPAIR", 6467), RemotePort = Port("STANSPOTIFY_TEST_TV", 6466);
     private static int Port(string test, int real) =>
 #if TEST
@@ -28,7 +30,6 @@ internal sealed class TvRemote
 
     private readonly object _lock = new();
     private readonly List<Tv> _tvs = new();
-    private X509Certificate2? _own;
 
     private (SslStream Stream, NearDevice Tv)? _pairing;
 
@@ -80,7 +81,8 @@ internal sealed class TvRemote
         try { typed = Convert.FromHexString(code.Trim()); } catch (FormatException) { return false; }
         if (typed.Length != 3) return false;
         using var tvCert = new X509Certificate2(s.RemoteCertificate!);
-        using RSA own = Own().GetRSAPublicKey()!, theirs = tvCert.GetRSAPublicKey() ?? throw new IOException("the TV has another kind of key");
+        using var mine = Own();
+        using RSA own = mine.GetRSAPublicKey()!, theirs = tvCert.GetRSAPublicKey() ?? throw new IOException("the TV has another kind of key");
         RSAParameters a = own.ExportParameters(false), b = theirs.ExportParameters(false);
         var secret = SHA256.HashData(Join(a.Modulus!, a.Exponent!, b.Modulus!, b.Exponent!, typed[1..]));
         if (secret[0] != typed[0]) return false;
@@ -97,7 +99,15 @@ internal sealed class TvRemote
         return true;
     }
 
-    public void Forget(string id) { lock (_lock) { _tvs.RemoveAll(t => t.Id == id); Save(); } }
+    public void Forget(string id)
+    {
+        lock (_lock)
+        {
+            _tvs.RemoveAll(t => t.Id == id);
+            Save();
+            if (_tvs.Count == 0) Vault.Delete();
+        }
+    }
 
     // ---------- control ----------
 
@@ -141,6 +151,7 @@ internal sealed class TvRemote
     private async Task<SslStream> Connect(string address, int port, string? key)
     {
         var tcp = new TcpClient { NoDelay = true };
+        using var own = Own();
         try
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
@@ -149,8 +160,8 @@ internal sealed class TvRemote
             await s.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = "atvremote",
-                ClientCertificates = new X509CertificateCollection { Own() },
-                LocalCertificateSelectionCallback = (_, _, _, _, _) => Own(),
+                ClientCertificates = new X509CertificateCollection { own },
+                LocalCertificateSelectionCallback = (_, _, _, _, _) => own,
                 // The TV made its certificate itself: any while pairing (the code proves it is the TV), after that only that one.
                 RemoteCertificateValidationCallback = (_, cert, _, _) => cert != null && (key == null || cert.GetCertHashString(HashAlgorithmName.SHA256) == key),
             }, stop.Token);
@@ -222,20 +233,32 @@ internal sealed class TvRemote
 
     // ---------- what is kept ----------
 
+    /// <summary>This PC's certificate with its key, made the first time. Dispose it: Windows needs the key in its key store while it is used.</summary>
     private X509Certificate2 Own()
     {
         lock (_lock)
         {
-            if (_own != null) return _own;
-            using var rsa = RSA.Create(2048);
-            var request = new CertificateRequest("CN=atvremote", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20));
-            _own = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable); // Windows cannot use a key that was just made
+            // The certificate and the key without a wrapper: together they just fit in one credential (2560 bytes).
+            var kept = Vault.Read();
+            if (kept == null)
+            {
+                using var rsa = RSA.Create(2048);
+                var request = new CertificateRequest("CN=atvremote", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20));
+                var cert = made.RawData;
+                kept = Join(BitConverter.GetBytes((ushort)cert.Length), cert, rsa.ExportRSAPrivateKey());
+                Vault.Write(kept);
+            }
+            int length = BitConverter.ToUInt16(kept);
+            using var plain = X509CertificateLoader.LoadCertificate(kept.AsSpan(2, length));
+            using var key = RSA.Create();
+            key.ImportRSAPrivateKey(kept.AsSpan(2 + length), out _);
+            using var both = plain.CopyWithPrivateKey(key);
 #if TEST
             Directory.CreateDirectory(Log.Dir);
-            File.WriteAllText(Path.Combine(Log.Dir, "tv.pem"), _own.ExportCertificatePem());
+            File.WriteAllText(Path.Combine(Log.Dir, "tv.pem"), both.ExportCertificatePem()); // without the key
 #endif
-            return _own;
+            return X509CertificateLoader.LoadPkcs12(both.Export(X509ContentType.Pfx), null); // Windows cannot use a key that is only in memory
         }
     }
 
@@ -244,9 +267,7 @@ internal sealed class TvRemote
         try
         {
             if (!File.Exists(File_)) return;
-            var o = JsonNode.Parse(ProtectedData.Unprotect(File.ReadAllBytes(File_), null, DataProtectionScope.CurrentUser))!;
-            _own = X509CertificateLoader.LoadPkcs12(Convert.FromBase64String((string)o["own"]!), null, X509KeyStorageFlags.Exportable);
-            foreach (var t in o["tvs"]!.AsArray()) _tvs.Add(new Tv((string)t!["id"]!, (string)t["name"]!, (string)t["address"]!, (string)t["key"]!));
+            foreach (var t in JsonNode.Parse(File.ReadAllText(File_))!.AsArray()) _tvs.Add(new Tv((string)t!["id"]!, (string)t["name"]!, (string)t["address"]!, (string)t["fingerprint"]!));
         }
         catch (Exception e) { _tvs.Clear(); Log.Write("tv: could not read: " + e.Message); }
     }
@@ -255,14 +276,64 @@ internal sealed class TvRemote
     {
         try
         {
-            var o = new JsonObject
-            {
-                ["own"] = Convert.ToBase64String(Own().Export(X509ContentType.Pfx)),
-                ["tvs"] = new JsonArray(_tvs.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["address"] = t.Address, ["key"] = t.Key }).ToArray()),
-            };
             Directory.CreateDirectory(Log.Dir);
-            File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(o.ToJsonString()), null, DataProtectionScope.CurrentUser));
+            File.WriteAllText(File_, new JsonArray(_tvs.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["address"] = t.Address, ["fingerprint"] = t.Key }).ToArray()).ToJsonString());
         }
         catch (Exception e) { Log.Write("tv: could not save: " + e.Message); }
+    }
+
+    /// <summary>One entry in Windows Credential Manager.</summary>
+    private static class Vault
+    {
+#if TEST
+        private const string Target = "StanSpotifyTest/GoogleTV";
+#else
+        private const string Target = "Claude/StanSpotify-GoogleTV";
+#endif
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct Credential
+        {
+            public int Flags, Type;
+            public string TargetName;
+            public string? Comment;
+            public long LastWritten;
+            public int BlobSize;
+            public IntPtr Blob;
+            public int Persist, AttributeCount;
+            public IntPtr Attributes;
+            public string? TargetAlias, UserName;
+        }
+
+        [DllImport("advapi32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CredWriteW(ref Credential credential, int flags);
+        [DllImport("advapi32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CredReadW(string target, int type, int flags, out IntPtr credential);
+        [DllImport("advapi32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CredDeleteW(string target, int type, int flags);
+        [DllImport("advapi32")] private static extern void CredFree(IntPtr credential);
+
+        public static byte[]? Read()
+        {
+            if (!CredReadW(Target, 1, 0, out var p)) return null;
+            try
+            {
+                var c = Marshal.PtrToStructure<Credential>(p);
+                var b = new byte[c.BlobSize];
+                Marshal.Copy(c.Blob, b, 0, b.Length);
+                return b;
+            }
+            finally { CredFree(p); }
+        }
+
+        public static void Write(byte[] secret)
+        {
+            var blob = Marshal.AllocHGlobal(secret.Length);
+            try
+            {
+                Marshal.Copy(secret, 0, blob, secret.Length);
+                var c = new Credential { Type = 1, TargetName = Target, Comment = "Better Spotify: this PC as a remote control of your Google TV", BlobSize = secret.Length, Blob = blob, Persist = 2, UserName = "Better Spotify" };
+                if (!CredWriteW(ref c, 0)) throw new IOException("Windows did not keep the key (" + Marshal.GetLastWin32Error() + ")");
+            }
+            finally { Marshal.FreeHGlobal(blob); }
+        }
+
+        public static void Delete() => CredDeleteW(Target, 1, 0);
     }
 }

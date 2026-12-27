@@ -22,8 +22,9 @@ def change(file, *pairs):
 def build_old():
     """The older version with a made up Spotify, like FakeSpotify.cs does for this one. Nothing else in it changes."""
     shutil.rmtree(WORK, ignore_errors=True); WORK.mkdir()
-    tar = subprocess.run(['git', 'archive', OLD, 'Spotify', 'VolumeLauncher/src', 'DialStack/shared', 'Setup/shared'], cwd=REPO, check=True, capture_output=True).stdout
+    tar = subprocess.run(['git', 'archive', OLD, 'Spotify', 'VolumeLauncher/src', 'DialStack/shared', 'Setup/shared', *(['VPN/shared'] if subprocess.run(['git', 'cat-file', '-e', OLD + ':VPN/shared'], cwd=REPO, capture_output=True).returncode == 0 else [])], cwd=REPO, check=True, capture_output=True).stdout
     tarfile.open(fileobj=io.BytesIO(tar)).extractall(WORK, filter='data')
+    if (WORK / 'Spotify/tests/FakeSpotify.cs').exists(): return finish('-p:TestDeck=true')  # it can be tested as it is
     here = REPO / 'Spotify'; now = lambda f: (here / f).read_text('utf-8-sig')
     folder = 'Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify"'
     for f in ('src/DuckLeftover.cs', 'src/LikedIndex.cs', 'src/SpotifyApi.cs', 'src/Program.cs'): change(f, (folder, 'Path.GetTempPath(), "StanSpotifyTest"'))
@@ -41,7 +42,11 @@ def build_old():
     fake = fake.replace('Wanted(new MediaState(', '(new MediaState(').replace(', DateTime.UtcNow, _cover)', ', DateTime.UtcNow)')
     import re; fake = re.sub(r'\s*Want\([^;]*\);', '', fake)
     (WORK / 'Spotify/src/FakeSpotify.cs').write_text(fake, 'utf-8')
-    r = subprocess.run(['dotnet', 'build', str(WORK / 'Spotify/Spotify.csproj'), '-c', 'Release', '-o', str(WORK / 'deck/bin'), '-v', 'q', '--nologo'], capture_output=True, text=True)
+    finish()
+
+
+def finish(*more):
+    r = subprocess.run(['dotnet', 'build', *more, str(WORK / 'Spotify/Spotify.csproj'), '-c', 'Release', '-o', str(WORK / 'deck/bin'), '-v', 'q', '--nologo'], capture_output=True, text=True)
     if r.returncode: sys.exit('the older version does not build:\n' + '\n'.join(sorted({l for l in r.stdout.splitlines() if ' error ' in l})[:8]))
     shutil.copytree(WORK / 'Spotify/sdPlugin', WORK / 'deck', dirs_exist_ok=True)
 

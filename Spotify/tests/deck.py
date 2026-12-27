@@ -342,12 +342,15 @@ async def devices(d):
     await tell(cmd='tvConnect', id='tvid'); check('the TV shows a code', said()['stage'] == 'code', said())
     await tell(cmd='tvCode', code='00AAAA'); check('a wrong code is refused', 'not right' in said()['message'] and not said()['list'][0]['connected'], said())
     await tell(cmd='tvConnect', id='tvid'); await tell(cmd='tvCode', code=tvset.code.lower()); check('the right code connects', said()['list'][0]['connected'], (said(), tvset.log))
-    await asyncio.sleep(3); await d.turn('t', 1); await d.press('t'); t = time.time(); await asyncio.sleep(1); d.strip('devices-opening', ['t']); check('it opens Spotify', text('position') == 'Opening Spotify…', text('position'))
+    vault = lambda: 'StanSpotifyTest/GoogleTV' in subprocess.run(['cmdkey', '/list'], capture_output=True, text=True, errors='replace').stdout
+    files = {f.name: f.read_bytes() for f in LOG.iterdir() if f.is_file()}; check('the key is only in Credential Manager', vault() and not any(b'PRIVATE' in b for b in files.values()) and set(json.loads(files['tv.json'])[0]) == {'id', 'name', 'address', 'fingerprint'}, list(files))
+    await d.restart(); await asyncio.sleep(3); await tell(cmd='devices'); check('still connected after a restart', said()['list'][0]['connected'])
+    await asyncio.sleep(1); await d.turn('t', 1); await d.press('t'); t = time.time(); await asyncio.sleep(1); d.strip('devices-opening', ['t']); check('it opens Spotify', text('position') == 'Opening Spotify…', text('position'))
     n = song(); await d.add('n', 'playback', 2, 0, {'command': 'next'}); await d.press('n'); await asyncio.sleep(.7); check('the rest goes on meanwhile', song() != n)
     while text('position') != 'Playing here' and time.time() - t < 25: await asyncio.sleep(.2)
     check('the music is there', (text('name'), text('position')) == ('Living room', 'Playing here'), f'{time.time() - t:.0f} s'); check('the TV was turned on first', [x for x in tvset.log if x in ('power', 'spotify://')] == ['power', 'spotify://'], tvset.log); d.shot('devices-key')
     tvset.log.clear(); await d.press('k'); await asyncio.sleep(5); check('a key with the Chromecast number opens it too', 'spotify://' in tvset.log and 'power' not in tvset.log, tvset.log)
-    await tell(cmd='tvForget', id='tvid'); check('it can be disconnected', not said()['list'][0]['connected'])
+    await tell(cmd='tvForget', id='tvid'); check('it can be disconnected', not said()['list'][0]['connected'] and not vault())
 
 
 async def main():
@@ -362,7 +365,15 @@ async def main():
         port = d.port = srv.sockets[0].getsockname()[1]
         env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
         if tvset.port: env |= {'STANSPOTIFY_TEST_TV': str(tvset.port), 'STANSPOTIFY_TEST_TVPAIR': str(tvset.pair), 'STANSPOTIFY_TEST_NEARBY': json.dumps([{'id': 'tvid', 'name': 'Living room', 'tv': True}])}
-        plugin = subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
+        start = lambda: subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
+        plugin = start()
+        async def restart():
+            nonlocal plugin
+            plugin.kill(); plugin.wait(); d.ws = None; plugin = start()
+            while d.ws is None: await asyncio.sleep(.1)
+            await asyncio.sleep(1)
+            for c in list(d.info): await d.tell('willAppear', c)
+        d.restart = restart
         try:
             while d.ws is None: await asyncio.sleep(.1)
             await asyncio.sleep(1)
