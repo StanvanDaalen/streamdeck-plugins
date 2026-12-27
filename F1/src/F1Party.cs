@@ -11,7 +11,7 @@ namespace F1;
 /// </summary>
 public static class F1Party
 {
-    private const string Control = "http://127.0.0.1:47821/control/";
+    private static readonly string Control = Store.TestDir == null ? "http://127.0.0.1:47821/control/" : "http://127.0.0.1:47822/control/";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     private static string AppInfoFile =>

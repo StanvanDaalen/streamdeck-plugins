@@ -38,11 +38,43 @@ public static partial class Art
     // ------------------------------------------------------------ the tile
 
     /// <summary>The tile itself with its light and rim; <paramref name="top"/> and <paramref name="bottom"/> colour the whole key.</summary>
-    private static string Frame(string inner, string? rim = null, string top = "#262633", string bottom = Dark) =>
+    private static string Frame(string inner, string? rim = null, string top = "#262633", string bottom = Dark, bool on = false) =>
+        Look.Now.Style != "border" ? Plain(inner, on) :
         "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>" +
         $"<defs><linearGradient id='tile' x1='0' y1='0' x2='0.25' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient></defs>" +
         "<rect width='144' height='144' rx='20' fill='url(#tile)'/><path d='M144 34V124a20 20 0 0 1-20 20H62z' fill='#fff' opacity='.04'/>" +
         inner + $"<rect x='2.5' y='2.5' width='139' height='139' rx='18' fill='none' stroke='{rim ?? Rim}' stroke-width='4'/></svg>";
+
+    private const string Head = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>";
+
+    /// <summary>
+    /// A key without the tile: only what is on it, or that on the user's own colour. On: the icon turns red, or
+    /// on a colour a ring, which shows on every one.
+    /// </summary>
+    private static string Plain(string inner, bool on)
+    {
+        if (Look.Now.Style == "icon") return Head + (on ? inner.Replace(White, Rim) : inner) + "</svg>";
+        string back = Look.Now.Color;
+        return Head + $"<rect width='144' height='144' rx='20' fill='{back}'/>" + Ink(inner) +
+            (on ? $"<rect x='6' y='6' width='132' height='132' rx='15' fill='none' stroke='{Ink(White)}' stroke-width='7'/>" : "") + "</svg>";
+    }
+
+    /// <summary>
+    /// The colours of icons and texts so they read on the user's own background. What sits on a dark part of its
+    /// own (the light panel, the screen of the party, a red bar) is written in other capitals and stays.
+    /// </summary>
+    private static string Ink(string art)
+    {
+        foreach (var (from, to) in Look.Now.Light ? OnLight : OnDark) art = art.Replace(from, to);
+        return art.Replace(Dark, Look.Now.Color);
+    }
+
+    private static readonly (string, string)[] OnDark = { (Rim, White), (Soft, "#e2e4ea"), ("#8d919c", "#c9ccd2") };
+    private static readonly (string, string)[] OnLight =
+    {
+        (White, "#121218"), (Rim, "#a5120a"), (Amber, "#6b4000"), (Rainy, "#0b4a8f"), ("#1fe06a", "#0a5c2c"), ("#ffc93d", "#8a5200"),
+        (Soft, "#3a3d47"), ("#c9ccd6", "#3a3d47"), ("#c9ccd4", "#3a3d47"), ("#aab0bc", "#3a3d47"), ("#d5d8de", "#565b68"), ("#8d919c", "#5a5e69"),
+    };
 
     /// <summary>The key's name at the bottom.</summary>
     private static string Under(string label, string color = White) =>
@@ -53,32 +85,35 @@ public static partial class Art
     /// <param name="dim">Nothing to do for this key now: the icon is faded.</param>
     /// <param name="pill">A small tag top left ("…" while busy).</param>
     /// <param name="caption">A small line under the name (which race a key opens).</param>
+    /// <param name="note">The text says how something went: it shows on a key without text too.</param>
     public static string Key(string icon, string label, string? pill = null, string pillColor = Amber, string labelColor = White, bool upper = true,
-        string? caption = null, string captionColor = Soft, bool on = false, bool dim = false)
+        string? caption = null, string captionColor = Soft, bool on = false, bool dim = false, bool note = false)
     {
-        if (!Store.Current.KeyLabels) { label = ""; caption = null; }
+        if (!Look.Now.Labels && !note) { label = ""; caption = null; }
         if (upper) { label = label.ToUpperInvariant(); caption = caption?.ToUpperInvariant(); }
         double y = label.Length == 0 ? 72 : caption != null ? 50 : 57, scale = label.Length == 0 ? 3.3 : caption != null ? 2.6 : 2.9;
         var body = $"<g transform='translate(72 {N(y)}) scale({N(scale)}) translate(-12 -12)'{(dim ? " opacity='.45'" : "")}>{icon}</g>" +
             (label.Length == 0 ? "" : caption == null ? Under(label, labelColor) : Text(110, 20, labelColor, label, 700) + Text(130, 14, captionColor, caption, 600)) +
             Tag(pill, pillColor);
-        return on ? Frame(body, null, "#ff4a3d", "#c8140a") : Frame(body);
+        return on ? Frame(body, null, "#ff4a3d", "#c8140a", true) : Frame(body);
     }
 
     private static string Tag(string? pill, string color)
     {
         if (pill == null) return "";
         double w = Math.Max(26, 12 + pill.Length * 8);
-        return $"<rect x='12' y='12' width='{N(w)}' height='20' rx='10' fill='{color}'/>" + Text(pill == "…" ? 24.5 : 27, pill == "…" ? 20 : 14, Dark, pill, 700, 12 + w / 2);
+        return $"<rect x='12' y='12' width='{N(w)}' height='20' rx='10' fill='{color.ToLowerInvariant()}'/>" + Text(pill == "…" ? 24.5 : 27, pill == "…" ? 20 : 14, "#101016", pill, 700, 12 + w / 2);
     }
 
     /// <summary>A key with one big value (time, laps, a temperature) between a title and a line under it.</summary>
     public static string InfoKey(string title, string big, string caption, string bigColor, string? captionLead = null) =>
+        Look.Now.Classic ? Classic.InfoKey(title, big, caption, bigColor, captionLead) :
         Frame(Text(38, 17, Soft, title.ToUpperInvariant()) + Text(86, 40, bigColor, big, 700, max: 120) +
               Text(118, 17, Soft, ((captionLead != null ? captionLead + " · " : "") + caption).ToUpperInvariant(), max: 120));
 
     /// <summary>The next session: where, what (FP1, Quali …), when and how long still (amber in the last hour).</summary>
     public static string NextKey(string where, string what, string when, string countdown, bool soon) =>
+        Look.Now.Classic ? Classic.NextKey(where, what, when, countdown, soon) :
         Frame(Text(34, 16, Soft, where.ToUpperInvariant()) + Text(72, 34, White, what.ToUpperInvariant(), 700, max: 120) +
               Text(97, 16, Soft, when.ToUpperInvariant()) + Text(124, 20, soon ? Amber : White, countdown.ToUpperInvariant(), 700));
 
@@ -204,13 +239,17 @@ public static partial class Art
             var one = Dot(x, 17, 5, c) + Fill($"M{N(x - 7)} 36Q{N(x - 7)} 25 {N(x)} 25Q{N(x + 7)} 25 {N(x + 7)} 36Z", c);
             people += count != null ? m.Row(one, Math.Min(i, 2)) : one;
         }
-        return $"<rect x='-38' y='-40' width='76' height='46' rx='6' fill='{(count != null ? color : "#000")}' fill-opacity='{(count != null ? ".14" : "0")}' stroke='{c}' stroke-width='5'/>" +
+        // on an own background the screen is dark, so the colour of the number reads on every one
+        bool own = Look.Now.Style == "color" && count != null;
+        if (own) color = color.ToUpperInvariant();
+        return (own ? "<rect x='-38' y='-40' width='76' height='46' rx='6' fill='#06060a'/>" : "") +
+               $"<rect x='-38' y='-40' width='76' height='46' rx='6' fill='{(count != null ? color : "#000")}' fill-opacity='{(count != null ? ".14" : "0")}' stroke='{c}' stroke-width='5'/>" +
                (count is { } v ? Text(-5.5, 33, color, v.ToString(), 700, 0, max: 60) : Fill("M-7 -26L9 -17L-7 -8Z", c)) + people;
     }
 
     public static string PartyKey(int? count, string color, Motion m)
     {
-        bool named = Store.Current.KeyLabels;
+        bool named = Look.Now.Labels;
         return Frame($"<g transform='translate(72 {(named ? 59 : 74)}) scale({(named ? "1.06" : "1.2")})'>{PartyIcon(count, color, m)}</g>" +
                      (named ? Under("PARTY", count != null ? White : "#8d919c") : ""), count != null ? null : DimRim);
     }
@@ -257,7 +296,7 @@ public static partial class Art
             _ => ("NO SESSION", Panel(Lamps((_, _) => true, "#23242d"), "#000", 0), DimRim, "#262633", Dark),
         };
         var label = note ?? name;
-        bool labels = Store.Current.KeyLabels || note != null;
+        bool labels = Look.Now.Labels || note != null;
         var bulb = !lightsOff || !labels ? "" :
             $"<g transform='translate(18 118) scale(.25)'>{Bulb(Soft)}</g>" + Line("M10 127L26 109", 5, bottom) + Line("M10 127L26 109", 2.2, Soft);
         return Frame((labels ? "" : "<g transform='translate(0 16)'>") + m.Hit(art) + (labels ? "" : "</g>") +
@@ -293,7 +332,7 @@ public static partial class Art
     /// <summary>A red bar with the title and three rows, like the graphics on television.</summary>
     public static string TowerKey(string title, IReadOnlyList<TowerRow> rows, Motion m, string? empty = null)
     {
-        var s = Box(14, 14, 116, 23, 4, Bar) + Text(31.5, 16, White, title.ToUpperInvariant(), 700, max: 108);
+        var s = Box(14, 14, 116, 23, 4, Bar) + Text(31.5, 16, "#ffffff", title.ToUpperInvariant(), 700, max: 108);
         if (rows.Count == 0) return Frame(s + Text(88, 18, Soft, empty ?? "–", max: 116));
         for (int i = 0; i < Math.Min(3, rows.Count); i++)
         {
@@ -321,6 +360,7 @@ public static partial class Art
     /// <summary>The rim of a key in the weekend block: keys next to each other share one rim.</summary>
     private static string Block(string inner, bool left, bool right, string fill = Rim, double opacity = 0)
     {
+        if (Look.Now.Style != "border") return Plain(inner, false);
         double x = left ? -30 : 2, w = (right ? 174 : 142) - x;
         string r = $"x='{N(x)}' y='2' width='{N(w)}' height='140' rx='18'";
         return "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>" +
@@ -334,6 +374,10 @@ public static partial class Art
     {
         var flag = FlagImage(iso) is { } url
             ? $"<image href='{url}' xlink:href='{url}' x='0' y='0' width='144' height='96' preserveAspectRatio='xMidYMid slice'/>" : "";
+        if (Look.Now.Style != "border") // the flag as a small picture above the words
+            return Plain((flag.Length == 0 ? "" : "<defs><clipPath id='flag'><rect x='27' y='14' width='90' height='60' rx='7'/></clipPath></defs>" +
+                m.Slide("<g clip-path='url(#flag)'>" + flag.Replace("x='0' y='0' width='144' height='96'", "x='27' y='14' width='90' height='60'") + "</g>")) +
+                m.Slide(Text(104, 26, White, name.ToUpperInvariant(), 700, max: 132)) + Text(128, 17, Soft, round > 0 ? "ROUND " + round : "GRAND PRIX", 600), false);
         return Block("<defs><linearGradient id='fade' x1='0' y1='0' x2='0' y2='1'><stop offset='.25' stop-color='#000' stop-opacity='0'/><stop offset='.62' stop-color='#000' stop-opacity='.78'/><stop offset='1' stop-color='#000' stop-opacity='.95'/></linearGradient></defs>" +
             m.Slide(flag) + "<rect width='144' height='144' fill='url(#fade)'/>" +
             (round > 0 ? "<rect x='94' y='12' width='38' height='24' rx='6' fill='#000' opacity='.62'/>" + Text(30, 17, White, "R" + round, 700, 113, max: 34) : "") +
@@ -347,6 +391,10 @@ public static partial class Art
     {
         bool lit = look is SessionLook.Next or SessionLook.Live;
         var blocks = "";
+        if (Look.Now.Style != "border") // without the tile a red bar behind the last line lights the session up
+            return Plain(m.Hit($"<g opacity='{(look == SessionLook.Done ? ".5" : "1")}'>" + Text(36, 20, race || lit ? White : "#c9ccd4", name.ToUpperInvariant(), race ? 700 : 600) +
+                Text(84, 42, White, time, 700) + (lit ? Box(10, 98, 124, 28, 8, look == SessionLook.Live ? "#e2231a" : "#8c1d16") : "") +
+                Text(118, 18, lit ? "#ffffff" : "#aab0bc", line.ToUpperInvariant(), 600, max: 114) + "</g>"), false);
         if (race)
             for (int i = 0; i < 18; i++) blocks += Box(i * 8, i % 2 == 1 ? 134 : 126, 8, 8, 0);
         return Block(m.Hit($"<g opacity='{(look == SessionLook.Done ? ".5" : "1")}'>" +
@@ -366,7 +414,7 @@ public static partial class Art
     public static string WithEdgeProgress(string keySvg, double share)
     {
         const double len = 2 * (139 + 139) - (8 - 2 * Math.PI) * 18; // the rounded square's length round
-        var ring = $"<rect x='2.5' y='2.5' width='139' height='139' rx='18' fill='none' stroke='{White}' stroke-width='5' " +
+        var ring = $"<rect x='2.5' y='2.5' width='139' height='139' rx='18' fill='none' stroke='{(Look.Now.Light ? "#121218" : White)}' stroke-width='5' " +
                    $"stroke-dasharray='{N(len * Math.Clamp(share, 0, 1))} {N(len)}'/>";
         int end = keySvg.LastIndexOf("</svg>", StringComparison.Ordinal);
         return end < 0 ? keySvg : keySvg[..end] + ring + keySvg[end..];

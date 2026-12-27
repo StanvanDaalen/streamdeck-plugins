@@ -22,6 +22,8 @@ internal sealed class Ctx
     public string Device = "";
     /// <summary>The dial's own Stream Deck settings (only Look → Size lives there).</summary>
     public JsonObject? Settings;
+    /// <summary>Made before 1.34: without a look of its own the key keeps the one it had.</summary>
+    public bool Old;
     /// <summary>Where the key is on the Stream Deck (-1: not on a fixed place, such as in a multi action).</summary>
     public int Col = -1, Row = -1;
     /// <summary>When the key was pressed last: its icon moves for a moment.</summary>
@@ -37,9 +39,9 @@ internal sealed class Ctx
     public bool Panel => GameVolume.DialSize.IsPanel(Settings);
 }
 
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
-    private const string P = "com.stan.f1.";
+    private const string P = "com.stan.f1.", New = P + "new.";
     private const string Mode = P + "mode", Flags = P + "flags", Zone = P + "zone",
         Volume = P + "volume", Latency = P + "latency", Live = P + "live", Sync = P + "sync",
         Pause = P + "pause", Race = P + "race", Quali = P + "quali", Fullscreen = P + "fullscreen", Session = P + "session", Close = P + "close", Start = P + "start",
@@ -414,7 +416,11 @@ internal sealed class Plugin
     {
         var ev = (string?)m["event"];
         var ctxId = (string?)m["context"];
-        var action = (string?)m["action"];
+        // Since 1.34 the action list has its own ids for the keys that existed already (com.stan.f1.new.race), so a
+        // key from before is known by its old id and keeps its look. Everything else about them is the same.
+        var given = (string?)m["action"];
+        bool made = given?.StartsWith(New) == true;
+        var action = made ? P + given![New.Length..] : given;
         var payload = m["payload"] as JsonObject;
 
         if (ev == "deviceDidConnect" && (string?)m["device"] is { } dev)
@@ -426,7 +432,7 @@ internal sealed class Plugin
         {
             _contexts[ctxId] = new Ctx
             {
-                Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
+                Id = ctxId, Action = action, Old = !made && action is not (GrandPrix or Weekend or Weather or TopThree or Championship), Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
                 Settings = payload?["settings"]?.DeepClone() as JsonObject,
                 Col = (int?)payload?["coordinates"]?["column"] ?? -1, Row = (int?)payload?["coordinates"]?["row"] ?? -1,
             };
@@ -460,7 +466,7 @@ internal sealed class Plugin
             case "touchTap": await Touch(c); break;
             case "propertyInspectorDidAppear": _piContext = c.Id; await SendPi(c); break;
             case "sendToPlugin": await FromPi(c, payload ?? new()); break;
-            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject; c.Hash = null; break;
+            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject; c.Hash = null; if (c.Action is GrandPrix or Weekend) await RenderWeekendAsync(); break;
         }
         await RenderAllAsync();
     }
@@ -535,7 +541,7 @@ internal sealed class Plugin
                 await RenderAsync(c);
                 break;
             case Flags:
-                if (Hue.Paired) await ToggleFlags();
+                if (Hue.Paired || LookOf(c).Classic) await ToggleFlags();
                 Note(c, 2);
                 break;
             case GrandPrix:
@@ -811,7 +817,7 @@ internal sealed class Plugin
     {
         if (_refreshing) return Art.Key(Art.Refresh(Motion.Rest, _spin * 30), "Refresh", labelColor: Art.Amber);
         if (DateTime.UtcNow < _refreshNoteUntil)
-            return Art.Key(Art.Refresh(m), _refreshNote, labelColor: _refreshNote == "Failed" ? Art.Rim : "#1fe06a");
+            return Art.Key(Art.Refresh(m), _refreshNote, labelColor: _refreshNote == "Failed" ? Art.Rim : "#1fe06a", note: true);
         if (c.HoldStart is { } held && DateTime.UtcNow - held > TimeSpan.FromMilliseconds(150))
             return Art.WithEdgeProgress(idle, (DateTime.UtcNow - held).TotalSeconds / 1.0);
         return idle;
@@ -1610,14 +1616,15 @@ internal sealed class Plugin
 
     private async Task RenderKey(Ctx c)
     {
+        var look = Look.Now = LookOf(c);
         var m = MotionOf(c);
-        string? svg = c.Action switch
+        string? svg = look.Classic && c.Action != Session ? ClassicKey(c) : c.Action switch
         {
             Flags => FlagsKey(c, m),
             Pause => _mv.Main?.Paused == true ? Art.Key(Art.Play(m), "Play") : Art.Key(Art.Pause(m), "Pause", dim: _mv.Main == null),
             Live => LiveKey(m),
             Fullscreen => FullscreenKey(m),
-            Session => Art.Nudge(SessionKey(), m),
+            Session => look.Classic ? SessionKey() : Art.Nudge(SessionKey(), m),
             Sync => SyncKey(m),
             Race => Art.Key(Art.Chequered(m), "Race", IsWorking(Race) ? "…" : null, caption: Opens("race", out var rc), captionColor: rc),
             Quali => Art.Key(Art.Stopwatch(m), "Quali", IsWorking(Quali) ? "…" : null, caption: Opens("quali", out var qc), captionColor: qc),
@@ -1638,16 +1645,20 @@ internal sealed class Plugin
             _ => null,
         };
         // F1 Mode shows the user's own logo file when there is one.
-        string? image = svg ?? (c.Action == Mode ? Art.KeyWithLogo("F1 Mode", ModePill, ModePillColor) : null);
+        string? image = svg ?? (c.Action != Mode ? null : look.Classic ? Classic.KeyWithLogo("F1 Mode", ModePill, ModePillColor) : Art.KeyWithLogo("F1 Mode", ModePill, ModePillColor));
         if (image == null || image == c.Hash) return;
         c.Hash = image;
-        if (svg != null) image = Art.Png(svg, 144, keep: c.Moving == 0);
+        if (svg != null) image = look.Classic ? Art.DataUrl(svg) : Art.Png(svg, 144, keep: c.Moving == 0);
         await SendAsync(new JsonObject
         {
             ["event"] = "setImage", ["context"] = c.Id,
             ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 },
         });
     }
+
+    private static bool HasIcon(string action) => action is not (Session or GrandPrix or Weekend or Weather or TopThree or Championship);
+    /// <summary>The Session key is text, but had the old styles too.</summary>
+    private static Look LookOf(Ctx c) => Look.Of(c.Settings, c.Old, HasIcon(c.Action) || c.Action == Session);
 
     // ------------------------------------------------------------ movement
 
@@ -1664,7 +1675,7 @@ internal sealed class Plugin
     /// </summary>
     private void Move(Ctx c)
     {
-        if (c.Id == "" || Interlocked.Exchange(ref c.Moving, 1) == 1) return;
+        if (c.Id == "" || c.Encoder || LookOf(c).Classic || Interlocked.Exchange(ref c.Moving, 1) == 1) return;
         _ = Task.Run(async () =>
         {
             try
@@ -1711,10 +1722,14 @@ internal sealed class Plugin
         foreach (var k in _contexts.Values.Where(k => k.Action is GrandPrix or Weekend).ToList()) await RenderKey(k);
     }
 
-    /// <summary>Weekend keys right beside each other on one row are one block with one rim.</summary>
+    /// <summary>
+    /// Which sides go on in the key beside it: only between keys that both chose One block. Without such a
+    /// neighbour the rim is whole.
+    /// </summary>
     private (bool Left, bool Right) Neighbours(Ctx c)
     {
-        bool At(int col) => c.Col >= 0 && _contexts.Values.ToArray().Any(k => k.Action is GrandPrix or Weekend && k.Device == c.Device && k.Row == c.Row && k.Col == col);
+        static bool Joins(Ctx k) => LookOf(k) is { Style: "border", Block: true };
+        bool At(int col) => c.Col >= 0 && Joins(c) && _contexts.Values.ToArray().Any(k => k.Action is GrandPrix or Weekend && Joins(k) && k.Device == c.Device && k.Row == c.Row && k.Col == col);
         return (At(c.Col - 1), At(c.Col + 1));
     }
 
@@ -1932,11 +1947,11 @@ internal sealed class Plugin
     /// </summary>
     private string? Opens(string kind, out string color)
     {
-        color = Art.Soft;
+        color = Look.Now.Classic ? Art.Grey : Art.Soft;
         var type = (string?)_mv.Timing?["SessionInfo"]?["Type"];
         bool open = kind == "quali" ? (type ?? "").Contains("Qualifying", StringComparison.OrdinalIgnoreCase) : type == "Race";
         if (open && (string?)_mv.Timing?["SessionInfo"]?["Meeting"]?["Location"] is { Length: > 0 } here) return here;
-        if (Schedule.LiveNow(kind) is { } live) { color = Art.Rim; return "LIVE · " + live.Location; }
+        if (Schedule.LiveNow(kind) is { } live) { color = Look.Now.Classic ? Art.Red : Art.Rim; return "LIVE · " + live.Location; }
         return S.OpenLatestReplay ? Schedule.LatestDone(kind)?.Location : null;
     }
 

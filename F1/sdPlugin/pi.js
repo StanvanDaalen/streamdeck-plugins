@@ -91,7 +91,7 @@ const HELP = {
     shows('<b>EXIT FULL</b> while it is fullscreen.'),
   gp:
     ctl('Press', 'One weekend further; the session keys show that weekend too. After 15 seconds back to the weekend that is on or comes next.') +
-    shows('Flag, name and round. Put the Weekend session keys right beside it and they become one block.'),
+    shows('Flag, name and round. Weekend session keys beside it can share its border: turn on <b>One block</b> under Look for each of them.'),
   weekend:
     ctl('Press, on now', 'Opens it live, with its own layout.') +
     ctl('Press, over', 'Opens its replay.') +
@@ -120,9 +120,10 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   document.querySelectorAll('.box').forEach(b => b.classList.toggle('hide', !b.dataset.for.split(' ').includes(kind)));
   // Size is for the dial's screen only (Flags is a key too), and is this dial's own setting.
   if (!isDial) { $('sizeRow').classList.add('hide'); $('sizeScopeRow').classList.add('hide'); }
-  // Keys: the Look section holds the text under the icon (all F1 keys); dials keep their own size there.
-  if (!isDial && !['session', 'gp', 'weekend', 'weather', 'top3', 'standings'].includes(kind)) $('secLook').classList.remove('hide');
-  $('keyLabelsRow').classList.toggle('hide', isDial || ['session', 'gp', 'weekend', 'weather', 'top3', 'standings'].includes(kind));
+  // Keys: the Look section holds the look of this key; dials keep their own size there.
+  if (!isDial) $('secLook').classList.remove('hide');
+  document.querySelectorAll('.keylook').forEach(r => r.classList.toggle('hide', isDial));
+  showLook();
   showSize();
   showOwn();
   document.querySelectorAll('.race-only').forEach(b => b.classList.toggle('hide', kind !== 'race'));
@@ -145,7 +146,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event === 'sendToPropertyInspector') apply(m.payload);
-    if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); showOwn(); }
+    if (m.event === 'didReceiveSettings') { dialSettings = m.payload?.settings || {}; showSize(); showOwn(); showLook(); }
     if (m.event === 'sendToPropertyInspector' && m.payload?.dialSize) { dialSize = m.payload.dialSize; showSize(); }
   };
 }
@@ -154,6 +155,8 @@ function nameOf(p, id) { const l = (p.layouts || []).find(x => x.id === id); ret
 
 function apply(p) {
   const s = p.settings || {};
+  before = { style: ['main', 'border'].includes(s.KeyStyle) ? s.KeyStyle : 'f1', labels: s.KeyLabels !== false };
+  showLook();
   const row = (cls, name, what) => `<div class="st"><span class="dot ${cls}"></span><span class="name">${name}</span><span class="what">${what}</span></div>`;
   $('status').innerHTML =
     row(p.mvReady ? 'ok' : p.mvOnline ? 'mid' : 'bad', 'MultiViewer',
@@ -211,6 +214,39 @@ document.addEventListener('change', e => {
   send({ [k]: el.type === 'checkbox' ? el.checked : el.value });
 });
 $('latencyPush').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ LatencyPush: b.value })));
+// How this key looks (keep in step with Look.cs). A key from before 1.34 has no "new" in its id: without a choice of
+// its own it has the style all F1 keys had then, which the plugin sends along.
+let before = { style: 'f1', labels: true };
+const RACE_KEYS = ['gp', 'weekend', 'weather', 'top3', 'standings'];
+function look() {
+  const s = dialSettings, icons = !RACE_KEYS.includes(kind), old = icons && !actionId.includes('.new.');
+  const known = ['border', 'icon', 'color', ...(icons ? ['f1', 'main'] : [])];
+  const style = known.includes(s.look) ? s.look : old ? before.style : 'border';
+  return {
+    style, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#1f3a5f', block: s.block === 'on' ? 'on' : 'off',
+    labels: ['on', 'off'].includes(s.labels) ? s.labels === 'on' : style !== 'icon' && (style !== 'main' || before.labels),
+  };
+}
+function showLook() {
+  if (isDial) return;
+  const l = look(), race = RACE_KEYS.includes(kind);
+  for (const [id, v] of [['look', l.style], ['block', l.block]]) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
+  document.querySelectorAll('.iconstyle').forEach(e => e.classList.toggle('hide', race));
+  $('color').value = l.color;
+  $('colorRow').classList.toggle('hide', l.style !== 'color');
+  $('blockRow').classList.toggle('hide', l.style !== 'border' || !['gp', 'weekend'].includes(kind));
+  $('labels').checked = l.labels;
+  $('keyLabelsRow').classList.toggle('hide', race || kind === 'session' || l.style === 'f1'); // the card always has its text
+}
+function setLook(change) {
+  dialSettings = { ...dialSettings, ...change };
+  showLook();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: dialSettings }));
+}
+for (const id of ['look', 'block']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => setLook({ [id]: b.value })));
+$('color').addEventListener('input', () => setLook({ color: $('color').value }));
+$('labels').addEventListener('change', () => setLook({ labels: $('labels').checked ? 'on' : 'off' }));
+
 // Settings of this one key (Stream Deck's own per-action settings): which session, drivers or teams.
 function showOwn() {
   for (const [id, key] of [['slot', 'slot'], ['teams', 'teams']])

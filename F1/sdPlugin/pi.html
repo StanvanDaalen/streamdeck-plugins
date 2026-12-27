@@ -21,6 +21,7 @@
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
   .hide { display: none !important; }
@@ -204,8 +205,12 @@
   <div class="row box" data-for="flags zone volume latency" id="sizeRow"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Stays inside the rounded panel of a touch-strip background: the colored line on top moves into the panel</span></div><div><span>Full</span><span>The whole screen, with the line along the top edge</span></div></span></span></span><div class="seg" id="size">
     <button value="panel">Panel</button><button value="full">Full</button></div></div>
   <div class="row box" data-for="flags zone volume latency" id="sizeScopeRow"><span class="lbl">Same size on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, PlayStation 5, F1 and Discord Control. You can still change one dial afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there the size picked above">Apply</button></div>
-  <!-- Keys only, for every F1 key at once (a shared setting). -->
-  <div class="row" id="keyLabelsRow"><label class="check"><input type="checkbox" data-key="KeyLabels">Text under the icon</label><span class="info left" tabindex="0">i<span class="tip">For all F1 keys at once. Keys that are text themselves, such as the sessions and the top 3, stay as they are.</span></span></div>
+  <!-- Keys only: how this one key looks. -->
+  <div class="row keylook"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a bright red border</span></div><div><span>Icon</span><span>Only the icon, nothing behind it</span></div><div><span>Color</span><span>Your own background</span></div><div class="iconstyle"><span>F1</span><span>The formula1.com card: a red corner along the top</span></div><div class="iconstyle"><span>Main menu</span><span>A dark key with a soft red glow and a red ring at the edge</span></div></span></span></span><div class="seg" id="look">
+    <button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button><button value="f1" class="iconstyle">F1</button><button value="main" class="iconstyle">Main menu</button></div></div>
+  <div class="row keylook" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
+  <div class="row keylook" id="blockRow"><span class="lbl">One block<span class="info" tabindex="0">i<span class="tip">Grand Prix and Weekend session keys beside each other get one border together. Turn it on for each of those keys.</span></span></span><div class="seg" id="block"><button value="off">Off</button><button value="on">On</button></div></div>
+  <div class="row keylook" id="keyLabelsRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="labels">Text under the icon</label></div>
   <div class="box" data-for="back"><div class="pagetip"><img src="images/key-page@2x.png" alt=""><span><b>Pages in one profile instead?</b> Stream Deck lets only its own
     <b>Navigation → Go to Page</b> key open a page of your profile; a plugin can’t. Give that key this image:
     <b>Set from file</b>, then <code>%APPDATA%\Elgato\StreamDeck\Plugins\com.stan.f1.sdPlugin\images\key-page@2x.png</code>.

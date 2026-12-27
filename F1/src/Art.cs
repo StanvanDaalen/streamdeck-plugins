@@ -16,7 +16,7 @@ public static partial class Art
     public const string Green = "#21C55D", Amber = "#FFB800";
     private const string Font = "Segoe UI Black, Segoe UI, Arial Black, sans-serif";
 
-    private static string? LogoFile => new[] { "f1-logo.svg", "f1-logo.png" }.Select(f => Path.Combine(Store.Dir, f)).FirstOrDefault(File.Exists);
+    internal static string? LogoFile => new[] { "f1-logo.svg", "f1-logo.png" }.Select(f => Path.Combine(Store.Dir, f)).FirstOrDefault(File.Exists);
     public static bool HasLogo => LogoFile != null;
 
     /// <summary>
@@ -29,8 +29,8 @@ public static partial class Art
         if (file == null) return null;
         try
         {
-            if (!Store.Current.KeyLabels) label = "";
-            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}";
+            if (!Look.Now.Labels) label = "";
+            var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{label}|{pill}|{pillColor}|{Look.Now}";
             lock (PngCache) if (PngCache.TryGetValue(key, out var hit)) return hit;
             var tile = Frame((label.Length > 0 ? Under(label.ToUpperInvariant()) : "") + Tag(pill, pillColor));
             using var bmp = new SKBitmap(144, 144);
@@ -51,7 +51,7 @@ public static partial class Art
     }
 
     /// <summary>Draws the logo file (SVG or bitmap) centred on (cx, cy), fitted inside maxW × maxH.</summary>
-    private static void DrawLogo(SKCanvas canvas, string file, float cx, float cy, float maxW, float maxH)
+    internal static void DrawLogo(SKCanvas canvas, string file, float cx, float cy, float maxW, float maxH)
     {
         if (file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
         {
@@ -109,7 +109,9 @@ public static partial class Art
         Png("action-mode.png", LogoIcon(file, 20)); Png("action-mode@2x.png", LogoIcon(file, 40));
         var mode = Url(KeyWithLogo("F1 Mode"));
         Png("key-mode.png", mode); Png("key-mode@2x.png", mode);
-        File.Delete(Path.Combine(dir, "action-mode.svg"));
+        Look.Now = Look.Standard with { Style = "f1" };
+        Png("old-mode.png", Url(Classic.KeyWithLogo("F1 Mode"))); // the action's own picture; the key follows its style
+        foreach (var n in new[] { "action-mode", "old-mode" }) File.Delete(Path.Combine(dir, n + ".svg"));
         return 2;
     }
 
@@ -148,7 +150,7 @@ public static partial class Art
     }
 
     /// <summary>Draws SVG markup scaled to fill <paramref name="width"/>×<paramref name="height"/>.</summary>
-    private static void DrawSvg(SKCanvas canvas, string svg, int width, int height)
+    internal static void DrawSvg(SKCanvas canvas, string svg, int width, int height)
     {
         using var doc = new SKSvg();
         doc.FromSvg(svg);
@@ -162,15 +164,15 @@ public static partial class Art
         canvas.Restore();
     }
 
-    private static MemoryStream EncodePng(SKBitmap bmp)
+    internal static MemoryStream EncodePng(SKBitmap bmp)
     {
         using var image = SKImage.FromBitmap(bmp);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         return new MemoryStream(data.ToArray());
     }
 
-    private static string E(string s) => WebUtility.HtmlEncode(s);
-    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    internal static string E(string s) => WebUtility.HtmlEncode(s);
+    internal static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
     // ------------------------------------------------------------ dial icons, drawn around (0,0)
 
@@ -253,6 +255,11 @@ public static partial class Art
     {
         Directory.CreateDirectory(dir);
         foreach (var (name, svg) in ActionIcons()) File.WriteAllText(Path.Combine(dir, name + ".svg"), svg);
+        // what keys from before 1.34 show until the plugin runs (and the picture for Go to Page of then)
+        Look.Now = Look.Standard with { Style = "f1" };
+        foreach (var (name, svg) in Classic.KeyImages())
+            File.WriteAllText(Path.Combine(dir, (name == "key-page" ? name : "old" + name[3..]) + ".svg"), svg);
+        Look.Now = Look.Standard;
         foreach (var (name, svg) in KeyImages())
         {
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), Bytes(Png(svg, 72)));
