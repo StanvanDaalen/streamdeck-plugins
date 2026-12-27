@@ -58,7 +58,7 @@ internal static class Art
     // ---------- the key ----------
 
     /// <param name="state">It is almost time, it starts or it is going on: on your own color a rim tells.</param>
-    private static string Picture(Look look, string color, int top, int bottom, bool state, Action<Graphics> draw)
+    private static string Picture(Look look, string color, int top, int bottom, bool state, Action<Graphics> draw, bool glow = false)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
@@ -66,6 +66,7 @@ internal static class Art
         try
         {
             if (look.Own) using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) using (var fill = new SolidBrush(Hex(look.Color))) g.FillPath(fill, tile);
+            else if (!look.Icon && glow) Glow(g, color, top, bottom);
             else if (!look.Icon) Tile(g, color, top, bottom);
             draw(g);
             if (look.Style == "border") Rim(g, 0, 4, Hex(color));
@@ -99,6 +100,64 @@ internal static class Art
             g.FillPath(wash, tile);
         }
     }
+
+    /// <summary>The dark key of the other plugins: a soft light in the middle, on a wash of the color when that is given.</summary>
+    private static void Glow(Graphics g, string color, int top, int bottom)
+    {
+        using var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20);
+        using (var back = new SolidBrush(Hex("#111115"))) g.FillPath(back, tile);
+        if (top > 0) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K + 1), Color.FromArgb(top, Hex(color)), Color.FromArgb(bottom, Hex(color)))) g.FillPath(wash, tile);
+        using var circle = new GraphicsPath();
+        circle.AddEllipse(0, 0, K, K);
+        using var light = new PathGradientBrush(circle) { CenterPoint = new PointF(72, 72), CenterColor = Color.FromArgb(107, Hex(color)), SurroundColors = new[] { Color.FromArgb(0, Hex(color)) } };
+        g.FillPath(light, circle);
+    }
+
+    // ---------- the style "calendar": an icon with a few words below it, what a new key starts with ----------
+
+    private const string Yellow = "#FFC53D";
+
+    /// <summary>What is below the icon.</summary>
+    public static string Label(View v) => v.Phase switch
+    {
+        Phase.Soon => v.Big + " min",
+        Phase.Running => v.Minutes > 99 ? "until " + v.Big : v.Big + " min left",
+        Phase.AllDay when !v.Other => "All day",
+        Phase.Later when v.Other => v.Sub,
+        _ => v.Big,
+    };
+
+    /// <summary>Yellow while there is time and gray when it is not today; the rest as in the other styles.</summary>
+    public static string KeyCalendar(View v, bool stale, Look look)
+    {
+        bool state = v.Phase is Phase.Now or Phase.Running || v.Color is Agenda.Orange or Agenda.Red;
+        return KeyCalendar(Label(v), state || v.Other ? v.Color : Yellow, state, v.Alert, v.Other, stale, look);
+    }
+
+    private static string KeyCalendar(string label, string color, bool state, bool alert, bool quiet, bool stale, Look look)
+    {
+        var (top, bottom) = alert ? (190, 110) : color == Agenda.Orange ? (120, 60) : (0, 0);
+        return Picture(look, color, top, bottom, state, g =>
+        {
+            // Without a background the icon itself has the color of the moment.
+            var ink = look.Icon && state ? Hex(color) : Ink;
+            var s = g.Save(); g.TranslateTransform(44, 26); g.ScaleTransform(2.35f, 2.35f);
+            using (var pen = new Pen(quiet ? Color.FromArgb(150, ink) : ink, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                using var page = PanelArt.Rounded(new RectangleF(3, 5, 18, 16), 2);
+                page.StartFigure(); page.AddLine(3, 10, 21, 10);
+                page.StartFigure(); page.AddLine(8, 2.5f, 8, 6.5f);
+                page.StartFigure(); page.AddLine(16, 2.5f, 16, 6.5f);
+                g.DrawPath(pen, page);
+            }
+            g.Restore(s);
+            if (stale) Warning(g, 112, 12, 21);
+            Shrink(g, label, 72, 118, 21, 124, quiet ? Color.FromArgb(200, ink) : ink, false, StringAlignment.Center);
+        }, true);
+    }
+
+    /// <summary>Nothing planned, not set up yet or no connection.</summary>
+    public static string KeyCalendarMessage(string text, Look look) => KeyCalendar(text, Agenda.Gray, false, false, true, false, look);
 
     /// <param name="calendar">The color of its calendar, or null when there is only one.</param>
     public static string Key(string style, View v, string? calendar, bool stale, Look look)
@@ -171,14 +230,14 @@ internal static class Art
     }
 
     /// <summary>The rest of the day, four lines at a time.</summary>
-    public static string KeyList(string? day, IReadOnlyList<Row> rows, int more, Look look) => Picture(look, "#5B8DEF", 40, 8, false, g =>
+    public static string KeyList(string? day, IReadOnlyList<Row> rows, int more, Look look, bool yellow = false) => Picture(look, yellow ? Yellow : "#5B8DEF", yellow ? 0 : 40, yellow ? 0 : 8, false, g =>
     {
         if (rows.Count == 0) { Text(g, "Nothing", 72, 68, 22, Ink, false, StringAlignment.Center); Text(g, "planned", 72, 95, 22, Ink, false, StringAlignment.Center); return; }
         int at = 0;
         if (day != null) { Shrink(g, day, 10, 31, 18, 124, Soft); at = 1; }
         foreach (var r in rows) Line(g, r, 9, 31 + at++ * 32, 126, 17.5f);
         if (more > 0) Text(g, "+" + more, 135, 31 + 3 * 32, 17.5f, Dim, true, StringAlignment.Far);
-    });
+    }, yellow);
 
     private static void Line(Graphics g, Row r, float x, float y, float width, float size)
     {

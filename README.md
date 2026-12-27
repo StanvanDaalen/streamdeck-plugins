@@ -376,7 +376,7 @@ Your next appointment on a key or a Stream Deck + dial, counting down in minutes
 
 - **Colors**: the color of the calendar while there is time, orange from 15 minutes before, red from 5 minutes before, and green during the appointment, with the minutes that are left. You choose both moments.
 - **Click**: opens the video call of the appointment (Google Meet, Teams, Zoom or Webex), otherwise that day in Google Calendar or Outlook. **Double-click** (key) or **turn** (dial): the appointments after it. **Hold**: the rest of your day, or the next day when today is done. Each can be changed.
-- **Calendar Key**: **Countdown**, **Ring** or **Card**, each with a **Border**, **Plain**, as **Icon** only or on a **Color** of your own.
+- **Calendar Key**: **Calendar** (an icon with the time left below it), **Countdown** (large minutes), **Ring** or **Card**, each with a **Border**, **Plain**, as **Icon** only or on a **Color** of your own.
 - **Several calendars**, each with its own color. An appointment that is in two of them shows once. A key can also show one calendar only.
 - **At the same time**: a short task inside a long appointment goes first, and **+1** says there is another one.
 - **All-day events** are hidden, and tasks marked as free are shown; both can be changed.
