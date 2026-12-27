@@ -21,6 +21,9 @@ internal sealed class Camera
     private Pose? _before; // where it was before it looked away
     private string? _last; // the setup we went to, until something else moves the camera
     private bool _away;
+    private string? _left; // the setup it looked away from
+    private TaskCompletionSource? _look; // someone waits for a fresh look at the camera
+    private bool _follow; // tracking was asked for by itself, not as part of a setup
     private DateTime _aimed; // the camera tells its old direction for a moment after a new one
     private DateTime _switched; // when the mode last changed
 
@@ -39,6 +42,18 @@ internal sealed class Camera
     public Pose Pose { get { lock (_lock) return Coming(); } }
     public bool Tracking => Pose.Mode == Device.Tracking;
     public bool Away { get { lock (_lock) return _away; } }
+
+    /// <summary>What was chosen: a setup, or tracking by itself. While the camera looks away: what it goes back to.</summary>
+    public (Setup? Setup, bool Tracking, bool Away) Chosen(List<Setup> setups)
+    {
+        lock (_lock)
+        {
+            if (!Connected) return default;
+            if (_away) return (_left == null ? null : setups.FirstOrDefault(s => s.Id == _left), _before?.Mode == Device.Tracking, true);
+            bool tracking = Coming().Mode == Device.Tracking;
+            return (tracking && _follow ? null : Active(setups), tracking, false);
+        }
+    }
 
     private Pose Coming() => _wish is { } w ? new(w.Pan ?? _pose.Pan, w.Tilt ?? _pose.Tilt, w.Zoom ?? _pose.Zoom, w.Mode ?? _pose.Mode) : _pose;
 
@@ -59,8 +74,11 @@ internal sealed class Camera
 
     public void Go(Setup s)
     {
-        lock (_lock) { (_last, _away) = (s.Id, false); Want(new(s.Pose.Mode, s.Pose.Pan, s.Pose.Tilt, s.Pose.Zoom)); }
+        lock (_lock) { Forget(); _last = s.Id; Want(new(s.Pose.Mode, s.Pose.Pan, s.Pose.Tilt, s.Pose.Zoom)); }
     }
+
+    /// <summary>Something new is chosen, so there is nothing to go back to.</summary>
+    private void Forget() => (_last, _follow, _away, _before, _left) = (null, false, false, null, null);
 
     /// <summary>Turns the camera a little; AI tracking would turn it back, so that goes off.</summary>
     public void Nudge(double pan, double tilt)
@@ -69,7 +87,7 @@ internal sealed class Camera
         {
             if (!Connected) return;
             var p = Coming();
-            (_last, _away) = (null, false);
+            Forget();
             Want(new(p.Mode == Device.Tracking ? Device.Normal : _wish?.Mode, Math.Clamp(p.Pan + pan, -PanMax, PanMax), Math.Clamp(p.Tilt + tilt, TiltMin, TiltMax), _wish?.Zoom));
         }
     }
@@ -86,7 +104,7 @@ internal sealed class Camera
 
     public void Center()
     {
-        lock (_lock) { (_last, _away) = (null, false); Want(new(Device.Normal, 0, 0, ZoomMin)); }
+        lock (_lock) { Forget(); Want(new(Device.Normal, 0, 0, ZoomMin)); }
     }
 
     public void ToggleTracking()
@@ -95,12 +113,40 @@ internal sealed class Camera
         {
             if (!Connected) return;
             var p = Coming();
-            _last = null;
+            var before = _away ? _before : null;
+            Forget();
             // Off: keep looking where it looks now. On after looking away: up again first, or it sees nobody.
             if (p.Mode == Device.Tracking) Want(new(Device.Normal, p.Pan, p.Tilt, p.Zoom));
-            else if (_away && _before is { } b) Want(new(Device.Tracking, b.Pan, b.Tilt, b.Zoom));
-            else Want(new(Device.Tracking));
-            _away = false;
+            else
+            {
+                _follow = true;
+                Want(before is { } b ? new(Device.Tracking, b.Pan, b.Tilt, b.Zoom) : new(Device.Tracking));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Follows you, stands still, looks away, and follows you again. It goes on from what the camera really does. From
+    /// another setup, such as the desk, it first follows you: standing still there was not a step of this round.
+    /// </summary>
+    public void Cycle(List<Setup> setups)
+    {
+        lock (_lock)
+        {
+            var (setup, tracking, away) = Chosen(setups);
+            if (away || !tracking && setup != null) Track();
+            else if (tracking) ToggleTracking();
+            else ToggleAway(setups);
+        }
+    }
+
+    /// <summary>Tracking by itself. When a setup already tracks, only the choice changes.</summary>
+    public void Track()
+    {
+        lock (_lock)
+        {
+            if (Coming().Mode != Device.Tracking) ToggleTracking();
+            else if (Connected) (_last, _follow) = (null, true);
         }
     }
 
@@ -113,14 +159,50 @@ internal sealed class Camera
             var p = Coming();
             if (!_away)
             {
+                _left = Chosen(setups).Setup?.Id;
                 (_before, _away) = (p, true);
                 Want(new(Device.Normal, PanMax, 0, p.Zoom));
                 return;
             }
-            var back = _before ?? setups.FirstOrDefault(s => s.Default)?.Pose ?? new Pose(0, 0, ZoomMin, Device.Normal);
-            (_before, _away) = (null, false);
-            Want(new(back.Mode, back.Pan, back.Tilt, back.Zoom));
+            Return(_before ?? setups.FirstOrDefault(s => s.Default)?.Pose ?? new Pose(0, 0, ZoomMin, Device.Normal), _left, setups);
         }
+    }
+
+    private void Return(Pose back, string? setup, List<Setup> setups)
+    {
+        var left = setup == null ? null : setups.FirstOrDefault(s => s.Id == setup);
+        // A setup goes back to exactly its own direction; tracking to where it last saw you.
+        if (left != null && back.Mode != Device.Tracking) back = left.Pose;
+        Forget();
+        (_last, _follow) = (left?.Id, left == null && back.Mode == Device.Tracking);
+        Want(new(back.Mode, back.Pan, back.Tilt, back.Zoom));
+    }
+
+    /// <summary>Reads the camera anew, also when no key is in sight and it was left alone.</summary>
+    public async Task Look(int patience = 3000)
+    {
+        TaskCompletionSource look;
+        lock (_lock) look = _look ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _wake.Set();
+        // While it is on its way somewhere this can take longer; what was asked last holds then.
+        await Task.WhenAny(look.Task, Task.Delay(patience));
+    }
+
+    /// <summary>Looks away, never back. Null when there is nothing to undo: no camera, asleep, or it looked away already.</summary>
+    public (Pose Before, string? Setup)? GoAway(List<Setup> setups)
+    {
+        lock (_lock)
+        {
+            if (!Connected || Asleep || _away) return null;
+            ToggleAway(setups);
+            return (_before!.Value, _left);
+        }
+    }
+
+    /// <summary>Back to what GoAway told, unless someone turned the camera back already.</summary>
+    public void ComeBack(Pose before, string? setup, List<Setup> setups)
+    {
+        lock (_lock) if (Connected && !Asleep && _away) Return(before, setup, setups);
     }
 
     private void Want(Wish w) { _wish = w; _wake.Set(); }
@@ -133,8 +215,9 @@ internal sealed class Camera
         {
             _wake.WaitOne(Watched ? 1500 : 5000);
             Wish? wish;
-            lock (_lock) wish = _wish;
-            if (wish == null && !Watched) { device?.Dispose(); device = null; continue; }
+            TaskCompletionSource? look;
+            lock (_lock) (wish, look) = (_wish, _look);
+            if (wish == null && look == null && !Watched) { device?.Dispose(); device = null; continue; }
             Pose old; bool was = Connected;
             lock (_lock) old = _pose;
             try
@@ -156,12 +239,17 @@ internal sealed class Camera
                         p = p with { Pan = wish.Pan ?? old.Pan, Tilt = wish.Tilt ?? old.Tilt };
                     lock (_lock)
                     {
-                        if (p.Mode != Device.Changing) _pose = p;
+                        // It can say "changing" for a long time after tracking was switched on. What was asked still holds then.
+                        bool settled = p.Mode != Device.Changing;
+                        if (settled) _pose = p;
+                        else if (wish?.Mode is { } asked) _pose = p with { Mode = asked };
                         if (ReferenceEquals(_wish, wish)) _wish = null;
                         // Moved by something else, such as Link Controller.
-                        if (_wish == null)
+                        // Right after a new direction it is still on its way, and what it tells says nothing yet.
+                        if (_wish == null && settled && DateTime.UtcNow - _aimed > TimeSpan.FromSeconds(4))
                         {
                             _away = p.Mode == Device.Normal && p.Pan > PanMax - 5;
+                            if (!_away) (_before, _left) = (null, null);
                             if (_last != null && wish == null && p.Mode != Device.Tracking && !Near(p, old)) _last = null;
                         }
                     }
@@ -177,6 +265,7 @@ internal sealed class Camera
                 lock (_lock) if (ReferenceEquals(_wish, wish)) _wish = null;
             }
             bool changed; lock (_lock) changed = was != Connected || old != _pose || wish != null;
+            if (look != null) { lock (_lock) _look = null; look.SetResult(); }
             if (changed) Changed?.Invoke();
         }
     }

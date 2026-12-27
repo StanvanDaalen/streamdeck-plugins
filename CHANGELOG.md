@@ -59,6 +59,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**: a dial from an older version that was never on screen and has no settings at all starts with Everyone, like a new one.
 - **Discord Control**: the settings say so when the plugin does not answer, instead of showing everything at once.
 - **Discord Control**: the people in your call keep their place in the order they joined.
+- **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards, or go round three steps with **Off, then away**: it follows you, stands still, looks away. **Hold** can look away too. Keys you already have work as before.
+- **Camera Control**: the **Setup** plugin can make the camera look away and go back.
+
+### Improved
+- **Camera Control**: choose a **Style** for each key: the look you know (**Classic**), a pink **Border**, only the **Icon**, or a background **Color** of your own. **Name** hides the name under the icon. Keys you already have keep their look.
+- **Camera Control**: the Camera Dial can be easier to read. Set **Text** to **Simple** for one large number with the direction below it, and an icon while the camera follows you or looks away.
 
 ### Fixed
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).

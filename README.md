@@ -409,11 +409,12 @@ Nothing is measured while no key or dial of the plugin is in sight.
 
 For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C models have no motor and do not work.) The plugin talks to the camera itself, beside the app that shows the picture; Insta360 Link Controller does not have to run.
 
-- **Camera Dial**: turn to aim the camera, click to switch between left / right and up / down, press and turn to zoom. The map shows where the camera looks. Two dials instead of one? Set **Turn** to **Left / right** on one and **Up / down** on the other.
+- **Camera Dial**: turn to aim the camera, click to switch between left / right and up / down, press and turn to zoom. The map shows where the camera looks. Two dials instead of one? Set **Turn** to **Left / right** on one and **Up / down** on the other. **Text** set to **Simple** shows one large number.
 - **Camera Setups Dial**: turn through the setups you saved in Insta360 Link Controller. The camera goes when you stop turning, or only when you press (**Go there**).
-- **Camera Setup Key**: goes to one setup, or to the next one. It lights up while the camera is there. Shows an icon that fits the name, one you choose, or the photo from Link Controller.
-- **AI Tracking Key**: AI tracking on and off. The camera keeps looking the same way when you switch it off. Turning a dial also switches it off, because it would turn the camera back.
+- **Camera Setup Key**: goes to one setup, or to the next one. It lights up while the camera is there. Shows an icon that fits the name, one you choose, or the photo from Link Controller. With **Press again** set to **Look away**, pressing the setup you are in turns the camera aside: the icon turns red with a line through it. Press once more to go back to that setup. **Name** hides the name. **Hold** set to **Look away**, here and on the AI Tracking Key, turns the camera aside and back when you hold the key.
+- **AI Tracking Key**: AI tracking on and off. The camera keeps looking the same way when you switch it off. With **Press again** set to **Look away** a second press turns the camera aside, and a third follows you again; if a setup with tracking of its own is chosen, the key of that setup then lights up instead. **Off, then away** goes round three steps: it follows you (filled), stands still (dimmed), looks away (red with a line). It goes on from what the camera really does, also when you changed that elsewhere. Turning a dial also switches it off, because it would turn the camera back.
 - **Look Away Key**: turns the camera all the way to the side, and back to where it was with the next press. The camera itself stays on, and other apps still get its picture.
+- **Style** of each key: **Classic**, a pink **Border**, only the **Icon**, or a background **Color** of your own.
 - On the dials, a tap or click switches AI tracking and holding looks away. Every gesture can be changed, also to one of your setups.
 
 A setup brings back direction, zoom and mode (AI tracking, DeskView). Things Link Controller adds to the picture itself, such as a background, blur or filter, do not change.
