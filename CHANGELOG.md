@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
+- **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
 
 ## 1.1.121 (2026-12-26)
 
