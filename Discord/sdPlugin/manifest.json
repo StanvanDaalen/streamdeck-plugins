@@ -3,7 +3,7 @@
   "Name": "Discord Control",
   "Author": "Stan",
   "Description": "Control Discord from your Stream Deck: mute, deafen, join and leave calls, the volume of each person, noise suppression and more. Log in once with your own Discord app, or use keybinds for mute and deafen.",
-  "Version": "1.2.3.0",
+  "Version": "1.3.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Discord Control",
@@ -23,7 +23,7 @@
     {
       "UUID": "com.stan.discord.dial",
       "Name": "Discord Dial",
-      "Tooltip": "Dial for Discord: turn for the volume of one person, of everyone in your call, of Discord or of your microphone; the screen shows who it is and lights up green while they talk. Click, double-click, triple-click, hold, tap and long touch: mute, deafen, join or leave a call, noise suppression and more, your choice.",
+      "Tooltip": "Shows who is in your call, with a green ring around who talks. Turn: everyone louder or quieter. Press or tap: the dials become the people, each with their own volume. In no call: turn to choose a call and press to join. Every gesture can be changed.",
       "Icon": "images/action-dial",
       "Controllers": [
         "Encoder"
@@ -38,10 +38,10 @@
         "layout": "layouts/discord.json",
         "Icon": "images/action-dial",
         "TriggerDescription": {
-          "Rotate": "Volume (pressed: next person)",
-          "Push": "Mute (hold: deafen)",
-          "Touch": "Mute",
-          "LongTouch": "Deafen"
+          "Rotate": "Everyone's volume",
+          "Push": "People on the dials (hold: mute)",
+          "Touch": "People on the dials",
+          "LongTouch": "Leave the call"
         }
       },
       "DisableAutomaticStates": true
@@ -49,7 +49,7 @@
     {
       "UUID": "com.stan.discord.mute",
       "Name": "Discord Mute",
-      "Tooltip": "Mutes you in Discord: bright while your microphone is on, dim while muted. Hold: deafen. Every gesture can be changed.",
+      "Tooltip": "Mutes you in Discord: white while your microphone is on, red with a stroke while muted. Hold: deafen. Every gesture can be changed.",
       "Icon": "images/action-mute",
       "Controllers": [
         "Keypad"
@@ -65,7 +65,7 @@
     {
       "UUID": "com.stan.discord.deafen",
       "Name": "Discord Deafen",
-      "Tooltip": "Deafens you in Discord: bright while you hear the call, dim while deafened. Every gesture can be changed.",
+      "Tooltip": "Deafens you in Discord: white while you hear the call, red with a stroke while deafened. Every gesture can be changed.",
       "Icon": "images/action-deafen",
       "Controllers": [
         "Keypad"
@@ -79,9 +79,41 @@
       ]
     },
     {
+      "UUID": "com.stan.discord.share",
+      "Name": "Discord Share",
+      "Tooltip": "Shares your screen in your call, and stops it: green while you share, dim while you don't. The first time Discord asks you to allow it. Every gesture can be changed.",
+      "Icon": "images/action-share",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/key-share",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.discord.camera",
+      "Name": "Discord Camera",
+      "Tooltip": "Turns your camera in Discord on and off: green while on, dim while off. The first time Discord asks you to allow it. Every gesture can be changed.",
+      "Icon": "images/action-camera",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/key-camera",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
       "UUID": "com.stan.discord.call",
       "Name": "Discord Call",
-      "Tooltip": "Joins the voice channel you choose, and leaves it when you are in it. Hold: leave any call. Every gesture can be changed.",
+      "Tooltip": "Joins the voice channel you choose, and leaves it when you are in it. Outlined shows the server's picture, in color while you are in the call. Hold: leave any call. Every gesture can be changed.",
       "Icon": "images/action-call",
       "Controllers": [
         "Keypad"

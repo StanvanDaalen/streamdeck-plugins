@@ -14,6 +14,12 @@ internal sealed class Ctx
     public int Column;
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
+    /// <summary>What a mute, deafen, share, camera or call key shows, and its movement to it.</summary>
+    public Program.KeyFace? Face;
+    public string? FaceShown;
+    public CancellationTokenSource? FaceAnim;
+    /// <summary>The people on this one dial, until then; see People.cs.</summary>
+    public DateTime PeopleUntil;
     public string? Focus;
     /// <summary>In no call: the server opened in the list (null: the server list) and the chosen row.</summary>
     public string? BrowseGuild;
@@ -54,6 +60,8 @@ internal static partial class Program
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         GameVolume.TouchStrip.Log = Store.Log;
         if (Arg("--preview") is { } preview) return Preview(preview);
+        if (Arg("--keysheet") is { } keysheet) return KeySheet(keysheet, Arg("--logos"));
+        if (Arg("--assets") is { } assets) return Assets(assets);
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);
@@ -64,13 +72,16 @@ internal static partial class Program
 
         await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
-        DiscordRpc.Changed += () => _ = Locked(RenderAll);
+        DiscordRpc.Changed += () => Redraw.Release();
+        _ = Task.Run(RedrawLoop);
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         _ = Task.Run(ConnectLoop);
         _ = Task.Run(LobbyLoop);
         _ = Task.Run(ClosedLoop);
         _ = Task.Run(SharedSizeLoop);
         _ = Stack.RunAsync();
+        _ = Lend.RunAsync();
+        _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Store.Log);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -90,6 +101,20 @@ internal static partial class Program
         return 0;
     }
 
+    private static readonly SemaphoreSlim Redraw = new(0);
+
+    /// <summary>Discord says it for every word someone speaks: draw at most ten times a second, the last state always.</summary>
+    private static async Task RedrawLoop()
+    {
+        while (Ws.State == WebSocketState.Open)
+        {
+            await Redraw.WaitAsync();
+            while (Redraw.Wait(0)) { }
+            await Locked(RenderAll);
+            await Task.Delay(100);
+        }
+    }
+
     private static async Task Locked(Func<Task> f)
     {
         await Gate.WaitAsync();
@@ -102,7 +127,7 @@ internal static partial class Program
 
     private static async Task Send(JsonObject msg)
     {
-        if (Stack.Route(msg)) return;
+        if (Stack.Route(msg) || Lend.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -128,6 +153,8 @@ internal static partial class Program
 
     private static async Task Handle(JsonObject m)
     {
+        // A dial that is part of the people (or of another plugin's dials that opened up).
+        if (Lend.Take(m)) return;
         var ev = m["event"]?.GetValue<string>();
         var id = m["context"]?.GetValue<string>();
         var action = m["action"]?.GetValue<string>();
@@ -206,9 +233,11 @@ internal static partial class Program
     /// are repaired, on keys too.</summary>
     private static async Task KeepDialId(Ctx c)
     {
-        bool changed = NameRepair.Settings(c.Settings);
+        bool fresh = c.Settings.Count == 0, changed = NameRepair.Settings(c.Settings);
         if (c.Encoder)
         {
+            // A new dial is about everyone; dials from before keep what they do.
+            if (fresh) c.Settings["controls"] = "everyone";
             changed |= DialSize.EnsureId(c.Settings);
             changed |= TakeSharedLook(c);
         }
@@ -303,6 +332,7 @@ internal static partial class Program
     private static async Task RenderAll()
     {
         foreach (var c in Contexts.Values.ToList()) await Render(c);
+        RenderPeople();
     }
 
     private static Task Render(Ctx c) => !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : c.Encoder ? RenderDial(c) : RenderKey(c);

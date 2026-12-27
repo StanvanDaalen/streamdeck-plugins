@@ -126,7 +126,28 @@
     <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"></span></span></summary>
     <div class="only dial">
       <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="controls">
-        <button value="recommended">Recommended</button><button value="custom">Custom</button></div></div>
+        <button value="everyone">Everyone</button><button value="recommended">Per person</button><button value="custom">Custom</button></div></div>
+      <div id="everyoneBox">
+        <div class="grp">In a call</div>
+        <div class="legend">
+          <div><span>Turn</span><span>Everyone louder or quieter</span></div>
+          <div><span>Click or tap</span><span>All dials become the people in your call</span></div>
+          <div><span>Hold</span><span>Mute yourself. Long touch: leave the call</span></div>
+          <div><span>Press and turn</span><span>Your mic volume</span></div>
+        </div>
+        <div class="grp">People on the dials</div>
+        <div class="legend">
+          <div><span>Turn</span><span>How loud you hear that person (you: your mic)</span></div>
+          <div><span>Click or tap</span><span>Mute them for you (you: mute yourself)</span></div>
+          <div><span>Press and turn</span><span>More people, when there are more than dials</span></div>
+          <div><span>Everyone</span><span>Always on the far left. Click or tap to close; closes by itself after 12 seconds</span></div>
+        </div>
+        <div class="grp">Not in a call</div>
+        <div class="legend">
+          <div><span>Turn</span><span>Choose a call</span></div>
+          <div><span>Click or tap</span><span>Join it</span></div>
+        </div>
+      </div>
       <div id="recoBox">
         <div class="grp">In a call</div>
         <div class="legend">
@@ -188,9 +209,9 @@
   </div>
 
   <details class="fold only key" id="secKeyLook">
-    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Bright</span><span>What the click does is on</span></div><div><span>Dim</span><span>It is off</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
+    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Red</span><span>You are muted or deafened</span></div><div><span>Green</span><span>You share your screen, or your camera is on</span></div><div><span>Dim</span><span>It is off; a call you are not in is grey</span></div><div><span>Outlined</span><span>Icon with a rim; a call shows its server's picture</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
     <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
-      <button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+      <button value="rim">Outlined</button><button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </details>
 
   <div id="winMount"></div>
@@ -244,9 +265,9 @@ const send = payload => ws && ws.readyState === 1 &&
 
 // What a gesture can do, grouped.
 const ACTIONS = [
-  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['ptt', 'Push to talk / voice activity']]],
+  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity']]],
   ['Call', [['join', 'Join / leave a call'], ['switch', 'Switch call'], ['leave', 'Leave the call']]],
-  ['People', [['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
+  ['People', [['people', 'Show the people on the dials'], ['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
   ['Other', [['text', 'Open a text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']]]];
 const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
@@ -343,7 +364,8 @@ function apply(p) {
   // The dial is about everyone in your call; Recommended controls hide the gestures and show what they do.
   const everyone = !!window.isDial;
   const reco = window.isDial && p.controls !== 'custom';
-  $('recoBox').classList.toggle('hide', !reco);
+  $('recoBox').classList.toggle('hide', p.controls !== 'recommended');
+  $('everyoneBox').classList.toggle('hide', p.controls !== 'everyone');
   for (const id of ['pressRow', 'pressGrp', 'touchGrp']) $(id).classList.toggle('hide', reco);
   $('pressBody').classList.toggle('hide', reco);
   $('pressTurn').value = p.pressTurn;
@@ -356,7 +378,7 @@ function apply(p) {
     ['One person', 'Use the Person key for one person']]);
   $('helpControls').innerHTML = !window.isDial
     ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
-    : rows([['Recommended', 'The controls listed below; only the volume step and Volume via to set'], ['Custom', 'Choose every gesture yourself'],
+    : rows([['Everyone', 'The dial is about everyone; press it and all dials become the people in your call'], ['Per person', 'You select one person on the dial and set their volume'], ['Custom', 'Choose every gesture yourself'],
         ['Tap a picture', 'Always selects that person; tap again to mute, double tap to deafen yourself or put someone back to 100%'],
         ['Switch call', 'Two calls: go to the other one. More: a list on the screen, turn and click to choose (or Leave call), hold to close'],
         ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);

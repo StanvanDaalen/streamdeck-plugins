@@ -176,4 +176,64 @@ internal static partial class Program
             using (var bgStrip = BackgroundStrip(d)) bgStrip.Save(Path.ChangeExtension(path, null) + $"-background-{d}.png", ImageFormat.Png);
         return 0;
     }
+
+    /// <summary>"DiscordControl.exe --assets images": the pictures of the share and camera keys in Stream Deck's list and on a new key.</summary>
+    private static int Assets(string folder)
+    {
+        foreach (var icon in new[] { "share", "camera" })
+            foreach (var (file, size) in new[] { ($"action-{icon}", 20), ($"action-{icon}@2x", 40), ($"key-{icon}", 72), ($"key-{icon}@2x", 144) })
+            {
+                using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    using var layer = IconLayer(icon, Color.White, 0, 0);
+                    float d = file.StartsWith("key") ? size * 0.625f : size * 1.2f;
+                    g.DrawImage(layer, (size - d) / 2, (size - d) / 2, d, d);
+                }
+                bmp.Save(Path.Combine(folder, file + ".png"), ImageFormat.Png);
+            }
+        return 0;
+    }
+
+    /// <summary>"DiscordControl.exe --keysheet sheet.png [--logos folder]": the outlined keys in both states and halfway, the other styles, and the people on the dials.</summary>
+    private static int KeySheet(string path, string? logos)
+    {
+        using var sheet = new Bitmap(1300, 1240);
+        using var g = Graphics.FromImage(sheet);
+        g.Clear(Color.Black);
+        var pictures = logos == null ? new List<Image>() : Directory.GetFiles(logos, "*.png").Take(3).Select(f => (Image)new Bitmap(f)).ToList();
+        void Put(Bitmap b, int x, int y, int w, int h) { using (b) g.DrawImage(b, x, y, w, h); }
+        int row = 0;
+        foreach (var on in new[] { false, true })
+        {
+            int x = 0;
+            foreach (var icon in new[] { "mic", "headphones", "share", "camera" })
+                Put(DrawFace(new(icon, on, !on && icon is "share" or "camera" && !on, "Name", on ? "On" : "Off"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "Het Grote Wiet Schuurtje", ""), "rim", pictures.FirstOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "Algemeen", ""), "rim", pictures.LastOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "Algemeen", "", "", "Bros"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            row++;
+        }
+        foreach (var icon in new[] { "mic", "share" })
+        {
+            for (int i = 1; i <= KeyFrames; i++) Put(DrawFace(new(icon, true, false, "", ""), "rim", null, (float)i / KeyFrames), 10 + 154 * (i - 1), 10 + 154 * row, 144, 144);
+            row++;
+        }
+        int s = 0;
+        foreach (var style in new[] { "icon", "name", "full" })
+            foreach (var icon in new[] { "mic", "camera" })
+                Put(DrawFace(new(icon, true, false, icon == "mic" ? "Muted" : "Camera", icon == "mic" ? "" : "On"), style, null, 1), 10 + 154 * s++, 10 + 154 * row, 144, 144);
+        int y0 = 30 + 154 * (row + 1);
+        var tiles = new[]
+        {
+            EveryoneTile(true, 60, 100, false), PersonTile(true, "1", null, "Jeremy", 120, 200, false, "", true, Green, -1),
+            PersonTile(true, "2", null, "Alexandria the Great", 65, 200, true, "Muted for you", false, Green, 2),
+            PersonTile(true, "3", null, "You", 80, 100, false, "", false, Green, 0), EmptyTile(true), EveryoneTile(false, 0, 100, true),
+        };
+        for (int i = 0; i < tiles.Length; i++) Put(tiles[i], 10 + 420 * (i % 3), y0 + 210 * (i / 3), 400, 200);
+        sheet.Save(path, ImageFormat.Png);
+        return 0;
+    }
 }

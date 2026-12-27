@@ -190,7 +190,8 @@ internal static partial class Program
     {
         var order = CallOrder();
         var me = DiscordRpc.UserId;
-        var selected = Selected(c);
+        bool everyone = EveryoneView(c);
+        var selected = everyone ? null : Selected(c);
         var (boxes, rows, names) = CallLayout(order.Count, PanelSize(c));
         int extra = order.Count > 10 ? order.Count - 9 : 0;
         var ring = ColorTranslator.FromHtml(TalkColor(c));
@@ -225,13 +226,14 @@ internal static partial class Program
                 else Speaker(g, 13, 12.5f, 13, grey);
 
                 // How many are in the call, in a small chip on the right.
-                var count = order.Count.ToString();
+                // With Everyone it is how loud you hear them all.
+                var count = !everyone ? order.Count.ToString() : DiscordLevel(c) is { } all ? all.Off ? "Mute" : all.Value + "%" : "—";
                 using var countFont = new Font("Segoe UI Semibold", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + 21, chipX = 188 - chipWidth;
+                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + (everyone ? 8 : 21), chipX = 188 - chipWidth;
                 using (var chip = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
                 using (var path = Pill(chipX, 10.5f, chipWidth, 17)) g.FillPath(chip, path);
-                PersonGlyph(g, chipX + 6, 14, 10, grey);
-                g.DrawString(count, countFont, white, chipX + 16, 11);
+                if (!everyone) PersonGlyph(g, chipX + 6, 14, 10, grey);
+                g.DrawString(count, countFont, white, chipX + (everyone ? 4 : 16), 11);
 
                 using var font = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
                 using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
@@ -280,13 +282,13 @@ internal static partial class Program
                 if (mark != null) DrawMark(g, mark, box);
 
                 bool isSelected = id == selected && order.Count > 1;
-                if (names || rows == 1 && isSelected)
+                if (names || rows == 1 && (isSelected || everyone))
                 {
                     // Names below: everyone's in a small call, otherwise only the selected person's.
-                    using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", everyone && !names ? 10 : 11, FontStyle.Regular, GraphicsUnit.Pixel);
                     using var nameBrush = new SolidBrush(isSelected ? Color.White : Color.FromArgb(0x9A, 0x9A, 0x9A));
                     using var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                    float width = names ? 58 : size + 16;
+                    float width = names ? 58 : everyone ? size + 11 : size + 16;
                     g.DrawString(isMe ? "You" : CleanName(name), nameFont, nameBrush, new RectangleF(box.X + size / 2f - width / 2, box.Bottom + 2, width, 16), fmt);
                     if (isSelected && names)
                     {
@@ -622,6 +624,8 @@ internal static partial class Program
     /// <summary>A key shows what its click does: bright while on (or while you are in that call), dim while off.</summary>
     private static async Task RenderKey(Ctx c)
     {
+        if (FaceOf(c) is { } face) { await RenderFace(c, face); return; }
+        c.Face = null;
         var action = Gesture(c, "singleAction");
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string name, icon, value = "";
@@ -694,8 +698,13 @@ internal static partial class Program
         });
     }
 
-    /// <summary>"icon" (only the icon, large), "name" (name and icon) or "full" (also the state below).</summary>
-    private static string KeyStyle(Ctx c) => Str(c, "keyStyle", "full") is "icon" or "name" ? Str(c, "keyStyle", "full") : "full";
+    /// <summary>"rim" (outlined), "icon" (only the icon, large), "name" (name and icon) or "full" (also the state below).</summary>
+    private static string KeyStyle(Ctx c)
+    {
+        var action = c.Action[(c.Action.LastIndexOf('.') + 1)..];
+        var style = Str(c, "keyStyle", action is "share" or "camera" ? "rim" : "full");
+        return style is "rim" or "icon" or "name" ? style : "full";
+    }
 
     /// <summary>A key: the name on top, the icon, and a value below; off is dim, with a stroke through the icon when asked.</summary>
     private static string KeySvg(string name, string icon, bool bright, bool strike, string value, string style)
@@ -703,6 +712,7 @@ internal static partial class Program
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\">");
         var main = bright ? White : "#777777";
+        if (style == "rim") style = "icon";
         if (style != "full") value = "";
         if (style != "icon") sb.Append(Text(Fit(name, 19, true), 72, 27, 19, main, 600));
         var (size, top) = style == "icon" ? (92, 26) : value.Length > 0 ? (62, 38) : (80, 44);

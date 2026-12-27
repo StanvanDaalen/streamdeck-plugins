@@ -175,6 +175,10 @@ internal static partial class Program
                 }
                 return Task.CompletedTask;
             });
+            // An outlined call key shows the server's picture, also while you are in a call.
+            bool logos = false;
+            await Locked(() => { logos = DiscordRpc.Connected && _servers == null && Contexts.Values.Any(c => !c.Encoder && KeyStyle(c) == "rim" && ChosenCalls(c).Count > 0); return Task.CompletedTask; });
+            if (logos) await RefreshServers();
             if (wanted.Count == 0) continue;
             try
             {

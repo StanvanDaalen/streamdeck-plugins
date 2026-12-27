@@ -18,6 +18,8 @@ public sealed class DiscordLogin
     public string Access { get; set; } = "";
     public DateTime Expires { get; set; }
     public string User { get; set; } = "";
+    /// <summary>What you allowed the app to do (from before screen share and camera: empty).</summary>
+    public string Scopes { get; set; } = "";
 }
 
 /// <summary>Someone in your voice call: their name, picture, the volume you hear them at, and whether you muted them.</summary>
@@ -34,11 +36,14 @@ public static class DiscordRpc
 {
     private const string Api = "https://discord.com/api/oauth2/token";
     private const string Redirect = "http://localhost";
-    private static readonly string[] Scopes = { "rpc", "rpc.voice.read", "rpc.voice.write" };
+    private static readonly string[] BaseScopes = { "rpc", "rpc.voice.read", "rpc.voice.write" };
+    private static readonly string[] MediaScopes = { "rpc.video.read", "rpc.video.write", "rpc.screenshare.read", "rpc.screenshare.write" };
     private static readonly string FilePath = Path.Combine(Store.Dir, "discord.json");
     private static readonly object FileLock = new();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
+    /// <summary>Another name for tests.</summary>
+    private static string PipeName => Environment.GetEnvironmentVariable("STAN_DISCORD_PIPE") is { Length: > 0 } s ? s : "discord-ipc-";
     private static NamedPipeClientStream? _pipe;
     private static readonly SemaphoreSlim ConnectLock = new(1, 1), WriteLock = new(1, 1);
     private static readonly ConcurrentDictionary<string, TaskCompletionSource<JsonObject>> Pending = new();
@@ -60,6 +65,9 @@ public static class DiscordRpc
     /// <summary>The logo of the server the call is in (a cdn.discordapp.com address), or null.</summary>
     public static string? GuildIcon { get; private set; }
     private static readonly ConcurrentDictionary<string, DiscordMember> MembersById = new();
+    /// <summary>Who came first, so nobody changes places while you look for them.</summary>
+    private static readonly ConcurrentDictionary<string, int> Joined = new();
+    private static int _joins;
     private static readonly ConcurrentDictionary<string, bool> SpeakingIds = new();
     /// <summary>Everyone's name in Discord (their server nickname, display name or username), also when you renamed them.</summary>
     private static readonly ConcurrentDictionary<string, string> DiscordNames = new();
@@ -77,7 +85,8 @@ public static class DiscordRpc
     }
 
     /// <summary>The people in your call (you not included), in the order they joined.</summary>
-    public static List<DiscordMember> Members => MembersById.Values.Where(m => m.Id != UserId).ToList();
+    public static List<DiscordMember> Members => MembersById.Values.Where(m => m.Id != UserId)
+        .OrderBy(m => Joined.GetValueOrDefault(m.Id, int.MaxValue)).ThenBy(m => m.Id, StringComparer.Ordinal).ToList();
     public static DiscordMember? Member(string id) => MembersById.GetValueOrDefault(id);
     public static bool Speaking(string id) => SpeakingIds.ContainsKey(id);
 
@@ -88,6 +97,11 @@ public static class DiscordRpc
     public static bool Flag(string name) => name == "noise_suppression"
         ? Voice?["noise_suppression"]?.GetValue<bool>() ?? false
         : Voice?[name]?.GetValue<bool>() ?? false;
+    /// <summary>You share your screen, or your camera is on.</summary>
+    public static bool Sharing { get; private set; }
+    public static bool Camera { get; private set; }
+    /// <summary>You allowed the app to switch screen share and camera (a login from before that has to be done again once).</summary>
+    public static bool MediaAllowed { get; private set; }
     public static bool PushToTalk => Voice?["mode"]?["type"]?.GetValue<string>() == "PUSH_TO_TALK";
 
     // ---------- saved login ----------
@@ -153,17 +167,18 @@ public static class DiscordRpc
 
     /// <summary>
     /// Connects and logs in when needed. Interactive (the Log in button): Discord asks you to allow the app. Otherwise only
-    /// a saved login is used, and a failed attempt is not repeated for a few seconds.
+    /// a saved login is used, and a failed attempt is not repeated for a few seconds. Again: Discord asks once more, also
+    /// while you are logged in; the old login stays until you allowed the new one.
     /// </summary>
-    public static async Task<bool> EnsureAsync(bool interactive = false)
+    public static async Task<bool> EnsureAsync(bool interactive = false, bool again = false)
     {
-        if (Connected) return true;
+        if (Connected && !again) return true;
         if (!interactive && DateTime.UtcNow < _retryAfter) return false;
         await ConnectLock.WaitAsync();
         string step = "start";
         try
         {
-            if (Connected) return true;
+            if (Connected && !again) return true;
             Close();
             var login = Load();
             if (login.Mode == "keys") { Status = "Using keybinds"; return false; }
@@ -173,10 +188,10 @@ public static class DiscordRpc
             if (!await OpenPipe(login.ClientId)) return Fail();
             _ = Task.Run(ReadLoop);
 
-            var access = login.Expires > DateTime.UtcNow.AddHours(1) ? Unprotect(login.Access) : "";
+            var access = !again && login.Expires > DateTime.UtcNow.AddHours(1) ? Unprotect(login.Access) : "";
             bool refreshed = false;
             step = "token";
-            if (access.Length == 0 && login.Refresh.Length > 0) { access = await Token(login, secret, "refresh_token", Unprotect(login.Refresh)); refreshed = true; }
+            if (!again && access.Length == 0 && login.Refresh.Length > 0) { access = await Token(login, secret, "refresh_token", Unprotect(login.Refresh)); refreshed = true; }
             if (access.Length == 0)
             {
                 if (!interactive) { Status = "Not logged in"; Close(); return Fail(); }
@@ -207,6 +222,12 @@ public static class DiscordRpc
             step = "voice settings";
             await Subscribe("VOICE_SETTINGS_UPDATE");
             await Subscribe("VOICE_CHANNEL_SELECT");
+            Sharing = Camera = false;
+            MediaAllowed = MediaScopes.All(login.Scopes.Split(' ').Contains);
+            if (MediaAllowed)
+                foreach (var e in new[] { "VIDEO_STATE_UPDATE", "SCREENSHARE_STATE_UPDATE" })
+                    try { await Subscribe(e); }
+                    catch (DiscordException x) { Store.Log($"discord: {e}: {x.Message}"); }
             Voice = (await Request("GET_VOICE_SETTINGS"))["data"] as JsonObject;
             var selected = (await Request("GET_SELECTED_VOICE_CHANNEL"))["data"] as JsonObject;
             await SetChannel(selected);
@@ -245,7 +266,7 @@ public static class DiscordRpc
         string? refused = null;
         for (int i = 0; i < 10; i++)
         {
-            var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            var pipe = new NamedPipeClientStream(".", PipeName + i, PipeDirection.InOut, PipeOptions.Asynchronous);
             try { await pipe.ConnectAsync(300); }
             catch { pipe.Dispose(); continue; }
             any = true;
@@ -273,8 +294,16 @@ public static class DiscordRpc
     {
         Status = "Allow the app in Discord…";
         Changed?.Invoke();
-        var args = new JsonObject { ["client_id"] = login.ClientId, ["scopes"] = new JsonArray(Scopes.Select(s => (JsonNode)s).ToArray()) };
-        var reply = await Request("AUTHORIZE", args, TimeSpan.FromMinutes(2));
+        Task<JsonObject> Ask(IEnumerable<string> scopes) => Request("AUTHORIZE",
+            new JsonObject { ["client_id"] = login.ClientId, ["scopes"] = new JsonArray(scopes.Select(s => (JsonNode)s).ToArray()) }, TimeSpan.FromMinutes(2));
+        JsonObject reply;
+        try { reply = await Ask(BaseScopes.Concat(MediaScopes)); }
+        catch (DiscordException e) when (e.Message.Contains("scope", StringComparison.OrdinalIgnoreCase))
+        {
+            // Discord does not give this app screen share and camera: everything else still works.
+            Store.Log("discord: without screen share and camera: " + e.Message);
+            reply = await Ask(BaseScopes);
+        }
         var code = reply["data"]?["code"]?.GetValue<string>() ?? throw new DiscordException("Discord gave no login code");
         return await Token(login, secret, "authorization_code", code);
     }
@@ -310,6 +339,7 @@ public static class DiscordRpc
         var access = json["access_token"]!.GetValue<string>();
         login.Access = Protect(access);
         login.Refresh = Protect(json["refresh_token"]?.GetValue<string>() ?? "");
+        if (json["scope"]?.GetValue<string>() is { } allowed) login.Scopes = allowed;
         login.Expires = DateTime.UtcNow.AddSeconds(json["expires_in"]?.GetValue<double>() ?? 3600);
         Save(login);
         return access;
@@ -330,8 +360,10 @@ public static class DiscordRpc
         foreach (var p in Pending.Values) p.TrySetException(new IOException("Discord closed the connection"));
         Pending.Clear();
         Voice = null;
+        Sharing = Camera = false;
         ChannelId = ChannelName = GuildId = GuildIcon = null;
         MembersById.Clear();
+        Joined.Clear();
         SpeakingIds.Clear();
     }
 
@@ -430,6 +462,14 @@ public static class DiscordRpc
                 case "VOICE_SETTINGS_UPDATE":
                     Voice = data;
                     break;
+                case "VIDEO_STATE_UPDATE":
+                    Store.Log("discord: camera " + data?.ToJsonString());
+                    Camera = data?["active"]?.GetValue<bool>() ?? false;
+                    break;
+                case "SCREENSHARE_STATE_UPDATE":
+                    Store.Log("discord: screen share active: " + data?["active"]);
+                    Sharing = data?["active"]?.GetValue<bool>() ?? false;
+                    break;
                 case "VOICE_CHANNEL_SELECT":
                     var id = data?["channel_id"]?.GetValue<string>();
                     if (id == ChannelId) return;
@@ -438,10 +478,10 @@ public static class DiscordRpc
                     await SetChannel(channel);
                     break;
                 case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE":
-                    if (data != null && ToMember(data) is { } m) MembersById[m.Id] = m;
+                    if (data != null && ToMember(data) is { } m) { Joined.TryAdd(m.Id, ++_joins); MembersById[m.Id] = m; }
                     break;
                 case "VOICE_STATE_DELETE":
-                    if (data?["user"]?["id"]?.GetValue<string>() is { } gone) { MembersById.TryRemove(gone, out _); SpeakingIds.TryRemove(gone, out _); }
+                    if (data?["user"]?["id"]?.GetValue<string>() is { } gone) { MembersById.TryRemove(gone, out _); Joined.TryRemove(gone, out _); SpeakingIds.TryRemove(gone, out _); }
                     break;
                 case "SPEAKING_START":
                     if (data?["user_id"]?.GetValue<string>() is { } talking) SpeakingIds[talking] = true;
@@ -463,13 +503,14 @@ public static class DiscordRpc
         if (old != null)
             foreach (var e in ChannelEvents) await Unsubscribe(e, new JsonObject { ["channel_id"] = old });
         MembersById.Clear();
+        Joined.Clear();
         SpeakingIds.Clear();
         ChannelId = channel?["id"]?.GetValue<string>();
         ChannelName = channel?["name"]?.GetValue<string>();
         var guild = channel?["guild_id"]?.GetValue<string>();
         if (guild != GuildId) GuildIcon = null;
         GuildId = guild;
-        if (ChannelId == null) return;
+        if (ChannelId == null) { Sharing = Camera = false; return; }
         if (GuildId != null && GuildIcon == null)
         {
             try { GuildIcon = (await Request("GET_GUILD", new JsonObject { ["guild_id"] = GuildId }))["data"]?["icon_url"]?.GetValue<string>(); }
@@ -477,7 +518,7 @@ public static class DiscordRpc
         }
         if (channel?["voice_states"] is JsonArray states)
             foreach (var s in states.OfType<JsonObject>())
-                if (ToMember(s) is { } m) MembersById[m.Id] = m;
+                if (ToMember(s) is { } m) { Joined.TryAdd(m.Id, ++_joins); MembersById[m.Id] = m; }
         foreach (var e in ChannelEvents) await Subscribe(e, new JsonObject { ["channel_id"] = ChannelId });
     }
 
@@ -511,9 +552,15 @@ public static class DiscordRpc
         return false;
     }
 
-    private static async Task SetVoice(JsonObject args)
+    /// <summary>Asks Discord how your microphone and sound are now.</summary>
+    public static async Task ReadVoice(TimeSpan timeout)
     {
-        var reply = await Request("SET_VOICE_SETTINGS", args);
+        if ((await Request("GET_VOICE_SETTINGS", timeout: timeout))["data"] is JsonObject data) Voice = data;
+    }
+
+    public static async Task SetVoice(JsonObject args, TimeSpan? timeout = null)
+    {
+        var reply = await Request("SET_VOICE_SETTINGS", args, timeout);
         if (reply["data"] is JsonObject data) Voice = data;
         Changed?.Invoke();
     }
@@ -524,6 +571,20 @@ public static class DiscordRpc
         : new JsonObject { ["mute"] = !SelfMute }));
     public static Task<bool> ToggleDeafen() => Run(() => SetVoice(new JsonObject { ["deaf"] = !SelfDeaf }));
     public static Task<bool> ToggleFlag(string name) => Run(() => SetVoice(new JsonObject { [name] = !Flag(name) }));
+
+    /// <summary>Screen share or camera on or off. The first time Discord asks whether the app may do that.</summary>
+    public static async Task<bool> ToggleMedia(bool camera)
+    {
+        if (!await EnsureAsync()) return false;
+        if (ChannelId == null) { Status = "Join a call first"; return false; }
+        if (!MediaAllowed && !(await EnsureAsync(interactive: true, again: true) && MediaAllowed))
+        {
+            Status = "Discord did not allow this";
+            await EnsureAsync();
+            return false;
+        }
+        return await Run(() => Request(camera ? "TOGGLE_VIDEO" : "TOGGLE_SCREENSHARE"));
+    }
 
     public static Task<bool> TogglePushToTalk() => Run(() =>
     {

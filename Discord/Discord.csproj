@@ -14,6 +14,9 @@
     <Compile Include="src\**\*.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- Dials that open up over all the dials of the Stream Deck, also those of the other plugins. -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
     <Compile Include="..\VolumeLauncher\src\TouchStrip.cs" Link="Shared\TouchStrip.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />

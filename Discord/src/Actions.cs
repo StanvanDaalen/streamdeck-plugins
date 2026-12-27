@@ -15,6 +15,8 @@ internal static partial class Program
     {
         ["com.stan.discord.mute"] = ("mute", "none", "deafen"),
         ["com.stan.discord.deafen"] = ("deafen", "none", "none"),
+        ["com.stan.discord.share"] = ("share", "none", "none"),
+        ["com.stan.discord.camera"] = ("camera", "none", "none"),
         ["com.stan.discord.call"] = ("join", "none", "leave"),
         [PersonKey] = ("personmute", "none", "personreset"),
         ["com.stan.discord.voice"] = ("noise", "none", "none"),
@@ -27,6 +29,9 @@ internal static partial class Program
     {
         if (KeyDefaults.TryGetValue(c.Action, out var key))
             return gesture switch { "singleAction" => key.Single, "doubleAction" => key.Double, "holdAction" => key.Hold, _ => "none" };
+        // Everyone: turning is for everyone, and a click or tap opens the people on the dials.
+        if (PeopleDial(c))
+            return gesture switch { "singleAction" or "tapAction" => "people", "holdAction" => "mute", "touchHoldAction" => "leave", _ => "none" };
         // The dial does everything at once: click and tap mute you, hold and long touch deafen you (the screen also works
         // in a dial stack); with everyone in the call a double-click joins or leaves the linked call and a triple-click
         // mutes the selected person. Turning, a pressed turn and tapping a picture do the rest.
@@ -59,19 +64,19 @@ internal static partial class Program
     private static string Turn(Ctx c) => c.Encoder ? (Everyone(c) ? "call" : "person") : Str(c, "turn", c.Action == PersonKey ? "person" : "call");
 
     /// <summary>What a pressed turn (hold and turn) does: "output" (Discord's volume, the default), "choose" (next person), "input" (your mic) or "none".</summary>
-    private static string PressTurn(Ctx c) => Recommended(c) ? "output" : Str(c, "pressTurn", "output");
+    private static string PressTurn(Ctx c) => PeopleDial(c) ? "input" : Recommended(c) ? "output" : Str(c, "pressTurn", "output");
 
     /// <summary>The dial is about everyone in the call (the Person key is for one person).</summary>
     private static bool Everyone(Ctx c) => c.Encoder;
 
     /// <summary>Controls → Recommended (the default) or Custom (every gesture your own).</summary>
-    private static bool Recommended(Ctx c) => c.Encoder && ControlsMode(c) == "recommended";
+    private static bool Recommended(Ctx c) => c.Encoder && ControlsMode(c) is "recommended" or "everyone";
 
-    /// <summary>"recommended" or "custom". A dial from before this choice whose gestures were changed keeps them (Custom).</summary>
+    /// <summary>"everyone" (new dials), "recommended" (one person at a time) or "custom". A dial from before this choice whose gestures were changed keeps them (Custom).</summary>
     private static string ControlsMode(Ctx c)
     {
         var mode = Str(c, "controls", "");
-        if (mode is "recommended" or "custom") return mode;
+        if (mode is "everyone" or "recommended" or "custom") return mode;
         bool changed = new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" }
             .Any(g => Str(c, g, "") is { Length: > 0 } v && v != GestureDefault(c, g)) || Str(c, "pressTurn", "output") != "output";
         return changed ? "custom" : "recommended";
@@ -165,7 +170,8 @@ internal static partial class Program
     /// a double-tap deafens you (on your own picture) or puts someone back to 100%.</summary>
     private static async Task<bool> TapPerson(Ctx c, int x, int y)
     {
-        if (!CallView(c)) return false;
+        if (!CallView(c) || EveryoneView(c)) return false;
+        KeepPeopleHere(c);
         var id = HitPerson(c, x, y);
         if (id == null) return false;
         var now = DateTime.UtcNow;
@@ -240,6 +246,12 @@ internal static partial class Program
         }
         if (Picking(c)) { await PickTurn(c, ticks); return; }
         if (Lobby(c)) { await LobbyTurn(c, ticks); return; }
+        if (EveryoneView(c) && CallView(c))
+        {
+            if (await ChangeDiscordVolume(c, ticks)) await ShowFocus(c, AllOfDiscord);
+            return;
+        }
+        KeepPeopleHere(c);
         if (turn is "call" or "person" && CallView(c))
         {
             // The selected person's volume, or your microphone when you are selected.
@@ -292,6 +304,17 @@ internal static partial class Program
         if (action is "none" or "dial") return;
         if (action == "window") { ToggleWindow(c); return; }
         if (action == "launch") { OpenDiscord(c); return; }
+        if (action == "people") { await OpenPeople(c); return; }
+        if (action is "share" or "camera" && !UsesKeybinds)
+        {
+            // Outside the gate: the first time Discord asks you to allow it.
+            _ = Task.Run(async () =>
+            {
+                bool done = await DiscordRpc.ToggleMedia(action == "camera");
+                await Locked(() => done || !Contexts.ContainsKey(c.Id) ? RenderAll() : Failed(c));
+            });
+            return;
+        }
         if (action == "nextperson") { await NextPerson(c, 1); return; }
         if (action == "open") { await LobbyOpen(c); return; }
         if (action == "back") { await LobbyBack(c); return; }
@@ -526,7 +549,7 @@ internal static partial class Program
             var id = c.Id;
             _ = Task.Run(async () =>
             {
-                await DiscordRpc.EnsureAsync(interactive: true);
+                await DiscordRpc.EnsureAsync(interactive: true, again: true);
                 await Locked(async () =>
                 {
                     await RenderAll();
@@ -594,8 +617,8 @@ internal static partial class Program
                 _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
             };
             foreach (var k in keys) c.Settings.Remove(k);
-            // A reset dial starts on Recommended controls, also when it had changed gestures before.
-            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "recommended";
+            // A reset dial starts on Everyone, like a new one, also when it had changed gestures before.
+            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "everyone";
             await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             ChosenPerson.Remove(c.Id);
             c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; c.KeyHash = null; c.Sent.Clear();
