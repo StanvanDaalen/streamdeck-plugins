@@ -10,10 +10,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**: a **Share** key and a **Camera** key: green while on, dim while off. The first time Discord asks you to allow it.
 - **Discord Control**: the dial can be about **Everyone** in your call: turn to make them all louder or quieter, press it and the dials become the people, each with their own volume. Everyone is always on the far left; press it to close, or wait 12 seconds. New dials start with it; dials you have keep what they do.
 - **Discord Control**: the Setup plugin can mute and deafen you when you step away, and put it back afterwards.
-- **Discord Control**: **Outlined** keys. A Call key shows the picture of its server, in color while you are in the call.
+- **Discord Control**: **Outlined** keys. A Call key shows the picture of its server, in color while you are in the call; muted and deafened are red with a stroke, with a short movement when you switch. Keys you have keep their look until you choose it.
 
 ### Improved
-- **Discord Control**: muted and deafened are now red with a stroke, with a short movement when you switch.
+- **Discord Control**: the settings say so when the plugin does not answer, instead of showing everything at once.
 - **Discord Control**: the people in your call keep their place in the order they joined.
 
 ### Fixed

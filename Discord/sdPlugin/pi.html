@@ -32,12 +32,17 @@
   .file input { display: none; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg.fit button { flex: 1 1 auto; padding: 4px 3px; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   h4.first, details.fold.first { margin-top: 2px; border-top: 0; padding-top: 0; }
   details.fold > summary .info { vertical-align: 0; }
   details.fold > summary + .help, details.fold > summary + .row, details.fold > summary + div { margin-top: 8px; }
   .hide { display: none !important; }
+  /* Until the plugin answers there is nothing to show: no settings are known yet. */
+  body.waiting > *:not(#waiting) { display: none !important; }
+  body:not(.waiting) > #waiting { display: none; }
+  #waiting { margin: 4px 0; color: #9a9a9a; line-height: 1.5; }
   /* Help sits behind a small (i): hover shows it, moving away hides it. */
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 6px; border: 1px solid #7a7a7a; border-radius: 50%;
           color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: 1px; }
@@ -111,7 +116,8 @@
   .legend div span:last-child { color: #9a9a9a; }
 </style>
 </head>
-<body>
+<body class="waiting">
+  <p id="waiting"></p>
   <!-- Every section folds; which ones are open is remembered. -->
   <details class="fold only dial" id="secGeneral" data-open="1">
     <summary>Calls <span class="info" tabindex="0">i<span class="tip" id="helpDial"></span></span></summary>
@@ -125,8 +131,8 @@
   <details class="fold" id="secControls" data-open="1">
     <summary>Controls <span class="info" tabindex="0">i<span class="tip" id="helpControls"></span></span></summary>
     <div class="only dial">
-      <div class="row"><span class="lbl">Controls</span><div class="seg" data-group="controls">
-        <button value="everyone">Everyone</button><button value="recommended">Per person</button><button value="custom">Custom</button></div></div>
+      <div class="row"><span class="lbl">Controls</span><div class="seg fit" data-group="controls">
+        <button value="recommended">Recommended</button><button value="everyone">Everyone</button><button value="custom">Custom</button></div></div>
       <div id="everyoneBox">
         <div class="grp">In a call</div>
         <div class="legend">
@@ -210,7 +216,7 @@
 
   <details class="fold only key" id="secKeyLook">
     <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Red</span><span>You are muted or deafened</span></div><div><span>Green</span><span>You share your screen, or your camera is on</span></div><div><span>Dim</span><span>It is off; a call you are not in is grey</span></div><div><span>Outlined</span><span>Icon with a rim; a call shows its server's picture</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
-    <div class="row"><span class="lbl">Key</span><div class="seg" data-group="keyStyle">
+    <div class="row"><span class="lbl">Key</span><div class="seg fit" data-group="keyStyle">
       <button value="rim">Outlined</button><button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
   </details>
 
@@ -278,7 +284,16 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
   try { const a = JSON.parse(actionInfo); actionId = a.action; controller = a.controller || ''; } catch {}
   layout(controller === 'Encoder' || actionId.endsWith('.dial'));
   ws = new WebSocket('ws://127.0.0.1:' + port);
-  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    send({});
+    // The plugin may still be starting, or not run at all: say so, and keep asking.
+    const ask = setInterval(() => {
+      if (!document.body.classList.contains('waiting')) { clearInterval(ask); return; }
+      $('waiting').textContent = 'Discord Control is not answering yet. Your settings are safe; they show here as soon as it runs.';
+      send({});
+    }, 2000);
+  };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
@@ -294,6 +309,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
       if (window.bgWindow && !window.bgWindow.closed && window.bgWindow.refresh) window.bgWindow.refresh();
       return;
     }
+    document.body.classList.remove('waiting');
     apply(p);
   };
 }
@@ -367,6 +383,7 @@ function apply(p) {
   $('recoBox').classList.toggle('hide', p.controls !== 'recommended');
   $('everyoneBox').classList.toggle('hide', p.controls !== 'everyone');
   for (const id of ['pressRow', 'pressGrp', 'touchGrp']) $(id).classList.toggle('hide', reco);
+  if (!window.isDial) $('touchGrp').classList.add('hide'); // a key has no screen
   $('pressBody').classList.toggle('hide', reco);
   $('pressTurn').value = p.pressTurn;
   $('step').value = p.step;
@@ -378,7 +395,7 @@ function apply(p) {
     ['One person', 'Use the Person key for one person']]);
   $('helpControls').innerHTML = !window.isDial
     ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
-    : rows([['Everyone', 'The dial is about everyone; press it and all dials become the people in your call'], ['Per person', 'You select one person on the dial and set their volume'], ['Custom', 'Choose every gesture yourself'],
+    : rows([['Recommended', 'The controls listed below; only the volume step and Volume via to set'], ['Everyone', 'The dial is about everyone; press it and all dials become the people in your call'], ['Custom', 'Choose every gesture yourself'],
         ['Tap a picture', 'Always selects that person; tap again to mute, double tap to deafen yourself or put someone back to 100%'],
         ['Switch call', 'Two calls: go to the other one. More: a list on the screen, turn and click to choose (or Leave call), hold to close'],
         ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);

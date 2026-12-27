@@ -19,11 +19,12 @@ internal static partial class Program
 
     private const int KeyFrames = 6, KeyFrameTime = 45;
 
-    /// <summary>The face of a key whose click is one of these five; null for the other keys.</summary>
+    /// <summary>The face of an outlined key, or of one for sharing or the camera; null for the others, which look as they always did.</summary>
     private static KeyFace? FaceOf(Ctx c)
     {
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string Value(string s) => connected ? s : "Offline";
+        if (KeyStyle(c) != "rim" && Gesture(c, "singleAction") is not ("share" or "camera")) return null;
         switch (Gesture(c, "singleAction"))
         {
             case "mute":

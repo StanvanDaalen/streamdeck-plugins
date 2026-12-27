@@ -74,7 +74,8 @@ internal static partial class Program
     private static readonly Dictionary<int, string> _peopleShown = new();
 
     /// <summary>Controls → Everyone: turning is for everyone, pressing opens the people.</summary>
-    private static bool PeopleDial(Ctx c) => c.Encoder && ControlsMode(c) == "everyone";
+    // Only the saved choice, never ControlsMode: that one compares with the default gestures, which ask this.
+    private static bool PeopleDial(Ctx c) => c.Encoder && Str(c, "controls", "") == "everyone";
 
     /// <summary>With only one dial to use (nothing to open up to): the dial itself is about one person at a time for a while.</summary>
     private static bool PeopleHere(Ctx c) => DateTime.UtcNow < c.PeopleUntil && CallView(c);

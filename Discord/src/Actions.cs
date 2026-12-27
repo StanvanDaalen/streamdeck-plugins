@@ -617,8 +617,8 @@ internal static partial class Program
                 _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
             };
             foreach (var k in keys) c.Settings.Remove(k);
-            // A reset dial starts on Everyone, like a new one, also when it had changed gestures before.
-            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "everyone";
+            // A reset dial starts on Recommended controls, also when it had changed gestures before.
+            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "recommended";
             await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             ChosenPerson.Remove(c.Id);
             c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; c.KeyHash = null; c.Sent.Clear();
