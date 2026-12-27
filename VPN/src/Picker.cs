@@ -111,9 +111,12 @@ internal sealed partial class Plugin
     private string PickKey(Ctx c)
     {
         bool open = _picker?.Device == c.Device;
+        var style = StyleOf(c);
         if (Chrome.State is { On: true, Country.Length: 2 } s && !_all.Values.Any(o => o != c && !o.Dial && !Picks(o) && o.Device == c.Device && CountryOf(o) == s.Country))
-            return Art.FlagKey(Nord.Find(s.Country), StateOf(s.Country).Look, open);
+            return style.Chosen ? Art.StyledKey(Nord.Find(s.Country), StateOf(s.Country).Look, "", style, open) : Art.FlagKey(Nord.Find(s.Country), StateOf(s.Country).Look, open);
         var four = ListFor(c, OnDials).Select(x => x.Code).Take(4).ToArray();
-        return Art.FourKey(four, _busy is { Length: 2 } ? Look.Busy : Look.Off, open);
+        var look = _busy is { Length: 2 } ? Look.Busy : Look.Off;
+        if (!style.Chosen) return Art.FourKey(four, look, open);
+        return Art.StyledFour(four, look == Look.Off && _error != null && DateTime.UtcNow < _errorUntil ? Look.Error : look, style, open);
     }
 }

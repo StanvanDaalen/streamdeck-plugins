@@ -7,10 +7,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
-- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or set **Tap** of the VPN Dial to it (a new dial does that by itself): every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
-- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
+- **VPN Control**: choose a **Style** for every VPN Key: Border, Icon (only the flag) or Color (your own background). A mark on the flag shows whether it is on, busy or failed. Your keys keep the look they have until you choose another.
+- **VPN Control**: what a tap on the VPN Dial does has its own setting, **Tap**. Dials you already have keep doing the same as a click.
 
 ### Fixed
 - **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
