@@ -14,6 +14,7 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .hide { display: none !important; }
   select.step { flex: 0 0 74px !important; margin-left: 6px; }
   .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
@@ -99,7 +100,9 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span><span class="info notLight notScene notSleep" tabindex="0">i<span class="tip"><div><span>Color ring</span><span>A line on the edge of the dial in the color of your lights; faint while they are off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></summary>
-  <div class="row notSleep notSlider"><label for="picture">Picture</label><select id="picture"></select></div>
+  <div class="row notDial notSlider"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border in the color of the light</span></div><div><span>Icon</span><span>Only the icon, with nothing behind it</span></div><div><span>Color</span><span>Your own background. A ring while it is on</span></div><div class="notSleep"><span>Filled</span><span>The whole key in the color of the light</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button><button value="fill" class="notSleep">Filled</button></div></div>
+  <div class="row notDial notSlider" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
+  <div class="row notScene notSleep notSlider" id="pictureRow"><label for="picture">Picture</label><select id="picture"></select></div>
   <div class="row notDial notScene notSleep notSlider"><span class="lbl">Text</span><div class="seg" id="label"><button value="name">Name</button><button value="level">Brightness</button><button value="none">None</button></div></div>
   <div class="row notDial notScene notSleep notSlider" id="nameRow"><label for="name">Name</label><input type="text" id="name" spellcheck="false"></div>
   <div class="row notDial notLight notSlider"><span class="lbl">Name</span><div class="seg" id="showName"><button value="on">Show</button><button value="off">Hide</button></div></div>
@@ -146,21 +149,21 @@ const ACTIONS = [
 const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
 const NO_GESTURES = { press1: 'none', press2: 'none', press3: 'none', hold: 'none', tap: 'none', touchHold: 'none' };
-const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, picture: 'auto', label: 'name' };
+const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, picture: 'auto', label: 'name', color: '#1f6f94' };
 const DEFAULTS_OF = {
   dial: { press1: 'toggle', press2: 'next', tap: 'toggle', touchHold: 'next' },
   light: { press1: 'toggle', hold: 'here' },
   key: { press1: 'toggle', hold: 'here', picture: 'hue', label: 'none' },
-  scene: { picture: 'rim' },
   color: { press1: 'save', step: 2 },
   white: { press1: 'back' },
 };
 const LAMPS = [['auto', 'Lamp that fits the room'], ['bulb', 'Bulb'], ['ceiling', 'Ceiling lamp'], ['strip', 'Light strip'], ['bedside', 'Bedside lamp'], ['hue', 'Hue lamp'], ['plain', 'Only the color']];
-const PICTURES = { scene: [['rim', 'Rim and icon'], ['plain', 'Only the color']], key: LAMPS, light: LAMPS, dial: LAMPS };
+// On a key "only the color" is the style Filled.
+const PICTURES = { key: LAMPS.slice(0, -1), light: LAMPS.slice(0, -1), dial: LAMPS };
 const PARTS = {
   controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), 'pressTurn', 'step'],
-  look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName', 'picture', 'label', 'name'],
-  scenes: ['scenes'],
+  look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName', 'picture', 'label', 'name', 'look', 'color'],
+  scenes: ['scenes', 'scenesFrom'],
 };
 let ws, uuid, settings = {}, state = { paired: false, groups: [], scenes: [], group: '' }, dialSize = 'panel', confirmPart = null;
 
@@ -177,6 +180,8 @@ for (const sel of document.querySelectorAll('select.action')) {
 }
 
 const value = k => settings[k] ?? DEFAULTS_OF[action]?.[k] ?? DEFAULTS[k];
+// Filled is kept as the picture "plain", as it was before the other styles (LookOf in Program.cs).
+const look = () => ['border', 'icon', 'color'].includes(settings.look) ? settings.look : settings.picture === 'plain' ? 'fill' : 'border';
 const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const groupId = () => settings.group && state.groups.some(g => g.id === settings.group) ? settings.group : state.group;
 // What the dial goes through without a list of its own (ScenesOf in Program.cs): the room's scenes, those of a bigger zone around it, and your own.
@@ -218,6 +223,13 @@ function render() {
   if (PICTURES[action]) {
     if (!$('picture').options.length) for (const [v, t] of PICTURES[action]) $('picture').add(new Option(t, v));
     $('picture').value = value('picture');
+    if ($('picture').selectedIndex < 0) $('picture').value = action === 'key' ? 'hue' : 'auto';
+  }
+  if (kind !== 'dial') {
+    $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === look()));
+    $('colorRow').classList.toggle('hide', look() !== 'color');
+    $('color').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : DEFAULTS.color;
+    $('pictureRow').classList.toggle('hide', look() === 'fill');
   }
   $('nameRow').classList.toggle('hide', value('label') !== 'name');
   if (document.activeElement !== $('name')) $('name').value = settings.name || '';
@@ -285,6 +297,12 @@ window.scenesApi = {
   del: id => toPlugin({ cmd: 'deleteScene', id }),
 };
 $('picture').addEventListener('change', e => { settings.picture = e.target.value; save(); });
+$('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  if (b.value === 'fill') { settings.picture = 'plain'; delete settings.look; }
+  else { settings.look = b.value; if (settings.picture === 'plain') delete settings.picture; }
+  save();
+}));
+$('color').addEventListener('input', e => { settings.color = e.target.value; save(); });
 $('minutes').addEventListener('change', e => { settings.minutes = Number(e.target.value); save(); });
 $('name').addEventListener('input', e => { const n = e.target.value.trim(); if (n) settings.name = n; else delete settings.name; save(); });
 for (const k of ['again', 'label', 'showName'])

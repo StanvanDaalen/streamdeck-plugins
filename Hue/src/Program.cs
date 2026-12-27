@@ -56,6 +56,21 @@ internal static class Program
             Save("slider-off", Pictures.Slider(true, null, false));
             Color[] C(string s) => s.Split(' ').Select(ColorTranslator.FromHtml).ToArray();
             Save("new-a", Pictures.Scene("Beach evening", C("#ff8030 #ff3080 #5030ff"), "Beach evening", false));
+            foreach (var (tag, look) in new[] { ("icon", new Pictures.Look("icon", default)), ("dark", new("color", ColorTranslator.FromHtml("#7a1f5c"))), ("light", new("color", ColorTranslator.FromHtml("#f2e2a0"))) })
+            {
+                foreach (var kind in Pictures.LampKinds)
+                {
+                    Save($"look-{tag}-{kind}-on", Pictures.LampKey(kind, warm, [warm, ColorTranslator.FromHtml("#FF3FA4")], kind == "hue" ? null : "Ceiling", false, look));
+                    Save($"look-{tag}-{kind}-off", Pictures.LampKey(kind, null, [], kind == "hue" ? null : "Ceiling", false, look));
+                }
+                foreach (var on in new[] { false, true })
+                {
+                    Save($"look-{tag}-scene-{on}", Pictures.Scene("Savanna", C("#ff8030 #ff3080 #5030ff"), "Savanna", on, look));
+                    Save($"look-{tag}-reading-{on}", Pictures.Scene("Reading", C("#ffc27a"), "Reading", on, look));
+                    Save($"look-{tag}-noname-{on}", Pictures.Scene("Blue", C("#2a5bff"), null, on, look));
+                    Save($"look-{tag}-sleep-{on}", Pictures.Sleep(on ? "29 min" : "Sleep", on, look));
+                }
+            }
             var b = new Bridge();
             await b.LoadSetupAsync(); await b.LoadSwatchesAsync();
             foreach (var s in b.Scenes) Save("scene-" + s.Id, Pictures.Scene(Plugin.ShortName(s.Name), b.ColorsOf(s.Id), Plugin.ShortName(s.Name), false));
@@ -262,6 +277,31 @@ internal sealed class Plugin
     /// <summary>The drawing: "auto" (the lamp that fits the room), one of Pictures.LampKinds, "rim" for a scene, or "plain" (only the color).</summary>
     private static string Picture(Ctx c) => Str(c, "picture", c.Action switch { SceneKey => "rim", HueKey => "hue", _ => "auto" });
 
+    /// <summary>
+    /// The look of a key. "fill" is the whole key in the color of the light, which was the only look before 1.4.0; it is
+    /// kept as the picture "plain".
+    /// </summary>
+    private static Pictures.Look LookOf(Ctx c)
+    {
+        var back = Str(c, "color", "");
+        return Str(c, "look", "") switch
+        {
+            "icon" => new("icon", default),
+            "color" => new("color", ColorTranslator.FromHtml(back.Length == 7 && back[0] == '#' && back.Skip(1).All(char.IsAsciiHexDigit) ? back : "#1F6F94")),
+            "border" => Pictures.Look.Border,
+            _ => Picture(c) == "plain" ? new("fill", default) : Pictures.Look.Border,
+        };
+    }
+
+    /// <summary>
+    /// A dial from before 1.4.0 without a list of its own has only the scenes of its own room, and a scene of a bigger
+    /// zone goes on that whole zone.
+    /// </summary>
+    private static bool OwnRoomOnly(Ctx c) => Str(c, "scenesFrom", "") == "room";
+
+    private Group Target(Ctx c, Group g, SceneItem s) =>
+        OwnRoomOnly(c) && s.Group != null && _bridge.Groups.FirstOrDefault(x => x.Id == s.Group) is { } own ? own : g;
+
     private static string PressTurn(Ctx c) => Str(c, "pressTurn", "scenes");
     private static int Step(Ctx c) => Math.Clamp(Int(c, "step", c.Action == ColorDial ? 2 : 5), 1, 25);
     private static int Minutes(Ctx c) => Math.Clamp(Int(c, "minutes", 30), 1, 100);
@@ -291,7 +331,10 @@ internal sealed class Plugin
         switch (ev)
         {
             case "didReceiveSettings":
+                // The panel can save before it got the version we wrote.
+                var version = ctx.Settings["v"]?.DeepClone();
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                ctx.Settings["v"] ??= version;
                 if (Upgrade(ctx) | (!ctx.Key && DialSize.EnsureId(ctx.Settings))) await SaveSettings(ctx);
                 ctx.Sent.Clear(); ctx.Layout = null;
                 await RenderAsync(ctx);
@@ -331,7 +374,8 @@ internal sealed class Plugin
 
     /// <summary>
     /// Settings version 2: drawn lamps, scenes with a rim, and other gestures on the key. A dial or key from before keeps
-    /// how it was: the old defaults are written into it.
+    /// how it was: the old defaults are written into it. Every version before wrote its number, so only settings that are
+    /// empty are new; anything else without a number counts as old.
     /// </summary>
     private const int SettingsVersion = 2;
 
@@ -339,10 +383,11 @@ internal sealed class Plugin
     {
         int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
         if (version >= SettingsVersion) return false;
-        if (version == 1)
+        if (version == 1 || c.Settings.Any(x => x.Key != "v"))
         {
             void Keep(string key, string old) { if (c.Settings[key] == null) c.Settings[key] = old; }
             Keep("picture", "plain");
+            if (c.Action is DialAction or LightKey) Keep("scenesFrom", "room");
             if (c.Action == LightKey) { Keep("press2", "next"); Keep("hold", "none"); Keep("label", Str(c, "showLevel", "on") == "off" ? "none" : "level"); }
         }
         c.Settings["v"] = SettingsVersion;
@@ -393,12 +438,12 @@ internal sealed class Plugin
     {
         if (c.Settings["scenes"] is JsonArray picked && picked.Count > 0)
         {
-            var chosen = picked.Select(x => FindScene((string?)x)).OfType<SceneItem>().ToList();
+            var chosen = picked.Select(x => FindScene(x is JsonValue v && v.TryGetValue<string>(out var id) ? id : null)).OfType<SceneItem>().ToList();
             if (chosen.Count > 0) return chosen;
         }
         // A part of a bigger zone can also have the scenes of that zone, on its own lamps only.
         var lamps = _bridge.Lamps(g);
-        var wider = _bridge.Groups.Where(x => x.Id != g.Id && _bridge.Lamps(x) is var l && l.Count > lamps.Count && lamps.All(l.Contains)).Select(x => x.Id).ToList();
+        var wider = _bridge.Groups.Where(x => !OwnRoomOnly(c) && x.Id != g.Id && _bridge.Lamps(x) is var l && l.Count > lamps.Count && lamps.All(l.Contains)).Select(x => x.Id).ToList();
         return AllScenes().Where(s => s.Group == g.Id || s.Own is { IsColor: true } || s.Own?.Lights.Keys.Any(lamps.Contains) == true || s.Group != null && wider.Contains(s.Group))
             .OrderBy(s => s.Group == g.Id ? 0 : s.Own == null ? 1 : 2).ToList();
     }
@@ -802,7 +847,7 @@ internal sealed class Plugin
             case "back": await Back(c, g, r); break;
             case "sleep": await ToggleSleep(c, g); break;
             case "scene":
-                if (FindScene(Str(c, gesture + "Scene", "")) is { } scene) await Recall(g, scene);
+                if (FindScene(Str(c, gesture + "Scene", "")) is { } scene) await Recall(Target(c, g, scene), scene);
                 else await Alert(c);
                 break;
         }
@@ -856,7 +901,7 @@ internal sealed class Plugin
         var r = Room(g);
         int i = list.FindIndex(s => s.Id == r.SceneId);
         int next = i < 0 ? (dir > 0 ? 0 : list.Count - 1) : ((i + dir) % list.Count + list.Count) % list.Count;
-        await Recall(g, list[next]);
+        await Recall(Target(c, g, list[next]), list[next]);
     }
 
     /// <summary>
@@ -918,17 +963,18 @@ internal sealed class Plugin
         bool ready = _bridge.Paired && _bridge.Online && g != null;
         var r = g != null ? Room(g) : new RoomView();
         string image;
+        var look = LookOf(c);
         if (c.Action == SceneKey)
         {
             var scene = FindScene(Str(c, "scene", ""));
             bool name = Str(c, "showName", "on") != "off";
             bool active = ready && r.On && scene != null && r.SceneId == scene.Id;
             image = scene == null ? Art.SceneKey(null, _bridge.Paired ? "Choose a scene" : "Not set up", false)
-                : Picture(c) != "plain" ? Pictures.Scene(scene.Name, ColorsOf(scene), name ? scene.Name : null, active)
+                : look.Style != "fill" ? Pictures.Scene(scene.Name, ColorsOf(scene), name ? scene.Name : null, active, look)
                 : Art.SceneKey(ColorTranslator.FromHtml(scene.Swatch), name ? scene.Name : null, active);
         }
         else if (c.Action == SleepKey)
-            image = Pictures.Sleep(_sleep.Running ? $"{_sleep.MinutesLeft} min" : Str(c, "showName", "on") == "off" ? null : "Sleep", _sleep.Running);
+            image = Pictures.Sleep(_sleep.Running ? $"{_sleep.MinutesLeft} min" : Str(c, "showName", "on") == "off" ? null : "Sleep", _sleep.Running, look);
         else
         {
             bool on = ready && r.On;
@@ -938,8 +984,8 @@ internal sealed class Plugin
                 "level" => on ? r.Percent + "%" : null,
                 _ => Str(c, "name", g?.Name ?? "Hue"),
             };
-            image = Picture(c) == "plain" ? Art.LightKey(on ? r.Color ?? Color.White : null, on ? label : null, !ready)
-                : Pictures.LampKey(LampKind(c, g), on ? r.Color ?? Color.White : null, r.Each, label, !ready);
+            image = look.Style == "fill" ? Art.LightKey(on ? r.Color ?? Color.White : null, on ? label : null, !ready)
+                : Pictures.LampKey(LampKind(c, g), on ? r.Color ?? Color.White : null, r.Each, label, !ready, look);
         }
         if (c.Sent.GetValueOrDefault("key") == image) return;
         c.Sent["key"] = image;
@@ -954,6 +1000,7 @@ internal sealed class Plugin
     {
         var chosen = Picture(c);
         if (Pictures.LampKinds.Contains(chosen)) return chosen;
+        if (c.Action == HueKey) return "hue";
         if (g == null || g.Id == AutoGroup(_bridge)?.Id) return "bulb";
         string? Kind(string text) =>
             new[] { "plafond", "ceiling", "pendant", "spot" }.Any(text.Contains) ? "ceiling"
@@ -1094,7 +1141,7 @@ internal sealed class Plugin
                 break;
             case "test":
                 // Show a scene from the Scenes window on the lights.
-                if (FindScene((string?)p["scene"]) is { } scene && GroupOf(c) is { } g) await Recall(g, scene);
+                if (FindScene((string?)p["scene"]) is { } scene && GroupOf(c) is { } g) await Recall(Target(c, g, scene), scene);
                 break;
             case "tryColor":
                 // While you pick a color for a new scene: the room shows it straight away.
@@ -1175,7 +1222,7 @@ internal sealed class Plugin
                 ["groups"] = groups,
                 ["group"] = current?.Id ?? "",
                 ["scenes"] = scenes,
-                ["fits"] = new JsonArray((current == null ? new() : ScenesOf(new Ctx { Id = "", Action = c.Action }, current)).Select(s => (JsonNode)s.Id).ToArray()),
+                ["fits"] = new JsonArray((current == null ? new() : ScenesOf(new Ctx { Id = "", Action = c.Action, Settings = new() { ["scenesFrom"] = Str(c, "scenesFrom", "") } }, current)).Select(s => (JsonNode)s.Id).ToArray()),
                 ["dialSize"] = DialSize.Effective(c.Settings),
             },
         });

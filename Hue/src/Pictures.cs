@@ -47,6 +47,71 @@ internal static class Pictures
     private static void Label(Graphics g, string text, bool bright = true) =>
         Art.Text(g, text, new RectangleF(8, 104, K - 16, 32), bright ? Color.White : Color.FromArgb(140, 255, 255, 255), 23, 1);
 
+    // ---------- the look of a key ----------
+
+    /// <summary>
+    /// How a key looks: "border" (dark, with a rim in the color of the light), "icon" (nothing behind the drawing) or
+    /// "color" (a background of your own, on which everything is drawn in black or white).
+    /// </summary>
+    public readonly record struct Look(string Style, Color Back)
+    {
+        public static readonly Look Border = new("border", default);
+        public bool Icon => Style == "icon";
+        public bool Own => Style == "color";
+        public Color Ink => 0.299 * Back.R + 0.587 * Back.G + 0.114 * Back.B > 150 ? Color.FromArgb(0x14, 0x15, 0x1B) : Color.White;
+        public string Id => Own ? "color" + Back.ToArgb() : Icon ? "icon" : "";
+    }
+
+    /// <summary>Your own background; with a ring, which shows on every color, while the key is on.</summary>
+    private static string OwnBack(Look look, bool on) => $"<rect width=\"144\" height=\"144\" fill=\"{Art.Hex(look.Back)}\"/>"
+        + (on ? $"<rect x=\"7\" y=\"7\" width=\"130\" height=\"130\" rx=\"15\" fill=\"none\" stroke=\"{Art.Hex(look.Ink)}\" stroke-width=\"8\"/>" : "");
+
+    /// <summary>The light around an icon that is on.</summary>
+    private static string Halo(Color c, float y, int r) =>
+        $"<defs><radialGradient id=\"halo\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.6\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0\"/></radialGradient></defs><circle cx=\"72\" cy=\"{F(y)}\" r=\"{r}\" fill=\"url(#halo)\"/>";
+
+    /// <summary>
+    /// A scene as only an icon, or on a background of your own. A scene without an icon is a dot in its colors.
+    /// On: bright with light around it, or the ring of the background.
+    /// </summary>
+    private static Bitmap SceneIcon(Look look, string? file, string? icon, Color a, Color b, string? label, bool active)
+    {
+        float y = label == null ? 72 : 54, r = label == null ? 40 : 30;
+        var ink = look.Own ? look.Ink : Color.White;
+        string body = look.Own ? OwnBack(look, active) : active ? Halo(a, y, 70) : "";
+        string colors = a == b ? Art.Hex(a) : "url(#f)";
+        if (a != b) body += $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.3\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.7\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs>";
+        if (icon != null)
+            body += $"<path transform=\"translate(72 {F(y)}) scale({(label == null ? "3.4" : "2.7")}) translate(-12 -12)\" fill=\"{(look.Own ? Art.Hex(ink) : Art.Hex(a))}\" fill-opacity=\"{(look.Own || active ? "1" : "0.5")}\" fill-rule=\"evenodd\" d=\"{icon}\"/>";
+        else if (file == null)
+            body += $"<circle cx=\"72\" cy=\"{F(y)}\" r=\"{F(r)}\" fill=\"{colors}\" fill-opacity=\"{(look.Own || active ? "1" : "0.25")}\" stroke=\"{(look.Own ? Art.Hex(ink) : Art.Hex(a))}\" stroke-width=\"5\"/>";
+        return Draw(body, g =>
+        {
+            if (file != null) OwnPicture(g, file, label == null ? new RectangleF(20, 20, 104, 104) : new RectangleF(20, 18, 104, 76), look.Icon && !active ? 0.5f : 1);
+            if (label != null) Art.Text(g, label, new RectangleF(14, 95, K - 28, 32), look.Icon && !active ? Color.FromArgb(165, 255, 255, 255) : ink, 22, 1);
+        });
+    }
+
+    /// <summary>A lamp on a background of your own: outlined in black or white, and filled with its light while it is on.</summary>
+    private static Bitmap OwnLamp(Look look, string kind, Color? color, string? label, bool offline)
+    {
+        bool on = color != null;
+        string ink = Art.Hex(look.Ink), solid = on ? "1" : offline ? "0.3" : "0.6";
+        string line = $"stroke=\"{ink}\" stroke-width=\"5\" stroke-opacity=\"{solid}\" stroke-linejoin=\"round\" fill=\"{(on ? Art.Hex(color!.Value) : "none")}\"", full = $"fill=\"{ink}\" fill-opacity=\"{solid}\"";
+        string body = kind switch
+        {
+            "hue" => $"<path transform=\"translate(72 60) scale(.22)\" {full} d=\"{HuePath}\"/>",
+            "ceiling" => $"<rect x=\"70\" y=\"20\" width=\"4\" height=\"18\" {full}/><path d=\"M34 74a38 34 0 0 1 76 0z\" {line}/><rect x=\"58\" y=\"82\" width=\"28\" height=\"6\" rx=\"3\" {full}/>",
+            "strip" => $"<rect x=\"22\" y=\"46\" width=\"100\" height=\"22\" rx=\"11\" {line}/>",
+            "bedside" => $"<path d=\"M56 24h32l14 36H42z\" {line}/><rect x=\"69.5\" y=\"63\" width=\"5\" height=\"22\" {full}/><rect x=\"52\" y=\"85\" width=\"40\" height=\"7\" rx=\"3.5\" {full}/>",
+            _ => $"<path transform=\"translate(10 5) scale(.86)\" d=\"{BulbShape}\" {line}/><rect x=\"61\" y=\"84\" width=\"22\" height=\"5\" rx=\"2.5\" {full}/><rect x=\"64\" y=\"92\" width=\"16\" height=\"5\" rx=\"2.5\" {full}/>",
+        };
+        return Draw(OwnBack(look, on) + $"<g transform=\"translate(0 {(label != null ? 0 : 13)})\">{body}</g>", g =>
+        {
+            if (label != null) Art.Text(g, label, new RectangleF(14, 98, K - 28, 30), on ? look.Ink : Color.FromArgb(170, look.Ink), 22, 1);
+        });
+    }
+
     // ---------- scenes ----------
 
     /// <summary>
@@ -101,14 +166,15 @@ internal static class Pictures
     /// A scene like the other keys: dark with a rim and a glow in its own color, two colors for a scene that has them.
     /// The scene that is on is not tinted but filled with its bright color.
     /// </summary>
-    public static string Scene(string name, IReadOnlyList<Color> colors, string? label, bool active)
+    public static string Scene(string name, IReadOnlyList<Color> colors, string? label, bool active, Look look = default)
     {
         var file = OwnIcon(name);
-        var id = $"scene|{name}|{string.Join(',', colors.Select(c => c.ToArgb()))}|{label}|{active}|{(file == null ? 0 : File.GetLastWriteTimeUtc(file).Ticks)}";
+        var id = $"scene|{name}|{string.Join(',', colors.Select(c => c.ToArgb()))}|{label}|{active}|{look.Id}|{(file == null ? 0 : File.GetLastWriteTimeUtc(file).Ticks)}";
         return Art.Cached(id, () =>
         {
             var (a, b) = TwoColors(colors);
             string? icon = file == null ? IconFor(name) : null;
+            if (look.Icon || look.Own) return SceneIcon(look, file, icon, a, b, label, active);
             bool picture = file != null || icon != null;
             // Dark on a light color, so the name stays readable while the key is filled.
             var ink = active && 0.299 * (a.R + b.R) / 2 + 0.587 * (a.G + b.G) / 2 + 0.114 * (a.B + b.B) / 2 > 150 ? Color.FromArgb(0x14, 0x15, 0x1B) : Color.White;
@@ -151,7 +217,7 @@ internal static class Pictures
     private static double Distance(Color a, Color b) => Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
 
     /// <summary>An image of your own, as large as fits in the box.</summary>
-    private static void OwnPicture(Graphics g, string file, RectangleF box)
+    private static void OwnPicture(Graphics g, string file, RectangleF box, float opacity = 1)
     {
         try
         {
@@ -161,7 +227,11 @@ internal static class Pictures
             using (image)
             {
                 float k = Math.Min(box.Width / image.Width, box.Height / image.Height), w = image.Width * k, h = image.Height * k;
-                g.DrawImage(image, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
+                float x = box.X + (box.Width - w) / 2, y = box.Y + (box.Height - h) / 2;
+                if (opacity >= 1) { g.DrawImage(image, x, y, w, h); return; }
+                using var faint = new ImageAttributes();
+                faint.SetColorMatrix(new ColorMatrix { Matrix33 = opacity });
+                g.DrawImage(image, [new PointF(x, y), new PointF(x + w, y), new PointF(x, y + h)], new RectangleF(0, 0, image.Width, image.Height), GraphicsUnit.Pixel, faint);
             }
         }
         catch (Exception e) { Log.Write($"{file}: {e.Message}"); }
@@ -173,8 +243,8 @@ internal static class Pictures
     public static readonly string[] LampKinds = { "bulb", "ceiling", "strip", "bedside", "hue" };
 
     /// <summary>The lamps of a room or zone as a drawn lamp that gives their light; grey when off.</summary>
-    public static string LampKey(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline) =>
-        Art.Cached($"lamp|{kind}|{color?.ToArgb()}|{string.Join(',', kind == "strip" ? each.Select(c => c.ToArgb()) : [])}|{label}|{offline}", () => Lamp(kind, color, each, label, offline));
+    public static string LampKey(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline, Look look = default) =>
+        Art.Cached($"lamp|{look.Id}|{kind}|{color?.ToArgb()}|{string.Join(',', kind == "strip" ? each.Select(c => c.ToArgb()) : [])}|{label}|{offline}", () => look.Own ? OwnLamp(look, kind, color, label, offline) : Lamp(kind, color, each, label, offline, look.Icon));
 
     /// <summary>The same drawing as the tile at the left of a dial.</summary>
     public static string LampCover(string kind, Color? color, IReadOnlyList<Color> each) =>
@@ -187,17 +257,19 @@ internal static class Pictures
             return bmp;
         });
 
-    private static Bitmap Lamp(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline)
+    private const string BulbShape = "M72 18a31 31 0 0 0-19 55.5c4 3.5 6 7 6.5 11.500h25c.5-4.5 2.500-8 6.500-11.500A31 31 0 0 0 72 18z";
+
+    private static Bitmap Lamp(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline, bool bare = false)
     {
         bool on = color != null;
         var c = color ?? Color.FromArgb(0x4A, 0x4E, 0x59);
-        if (kind == "hue") return HueLamp(c, on, label);
-        string hex = Art.Hex(c), dark = offline ? "#2a2d34" : "#3a3e47", grey = offline ? "#33363e" : "#4a4f5a";
+        if (kind == "hue") return HueLamp(c, on, label, bare);
+        string hex = Art.Hex(c), dark = offline ? "#2a2d34" : bare ? "#666b77" : "#3a3e47", grey = offline ? "#33363e" : bare ? "#7a7f8b" : "#4a4f5a";
         string metal = on ? "url(#metal)" : grey;
         string defs = $"<defs><linearGradient id=\"beam\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{hex}\" stop-opacity=\"0.85\"/><stop offset=\"1\" stop-color=\"{hex}\" stop-opacity=\"0\"/></linearGradient>"
             + $"<radialGradient id=\"glow\"><stop offset=\"0\" stop-color=\"{hex}\" stop-opacity=\"0.9\"/><stop offset=\"0.5\" stop-color=\"{hex}\" stop-opacity=\"0.32\"/><stop offset=\"1\" stop-color=\"{hex}\" stop-opacity=\"0\"/></radialGradient>"
             + "<linearGradient id=\"metal\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f4f6fa\"/><stop offset=\"1\" stop-color=\"#a9b0bd\"/></linearGradient></defs>";
-        const string bulb = "M72 18a31 31 0 0 0-19 55.5c4 3.5 6 7 6.5 11.500h25c.5-4.5 2.500-8 6.500-11.500A31 31 0 0 0 72 18z";
+        const string bulb = BulbShape;
         string body = kind switch
         {
             "ceiling" => (on ? "<path d=\"M42 54H102L138 144H6z\" fill=\"url(#beam)\"/>" : "")
@@ -212,11 +284,11 @@ internal static class Pictures
                 + $"<rect x=\"60\" y=\"88\" width=\"24\" height=\"6\" rx=\"3\" fill=\"{metal}\"/><rect x=\"63\" y=\"97\" width=\"18\" height=\"6\" rx=\"3\" fill=\"{metal}\"/>",
         };
         // Without a name the lamp stands in the middle.
-        return Draw(defs + "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>" + (on ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
+        return Draw(defs + (bare ? "" : "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>") + (on && !bare ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
             + (label != null ? body : $"<g transform=\"translate(0 {(kind == "strip" ? 15 : 12)})\">{body}</g>"), g =>
         {
             if (label != null) Label(g, label, on);
-            Edge(g, on ? Color.FromArgb(191, c) : Color.FromArgb(0x30, 0x33, 0x3B), 3, 2.5f, 18);
+            if (!bare) Edge(g, on ? Color.FromArgb(191, c) : Color.FromArgb(0x30, 0x33, 0x3B), 3, 2.5f, 18);
         });
     }
 
@@ -238,7 +310,9 @@ internal static class Pictures
     private const string HuePath = "M-97.0 -131.4L-94.0 -140.3L-90.0 -145.8L-85.0 -150.5L-75.0 -156.2L-60.0 -161.3L-40.0 -165.2L-27.0 -166.5L-8.0 -167.4L14.0 -167.3L39.0 -165.3L56.0 -162.2L67.0 -159.2L75.0 -156.2L81.0 -153.1L88.0 -147.9L92.0 -143.4L94.0 -140.3L97.0 -131.4L97.0 -116.5L94.0 -103.7L91.0 -95.6L87.0 -86.7L83.0 -79.6L67.0 -75.8L48.0 -72.7L25.0 -70.7L-1.0 -70.1L-25.0 -70.7L-48.0 -72.7L-67.0 -75.8L-83.0 -79.6L-87.0 -86.7L-91.0 -95.6L-94.0 -103.7L-97.0 -116.5zM-77.0 -63.2L-64.0 -60.7L-43.0 -57.9L-32.0 -56.8L-4.0 -55.7L31.0 -56.8L50.0 -58.8L76.0 -63.2L76.0 -61.4L67.0 -28.9L61.0 1.0L58.0 21.1L56.0 41.1L55.0 60.6L54.0 70.1L53.0 72.3L47.0 79.8L45.0 81.4L19.0 83.5L-8.0 83.7L-26.0 83.2L-46.0 81.4L-48.0 79.8L-54.0 72.3L-55.0 70.1L-56.0 60.6L-57.0 41.1L-59.0 21.1L-62.0 1.0L-68.0 -28.9L-77.0 -61.4zM-41.0 95.9L-27.0 97.2L-2.0 97.9L27.0 97.2L41.0 95.9L41.0 100.5L35.0 137.5L34.0 141.6L32.0 145.4L23.0 154.0L16.0 162.3L13.0 165.1L8.0 167.2L-5.0 167.4L-10.0 166.7L-14.0 164.4L-22.0 155.1L-31.0 146.5L-33.0 143.8L-35.0 137.5L-41.0 100.5z";
 
     /// <summary>The general Hue key: a white lamp, with the rim in the color of the lights; grey while everything is off.</summary>
-    private static Bitmap HueLamp(Color c, bool on, string? label) => Draw(
+    private static Bitmap HueLamp(Color c, bool on, string? label, bool bare) => bare ? Draw(
+        (on ? Halo(c, label == null ? 72 : 56, 72) : "") + $"<path transform=\"translate(72 {(label == null ? "72" : "54")}) scale({(label == null ? ".3" : ".235")})\" fill=\"{(on ? Art.Hex(c) : "#fff")}\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>",
+        g => { if (label != null) Label(g, label, on); }) : Draw(
         $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0\"/></radialGradient></defs>"
         + "<rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>"
         + $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"#fff\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>", g =>
@@ -250,9 +324,15 @@ internal static class Pictures
     // ---------- Sleep ----------
 
     /// <summary>Sleep: a moon, in the style of the other keys; filled, with the minutes left, while the lights are going down.</summary>
-    public static string Sleep(string? label, bool active) => Art.Cached($"sleep|{label}|{active}", () =>
+    public static string Sleep(string? label, bool active, Look look = default) => Art.Cached($"sleep|{label}|{active}|{look.Id}", () =>
     {
         var c = ColorTranslator.FromHtml("#7D8BFF");
+        if (look.Icon || look.Own)
+            return Draw((look.Own ? OwnBack(look, active) : active ? Halo(c, label == null ? 72 : 54, 70) : "")
+                + $"<path transform=\"translate(0 {(label == null ? 14 : -2)})\" fill=\"{Art.Hex(look.Own ? look.Ink : active ? c : Color.White)}\" d=\"M66 24A34 34 0 1 0 104 66A27 27 0 0 1 66 24z\"/>", g =>
+            {
+                if (label != null) Art.Text(g, label, new RectangleF(14, 98, K - 28, 30), look.Own ? look.Ink : Color.White, 22, 1);
+            });
         return Draw(Rim(c, c, active) + $"<path transform=\"translate({(label == null ? "-14 14" : "0 0")}) translate(0 {(label == null ? 0 : -2)})\" fill=\"#fff\" d=\"M66 24A34 34 0 1 0 104 66A27 27 0 0 1 66 24z\"/>", g =>
         {
             if (label != null) Label(g, label);
