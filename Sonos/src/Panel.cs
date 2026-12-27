@@ -233,7 +233,7 @@ internal sealed partial class Plugin
                         int? volume = VolumeOf(g, null);
                         bool sounds = play.Now && level?.Muted != true;
                         var line = play.Now && level?.Muted == true ? "Muted" : sounds && layout.All(x => x.Part != Part.Now) && title.Length > 0 ? title : state;
-                        (signature, draw) = ($"all {bar} {string.Join(',', others)} {sounds} {volume} {line}", () => PanelTiles.All(bar, others, sounds, volume, line));
+                        (signature, draw) = ($"all {bar} {string.Join(',', others)} {volume} {line}", () => PanelTiles.All(bar, others, volume, line));
                         break;
                     case Part.Room or Part.Rooms:
                         bool list = part == Part.Rooms;
@@ -242,7 +242,7 @@ internal sealed partial class Plugin
                         int? own = VolumeOf(g, r);
                         var name = Names.Of(r, now);
                         var model = list ? $"{p.RoomAt % (rooms.Count - index) + 1} / {rooms.Count - index}" : _home.Model(r);
-                        (signature, draw) = ($"room {r.Tv} {name} {model} {on} {own}", () => PanelTiles.Room(r.Tv, name, model, on, own));
+                        (signature, draw) = ($"room {r.Tv} {r.Sub} {name} {model} {on} {own}", () => PanelTiles.Room(r.Tv, r.Sub, name, model, on, own));
                         break;
                     case Part.Setup:
                         var all = Setups(now);

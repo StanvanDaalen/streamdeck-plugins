@@ -9,8 +9,9 @@ namespace SonosControl;
 /// <summary>The dials while they are your speakers, and the key that opens them. All measures are those of a dial, 200x100; drawn twice as large.</summary>
 internal static class PanelTiles
 {
-    private static readonly Color White = Color.White, Off = ColorTranslator.FromHtml("#5d626d"), Dim = ColorTranslator.FromHtml("#a9adb8"), Edge = ColorTranslator.FromHtml("#565b66"),
-        Back = ColorTranslator.FromHtml("#1d1f24"), Light = ColorTranslator.FromHtml("#2c2f36"), Hole = ColorTranslator.FromHtml("#1b1c20"), Rail = ColorTranslator.FromHtml("#4d4d4d"), Still = ColorTranslator.FromHtml("#3d4149");
+    private static readonly Color White = Color.White, Dim = ColorTranslator.FromHtml("#a9adb8"), Edge = ColorTranslator.FromHtml("#565b66"),
+        Back = ColorTranslator.FromHtml("#1d1f24"), Light = ColorTranslator.FromHtml("#383c45"), Rail = ColorTranslator.FromHtml("#4d4d4d"), Still = ColorTranslator.FromHtml("#3d4149"),
+        Body = ColorTranslator.FromHtml("#0c0d0f"), Rim = ColorTranslator.FromHtml("#aeb3bd"), RimOff = ColorTranslator.FromHtml("#4a4e58"), Dots = ColorTranslator.FromHtml("#6f7580"), DotsOff = ColorTranslator.FromHtml("#33363d");
 
     private static string Draw(int w, int h, float scale, Action<Graphics> draw)
     {
@@ -66,70 +67,84 @@ internal static class PanelTiles
         Line((float)(164 * Math.Clamp(part, 0, 1)), color);
     }
 
-    /// <summary>A long and low soundbar with its round front and the holes of the grille, 96x11.</summary>
-    private static void Soundbar(Graphics g, float x, float y, float scale, Color color)
+    // The speakers are black with a light edge; one that does not take part is dimmed. Small drawings leave out the grille.
+
+    private static void Shape(Graphics g, float x, float y, float scale, GraphicsPath shape, bool on, Action? inside)
     {
         var was = g.Save();
         g.TranslateTransform(x, y);
         g.ScaleTransform(scale, scale);
-        using var shape = PanelArt.Rounded(new RectangleF(0, 0, 96, 11), 5.4f);
-        using (var fill = new SolidBrush(color)) g.FillPath(fill, shape);
-        g.SetClip(shape, CombineMode.Intersect);
-        using (var top = new SolidBrush(Color.FromArgb(56, Hole))) g.FillRectangle(top, 0, 0, 96, 2.6f);
-        using (var hole = new SolidBrush(Color.FromArgb(140, Hole)))
-            for (int i = 0; i < 26; i++) foreach (var q in new[] { 4.6f, 6.8f, 9f }) g.FillEllipse(hole, 8 + i * 3.2f - .62f, q - .62f, 1.24f, 1.24f);
+        using (var fill = new SolidBrush(Body)) g.FillPath(fill, shape);
+        inside?.Invoke();
+        using (var pen = new Pen(on ? Rim : RimOff, 1.3f / scale) { LineJoin = LineJoin.Round }) g.DrawPath(pen, shape);
         g.Restore(was);
     }
 
-    /// <summary>A loose speaker, 24x34.</summary>
-    private static void Speaker(Graphics g, float x, float y, float scale, Color color, Color? cones = null)
+    private static void Grille(Graphics g, float x0, float x1, float y0, float y1, float dx, float dy, float size, bool on)
     {
-        var was = g.Save();
-        g.TranslateTransform(x, y);
-        g.ScaleTransform(scale, scale);
-        using var shape = PanelArt.Rounded(new RectangleF(0, 0, 24, 34), 6);
-        using (var fill = new SolidBrush(color)) g.FillPath(fill, shape);
-        using (var hole = new SolidBrush(cones ?? Hole)) { g.FillEllipse(hole, 5.5f, 14.5f, 13, 13); g.FillEllipse(hole, 9.5f, 6, 5, 5); }
-        g.Restore(was);
+        using var dot = new SolidBrush(on ? Dots : DotsOff);
+        int row = 0;
+        for (float y = y0; y <= y1; y += dy, row++) for (float x = x0 + row % 2 * dx / 2; x <= x1; x += dx) g.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
     }
 
-    private static void Waves(Graphics g, float x, float y, int d, Color color)
+    /// <summary>A long and low soundbar, 100x14.</summary>
+    private static void Soundbar(Graphics g, float x, float y, float scale, bool on, bool small = false)
     {
-        using var pen = new Pen(color, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        void Wave(float x0, float h, float bend)
+        using var shape = PanelArt.Rounded(new RectangleF(0, 0, 100, 14), 5);
+        Shape(g, x, y, scale, shape, on, small ? null : () => Grille(g, 6, 95, 4.5f, 11, 3.6f, 3.2f, 1.5f, on));
+    }
+
+    /// <summary>A loose speaker, 28x40: a smooth top, the grille, and a thin smooth edge below.</summary>
+    private static void Speaker(Graphics g, float x, float y, float scale, bool on, bool small = false)
+    {
+        using var shape = new GraphicsPath();
+        // Rounded corners as quadratic curves, drawn as the cubic ones Windows has.
+        void Corner(PointF a, PointF c, PointF b) => shape.AddBezier(a, new(a.X + (c.X - a.X) * 2 / 3, a.Y + (c.Y - a.Y) * 2 / 3), new(b.X + (c.X - b.X) * 2 / 3, b.Y + (c.Y - b.Y) * 2 / 3), b);
+        Corner(new(24, 0), new(27.5f, 0), new(27.6f, 3.5f));
+        Corner(new(28, 36), new(28, 40), new(24, 40));
+        Corner(new(4, 40), new(0, 40), new(0, 36));
+        Corner(new(.4f, 3.5f), new(.5f, 0), new(4, 0));
+        shape.CloseFigure();
+        Shape(g, x, y, scale, shape, on, () =>
         {
-            // A quadratic curve as the cubic one Windows draws.
-            PointF a = new(x0, y - h), c = new(x0 + bend * d, y), b = new(x0, y + h);
-            g.DrawBezier(pen, a, new(a.X + (c.X - a.X) * 2 / 3, a.Y + (c.Y - a.Y) * 2 / 3), new(b.X + (c.X - b.X) * 2 / 3, b.Y + (c.Y - b.Y) * 2 / 3), b);
-        }
-        Wave(x, 6, 4);
-        Wave(x + 5 * d, 10, 6);
+            using (var line = new Pen(on ? Dots : DotsOff, .6f)) { g.DrawLine(line, .4f, 7.5f, 27.6f, 7.5f); g.DrawLine(line, 0, 37, 28, 37); }
+            if (!small) Grille(g, 2, 26.3f, 9.5f, 35.8f, 1.9f, 1.75f, .85f, on);
+        });
+    }
+
+    /// <summary>A subwoofer, 40x38: a square block you can look through.</summary>
+    private static void Subwoofer(Graphics g, float x, float y, float scale, bool on)
+    {
+        using var shape = PanelArt.Rounded(new RectangleF(0, 0, 40, 38), 6);
+        using var hole = PanelArt.Rounded(new RectangleF(14, 7, 12, 24), 3);
+        shape.FillMode = FillMode.Alternate;
+        shape.AddPath(hole, false);
+        Shape(g, x, y, scale, shape, on, null);
     }
 
     /// <param name="soundbar">Takes part or not; null: there is none.</param>
     /// <param name="others">The loose speakers, the first two are drawn.</param>
-    public static string All(bool? soundbar, bool[] others, bool playing, int? volume, string line) => Tile(White, Light, g =>
+    public static string All(bool? soundbar, bool[] others, int? volume, string line) => Tile(White, Light, g =>
     {
-        float top = soundbar == null ? 24 : 30;
-        if (soundbar is { } on) Soundbar(g, 29, others.Length == 0 ? 39 : 21, .42f, on ? White : Off);
-        if (others.Length == 1) Speaker(g, 40.2f, top, .75f, others[0] ? White : Off);
-        if (others.Length > 1) { Speaker(g, 29, top, .75f, others[0] ? White : Off); Speaker(g, 51.3f, top, .75f, others[1] ? White : Off); }
-        Waves(g, 24, 42, -1, playing ? White : Still);
-        Waves(g, 74.3f, 42, 1, playing ? White : Still);
-        Text(g, "All", 92, 36, 16, White, 40);
-        Text(g, volume is { } v ? v + "%" : "", 182, 36, 16, White, 50, right: true);
-        Text(g, line, 92, 56, 12, Dim, 92, strong: false);
+        float top = soundbar == null ? 25 : 17;
+        if (soundbar is { } on) Soundbar(g, 16, others.Length == 0 ? 39 : 56, .5f, on, true);
+        if (others.Length == 1) Speaker(g, 30.1f, top, .78f, others[0], true);
+        if (others.Length > 1) { Speaker(g, 18.5f, top, .78f, others[0], true); Speaker(g, 41.7f, top, .78f, others[1], true); }
+        Text(g, "All", 74, 39, 17, White, 60);
+        Text(g, volume is { } v ? v + "%" : "", 182, 39, 16, White, 44, right: true);
+        Text(g, line, 74, 59, 12, Dim, 108, strong: false);
         Bar(g, (volume ?? 0) / 100.0, White);
     });
 
-    public static string Room(bool soundbar, string name, string model, bool on, int? volume) => Tile(on ? White : Edge, Back, g =>
+    /// <summary>Drawing and text are in the same place on every room.</summary>
+    public static string Room(bool soundbar, bool sub, string name, string model, bool on, int? volume) => Tile(on ? White : Edge, on ? Light : Back, g =>
     {
-        var ink = on ? White : Off;
-        float x = soundbar ? 18 : 60, y = soundbar ? 34 : 39;
-        if (soundbar) Soundbar(g, 18, 46, 1.02f, ink); else Speaker(g, 19, 20, 1.2f, ink);
-        Text(g, name, x, y, 17, on ? White : Dim, 182 - x - 44);
-        Text(g, !on ? "Off" : volume is { } v ? v + "%" : "", 182, y, 16, on ? White : Dim, 44, strong: on, right: true);
-        Text(g, model, soundbar ? 124 : 60, soundbar ? 56 : 58, 12, Dim, soundbar ? 62 : 122, strong: false);
+        if (!soundbar) Speaker(g, 22.5f, 17, 1.32f, on);
+        else if (sub) { Subwoofer(g, 22.5f, 17, .93f, on); Soundbar(g, 14.5f, 59, .53f, on); }
+        else Soundbar(g, 14.5f, 40, .53f, on);
+        Text(g, name, 74, 39, 17, on ? White : Dim, 64);
+        Text(g, !on ? "Off" : volume is { } v ? v + "%" : "", 182, 39, 16, on ? White : Dim, 44, strong: on, right: true);
+        Text(g, model, 74, 59, 12, Dim, 108, strong: false);
         Bar(g, on ? (volume ?? 0) / 100.0 : 0, White);
     });
 
@@ -172,7 +187,7 @@ internal static class PanelTiles
         if (!drawn)
         {
             using (var fill = new SolidBrush(Still)) g.FillPath(fill, shape);
-            Speaker(g, 31.6f, 28.2f, .7f, playing ? White : Dim);
+            Speaker(g, 30.2f, 27, .7f, playing, true);
         }
         Text(g, title, 72, artist.Length > 0 ? 37 : 47, 16, White, 112);
         Text(g, artist, 72, 57, 13, Dim, 112, strong: false);
@@ -236,10 +251,9 @@ internal static class PanelTiles
             g.DrawImage(picture, Rectangle.Round(new RectangleF(72 - w / 2, 72 - h / 2, w, h)), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, a);
             return;
         }
-        bool light = style == "color" && 0.299 * own.R + 0.587 * own.G + 0.114 * own.B > 135;
-        var ink = Color.FromArgb((int)(255 * strength), light ? Color.FromArgb(16, 18, 22) : White);
-        Soundbar(g, 28, 38, .917f, ink);
-        Speaker(g, 34, 58, 1.35f, ink, light ? own : null);
-        Speaker(g, 77.6f, 58, 1.35f, ink, light ? own : null);
+        bool on = !offline && (style != "icon" || open);
+        Speaker(g, 37, 32, 1.12f, on);
+        Speaker(g, 75.6f, 32, 1.12f, on);
+        Soundbar(g, 28, 88, .88f, on);
     });
 }
