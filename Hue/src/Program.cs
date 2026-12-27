@@ -174,11 +174,13 @@ internal sealed class Plugin
     private string _pairMessage = "";
 
     private readonly DialStack.StackLink _stack;
+    private readonly StanDialCover.CoverHost _cover;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.hue", m => WithGate(() => HandleAsync(m)), Log.Write);
+        _cover = new("com.stan.hue", SendAsync, Log.Write);
     }
 
     public async Task RunAsync()
@@ -190,8 +192,10 @@ internal sealed class Plugin
         if (Environment.GetEnvironmentVariable("STANHUE_DIR") is null && Environment.GetEnvironmentVariable("STANHUE_TEST") is null)
         {
             _ = _stack.RunAsync();
+            _ = _cover.RunAsync();
             _ = StanRemote.Remote.Serve("hue", OnRemote, Log.Write);
         }
+        else if (Environment.GetEnvironmentVariable("STAN_COVER_PIPE") is { Length: > 0 }) _ = _cover.RunAsync();
         _ = WatchDialSize();
 
         var buffer = new byte[1 << 16];
@@ -207,7 +211,9 @@ internal sealed class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var message = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(message)) continue;
+            await WithGate(() => HandleAsync(message));
         }
     }
 
@@ -222,6 +228,7 @@ internal sealed class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
+        if (_cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

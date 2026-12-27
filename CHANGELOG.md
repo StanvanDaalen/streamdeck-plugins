@@ -14,6 +14,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
+- **Hue Control**: its dials take part when another plugin shows its choices on all dials, such as the countries of VPN Control.
 - **Hue Control**: a scene key has a rim and a glow in the color of its scene, or two colors, and is filled with the bright color while the scene is on. Reading, Nightlight, Dim and a few other names get a small icon. Put your own picture in `%APPDATA%\StanHue\icons` to use that, such as `red bull.png`.
 - **Hue Control**: a new Hue Lights key or Hue Dial shows a drawn lamp that fits the room, in the color it has now. Hold the key to give only these lights the scene you chose last. Keys and dials you already have stay as they are; choose the drawing under **Look → Picture**.
 - **Hue Control**: a dial for a part of a zone can use the scenes of the whole zone, on its own lights only.
