@@ -23,7 +23,7 @@ internal sealed partial class Plugin
     {
         new AppTile(SeriesTile, "Series", null, ""), Service("youtube"), Service("netflix"), Service("hbomax"), Service("paramount"), Service("disney"),
         new AppTile("twitch", "Twitch", "#9146FF", WatchHistory.Start("twitch")!), Service("prime"), Service("appletv"),
-    }.Concat(StreamingServices.All.Where(s => s.Id is not ("youtube" or "netflix" or "hbomax" or "paramount" or "disney" or "prime" or "appletv")).Select(s => Service(s.Id))).ToArray();
+    }.Concat(StreamingServices.All.Where(s => s.Id is not ("youtube" or "netflix" or "hbomax" or "paramount" or "disney" or "prime" or "appletv")).Select(s => Service(s.Id))).Concat(MoreServices.TilesOnly).ToArray();
 
     private static AppTile Service(string id)
     {
@@ -46,14 +46,28 @@ internal sealed partial class Plugin
     private static List<AppTile> TilesOf(Ctx c)
     {
         var tiles = Str(c, "appTiles", DefaultTiles).Split('|').Distinct().Select(ParseTile).OfType<AppTile>().ToList();
+        foreach (var t in tiles) WatchHistory.Tiles[t.Id] = true;
         return tiles.Count > 0 ? tiles : DefaultTiles.Split('|').Select(ParseTile).OfType<AppTile>().ToList();
     }
 
     private static JsonObject TilesForPi(Ctx c) => new()
     {
         ["chosen"] = string.Join('|', TilesOf(c).Select(t => t.Id)),
-        ["all"] = new JsonArray(AllTiles.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["color"] = t.Color }).ToArray()),
+        ["all"] = new JsonArray(AllTiles.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["color"] = t.Color, ["host"] = BrowserTabs.HostOf(t.Url) }).ToArray()),
     };
+
+    /// <summary>The sites open in this browser now, to add one: only their address without the page.</summary>
+    private async Task SendOpenSites(Ctx c)
+    {
+        var app = Str(c, "app", "");
+        var hosts = StreamingServices.IsBrowser(app)
+            ? await Task.Run(() => BrowserTabs.ActivePages(app).Select(p => BrowserTabs.HostOf(p.Url)).OfType<string>().Where(h => h.Contains('.')).Distinct().ToArray()) : [];
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = c.Id, ["action"] = c.Action,
+            ["payload"] = new JsonObject { ["openSites"] = new JsonArray(hosts.Select(h => (JsonNode)h).ToArray()) },
+        });
+    }
 
     /// <summary>The tile it stands on: the first again after a while without turning.</summary>
     private static AppTile TileOf(Ctx c)
@@ -150,12 +164,13 @@ internal sealed partial class Plugin
         var host = BrowserTabs.HostOf(tile.Url) ?? "";
         var service = StreamingServices.All.FirstOrDefault(s => s.Id == tile.Id);
         // The service on any of its addresses ("play.hbomax.com" and "www.hbomax.com"); a website of your own on its own.
-        if (tile.Id is not ("f1tv" or "appletv" or "kpn" or "odido") && service != null && host.Split('.') is { Length: > 2 } parts) host = string.Join('.', parts[^2..]);
+        if (service is { ByAddress: true } && host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
+        else if (tile.Id is not ("f1tv" or "appletv" or "kpn" or "odido") && service is { ByAddress: false } && host.Split('.') is { Length: > 2 } parts) host = string.Join('.', parts[^2..]);
         // A page of KPN or Odido can be an invoice as well: those only by their address.
         string[] names = tile.Id is "kpn" or "odido" ? [] : service?.TitleNames ?? (tile.Id == "twitch" ? ["Twitch"] : []);
         _ = Task.Run(async () => // finding the tab may take a second, the VPN longer: the dials keep answering
         {
-            await _watch.OpenTile(tile.Id, tile.Url, app, () => !SettingsStore.Testing && BrowserTabs.Show(app, host, names), c.Id);
+            await _watch.OpenTile(tile.Id, tile.Url, app, () => !SettingsStore.Testing && tile.Id is not ("iplayer" or "itvx" or "vrtmax") && BrowserTabs.Show(app, host, names), c.Id);
             await WithGate(() =>
             {
                 if (vpn) c.OverlayUntil = DateTime.UtcNow.AddSeconds(1);
@@ -257,7 +272,9 @@ internal sealed partial class Plugin
             _ = Task.Delay(VolumeShown + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() => _contexts.GetValueOrDefault(c.Id) == c ? RenderDial(c) : Task.CompletedTask));
     }
 
-    private static Bitmap? LogoOf(AppTile t) => t.Id.StartsWith("web:", StringComparison.Ordinal)
+    private static bool OwnIcon(AppTile t) => t.Id is not (SeriesTile or "twitch") && !ServiceLogos.White(t.Id);
+
+    private static Bitmap? LogoOf(AppTile t) => OwnIcon(t)
         ? BrowserTabs.HostOf(t.Url) is { } host ? ServiceLogos.Site(host, G.EpisodeArt) : null : ServiceLogos.Tile(t.Id, G.EpisodeArt);
 
     /// <summary>The tiles with a frame around the chosen one, its name and a line below; at most six, then the row moves along.</summary>
@@ -277,7 +294,7 @@ internal sealed partial class Plugin
             {
                 var r = new RectangleF(x0 + (i - motion.First) * step, y0, size, size);
                 using var shape = WatchKeys.Box(r, 10);
-                using (var fill = new SolidBrush(ColorTranslator.FromHtml(tiles[i].Color ?? "#4A4A4A"))) g.FillPath(fill, shape);
+                using (var fill = new SolidBrush(ColorTranslator.FromHtml(OwnIcon(tiles[i]) ? "#3A3A3A" : tiles[i].Color ?? "#4A4A4A"))) g.FillPath(fill, shape);
                 Logo(g, tiles[i], logos[i], r);
                 using var dim = new SolidBrush(Color.FromArgb((int)(125 * (1 - motion.Chosen(i))), 0, 0, 0));
                 g.FillPath(dim, shape);
@@ -344,8 +361,15 @@ internal sealed partial class Plugin
         }
         else if (logo != null)
         {
-            float side = t.Id.StartsWith("web:", StringComparison.Ordinal) ? 32 : 54;
-            lock (logo) g.DrawImage(logo, new RectangleF((54 - side) / 2, (54 - side) / 2, side, side));
+            lock (logo)
+            {
+                // A site's own icon: over the whole tile when it has a background, otherwise with some space around it.
+                bool own = OwnIcon(t), full = own && ServiceLogos.Full(logo);
+                float side = own && !full ? 36 : 54;
+                using var shape = WatchKeys.Box(new RectangleF(0, 0, 54, 54), 10);
+                if (full) g.SetClip(shape, System.Drawing.Drawing2D.CombineMode.Intersect);
+                g.DrawImage(logo, new RectangleF((54 - side) / 2, (54 - side) / 2, side, side));
+            }
         }
         else
         {

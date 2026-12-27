@@ -651,7 +651,7 @@
     if (el) {
       const entered = new Promise(resolve => {
         document.addEventListener('fullscreenchange', resolve, { once: true });
-        setTimeout(resolve, 400);
+        setTimeout(resolve, 900); // some players take a while; asking again too soon would turn it off
       });
       el.click();
       await entered;
@@ -659,6 +659,11 @@
     }
     if (video) playerBox(video).requestFullscreen().catch(() => {});
   }
+
+  // Letting go of these keys is not for the site either: a player that listens to that would switch once more.
+  window.addEventListener('keyup', e => {
+    if (e.ctrlKey && e.altKey && e.shiftKey && ['KeyF', 'KeyM', 'KeyK'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 
   window.addEventListener('keydown', e => {
     if (!(e.ctrlKey && e.altKey && e.shiftKey) || e.code !== 'KeyF' || window !== window.top) return;

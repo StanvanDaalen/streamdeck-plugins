@@ -3,12 +3,12 @@ using System.Text.RegularExpressions;
 namespace GameVolume;
 
 /// <summary>A video service an App Volume dial can recognise, with its colour and small black-and-white logo.</summary>
-public sealed record StreamingService(string Id, string Name, string? Color, string[] TitleNames, string[] Processes)
+public sealed record StreamingService(string Id, string Name, string? Color, string[] TitleNames, string[] Processes, bool ByAddress = false)
 {
     /// <summary>F1 TV, MotoGP and WEC: race and session instead of episode and series, with the country's flag.</summary>
     public bool Motorsport => Id is "f1tv" or "motogp" or "wec";
 
-    public string Badge => $"images/media/badge-{Id}.svg";
+    public string Badge => ByAddress ? "images/media/badge-web.svg" : $"images/media/badge-{Id}.svg";
 
     /// <summary>
     /// Services without live TV here (Disney+, Apple TV, Paramount+, Videoland, SkyShowtime): their player's endless
@@ -40,7 +40,7 @@ public static class StreamingServices
     // Processes: the service's own Windows app, for when the dial is set to that app instead of a browser.
     // Apple TV has no colour of its own (it is black and white), so it keeps the standard white.
     public static readonly StreamingService[] All =
-    {
+    [
         new("youtube", "YouTube", "#FF0033", new[] { "YouTube" }, Array.Empty<string>()),
         new("tiktok", "TikTok", "#FE2C55", new[] { "TikTok" }, new[] { "tiktok" }),
         new("netflix", "Netflix", "#E50914", new[] { "Netflix" }, new[] { "netflix" }),
@@ -60,7 +60,8 @@ public static class StreamingServices
         new("espn", "ESPN", "#EC1C24", new[] { "ESPN Watch", "ESPN" }, new[] { "espn" }),
         new("kpn", "KPN TV", "#00C300", new[] { "KPN TV", "KPN iTV", "KPN" }, new[] { "kpntv" }),
         new("odido", "Odido TV", null, new[] { "Odido TV", "Odido" }, new[] { "odidotv" }),
-    };
+        .. MoreServices.Services,
+    ];
 
     public static readonly StreamingService YouTube = All[0];
 
@@ -82,7 +83,7 @@ public static class StreamingServices
     {
         var host = Regex.Match(url, @"^(?:\w+://)?(?<h>[^/:?#\s]+)").Groups["h"].Value.ToLowerInvariant();
         if (host.Length == 0) return null;
-        var id = Hosts.FirstOrDefault(h => h.Host.IsMatch(host)).Id;
+        var id = Hosts.FirstOrDefault(h => h.Host.IsMatch(host)).Id ?? MoreServices.Find(host);
         return id == null ? null : All.FirstOrDefault(s => s.Id == id);
     }
 
@@ -99,7 +100,7 @@ public static class StreamingServices
         Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase);
 
     private static StreamingService? InText(string text) =>
-        text.Length == 0 ? null : All.FirstOrDefault(s => s.TitleNames.Any(n => Names(text, n)));
+        text.Length == 0 ? null : All.FirstOrDefault(s => !s.ByAddress && s.TitleNames.Any(n => Names(text, n)));
 
     /// <summary>
     /// Which service the app is playing. A browser is matched on its window titles (the active tab), preferring the
@@ -120,7 +121,7 @@ public static class StreamingServices
         var pages = BrowserTabs.ActivePages(app);
         StreamingService? byUrl = null;
         if (playing != null && pages.FirstOrDefault(p => p.Title == playing) is { } shown) byUrl = ForUrl(shown.Url);
-        var anyUrl = pages.Select(p => ForUrl(p.Url)).FirstOrDefault(s => s != null && s != YouTube);
+        var anyUrl = pages.Select(p => ForUrl(p.Url)).FirstOrDefault(s => s is { ByAddress: false } && s != YouTube);
         return (playing != null ? InText(playing) : null)
             ?? (playingTab != null ? InText(playingTab) : null)
             ?? byUrl

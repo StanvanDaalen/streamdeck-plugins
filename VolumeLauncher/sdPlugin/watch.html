@@ -96,7 +96,7 @@
 </head>
 <body>
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General<span class="info" tabindex="0">i<span class="tip">Shows what you watched for more than half a minute in the browser. Needs the Stream Deck Now Playing extension, version 1.11.0 or newer (App Volume, Chrome extension). The list stays on this PC.</span></span></span></summary>
-  <div class="row"><label for="service">Service</label><select id="service"><option value="">All services</option><option value="netflix">Netflix</option><option value="disney">Disney+</option><option value="hbomax">HBO Max</option><option value="prime">Prime Video</option><option value="videoland">Videoland</option><option value="viaplay">Viaplay</option><option value="skyshowtime">SkyShowtime</option><option value="paramount">Paramount+</option><option value="appletv">Apple TV</option><option value="youtube">YouTube</option></select></div>
+  <div class="row"><label for="service">Service</label><select id="service"><option value="">All services</option><option value="netflix">Netflix</option><option value="disney">Disney+</option><option value="hbomax">HBO Max</option><option value="prime">Prime Video</option><option value="videoland">Videoland</option><option value="viaplay">Viaplay</option><option value="skyshowtime">SkyShowtime</option><option value="paramount">Paramount+</option><option value="appletv">Apple TV</option><option value="youtube">YouTube</option><option value="amcplus">AMC+</option><option value="arte">ARTE</option><option value="britbox">BritBox</option><option value="canalplus">CANAL+</option><option value="channel4">Channel 4</option><option value="crunchyroll">Crunchyroll</option><option value="curiosity">CuriosityStream</option><option value="discoveryplus">Discovery+</option><option value="hayu">Hayu</option><option value="hulu">Hulu</option><option value="joyn">Joyn</option><option value="kijk">KIJK</option><option value="mubi">MUBI</option><option value="nlziet">NLZIET</option><option value="now">NOW</option><option value="npo">NPO Start</option><option value="pathethuis">Pathé Thuis</option><option value="peacock">Peacock</option><option value="plex">Plex</option><option value="plutotv">Pluto TV</option><option value="rakuten">Rakuten TV</option><option value="rtlplus">RTL+</option><option value="shudder">Shudder</option><option value="starz">STARZ</option><option value="streamz">Streamz</option><option value="tubi">Tubi</option><option value="vtmgo">VTM GO</option></select></div>
   <div class="row" id="youtubeRow"><span class="lbl">YouTube</span><label class="check"><input type="checkbox" id="youtube">Also show YouTube videos</label></div>
   </details>
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
@@ -117,6 +117,7 @@
   <div class="row"><label for="nowTriple">Triple-click</label><select id="nowTriple"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="nowHold">Hold</label><select id="nowHold"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="nowTap">Tap the screen</label><select id="nowTap"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowDoubleTap">Double tap</label><select id="nowDoubleTap"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="nowTouchHold">Long touch</label><select id="nowTouchHold"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
   </div>
   </div></div>
@@ -141,8 +142,8 @@
   <p class="muted">Volume &amp; Launcher uses Trakt but is not endorsed or certified by Trakt.</p>
   </details>
 <script>
-const DEFAULTS = { service: '', click: 'continue', hold: 'service', look: 'row', ring: 'app', now: 'on', nowStyle: 'player', nowStep: '5', nowSeek: '10', nowClick: 'playpause', nowDouble: 'next', nowTriple: 'previous', nowHold: 'series', nowTap: 'series', nowTouchHold: 'series' }; // keep in step with WatchKeys.cs and PluginWatch.cs
-const SELECTS = ['service', 'click', 'hold', 'nowStep', 'nowSeek', 'nowClick', 'nowDouble', 'nowTriple', 'nowHold', 'nowTap', 'nowTouchHold'], CHOICES = ['look', 'ring', 'now', 'nowStyle'], CHECKS = ['accentPlay', 'accentTimeline', 'accentLogo'];
+const DEFAULTS = { service: '', click: 'continue', hold: 'service', look: 'row', ring: 'app', now: 'on', nowStyle: 'player', nowStep: '5', nowSeek: '10', nowClick: 'playpause', nowDouble: 'next', nowTriple: 'previous', nowHold: 'series', nowTap: 'series', nowDoubleTap: 'none', nowTouchHold: 'series' }; // keep in step with WatchKeys.cs and PluginWatch.cs
+const SELECTS = ['service', 'click', 'hold', 'nowStep', 'nowSeek', 'nowClick', 'nowDouble', 'nowTriple', 'nowHold', 'nowTap', 'nowDoubleTap', 'nowTouchHold'], CHOICES = ['look', 'ring', 'now', 'nowStyle'], CHECKS = ['accentPlay', 'accentTimeline', 'accentLogo'];
 const $ = id => document.getElementById(id);
 let dialSize = 'panel', ws, context, settings = {}, action = "";
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
@@ -183,6 +184,15 @@ const TRACKERS = [
   { id: 'tvmaze', name: 'TVmaze', what: 'Series only', ask: 'Email address', steps: () => [
     [link('Make a TVmaze account', 'https://www.tvmaze.com/'), ' if you have none'], ['Type its email address here']] },
 ];
+// Stream Deck draws a long native drop-down empty: these open as a list inside the panel instead.
+function inPanel(select) {
+  const close = () => { select.size = 1; select.classList.remove('list'); };
+  select.addEventListener('mousedown', e => { if (select.size < 2) { e.preventDefault(); select.size = 9; select.classList.add('list'); select.focus(); } });
+  select.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  for (const type of ['change', 'blur', 'click']) select.addEventListener(type, e => { if (type !== 'click' || e.target.tagName === 'OPTION') close(); });
+  return select;
+}
+inPanel($('service'));
 let vpnShown = '';
 function vpn(state) {
   // Not drawn again without a change: that would close an open list.
@@ -200,7 +210,7 @@ function vpn(state) {
   });
   if (!state.countries) rows.push(el('p', { className: 'muted', textContent: 'Needs the VPN Control plugin, version 1.5 or newer.' }));
   else rows.push(el('div', { className: 'row' }, el('span', { className: 'lbl', textContent: 'Add' }),
-    el('select', { onchange: e => e.target.value && save(e.target.value, 'US') }, option('', 'Choose a service'), ...names.filter(([id]) => !state.services[id]).map(([id, name]) => option(id, name)))));
+    inPanel(el('select', { onchange: e => e.target.value && save(e.target.value, 'US') }, option('', 'Choose a service'), ...names.filter(([id]) => !state.services[id]).map(([id, name]) => option(id, name))))));
   $('vpn').replaceChildren(...rows);
 }
 let trackerState = {};

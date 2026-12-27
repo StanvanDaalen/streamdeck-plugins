@@ -16,7 +16,7 @@ internal sealed class Ctx
     public bool RotatedWhilePressed, Encoder, HoldFired;
     /// <summary>The window this App Volume dial minimized last, so the next press brings back that same one.</summary>
     public IntPtr MinimizedWindow;
-    public CancellationTokenSource? HoldTimer, ClickTimer;
+    public CancellationTokenSource? HoldTimer, ClickTimer, TapTimer;
     public string? Overlay;
     public DateTime OverlayUntil, VolumeUntil, SeekUntil, MicUntil;
     public readonly Dictionary<string, string> MediaSent = new();
@@ -347,7 +347,7 @@ internal sealed partial class Plugin
     // Reset to defaults: the keys of each part of the settings pages. Clearing them brings back the defaults; "v" stays,
     // so no old default is written back. Shared settings (game library, favorites, device names, limits) never reset.
     private static readonly string[] ResetControls = { "step", "seekStep", "singleAction", "doubleAction", "tripleAction", "holdAction",
-        "tapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
+        "tapAction", "doubleTapAction", "touchHoldAction", "featureSwitch", "featureLimit", "featurePreset", "featureMic", "presetLevel", "switchDevices" };
     private static readonly string[] ResetLook = { "ring", "display", "theme", "mediaStyle", "idleStyle", "idleBefore", "appTiles", "gameStyle", "systemStyle", "pictureLayout", "glow", "glowLevel", "accent", "accentPlay", "accentTimeline",
         "accentLogo", "titleMode", "customTitle", "showAdapter", "featureMedia", "keyStyle", "keyName", DialSize.Key, DialSize.AtKey };
 
@@ -1642,6 +1642,7 @@ internal sealed partial class Plugin
                 // In a Hold Dial Stack: this press became the hold that goes to the next dial.
                 ctx.HoldTimer?.Cancel(); ctx.HoldTimer = null;
                 ctx.ClickTimer?.Cancel(); ctx.ClickTimer = null; ctx.Clicks = 0;
+                ctx.TapTimer?.Cancel(); ctx.TapTimer = null;
                 break;
             case "keyDown":
                 OnDialDown(ctx);
@@ -1650,14 +1651,21 @@ internal sealed partial class Plugin
                 await OnDialUp(ctx);
                 break;
             case "touchTap":
+                bool second = ctx.TapTimer != null; // a first tap still waits for this one
+                ctx.TapTimer?.Cancel(); ctx.TapTimer = null;
                 // The screen has its own gestures, or ("dial", the default) does what pressing the dial does.
                 if (ShelfMode(ctx)) { if (payload?["hold"]?.GetValue<bool>() != true) await ShelfTap(ctx, payload); }
                 else if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
                 else if (AppsMode(ctx)) await OnClick(ctx);
-                else if (await SystemSplitTap(ctx, payload)) { }
-                else if (Gesture(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
-                else await OnClick(ctx);
+                else if (Gesture(ctx, "doubleTapAction") is var twice && twice == "none") await Tap(ctx, payload, false);
+                else if (second) await Perform(ctx, twice);
+                else
+                {
+                    // Only with a double tap chosen does a single one wait to see whether another follows.
+                    var cts = ctx.TapTimer = new CancellationTokenSource();
+                    Schedule(ctx, cts, 300, () => { ctx.TapTimer = null; return Tap(ctx, payload, true); });
+                }
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
@@ -1671,6 +1679,17 @@ internal sealed partial class Plugin
                 await OnPiMessage(ctx, payload ?? new());
                 break;
         }
+    }
+
+    /// <summary>One tap on the screen. <paramref name="alone"/>: it already waited for a second one, so "Same as the dial"
+    /// is a single click at once, without waiting for a double-click as well.</summary>
+    private async Task Tap(Ctx c, JsonObject? payload, bool alone)
+    {
+        if (AppsMode(c)) await OnClick(c); // the row of apps came up while it waited
+        else if (await SystemSplitTap(c, payload)) { }
+        else if (Gesture(c, "tapAction") is var tap && tap != "dial") await Perform(c, tap);
+        else if (alone && !AppClosed(c) && !GameClosed(c)) await Perform(c, Gesture(c, "singleAction"));
+        else await OnClick(c);
     }
 
     private static string Str(Ctx c, string key, string fallback) =>
@@ -1993,6 +2012,7 @@ internal sealed partial class Plugin
     {
         if (p["openExtension"] != null) { ChromeExtension.OpenFolder(); return; }
         if (p["gameIcons"] != null) { await SendGameIcons(c); return; }
+        if (p["openSites"] != null) { await SendOpenSites(c); return; }
         if (p["checkScore"] != null)
         {
             var lines = await ScoreCheck.RunAsync();
@@ -2040,7 +2060,7 @@ internal sealed partial class Plugin
                 case "reset": break;
                 case DialSize.AllKey: DialSize.SetAll((string?)v ?? "panel", (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c, p["look"] as JsonObject)); perAction = true; break;
                 case DialSize.ScopeKey: break; // every dial re-renders on the next tick
-                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "idleBefore" or "appTiles" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "touchHoldAction"
+                case "ring" or "display" or "theme" or "step" or "seekStep" or "app" or "gameId" or "gameList" or "noGame" or "mediaStyle" or "idleStyle" or "idleBefore" or "appTiles" or "gameStyle" or "systemStyle" or "pictureLayout" or "glow" or "glowLevel" or "accentPlay" or "accentTimeline" or "accentLogo" or "titleMode" or "customTitle" or "singleAction" or "doubleAction" or "tripleAction" or "holdAction" or "tapAction" or "doubleTapAction" or "touchHoldAction"
                     or "device" or "target" or "featureMedia" or "featureSwitch" or "featureLimit" or "featurePreset" or "featureMic"
                     or "showAdapter" or "keyStyle" or "keyName" or "presetLevel" or "switchDevices" or DialSize.Key or DialSize.AtKey:
                     c.Settings[key] = node.DeepClone();
@@ -2106,7 +2126,7 @@ internal sealed partial class Plugin
 
         // Choosing My games: a tap on the screen steps through the list, unless the touch screen or a press already does something else.
         if (p["gameId"]?.GetValue<string>() == ListChoice && Gesture(c, "tapAction") == "dial"
-            && !new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "touchHoldAction" }.Any(g => Gesture(c, g) == "nextgame"))
+            && !new[] { "singleAction", "doubleAction", "tripleAction", "holdAction", "doubleTapAction", "touchHoldAction" }.Any(g => Gesture(c, g) == "nextgame"))
             c.Settings["tapAction"] = "nextgame";
         if (library) ReloadLibrary();
         if (p.Count > 0) SettingsStore.MarkDirty();
@@ -2173,6 +2193,7 @@ internal sealed partial class Plugin
                 ["tripleAction"] = Gesture(c, "tripleAction"),
                 ["holdAction"] = Gesture(c, "holdAction"),
                 ["tapAction"] = Gesture(c, "tapAction"),
+                ["doubleTapAction"] = Gesture(c, "doubleTapAction"),
                 ["touchHoldAction"] = Gesture(c, "touchHoldAction"),
                 ["startFavorite"] = G.StartOnFavorite,
                 ["favorite"] = FavoriteKey(c) is { } fav && G.Favorites.TryGetValue(fav, out var favValue) ? (int)Math.Round(favValue * 100) : null,

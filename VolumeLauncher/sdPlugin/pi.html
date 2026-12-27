@@ -96,17 +96,15 @@
   .lookrow img:not([src]) { visibility: hidden; }
   /* The look is set in the Look window; the old rows stay hidden. */
   body.appLook .lookOpt { display: none !important; }
-  /* App Volume, Apps: the tiles on the dial, in order (drag), and the others below. */
-  .tiles { flex: 1; min-width: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #333; }
-  .tile { display: flex; align-items: center; gap: 7px; padding: 4px 7px; user-select: none; }
-  .tile + .tile { border-top: 1px solid #3d3d3d; }
-  .tile:hover { background: #3d3d3d; }
-  .tile.on { cursor: grab; } .tile.on.drag { background: #4a4a4a; cursor: grabbing; }
-  .tile .grip { flex: none; width: 8px; color: #7a7a7a; font-size: 11px; line-height: 1; } .tile:not(.on) .grip { visibility: hidden; }
-  .tile .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-  .tile input { margin: 0; flex: none; }
-  .tile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tile:not(.on) .nm { color: #9a9a9a; }
-  .tile button { padding: 0 6px; border: 0; background: none; color: #9a9a9a; } .tile button:hover { color: #fff; background: none; }
+  /* App Volume, Apps: the tiles on the dial as small blocks in their order (drag). */
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+  .chip { display: flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; height: 24px; padding: 0 3px 0 8px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 12px; user-select: none; cursor: grab; }
+  .chip:hover { background: #474747; } .chip.drag { background: #5a5a5a; border-color: #e6e6e6; cursor: grabbing; }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+  .chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip button { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: #9a9a9a; font-size: 10px; line-height: 1; } .chip button:hover { background: #5a5a5a; color: #fff; }
+  #tileItems .pickitem { display: flex; align-items: center; gap: 7px; }
+  .pickhead { padding: 5px 6px 2px; color: #8a8a8a; font-size: 11px; }
   /* Game Volume, My games: the list in the user's order, with up / down / remove per game. */
 </style>
 </head>
@@ -144,6 +142,7 @@
   <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
+  <div class="row"><label for="doubleTapAction">Double tap</label><select id="doubleTapAction" class="gesture"></select></div>
   <div class="row"><label for="touchHoldAction">Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
   </div>
 
@@ -184,17 +183,13 @@
   <div class="row lookOpt"><span class="lbl">Same look on<span class="info" tabindex="0">i<span class="tip"><div><span>This page</span><span>The dials on the page you see now</span></div><div><span>This profile</span><span>The dials on every page of this profile</span></div><div><span>Everywhere</span><span>The dials in all your profiles</span></div><div><span>Which dials</span><span>Those of your own plugins: Volume &amp; Launcher, Scarlett Switch, Better Spotify Dial, Console Audio Dial and Discord Control (F1 takes only the size). What goes: the size and, where a dial has them, the style (Picture, Player, Classic), the color ring, the glow and the app indicator. Each dial can still be changed on its own afterwards</span></div></span></span></span><select id="sizeScope"><option value="page">This page</option><option value="profile">This profile</option><option value="everywhere">Everywhere</option></select><button id="sizeAll" class="side" title="Give the dials there this dial's look: size, style, color ring, glow and app indicator">Apply</button></div>
   </details>
 
-  <details class="section browserOnly hide" id="secApps" open><summary><span class="sumTitle">Apps<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Go through the apps</span></div><div><span>Click, tap</span><span>Open the app: its tab when it has one open, otherwise its page</span></div><div><span>Press and turn</span><span>Volume</span></div><div><span>Series</span><span>Your series on this dial, like Continue Watching. Click goes on where you left off, holding goes back to the apps</span></div><div><span>VPN first</span><span>As set in Continue Watching, such as United States for Paramount+</span></div></span></span></span></summary>
+  <details class="section browserOnly hide" id="secTiles"><summary><span class="sumTitle">Apps<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Go through the apps</span></div><div><span>Click, tap</span><span>Open the app: its tab when it has one open, otherwise its page</span></div><div><span>Press and turn</span><span>Volume</span></div><div><span>Series</span><span>Your series on this dial, like Continue Watching. Click goes on where you left off, holding goes back to the apps</span></div><div><span>VPN first</span><span>As set in Continue Watching, such as United States for Paramount+</span></div></span></span></span><span class="sumState" id="tilesState"></span></summary>
   <div class="row"><label class="check"><input type="checkbox" id="showApps">Show while nothing plays</label><span class="info left" tabindex="0">i<span class="tip">Also after ten minutes of pause and while the browser is closed. To see the apps while something plays, choose Show apps for one of the gestures under Controls; Show series goes straight to your series.</span></span></div>
-  <div id="appsBox">
-  <div class="row"><div class="tiles" id="tiles"></div></div>
-  <div class="grp">Add a website</div>
-  <div class="grpbody">
-  <div class="row"><label for="siteName">Name</label><input type="text" id="siteName" placeholder="e.g. NPO Start" maxlength="40"></div>
-  <div class="row"><label for="siteUrl">Address</label><input type="text" id="siteUrl" placeholder="npo.nl/start"><button id="siteAdd">Add</button></div>
-  <p class="warn hide" id="siteWrong">This is not a web address.</p>
-  </div>
-  </div>
+  <div class="chips" id="tiles"></div>
+  <div class="row"><div class="picker"><button type="button" class="pickbtn" id="tileAdd">Add an app or website…</button>
+    <div class="picklist hide" id="tileList"><input id="tileSearch" placeholder="Search, or type a web address" autocomplete="off" spellcheck="false">
+      <div class="row hide" id="siteRow"><label for="siteName">Name</label><input type="text" id="siteName" maxlength="40"><button id="siteAdd">Add</button></div>
+      <div class="pickitems" id="tileItems"></div></div></div></div>
   </details>
 
   <details class="section gameOnly" id="secLibrary"><summary><span class="sumTitle" id="libSummary">Game library<span class="info" tabindex="0">i<span class="tip"><div><span>Found</span><span>Through Steam, Epic, Xbox and Lunar Client</span></div><div><span>Changes</span><span>Show on every dial and key of the game</span></div><div><span>Not a game</span><span>No longer detected as a game</span></div></span></span></span><span class="sumState" id="libCount">· all dials</span></summary>
@@ -326,6 +321,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const m = JSON.parse(e.data);
     if (m.event !== 'sendToPropertyInspector') return;
     if (m.payload.lookPreviews !== undefined) { LookWindow.previews(m.payload.lookPreviews); return; }
+    if (m.payload.openSites) { openSites = m.payload.openSites; drawPicker(); return; }
     if (m.payload.scoreCheck) { showScoreCheck(m.payload); return; }
     if (m.payload.gameIcons) { window.gameIcons = m.payload.gameIcons; if (window.gamesWindow && !window.gamesWindow.closed && window.gamesWindow.refresh) window.gamesWindow.refresh(); return; }
     if (m.payload.iconLibrary) IconLib.packs(m.payload.iconLibrary); else apply(m.payload);
@@ -357,7 +353,7 @@ function apply(p) {
   $('customTitleRow').classList.toggle('hide', p.titleMode !== 'custom');
   if (document.activeElement !== $('customTitle')) $('customTitle').value = p.customTitle;
   showTiles(p);
-  for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction']) $(k).value = p[k] || 'dial';
+  for (const k of ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'doubleTapAction', 'touchHoldAction']) $(k).value = p[k] || (k === 'doubleTapAction' ? 'none' : 'dial');
   $('startFavorite').checked = !!p.startFavorite;
   $('favoriteFor').textContent = p.favoriteFor || (window.isAppDial ? 'No app chosen' : 'No game open');
   $('favoriteFor').title = $('favoriteFor').textContent;
@@ -483,10 +479,10 @@ $('step').addEventListener('change', () => send({ step: $('step').value }));
 $('seekStep').addEventListener('change', () => send({ seekStep: $('seekStep').value }));
 
 // ---------- Apps: the tiles of the app row ----------
-let tileList = [], tileAll = [], tileDrag = null, idleNow = '', idleBefore = '';
+let openSites = [], tileList = [], tileAll = [], tileDrag = null, idleNow = '', idleBefore = '';
 function showTiles(p) {
   window.isBrowser = !!(window.isAppDial && p.browser);
-  $('secApps').classList.toggle('hide', !window.isBrowser);
+  $('secTiles').classList.toggle('hide', !window.isBrowser);
   // "Show apps" and "Show series" are only gestures of a browser's dial.
   document.querySelectorAll('.gesture').forEach(s => {
     for (const [value, text] of [['apps', 'Show apps'], ['series', 'Show series']]) {
@@ -508,59 +504,100 @@ function tileInfo(id) {
   const [, name, url] = id.split(':').map(decodeURIComponent);
   return { id, name: name || url, url };
 }
+const dot = t => `<span class="dot" style="background:${/^#[0-9A-Fa-f]{6}$/.test(t.color || '') ? t.color : '#9a9a9a'}"></span>`;
 function drawTiles() {
-  const rest = tileAll.filter(t => !tileList.includes(t.id));
-  const row = (t, on) => `<div class="tile${on ? ' on' : ''}" data-id="${esc(t.id)}"${t.url ? ` title="${esc(t.url)}"` : ''}><span class="grip">⠿</span><input type="checkbox"${on ? ' checked' : ''}${on && tileList.length === 1 ? ' disabled' : ''} aria-label="${esc(t.name)}"><span class="dot" style="background:${/^#[0-9A-Fa-f]{6}$/.test(t.color || '') ? t.color : '#6a6a6a'}"></span><span class="nm">${esc(t.name)}</span>${t.url && tileList.length > 1 ? '<button title="Remove">✕</button>' : ''}</div>`;
-  $('tiles').innerHTML = tileList.map(id => row(tileInfo(id), true)).join('') + rest.map(t => row(t, false)).join('');
+  $('tilesState').textContent = `· ${tileList.length}`;
+  $('tiles').innerHTML = tileList.map(tileInfo).map(t => `<div class="chip" data-id="${esc(t.id)}" title="${esc(t.url || 'Drag to move')}">${dot(t)}<span class="nm">${esc(t.name)}</span>${tileList.length > 1 ? `<button title="Remove" aria-label="Remove ${esc(t.name)}">✕</button>` : ''}</div>`).join('');
+  drawPicker();
 }
 function saveTiles() { drawTiles(); send({ appTiles: tileList.join('|') }); }
 $('showApps').addEventListener('change', () => send($('showApps').checked ? { idleStyle: 'apps', idleBefore: idleNow } : { idleStyle: idleBefore }));
-$('tiles').addEventListener('change', e => {
-  const id = e.target.closest('.tile').dataset.id;
-  tileList = e.target.checked ? [...tileList, id] : tileList.filter(x => x !== id);
-  saveTiles();
-});
 $('tiles').addEventListener('click', e => {
   if (!e.target.closest('button')) return;
-  tileList = tileList.filter(x => x !== e.target.closest('.tile').dataset.id);
+  tileList = tileList.filter(x => x !== e.target.closest('.chip').dataset.id);
   saveTiles();
 });
 // Drag to put them in order. By pointer, as Stream Deck's panel does not always pass on real drag and drop.
+let tileOver = null;
 $('tiles').addEventListener('pointerdown', e => {
-  const t = e.target.closest('.tile.on');
-  if (!t || e.button || e.target.closest('input, button')) return;
-  tileDrag = t; t.classList.add('drag'); $('tiles').setPointerCapture(e.pointerId); e.preventDefault();
+  const t = e.target.closest('.chip');
+  if (!t || e.button || e.target.closest('button')) return;
+  tileDrag = t; tileOver = null; t.classList.add('drag'); $('tiles').setPointerCapture(e.pointerId); e.preventDefault();
 });
 $('tiles').addEventListener('pointermove', e => {
   if (!tileDrag) return;
-  const others = [...$('tiles').querySelectorAll('.tile.on')].filter(x => x !== tileDrag);
-  const before = others.find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-  if (before) before.before(tileDrag); else if (others.length) others[others.length - 1].after(tileDrag);
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('#tiles .chip');
+  if (over === tileOver) return; // once per block: blocks differ in width, so it could jump to and fro
+  tileOver = over;
+  if (!over || over === tileDrag) return;
+  if (tileDrag.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING) over.after(tileDrag); else over.before(tileDrag);
 });
 for (const ev of ['pointerup', 'pointercancel']) $('tiles').addEventListener(ev, () => {
   if (!tileDrag) return;
   tileDrag = null;
-  const now = [...$('tiles').querySelectorAll('.tile.on')].map(x => x.dataset.id);
+  const now = [...$('tiles').querySelectorAll('.chip')].map(x => x.dataset.id);
   const moved = now.join('|') !== tileList.join('|');
   tileList = now;
   if (moved) saveTiles(); else drawTiles();
 });
+
+// The list to add from: every service it knows, the sites open in the browser now, or an address you type.
+const bare = host => (host || '').replace(/^www\./, '');
+function siteUrl(text) {
+  if (!text || /\s/.test(text)) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text);
+    return /^https?:$/.test(url.protocol) && /\.[a-z][a-z0-9-]+$/i.test(url.hostname) ? url : null;
+  } catch { return null; }
+}
+let siteNamed = '';
+function drawPicker() {
+  if ($('tileList').classList.contains('hide')) return;
+  const text = $('tileSearch').value.trim(), q = text.toLowerCase(), url = siteUrl(text);
+  $('siteRow').classList.toggle('hide', !url);
+  if (url && url.hostname !== siteNamed) {
+    siteNamed = url.hostname;
+    const name = bare(url.hostname).split('.')[0];
+    $('siteName').value = name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  const free = tileAll.filter(t => !tileList.includes(t.id));
+  const found = free.filter(t => !q || t.name.toLowerCase().includes(q) || bare(t.host).includes(url ? bare(url.hostname) : q))
+    .sort((a, b) => (b.id === 'series') - (a.id === 'series') || a.name.localeCompare(b.name));
+  const have = tileList.map(tileInfo).map(t => bare(t.url ? new URL(t.url).hostname : t.host));
+  const open = q ? [] : openSites.map(bare).filter(h => !have.includes(h) && !tileAll.some(t => bare(t.host) === h));
+  $('tileItems').innerHTML = (open.length ? '<div class="pickhead">Open in your browser now</div>' + open.map(h => `<div class="pickitem" data-site="${esc(h)}">${dot({})}${esc(h)}</div>`).join('') + '<div class="pickhead">Services</div>' : '')
+    + found.map(t => `<div class="pickitem" data-id="${esc(t.id)}">${dot(t)}${esc(t.name)}</div>`).join('')
+    + (found.length || url ? '' : '<div class="muted">Not in the list. Type its web address, such as npo.nl/start.</div>');
+}
+$('tileAdd').addEventListener('click', () => {
+  if ($('tileList').classList.toggle('hide')) return;
+  $('tileSearch').value = siteNamed = ''; drawPicker(); $('tileSearch').focus(); send({ openSites: true });
+});
+$('tileSearch').addEventListener('input', drawPicker);
+$('tileSearch').addEventListener('keydown', e => {
+  if (e.key === 'Escape') $('tileList').classList.add('hide');
+  if (e.key !== 'Enter') return;
+  const first = $('tileItems').querySelector('[data-id]');
+  if (first) first.click(); else addSite();
+});
+$('tileItems').addEventListener('click', e => {
+  const item = e.target.closest('.pickitem');
+  if (!item) return;
+  if (item.dataset.site) { $('tileSearch').value = item.dataset.site; drawPicker(); $('siteName').focus(); $('siteName').select(); return; }
+  tileList = [...tileList, item.dataset.id];
+  $('tileSearch').value = ''; saveTiles(); // stays open, to add the next one
+});
 function addSite() {
-  const text = $('siteUrl').value.trim();
-  if (!text) return;
-  let url = null;
-  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text); } catch {}
-  const fine = url && /^https?:$/.test(url.protocol) && url.hostname.includes('.');
-  $('siteWrong').classList.toggle('hide', !!fine);
-  if (!fine) return;
+  const url = siteUrl($('tileSearch').value.trim());
+  if (!url) return;
   // A colon parts the name and the address, a | the tiles: encodeURIComponent takes care of both.
-  const id = `web:${encodeURIComponent($('siteName').value.trim() || url.hostname.replace(/^www\./, ''))}:${encodeURIComponent(url.href)}`;
+  const id = `web:${encodeURIComponent($('siteName').value.trim() || bare(url.hostname))}:${encodeURIComponent(url.href)}`;
   if (!tileList.includes(id)) tileList = [...tileList, id];
-  $('siteName').value = $('siteUrl').value = '';
+  $('tileSearch').value = siteNamed = '';
   saveTiles();
 }
 $('siteAdd').addEventListener('click', addSite);
-$('siteUrl').addEventListener('keydown', e => { if (e.key === 'Enter') addSite(); });
+$('siteName').addEventListener('keydown', e => { if (e.key === 'Enter') addSite(); });
 
 // ---------- app picker ----------
 let appOptions = [], appValue = '';

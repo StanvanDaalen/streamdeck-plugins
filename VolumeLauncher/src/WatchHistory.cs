@@ -56,7 +56,16 @@ internal static class WatchHistory
 
     public static void Load()
     {
-        try { if (File.Exists(FilePath)) lock (Lock) _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            if (File.Exists(FilePath))
+                lock (Lock)
+                {
+                    _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new();
+                    // A trailer on a home page that an older version took for something you watched.
+                    if (_all.RemoveAll(w => w.Info is { } s && PlayPage(s, w.Url) == null) > 0) Save();
+                }
+        }
         catch (Exception e)
         {
             SettingsStore.Log("watched load: " + e.Message);
@@ -155,14 +164,19 @@ internal static class WatchHistory
     private static readonly Dictionary<string, Regex> Players = new()
     {
         ["netflix"] = new(@"^/watch/\d+"), ["disney"] = new(@"/(play|video)/"), ["hbomax"] = new(@"/(video|watch|play)/"), ["youtube"] = new(@"^/watch$"),
+        // Films play on their own page as well as on /movies/video/.
+        ["paramount"] = new(@"/video/|/movies/[^/]+/[^/]+"),
     };
+    // The first page of any other service.
+    private static readonly Regex HomePage = new(@"/(home|browse)/?$");
 
     /// <summary>The address to open again, without what only counted for this visit; null when this page plays nothing to continue.</summary>
     internal static string? PlayPage(StreamingService service, string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https" || u.UserInfo.Length > 0 || u.AbsolutePath.Length < 2) return null;
         if (StreamingServices.ForUrl(u.Host)?.Id != service.Id) return null;
-        if (Players.TryGetValue(service.Id, out var player) && !player.IsMatch(u.AbsolutePath)) return null;
+        if ((Players.GetValueOrDefault(service.Id) ?? MoreServices.Players.GetValueOrDefault(service.Id)) is { } player && !player.IsMatch(u.AbsolutePath)) return null;
+        if (HomePage.IsMatch(u.AbsolutePath)) return null;
         var page = $"https://{u.Host}{u.AbsolutePath}";
         if (service.Id != "youtube") return page;
         var id = Regex.Match(u.Query, @"[?&]v=([\w-]{11})(&|$)");
@@ -180,7 +194,17 @@ internal static class WatchHistory
         // CBS series are on the American Paramount+, under the same name.
         if (Regex.Match(u.Host + u.AbsolutePath, @"^(?:www\.)?cbs\.com/shows/([\w-]+)/?$") is { Success: true } cbs)
             return american ? ("paramount", $"https://www.paramountplus.com/shows/{cbs.Groups[1].Value}/") : null;
-        return StreamingServices.ForUrl(u.Host) is { VideoSite: false } s && Homes.ContainsKey(s.Id) ? (s.Id, $"https://{u.Host}{u.PathAndQuery}") : null;
+        // Of the services that not everyone has: only one you use (a tile, a VPN country or something you watched there).
+        return StreamingServices.ForUrl(u.Host) is { VideoSite: false } s && Home(s.Id) != null && (!s.ByAddress || Used(s.Id)) ? (s.Id, $"https://{u.Host}{u.PathAndQuery}") : null;
+    }
+
+    /// <summary>The services with a tile on one of the dials.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Tiles = new();
+
+    private static bool Used(string service)
+    {
+        if (Tiles.ContainsKey(service) || SettingsStore.Current.ServiceVpn.ContainsKey(service)) return true;
+        lock (Lock) return _all.Any(w => w.Service == service);
     }
 
     private static readonly Dictionary<string, string> Homes = new()
@@ -191,7 +215,7 @@ internal static class WatchHistory
     };
 
     /// <summary>The services you can choose on a key.</summary>
-    public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Homes.ContainsKey(s.Id));
+    public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Home(s.Id) != null);
     /// <summary>Its first page; also of the services that have nothing to continue.</summary>
     public static string? Start(string service) => Home(service) ?? service switch
     {
@@ -199,5 +223,5 @@ internal static class WatchHistory
         "wec" => "https://fiawec.tv", "ziggo" => "https://www.ziggogo.tv", "espn" => "https://www.espn.nl", "kpn" => "https://tv.kpn.com", "odido" => "https://tv.odido.nl",
         _ => null,
     };
-    public static string? Home(string service) => Homes.TryGetValue(service, out var h) ? "https://" + h : null;
+    public static string? Home(string service) => (Homes.GetValueOrDefault(service) ?? MoreServices.Start(service)) is { } h ? "https://" + h : null;
 }
