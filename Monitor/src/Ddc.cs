@@ -19,7 +19,9 @@ public sealed record OpenMonitor(string Key, int Display, string Description, In
 /// <summary>Monitor input control over DDC/CI (VCP code 0x60), the same channel PowerDisplay uses.</summary>
 public static class Ddc
 {
-    private const byte InputSelect = 0x60;
+    private const byte InputSelect = 0x60, Luminance = 0x10;
+    /// <summary>One conversation with the monitors at a time: they get confused by two.</summary>
+    private static readonly object Bus = new();
     private static readonly string CachePath = Path.Combine(Log.Dir, "monitors.json");
 
     public static Dictionary<string, MonitorCaps> Known { get; private set; } = new();
@@ -85,6 +87,12 @@ public static class Ddc
     /// <summary>Opens every physical monitor for the duration of the callback.</summary>
     public static T WithMonitors<T>(Func<List<OpenMonitor>, T> use)
     {
+        if (Fake.On) return use(Fake.Placed().Select(p => new OpenMonitor(p.Key, p.Display, "test", IntPtr.Zero)).ToList());
+        lock (Bus) return Open(use);
+    }
+
+    private static T Open<T>(Func<List<OpenMonitor>, T> use)
+    {
         var groups = new List<(uint Count, PHYSICAL_MONITOR[] Items)>();
         var open = new List<OpenMonitor>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hmon, _, _, _) =>
@@ -101,6 +109,64 @@ public static class Ddc
         try { return use(open); }
         finally { foreach (var (n, items) in groups) DestroyPhysicalMonitors(n, items); }
     }
+
+    /// <summary>The displays of the Windows desktop and where they are, without talking to them.</summary>
+    public static List<(string Key, int Display, bool Primary, int X, int Y)> Placed()
+    {
+        if (Fake.On) return Fake.Placed();
+        var found = new List<(string, int, bool, int, int)>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hmon, _, _, _) =>
+        {
+            var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+            GetMonitorInfo(hmon, ref info);
+            var (key, display) = Identify(hmon);
+            found.Add((key, display, (info.dwFlags & 1) != 0, info.l1, info.t1));
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>Brightness in percent of every monitor that tells it.</summary>
+    public static Dictionary<string, int> ReadBrightness() => WithMonitors(list =>
+    {
+        var found = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        Parallel.ForEach(list, m =>
+        {
+            if (Fake.On) { if (Fake.Light(m.Key) is { } light) found[m.Key] = light; return; }
+            // Some monitors (Alienware AW2521HFA) can answer with the reply to the question before this one, so the second answer counts.
+            int good = 0;
+            for (int attempt = 0; attempt < 4 && good < 2; attempt++)
+            {
+                if (GetVCPFeatureAndVCPFeatureReply(m.Handle, Luminance, IntPtr.Zero, out uint now, out uint max) && max > 0 && now <= max)
+                {
+                    good++;
+                    found[m.Key] = (int)Math.Round(100.0 * now / max);
+                    Max[m.Key] = max;
+                }
+                else Thread.Sleep(60);
+            }
+        });
+        return new Dictionary<string, int>(found);
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, uint> Max = new();
+
+    /// <summary>Sets brightness in percent; returns the monitors that did not take it.</summary>
+    public static List<string> SetBrightness(IReadOnlyDictionary<string, int> levels) => WithMonitors(list =>
+    {
+        var done = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(list.Where(m => levels.ContainsKey(m.Key)), m =>
+        {
+            if (Fake.On) { if (Fake.SetLight(m.Key, levels[m.Key])) done.Add(m.Key); return; }
+            uint value = (uint)Math.Round(levels[m.Key] * Max.GetValueOrDefault(m.Key, 100u) / 100.0);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (SetVCPFeature(m.Handle, Luminance, value)) { done.Add(m.Key); return; }
+                Thread.Sleep(60);
+            }
+        });
+        return levels.Keys.Except(done).ToList();
+    });
 
     // The device interface path stays the same across reboots and tells two identical models apart.
     internal static (string Key, int Display) Identify(IntPtr hmon)
@@ -141,6 +207,7 @@ public static class Ddc
 
     private static MonitorCaps? ReadCaps(OpenMonitor m)
     {
+        if (Fake.On) return Fake.Caps(m.Key);
         for (int attempt = 0; attempt < 3; attempt++)
         {
             if (!GetCapabilitiesStringLength(m.Handle, out uint len) || len == 0) { Thread.Sleep(100); continue; }
@@ -174,6 +241,7 @@ public static class Ddc
 
     private static int ReadInput(OpenMonitor m)
     {
+        if (Fake.On) return Fake.Input(m.Key);
         // LG always reports the same input over 0x60, so trust the last input this plugin switched to.
         if (LgInput.IsLg(m.Key) && LgInput.Last.TryGetValue(m.Key, out int last)) return last;
         for (int attempt = 0; attempt < 2; attempt++)
@@ -189,6 +257,7 @@ public static class Ddc
     {
         var m = list.FirstOrDefault(x => x.Key == key);
         if (m == null) return false;
+        if (Fake.On) return Fake.SetInput(key, code);
         if (LgInput.IsLg(key) && LgInput.TrySet(m.Display, code))
         {
             LgInput.Last[key] = code;
@@ -234,7 +303,7 @@ public static class Ddc
 
 public static class Log
 {
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanMonitor");
+    public static readonly string Dir = Fake.Dir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanMonitor");
     private static readonly string FilePath = Path.Combine(Dir, "plugin.log");
     private static readonly object Lock = new();
 
