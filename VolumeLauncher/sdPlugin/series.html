@@ -92,6 +92,8 @@
   .cardBody .row { margin: 0; }
   .cardBody .say { margin: 0 0 6px; color: #d8d8d8; line-height: 1.5; }
   .cardBody .code { display: block; margin-top: 4px; font: 600 18px Consolas, monospace; letter-spacing: .12em; color: #fff; user-select: all; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
 </style>
 </head>
 <body>
@@ -104,6 +106,8 @@
   <div class="row"><span class="lbl">Shows</span><span class="fixed">Your game, playing series or AI app</span></div>
   <div class="row"><span class="lbl">Click</span><span class="fixed">To the front, or to the next one</span></div>
   </div>
+  <div class="row"><span class="lbl">Background<span class="info" tabindex="0">i<span class="tip"><div><span>Tile</span><span>With its own background and rim</span></div><div><span>None</span><span>Only the icon and text, without a background or rim</span></div><div><span>Color</span><span>A background color of your own</span></div></span></span></span><div class="seg" id="keyLook"><button value="tile">Tile</button><button value="icon">None</button></div><input type="color" id="keyColor" class="pick" title="Pick your own color"></div>
+  <div class="row" data-for="control" id="joinedRow"><span class="lbl">Neighbours<span class="info" tabindex="0">i<span class="tip">Draws Video Control keys next to each other as one block. Turn it on for each of them, with the same background.</span></span></span><label class="check"><input type="checkbox" id="joined">Join into one block</label></div>
 <script>
 const ABOUT = { play: 'With nothing open it goes on with what you watched last.', watched: 'Marks it at the trackers you connected (Continue Watching or Series Key). Again: takes that back at Trakt and Simkl.',
   back: 'Netflix and Disney+ need the Now Playing extension, version 1.13.0 or newer.' };
@@ -123,9 +127,19 @@ function render() {
   $('button').value = settings.button || 'play'; // keep the defaults in step with PluginSeries.cs
   $('seconds').value = settings.seconds || '10';
   $('seconds').classList.toggle('hide', !['back', 'forward'].includes($('button').value));
+  const look = /^(icon|#[0-9a-f]{6})$/i.test(settings.keyLook || '') ? settings.keyLook : 'tile';
+  for (const b of $('keyLook').children) b.classList.toggle('on', b.value === look);
+  $('keyColor').classList.toggle('on', look[0] === '#');
+  $('keyColor').value = look[0] === '#' ? look : '#2b4a7a';
+  $('joined').checked = !!settings.joined;
+  $('joinedRow').classList.toggle('hide', look === 'icon');
   $('about').textContent = ABOUT[$('button').value] || '';
 }
-for (const id of ['button', 'seconds']) $(id).onchange = e => { settings[id] = e.target.value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
+function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
+for (const id of ['button', 'seconds']) $(id).onchange = e => set(id, e.target.value);
+$('joined').onchange = e => set('joined', e.target.checked);
+$('keyLook').onclick = e => e.target.value && set('keyLook', e.target.value);
+$('keyColor').onchange = e => set('keyLook', e.target.value);
 </script>
 </body>
 </html>

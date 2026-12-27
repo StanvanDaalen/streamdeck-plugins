@@ -140,7 +140,7 @@
     {
       "UUID": "com.stan.gamevolume.control",
       "Name": "Video Control",
-      "Tooltip": "Control the series or video that plays in the browser: 10 seconds back or forward, play / pause, next episode, fullscreen, or mark as watched. Next to each other they look like one block.",
+      "Tooltip": "Control the series or video that plays in the browser: 10 seconds back or forward, play / pause, next episode, fullscreen, or mark as watched.",
       "Icon": "images/action-control",
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],

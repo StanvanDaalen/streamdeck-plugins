@@ -75,8 +75,6 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         if (ev == "willAppear")
         {
             var added = _all[id] = new Ctx { Id = id, Dial = action == DialAction, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
-            // A new dial opens all dials with a tap; one that was there already keeps what it did.
-            if (added.Dial && added.Settings.Count == 0) (added.Settings["tap"], added.Settings["nowTap"]) = ("spread", "spread");
             if (added.Dial && Adopt(added)) await Save(added);
             await Render(added);
             return;

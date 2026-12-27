@@ -49,7 +49,7 @@ internal sealed partial class Plugin
             var service = WatchHistory.Of(v, DateTime.UtcNow)?.Info;
             var info = BrowserVideos.Info(v) with { Service = v.Service };
             var picture = EpisodeArt.Poster(w.Series, w.Art) is { } poster ? OpenPicture("series:" + SeriesId(w), poster, true)
-                : service != null && ServiceLogos.Tile(service.Id, G.EpisodeArt) is { } logo ? OpenPicture("service:" + service.Id, logo, true, service.Color) : SeriesArt.Nothing();
+                : service != null && ServiceLogos.Tile(service.Id, G.EpisodeArt) is { } logo ? OpenPicture("service:" + service.Id, logo, true, service.Color) : SeriesArt.Nothing(SeriesArt.Look.Tile);
             list.Add(new("series", picture, () => _ = Task.Run(() =>
             {
                 if (BrowserTabs.Find(v.App, info) is { } tab) { WindowControl.Activate(tab.Window); if (!tab.Selected) tab.Select(); }
@@ -106,9 +106,9 @@ internal sealed partial class Plugin
         await RenderKeys();
     }
 
-    private string NowOpenImage()
+    private string NowOpenImage(SKey k)
     {
         var list = OpenThings();
-        return SeriesArt.NowOpen(list.Select(x => x.Picture).ToList(), FrontOf(list, _inFront));
+        return SeriesArt.NowOpen(k.Look, list.Select(x => x.Picture).ToList(), FrontOf(list, _inFront));
     }
 }

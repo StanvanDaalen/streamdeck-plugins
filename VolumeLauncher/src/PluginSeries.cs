@@ -25,6 +25,7 @@ internal sealed partial class Plugin
         public DateTime JumpUntil;
 
         public string Str(string key, string fallback) => Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
+        public SeriesArt.Look Look => SeriesArt.Look.Of(Str("keyLook", "tile"));
         public bool Flag(string key) => Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     }
 
@@ -204,10 +205,10 @@ internal sealed partial class Plugin
 
     private string SeriesImage(SKey k)
     {
-        if (SeriesOn(k) is not var (w, v)) return SeriesArt.Nothing();
+        if (SeriesOn(k) is not var (w, v)) return SeriesArt.Nothing(k.Look);
         var service = WatchKeys.ServiceOf(w);
         bool plays = v is { Playing: true };
-        return SeriesArt.Series(w.Series.Length > 0 ? w.Series : w.Title, service?.Id, SeriesArt.ColorsOf(w.Series, w.Art, service?.Color),
+        return SeriesArt.Series(k.Look, w.Series.Length > 0 ? w.Series : w.Title, service?.Id, SeriesArt.ColorsOf(w.Series, w.Art, service?.Color),
             SeriesLine(w, v), DonePart(w, v), plays, Trackers.IsNew(w), k.Flag("corner") ? plays ? "pause" : "play" : null);
     }
 
@@ -251,10 +252,11 @@ internal sealed partial class Plugin
 
     private string ControlImage(SKey k)
     {
-        bool Beside(int by) => _keys.Values.Any(x => x.Action == ControlKey && x.Device == k.Device && x.Row == k.Row && x.Column == k.Column + by);
+        // Only when both want it, else one of them would miss its edge.
+        bool Beside(int by) => k.Flag("joined") && _keys.Values.Any(x => x.Action == ControlKey && x.Flag("joined") && x.Look == k.Look && x.Device == k.Device && x.Row == k.Row && x.Column == k.Column + by);
         var what = k.Str("button", "play");
         var v = what is "play" or "watched" ? _videos.Watching() : null;
-        return SeriesArt.Control(what, JumpSeconds(k), v is { Playing: true }, what == "watched" && v != null && WatchHistory.Of(v, DateTime.UtcNow) is { } w && WatchHistory.IsMarked(w), Beside(-1), Beside(1));
+        return SeriesArt.Control(k.Look, what, JumpSeconds(k), v is { Playing: true }, what == "watched" && v != null && WatchHistory.Of(v, DateTime.UtcNow) is { } w && WatchHistory.IsMarked(w), Beside(-1), Beside(1));
     }
 
     // ---------- episodes that come out soon ----------
@@ -270,9 +272,9 @@ internal sealed partial class Plugin
 
     private string UpcomingImage(SKey k)
     {
-        if (ComingOn(k) is { } c) return SeriesArt.Upcoming(c.Series, SeriesArt.ColorsOf(c.Series, "", null), c.Airs, $"S{c.Season} E{c.Episode}", Reminders.Has(c.Key));
+        if (ComingOn(k) is { } c) return SeriesArt.Upcoming(k.Look, c.Series, SeriesArt.ColorsOf(c.Series, "", null), c.Airs, $"S{c.Season} E{c.Episode}", Reminders.Has(c.Key));
         // Once, on the first one: why there is nothing.
-        return SeriesArt.Nothing(Row(UpcomingKey).IndexOf(k) > 0 ? "" : Trackers.TraktOn ? "None soon" : "Connect Trakt");
+        return SeriesArt.Nothing(k.Look, Row(UpcomingKey).IndexOf(k) > 0 ? "" : Trackers.TraktOn ? "None soon" : "Connect Trakt");
     }
 
     // ---------- Trakt ----------
@@ -298,7 +300,7 @@ internal sealed partial class Plugin
         {
             var image = k.Action switch
             {
-                SeriesKey => SeriesImage(k), ControlKey => ControlImage(k), UpcomingKey => UpcomingImage(k), TraktKey => SeriesArt.Trakt(), _ => NowOpenImage(),
+                SeriesKey => SeriesImage(k), ControlKey => ControlImage(k), UpcomingKey => UpcomingImage(k), TraktKey => SeriesArt.Trakt(k.Look), _ => NowOpenImage(k),
             };
             if (image == k.Sent) continue;
             k.Sent = image;
