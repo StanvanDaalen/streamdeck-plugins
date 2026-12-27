@@ -75,8 +75,46 @@
 
   // Player menus and badges whose names contain "title" but name no video: the captions menu ("Subtitles CC"),
   // audio tracks, Prime Video's "Entitled" badge.
-  const NOT_A_TITLE = /^(subtitles?|captions?|cc|audio|ondertiteling|ondertitels|dovenondertiteling|geen selectie|op tv|films & series|instellingen|untertitel|sous-titres|entitled)\b/i;
-  const titleText = el => { const t = usable(el?.textContent); return t && !NOT_A_TITLE.test(t) ? t : ''; };
+  const BADGE = /^(subtitles?|ondertiteling|ondertitels|dovenondertiteling|geen selectie|op tv|films & series|instellingen|untertitel|sous-titres|entitled)\b/i;
+  // A menu's text is often its name and its choice in one: "OndertitelingUit", "Audio Nederlands", "CC: Off". It is
+  // one when every word in it belongs to such a menu; "Audio Nightmares" is a title. In step with MenuText in StreamingServices.cs.
+  const MENU = new Set('audio audiospoor audiosporen audiotrack audiotracks audiodescription audiodescriptie audiodeskription tonspur tonspuren subtitle subtitles subtitling caption captions cc ondertitel ondertitels ondertiteling dovenondertiteling untertitel untertitelung sous titres subtitulos legendas legenda sottotitoli undertexter undertekster undertekst tekstitys tekstitykset titulky napisy feliratok felirat subtitrare subtitrari titlovi podnapisi altyazi altyazilar субтитри субтитры υποτιτλοι'.split(' '));
+  const MENU_TOO = new Set('taal talen language languages sprache sprachen langue langues idioma idiomas lingua lingue sprak sprog instellingen instelling settings setting einstellungen parametres ajustes impostazioni opties options'.split(' ')); // only a menu with a choice behind it
+  const CHOICE = new Set('uit aan off on aus an ein desactive desactives active actives desactivado desactivados activado activados desativado desativadas no non si geen none aucun aucune keine kein ninguno nessuno brak zadne av pa til fra pois wylaczone vypnuto ki be auto automatisch automatic default standaard standard selecteren selectie kies select choose and en und et y e i og och ja a de la for voor original origineel originele originalversion vo vf vost sdh ad hi stereo surround dolby digital atmos forced full tekst text track tracks spoor sporen spur beschrijving description descriptie gesproken spoken hearing impaired slechthorenden doven slechtzienden'.split(' '));
+  const plainWords = s => s.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ł/g, 'l').split(/[^\p{L}]+/u).filter(Boolean);
+  let languages = null; // the names of languages, in the languages of the services
+  function language(word) {
+    if (!languages) {
+      languages = new Set();
+      const codes = 'nl en de fr es it pt sv da nb no fi pl cs sk hu ro bg hr sr sl bs sq mk el tr uk ru ar he hi ja ko zh ca eu gl et lv lt is id th vi'.split(' ');
+      for (const said of new Set([...codes, document.documentElement.lang || 'en'])) {
+        try {
+          const names = new Intl.DisplayNames([said], { type: 'language' });
+          for (const code of codes) plainWords(names.of(code)).forEach(w => languages.add(w));
+        } catch {}
+      }
+    }
+    return languages.has(word);
+  }
+  function menuText(text) {
+    if (BADGE.test(text)) return true;
+    const words = plainWords(text);
+    if (!words.some(w => MENU.has(w)) && !(words.length > 1 && MENU_TOO.has(words[0]))) return false;
+    return words.length <= 12 && words.every(w => MENU.has(w) || MENU_TOO.has(w) || CHOICE.has(w) || language(w));
+  }
+
+  // The element itself: something to press or choose from, or inside a box for captions, audio or settings.
+  const PRESSED = 'button, select, option, [role^="menu"], [role="listbox"], [role="option"], [role^="radio"], [role="switch"], [role="tab"], [role="tablist"], [aria-haspopup]';
+  const MENU_BOX = /subtitles|captions?|timed-?text|(audio|language|sub-?title)s?[\s_-]*(and|menu|settings?|tracks?|options?|list|picker|selector|select|button|toggle|panel)|settings?[\s_-]*(menu|panel|list|item)/i;
+  const names = el => `${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('data-testid') || ''} ${el.getAttribute('data-uia') || ''}`;
+  function inMenu(el) {
+    if (el.closest(PRESSED)) return true;
+    // Up to the box that also holds the video: that one is the player.
+    for (let e = el; e && e !== document.body && !e.querySelector('video'); e = e.parentElement) if (MENU_BOX.test(names(e))) return true;
+    // A name with its choice below or beside it, whatever the language: "Ondertiteling" + "Uit".
+    return el.children.length > 0 && menuText(clean(el.firstElementChild.textContent));
+  }
+  const titleText = el => { const t = usable(el?.textContent); return t && !menuText(t) ? t : ''; };
 
   // Prime Video empties or removes its overlay while the controls are hidden, which happens when the window loses
   // focus (clicking on another monitor). The title read from it stays right for the rest of this page.
@@ -84,9 +122,21 @@
 
   function fromOverlay() {
     for (const [t, s] of OVERLAYS) {
-      const title = titleText(document.querySelector(t));
+      // The last pair goes by a word in the name, which menus have too: past those to the first other one, which has to
+      // stand near the title when there was a menu before it.
+      const byWord = t.includes('*');
+      const first = (selector, near) => {
+        const all = [...document.querySelectorAll(selector)];
+        const el = byWord ? all.find(e => !inMenu(e) && !menuText(clean(e.textContent))) : all[0];
+        if (!near || !el || el === all[0]) return el;
+        let box = near;
+        for (let i = 0; i < 3 && box.parentElement && !box.parentElement.querySelector('video'); i++) box = box.parentElement;
+        return box.contains(el) ? el : null;
+      };
+      const titleEl = first(t);
+      const title = titleText(titleEl);
       if (!title) continue;
-      const sub = titleText(document.querySelector(s));
+      const sub = titleText(first(s, titleEl));
       const info = sub && sub !== title ? { title: sub, artist: title } : { title, artist: '' };
       overlaySeen = { page: location.href, info };
       return info;
@@ -98,11 +148,10 @@
   function nearVideo(video) {
     let root = video;
     for (let i = 0; i < 8 && root.parentElement && root.parentElement !== document.body; i++) root = root.parentElement;
-    const names = el => `${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('data-testid') || ''} ${el.getAttribute('data-uia') || ''}`;
     // "title" as a word in the name ("player-title", not "entitled"); menus for captions and audio do not count.
     const menu = /subtitles|captions?|timedtext|(^|[^a-z])(cc|menu|audio)([^a-z]|$)/i;
     const all = [...root.querySelectorAll('*')].filter(el => el.children.length <= 3 && !el.closest('button, nav, header, [role="menu"], [role="dialog"], [role="navigation"]')
-      && titleText(el) && !menu.test(names(el)));
+      && titleText(el) && !menu.test(names(el)) && !inMenu(el));
     const sub = all.find(el => /(^|[^a-z])(sub-?title|episode|secondary)/i.test(names(el)));
     const title = all.find(el => /(^|[^a-z])title/i.test(names(el)) && !/sub-?title/i.test(names(el)));
     if (!title) return null;
@@ -265,6 +314,49 @@
     return null;
   }
 
+  // ---------- SkyShowtime (and Peacock and NOW, which have the same player): the title over the picture comes and goes
+  // with the controls. The player keeps all about the video in the address beside it: series, season, episode and name.
+  const SKY = /(^|\.)(skyshowtime|peacocktv|nowtv)\.com$/.test(host);
+  let skySeen = null; // { id, info }
+
+  function sky() {
+    const id = (location.pathname.match(/\/playback\/vod\/[^/]+\/([\w-]+)/) || [])[1];
+    if (!id) return null;
+    if (skySeen?.id === id && skySeen.info.title) return skySeen.info;
+    const box = document.querySelector('[data-testid="pff-metadata"], .playback-metadata__container');
+    if (!box) return null;
+    const info = skyAsset(box, id.toLowerCase()) || skyShown(box);
+    if (info) skySeen = { id, info };
+    return info;
+  }
+
+  const skyInfo = (series, season, episode, name) => {
+    const code = season > 0 && episode > 0 ? `S${season}:E${episode}` : '';
+    return series && (code || name) ? { title: clean(`${code} ${name === series ? '' : name}`), artist: series, picture: null } : name || series ? { title: name || series, artist: '', picture: null } : null;
+  };
+
+  // From what React keeps for the player.
+  function skyAsset(box, id) {
+    const key = Object.keys(box).find(k => k.startsWith('__reactFiber'));
+    for (let fiber = key && box[key], i = 0; fiber && i < 60; fiber = fiber.return, i++) {
+      const props = fiber.memoizedProps;
+      const a = (props?.value?.assetData || props?.assetData)?.attributes;
+      if (!a || String(a.programmeUuid || '').toLowerCase() !== id) continue; // not the video before this one
+      const series = usable(a.seriesName);
+      return skyInfo(series, Number(a.seasonNumber), Number(a.episodeNumber), usable(a.episodeName) || usable(a.title) || (series ? '' : usable(a.titleLong)));
+    }
+    return null;
+  }
+
+  // From the text over the picture: the series, and "S1 E3: Name" or "S1 E3" with the name after it.
+  function skyShown(box) {
+    const lines = [...box.querySelectorAll('*')].filter(el => !el.childElementCount && !inMenu(el)).map(titleText).filter(Boolean);
+    const at = lines.findIndex(t => /^[ST]\s*\d{1,3}\s*[:.,]?\s*E\s*\d{1,4}\b/i.test(t));
+    if (at < 1) return null; // a film, or no episode: the page's title will do
+    const [, season, episode, name] = lines[at].match(/^[ST]\s*(\d{1,3})\s*[:.,]?\s*E\s*(\d{1,4})\s*[:.\-–]?\s*(.*)$/i);
+    return skyInfo(lines[0], Number(season), Number(episode), name);
+  }
+
   // ---------- MotoGP: its video player names the feed, e.g. "MOTUL GRAND PRIX OF VALENCIA_MotoGP_SPR" ----------
   const MOTOGP_SESSIONS = {
     SPR: 'Sprint', RAC: 'Race', Q1: 'Qualifying 1', Q2: 'Qualifying 2', Q: 'Qualifying', WUP: 'Warm Up',
@@ -356,7 +448,7 @@
     if (!m || m === ours) return false;
     const title = clean(m.title);
     // Not a title at all (left behind by an older version of this script: "Subtitles Cc" / "Entitled").
-    if (NOT_A_TITLE.test(title) || NOT_A_TITLE.test(clean(m.artist))) return false;
+    if (menuText(title) || menuText(clean(m.artist))) return false;
     const siteName = clean(meta('og:site_name')) || host.replace(/^www\./, '').split('.')[0];
     return title.length > 1 && !new RegExp(`^${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(title)
       && title.toLowerCase() !== host && (clean(m.artist).length > 0 || m.artwork.length > 0);
@@ -370,6 +462,7 @@
     if (host.endsWith('odido.nl')) { const live = odido(); if (live) return { ...live, picture: null }; }
     if (host.endsWith('disneyplus.com')) { const seen = disney(video); if (seen) return seen; }
     if (HBO) { const seen = hbo(); if (seen) return seen; }
+    if (SKY) { const seen = sky(); if (seen) return seen; }
     if (TIKTOK) return tiktok(video); // never the page's title: that names the collection or feed, not the video
     // F1 TV: the page title names race and session ("F1 TV | GP Qatar 2026 - Vrije training 3"); the player's
     // overlay holds menus ("Instellingen", audio languages) that are no title at all.
@@ -396,7 +489,7 @@
     // Ziggo GO reports only its own name ("Ziggo GO"), with its logo: never enough.
     // Disney+ reports "Bones | Disney+" with a video of endless length: never enough either.
     // HBO Max reports translated names without the episode's number: only enough when its page tells no more.
-    if (!MOTORSPORT && !(HBO && hbo()) && !host.endsWith('ziggogo.tv') && !host.endsWith('disneyplus.com') && siteReportsEnough()) return;
+    if (!MOTORSPORT && !(HBO && hbo()) && !(SKY && sky()) && !host.endsWith('ziggogo.tv') && !host.endsWith('disneyplus.com') && siteReportsEnough()) return;
     const info = await describe(video);
     if (!info) return;
     if (MOTORSPORT && !info.exact) {
@@ -724,5 +817,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.13.0'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.13.1'; // to check which version runs in a tab
 })();

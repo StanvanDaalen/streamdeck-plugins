@@ -25,6 +25,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
 
 ### Fixed
+- **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).
 - **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
 - **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
 - **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.

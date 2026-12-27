@@ -65,7 +65,7 @@ internal static class WatchHistory
                 {
                     _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new();
                     // A trailer on a home page that an older version took for something you watched.
-                    if (_all.RemoveAll(w => w.Info is { } s && PlayPage(s, w.Url) == null) > 0) Save();
+                    if (_all.RemoveAll(w => w.Info is { } s && PlayPage(s, w.Url) == null) > 0 | Repair()) Save();
                 }
         }
         catch (Exception e)
@@ -73,6 +73,18 @@ internal static class WatchHistory
             SettingsStore.Log("watched load: " + e.Message);
             try { File.Copy(FilePath, FilePath + ".unreadable", true); } catch { } // never lost under a new, empty list
         }
+    }
+
+    /// <summary>A menu for subtitles that an older version took for the episode: the series stays, its episode is not known.</summary>
+    private static bool Repair()
+    {
+        var wrong = _all.Where(w => w.Info is { VideoSite: false } && StreamingServices.MenuText(w.Title)).ToList();
+        foreach (var w in wrong)
+        {
+            if (w.Series.Length == 0 || StreamingServices.MenuText(w.Series)) { _all.Remove(w); continue; } // names nothing at all
+            (w.Title, w.Series, w.Season, w.Episode) = (w.Series, "", null, null);
+        }
+        return wrong.Count > 0;
     }
 
     /// <summary>Newest first. <paramref name="service"/>: one service, or empty for all (YouTube only when asked for).</summary>
@@ -178,7 +190,7 @@ internal static class WatchHistory
             if (old != null) _all.Remove(old);
             _all.Add(w);
             bool marked = w.Marked;
-            Trackers.Progress(w, seen.Played);
+            if (!StreamingServices.MenuText(v.Title)) Trackers.Progress(w, seen.Played); // else the episode is not known
             if (_all.Count > Most) _all = _all.OrderByDescending(x => x.At).Take(Most).ToList();
             if (news || w.Marked != marked || !v.Playing || now - _saved > TimeSpan.FromMinutes(1)) Save();
         }

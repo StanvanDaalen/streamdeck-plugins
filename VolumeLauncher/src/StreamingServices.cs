@@ -184,6 +184,22 @@ public static class StreamingServices
     // Only a code in front of the episode's name, when the series comes separately.
     private static readonly Regex Leading = new($@"^{Code}\s*(?:[:\-–|.]\s*)?(?<episode>.*)$", RegexOptions.IgnoreCase);
 
+    private static readonly HashSet<string> Menu = [.. "audio audiospoor audiosporen audiotrack audiotracks audiodescription audiodescriptie audiodeskription tonspur tonspuren subtitle subtitles subtitling caption captions cc ondertitel ondertitels ondertiteling dovenondertiteling untertitel untertitelung sous titres subtitulos legendas legenda sottotitoli undertexter undertekster undertekst tekstitys tekstitykset titulky napisy feliratok felirat subtitrare subtitrari titlovi podnapisi altyazi altyazilar субтитри субтитры υποτιτλοι".Split(' ')];
+    private static readonly HashSet<string> MenuChoice = [.. "taal talen language languages sprache sprachen langue langues idioma idiomas lingua lingue sprak sprog instellingen instelling settings setting einstellungen parametres ajustes impostazioni opties options uit aan off on aus an ein desactive desactives active actives desactivado desactivados activado activados desativado desativadas no non si geen none aucun aucune keine kein ninguno nessuno brak zadne av pa til fra pois wylaczone vypnuto ki be auto automatisch automatic default standaard standard selecteren selectie kies select choose and en und et y e i og och ja a de la for voor original origineel originele originalversion vo vf vost sdh ad hi stereo surround dolby digital atmos forced full tekst text track tracks spoor sporen spur beschrijving description descriptie gesproken spoken hearing impaired slechthorenden doven slechtzienden".Split(' ')];
+    private static readonly Lazy<HashSet<string>> LanguageNames = new(() => System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.NeutralCultures)
+        .SelectMany(c => PlainWords(c.EnglishName).Concat(PlainWords(c.NativeName))).Concat(PlainWords("Nederlands Engels Duits Frans Spaans Italiaans Portugees Zweeds Deens Noors Fins Pools Turks Oekraïens")).ToHashSet());
+
+    private static string[] PlainWords(string text) =>
+        Regex.Split(Regex.Replace(Regex.Replace(text, @"(\p{Ll})(?=\p{Lu})", "$1 ").Normalize(System.Text.NormalizationForm.FormD), @"\p{M}", "").ToLowerInvariant().Replace('ł', 'l'), @"[^\p{L}]+").Where(w => w.Length > 0).ToArray();
+
+    /// <summary>The text of a player's menu ("OndertitelingUit", "Audio Nederlands"), not of a video: every word in it belongs to such a menu. In step with menuText in nowplaying.js.</summary>
+    internal static bool MenuText(string text)
+    {
+        if (text.Length is 0 or > 140) return false;
+        var words = PlainWords(text);
+        return words.Any(Menu.Contains) && words.Length <= 12 && words.All(w => Menu.Contains(w) || MenuChoice.Contains(w) || LanguageNames.Value.Contains(w));
+    }
+
     /// <summary>
     /// The episode on top and the series below. The service's own name and "Watch" are removed from both, and a title
     /// like "Series Season 1 Episode 8: Episode" is split in two; the season and episode numbers are kept for the
@@ -194,6 +210,8 @@ public static class StreamingServices
         if (s.VideoSite) return m;
         if (s.Motorsport) return Race(m, s);
         string title = Strip(m.Title, s), artist = Strip(m.Artist, s);
+        // The menu for subtitles or audio, which an older extension took for the episode: then only the series.
+        if (MenuText(title)) (title, artist) = (MenuText(artist) ? "" : artist, "");
         if (artist.Equals(title, StringComparison.OrdinalIgnoreCase)) artist = "";
         int? season = null, number = null;
         var e = artist.Length == 0 ? Episode.Match(title) : Leading.Match(title);
