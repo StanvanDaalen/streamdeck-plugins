@@ -458,13 +458,15 @@ It is not in the releases; install it from the [VideoSnap](VideoSnap) folder (ne
 
 ## Video Snap keys
 
-Three keys for the video you watch in Chrome. Place them beside each other and they look like one block; a key is filled while it is on. Press again to go back.
+Three keys for the video you watch in Chrome. A key shows whether it is on, and is dimmed without a video. Press again to go back.
 
 - **Video Snap**: the video to one side of the screen, the rest free.
 - **Zoom to Fill**: fills a wide screen with the video. Presses the button of the separate Chrome extension **Zoom to Fill - Ultrawide Video** where that has one; on other services, such as SkyShowtime, or without that extension, Video Snap fills the screen itself.
 - **Picture-in-Picture**: the video in Chrome's own small window, which stays on top.
 
 The keys need version 1.14 or newer of the [Video Snap extension](#video-snap-chrome-extension) and go to the video that plays; when none plays, to the one you used last. Chrome only allows Video Snap and Picture-in-Picture after a key press in the page, so the window with the video comes to the front for a moment; after Picture-in-Picture you are back where you were. A warning sign means it did not work, for example because no video is open.
+
+**Look**, for each key: **Border** (dark with a blue border, filled while it is on), **Icon** (only the icon, blue while it is on) or **Color** (your own background, with a ring while it is on). With **One block** on, keys with a border that are beside each other share one border.
 
 ## Building
 

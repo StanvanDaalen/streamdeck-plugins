@@ -24,7 +24,10 @@ internal sealed class Key
 {
     public required string Id, Kind, Device;
     public int Column = -9, Row; // off the grid: in a multi action
+    public Look Look = Look.Of(null);
     public string Shown = "";
+    /// <summary>Wants to be one block with the keys beside it; only a border can go on over two keys.</summary>
+    public bool Joins => Look is { Style: "border", Block: true } && Column >= 0;
 }
 
 internal sealed class Plugin(int port, string uuid, string register)
@@ -78,9 +81,10 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             case "willAppear":
                 var at = m["payload"]?["coordinates"];
-                _keys[id] = new Key { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Device = (string?)m["device"] ?? "", Column = (int?)at?["column"] ?? -9, Row = (int?)at?["row"] ?? 0 };
+                _keys[id] = new Key { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Device = (string?)m["device"] ?? "", Column = (int?)at?["column"] ?? -9, Row = (int?)at?["row"] ?? 0, Look = Look.Of(m["payload"]?["settings"]) };
                 await Render();
                 break;
+            case "didReceiveSettings" when _keys.TryGetValue(id, out var changed): changed.Look = Look.Of(m["payload"]?["settings"]); await Render(); break;
             case "willDisappear": _keys.Remove(id); await Render(); break;
             case "keyDown" when _keys.TryGetValue(id, out var key): _ = Press(key); break;
             case "propertyInspectorDidAppear" or "sendToPlugin": _panel = id; await TellPanel(); break;
@@ -104,8 +108,8 @@ internal sealed class Plugin(int port, string uuid, string register)
         var s = _chrome.State;
         foreach (var k in _keys.Values)
         {
-            bool Beside(int step) => _keys.Values.Any(o => o.Device == k.Device && o.Row == k.Row && k.Column >= 0 && o.Column == k.Column + step);
-            var art = Art.Key(k.Kind, s.On(k.Kind), s.Video, Beside(-1), Beside(1));
+            bool Beside(int step) => k.Joins && _keys.Values.Any(o => o.Joins && o.Device == k.Device && o.Row == k.Row && o.Column == k.Column + step);
+            var art = Art.Key(k.Kind, k.Look, s.On(k.Kind), s.Video, Beside(-1), Beside(1));
             if (art == k.Shown) continue;
             k.Shown = art;
             await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Url(art), ["target"] = 0 } });
