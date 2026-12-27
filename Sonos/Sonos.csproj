@@ -9,9 +9,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <!-- Lending the dial to other plugins: this file comes with VPN Control 1.7. Without it the dial is just not lent. -->
-    <DialCover Condition="'$(DialCover)' == ''">..\VPN\shared\DialCover.cs</DialCover>
-    <DefineConstants Condition="Exists('$(DialCover)')">$(DefineConstants);DIALCOVER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
@@ -20,7 +17,8 @@
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
-    <Compile Include="$(DialCover)" Link="Shared\DialCover.cs" Condition="Exists('$(DialCover)')" />
+    <!-- Lends the dial to other plugins, and borrows theirs for the speakers. -->
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>

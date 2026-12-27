@@ -182,6 +182,7 @@ internal static class Art
         }
         Save("action-setup", 20, (g, s) => White(g, s, 3));
         Save("action-dial", 20, (g, s) => White(g, s, 1));
+        Save("action-open", 20, (g, s) => White(g, s, 2));
         Save("category", 28, (g, s) => White(g, s, 3));
         void Full(Graphics g, int s, Look look)
         {
@@ -190,6 +191,7 @@ internal static class Art
             using var b = new Bitmap(ms);
             g.DrawImage(b, 0, 0, s, s);
         }
+        Save("key-open", 72, (g, s) => { var url = PanelTiles.Key("border", Color.Black, "", false, false); using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); using var b = new Bitmap(ms); g.DrawImage(b, 0, 0, s, s); });
         Save("key", 72, (g, s) => Full(g, s, Look.Off));
         Save("plugin", 256, (g, s) => { using var p = PanelArt.Rounded(new RectangleF(0, 0, s, s), s * .18f); using var f = new SolidBrush(Accent); g.FillPath(f, p); Speakers(g, new RectangleF(s * .14f, s * .24f, s * .72f, s * .52f), 3, Ink(Accent), Accent); });
     }

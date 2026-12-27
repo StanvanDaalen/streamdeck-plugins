@@ -45,6 +45,7 @@ internal sealed class Ctx
 {
     public required string Id { get; init; }
     public required string Action { get; init; }
+    public string Device = "";
     public bool Key => !Action.EndsWith(".dial");
     public JsonObject Settings { get; set; } = new();
     public readonly Dictionary<string, string> Sent = new();
@@ -77,7 +78,7 @@ internal sealed class Turning
 /// Sonos Control. The setup key puts the rooms you choose together, each at its own volume, and starts something if you want.
 /// The dial has the volume of a room or of its whole group. Everything goes straight to the speakers on the home network.
 /// </summary>
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private readonly int _port;
     private readonly string _uuid, _register;
@@ -94,17 +95,13 @@ internal sealed class Plugin
     private string _message = "";
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly DialStack.StackLink _stack;
-#if DIALCOVER
     private readonly StanDialCover.CoverHost _cover;
-#endif
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.sonos", m => WithGate(() => HandleAsync(m)), Log.Write);
-#if DIALCOVER
         _cover = new("com.stan.sonos", SendAsync, Log.Write);
-#endif
     }
 
     public async Task RunAsync()
@@ -113,9 +110,7 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = PollLoop();
         _ = _stack.RunAsync();
-#if DIALCOVER
         _ = _cover.RunAsync();
-#endif
         _ = WatchDialSize();
 
         var buffer = new byte[1 << 16];
@@ -134,9 +129,7 @@ internal sealed class Plugin
             await WithGate(async () =>
             {
                 var m = JsonNode.Parse(text)!.AsObject();
-#if DIALCOVER
                 if (_cover.Take(m)) return;
-#endif
                 await HandleAsync(m);
             });
         }
@@ -153,9 +146,7 @@ internal sealed class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
-#if DIALCOVER
         if (_cover.Holds(msg)) return;
-#endif
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -222,7 +213,7 @@ internal sealed class Plugin
 
         if (ev == "willAppear" && id != null && action != null)
         {
-            var c = new Ctx { Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = new Ctx { Id = id, Action = action, Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             _contexts[id] = c;
             if (Upgrade(c) | (!c.Key && DialSize.EnsureId(c.Settings))) await SaveSettings(c);
             await RenderAsync(c);
@@ -246,7 +237,7 @@ internal sealed class Plugin
                 await OnRotate(ctx, Number(payload?["ticks"]) ?? 0, payload?["pressed"] is JsonValue p && p.TryGetValue<bool>(out var held) && held);
                 break;
             case "keyDown":
-                OnKey(ctx);
+                if (ctx.Action == OpenAction) await TogglePanel(ctx); else OnKey(ctx);
                 break;
             case "dialDown":
                 OnDown(ctx);
@@ -271,6 +262,12 @@ internal sealed class Plugin
                 break;
             case "sendToPlugin":
                 if ((string?)payload?["cmd"] is "search" or "address") _ = Search(ctx, (string?)payload?["address"]);
+                else if ((string?)payload?["cmd"] == "name" && (string?)payload["room"] is { Length: > 0 } named)
+                {
+                    Names.Set(named, (string?)payload["name"] ?? "");
+                    await RenderAll();
+                    await SendPi(ctx);
+                }
                 else if ((string?)payload?["cmd"] == "status") { await SendPi(ctx); _ = LoadForPi(ctx); }
                 break;
         }
@@ -286,9 +283,9 @@ internal sealed class Plugin
         {
             try
             {
-                if (_contexts.Count > 0) await Update();
+                if (_contexts.Count > 0 || _panel != null) await Update();
                 // Reading takes a few small questions on the home network; without a dial in view it can be slower.
-                await _wake.WaitAsync(TimeSpan.FromSeconds(!_home.Online ? 5 : _contexts.Values.Any(c => !c.Key) ? 1.5 : 3));
+                await _wake.WaitAsync(TimeSpan.FromSeconds(!_home.Online ? 5 : _panel != null || _contexts.Values.Any(c => !c.Key) ? 1.5 : 3));
             }
             catch (InvalidOperationException) { } // the list of keys changed while looking at it
             catch (Exception e) { Log.Write("poll: " + e); await Task.Delay(3000); }
@@ -301,8 +298,14 @@ internal sealed class Plugin
         await WithGate(async () =>
         {
             foreach (var (id, t) in _turning.ToList()) if (!t.Sending && DateTime.UtcNow > t.Until) _turning.Remove(id);
-            foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+            await RenderAll();
         });
+    }
+
+    private async Task RenderAll()
+    {
+        foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
+        RenderPanel();
     }
 
     private int _dialSizeSeen;
@@ -412,10 +415,17 @@ internal sealed class Plugin
     {
         var now = _home.Now;
         if (Str(c, "room", "auto") is var room && room != "auto") return now.GroupOf(room);
-        var g = now.Groups.Where(g => now.PlayOf(g).Now).OrderByDescending(g => g.Rooms.Any(r => r.Id == c.Shown)).ThenByDescending(g => g.Rooms.Count).FirstOrDefault()
-            ?? now.GroupOf(c.Shown) ?? now.Groups.OrderByDescending(g => g.Rooms.Count).FirstOrDefault();
+        var g = Automatic(c.Shown);
         if (g != null && !g.Rooms.Any(r => r.Id == c.Shown)) c.Shown = g.Lead.Id;
         return g;
+    }
+
+    /// <summary>The group that plays music, then one with the TV on (a soundbar says it plays as long as the TV is its source), then the last one shown.</summary>
+    private Group? Automatic(string? shown)
+    {
+        var now = _home.Now;
+        return now.Groups.Where(g => now.PlayOf(g).Now).OrderBy(g => now.PlayOf(g).OnTv).ThenByDescending(g => g.Rooms.Any(r => r.Id == shown)).ThenByDescending(g => g.Rooms.Count).FirstOrDefault()
+            ?? now.GroupOf(shown) ?? now.Groups.OrderByDescending(g => g.Rooms.Count).FirstOrDefault();
     }
 
     /// <summary>The one room whose volume the dial has; null: the whole group.</summary>
@@ -439,22 +449,32 @@ internal sealed class Plugin
             return;
         }
         var only = OnlyRoom(c, g);
-        var key = LevelKey(g, only);
-        if (LevelOf(g, only) is not { } level) { await Alert(c); return; }
-        if (!_turning.TryGetValue(key, out var t)) _turning[key] = t = new Turning { Volume = level.Volume };
-        t.Volume = Math.Clamp(t.Volume + ticks * Step(c), 0, 100);
-        t.Until = DateTime.UtcNow + TimeSpan.FromSeconds(2);
-        t.Changed = true;
+        if (!TurnVolume(g, only, ticks * Step(c), c)) { await Alert(c); return; }
         c.TurningUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.2);
-        if (!t.Sending) { t.Sending = true; _ = SendVolume(c, g, only, t, level.Muted && ticks > 0); }
         foreach (var x in _contexts.Values.Where(x => !x.Key).ToList()) await RenderAsync(x);
+        RenderPanel();
         // Back to the color on the bar a moment after the last turn.
         var until = c.TurningUntil;
         _ = Task.Delay(1300).ContinueWith(_ => WithGate(async () => { if (c.TurningUntil == until && _contexts.ContainsKey(c.Id)) await RenderAsync(c); }));
     }
 
+    private int? VolumeOf(Group g, Room? only) => _turning.TryGetValue(LevelKey(g, only), out var t) ? t.Volume : LevelOf(g, only)?.Volume;
+
+    /// <summary>False when the volume is not known yet: then there is nothing to count from.</summary>
+    private bool TurnVolume(Group g, Room? only, int by, Ctx? c)
+    {
+        if (LevelOf(g, only) is not { } level) return false;
+        var key = LevelKey(g, only);
+        if (!_turning.TryGetValue(key, out var t)) _turning[key] = t = new Turning { Volume = level.Volume };
+        t.Volume = Math.Clamp(t.Volume + by, 0, 100);
+        t.Until = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        t.Changed = true;
+        if (!t.Sending) { t.Sending = true; _ = SendVolume(c, g, only, t, level.Muted && by > 0); }
+        return true;
+    }
+
     /// <summary>Sends the newest volume, not every step: at most about seven times a second.</summary>
-    private async Task SendVolume(Ctx c, Group g, Room? only, Turning t, bool unmute)
+    private async Task SendVolume(Ctx? c, Group g, Room? only, Turning t, bool unmute)
     {
         try
         {
@@ -474,7 +494,7 @@ internal sealed class Plugin
         catch (Exception e)
         {
             Log.Write("volume: " + e.Message);
-            await WithGate(async () => { t.Sending = false; t.Until = DateTime.MinValue; await Alert(c); });
+            await WithGate(async () => { t.Sending = false; t.Until = DateTime.MinValue; if (c != null) await Alert(c); });
         }
     }
 
@@ -575,19 +595,32 @@ internal sealed class Plugin
     {
         if (Str(c, "name", "").Trim() is { Length: > 0 } own) return own;
         if (Str(c, "rooms", "all") == "all") return "All rooms";
-        return wanted.Count == 0 ? "Choose rooms" : wanted.Count == 1 ? now.Rooms.FirstOrDefault(r => wanted.Contains(r.Id))?.Name ?? "1 room" : $"{wanted.Count} rooms";
+        return wanted.Count == 0 ? "Choose rooms" : wanted.Count == 1 ? (now.Rooms.FirstOrDefault(r => wanted.Contains(r.Id)) is { } r ? Names.Of(r, now) : "1 room") : $"{wanted.Count} rooms";
     }
 
     private async Task RenderKey(Ctx c)
     {
+        if (c.Action == OpenAction)
+        {
+            await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, "#22252C"), Str(c, "logo", ""), _panel?.Device == c.Device, !_home.Online));
+            return;
+        }
         var now = _home.Now;
         var wanted = Wanted(c, now);
         var look = c.Busy ? Look.Busy : c.Failed != null ? Look.Failed : !_home.Online ? Look.Offline : Active(c) != null ? Look.On : Look.Off;
         var text = c.Failed ?? (Str(c, "showName", "on") == "off" ? "" : NameOf(c, now, wanted));
-        Color own;
-        try { own = ColorTranslator.FromHtml(Str(c, "color", Art.Teal)); } catch (Exception e) when (e is ArgumentException or FormatException) { own = ColorTranslator.FromHtml(Art.Teal); }
         int rooms = Str(c, "rooms", "all") == "all" && now.Groups.Count == 0 ? 3 : wanted.Count;
-        var image = Art.Key(Str(c, "style", "border"), own, look, rooms, text);
+        await SendKey(c, Art.Key(Str(c, "style", "border"), OwnColor(c, Art.Teal), look, rooms, text));
+    }
+
+    private static Color OwnColor(Ctx c, string fallback)
+    {
+        try { return ColorTranslator.FromHtml(Str(c, "color", fallback)); }
+        catch (Exception e) when (e is ArgumentException or FormatException) { return ColorTranslator.FromHtml(fallback); }
+    }
+
+    private async Task SendKey(Ctx c, string image)
+    {
         if (c.Sent.GetValueOrDefault("key") == image) return;
         c.Sent["key"] = image;
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -608,19 +641,18 @@ internal sealed class Plugin
         var only = g != null ? OnlyRoom(c, g) : null;
         var known = g != null ? LevelOf(g, only) : null;
         var level = known ?? new Level(0, false);
-        int volume = g != null && _turning.TryGetValue(LevelKey(g, only), out var t) ? t.Volume : level.Volume;
+        int volume = g != null ? VolumeOf(g, only) ?? 0 : 0;
         bool turning = DateTime.UtcNow < c.TurningUntil, panel = DialSize.IsPanel(c.Settings);
 
-        string title = g == null ? "Sonos" : only != null ? only.Name : g.Rooms.Count > 1 && g.Rooms.Count == now.Rooms.Count() ? "All rooms"
-            : (Str(c, "room", "auto") is var own && g.Rooms.FirstOrDefault(r => r.Id == own) is { } mine ? mine.Name : g.Lead.Name) + (g.Rooms.Count > 1 ? $" + {g.Rooms.Count - 1}" : "");
+        string title = g == null ? "Sonos" : only != null ? Names.Of(only, now) : g.Rooms.Count > 1 && g.Rooms.Count == now.Rooms.Count() ? "All rooms"
+            : (Str(c, "room", "auto") is var own && g.Rooms.FirstOrDefault(r => r.Id == own) is { } mine ? Names.Of(mine, now) : Names.Of(g.Lead, now)) + (g.Rooms.Count > 1 ? $" + {g.Rooms.Count - 1}" : "");
         string song = play.OnTv ? "TV" : play.Artist.Length > 0 && play.Title.Length > 0 ? $"{play.Title} · {play.Artist}" : play.Title;
         string second = !_home.Online ? "No speakers found" : g == null ? "Room not found" : play.Now ? (song.Length > 0 ? song : "Playing") : play.State == "PAUSED_PLAYBACK" && song.Length > 0 ? song : "Stopped";
 
         string? cover = null;
-        if (play is { Cover: { } url } && !play.OnTv && (play.Now || play.State == "PAUSED_PLAYBACK"))
+        if (!play.OnTv && (play.Now || play.State == "PAUSED_PLAYBACK"))
         {
-            if (_covers.TryGetValue(url, out var bytes)) cover = bytes != null ? Art.Cover(bytes, play.Now) : null;
-            else _ = LoadCover(url);
+            if (CoverOf(play) is { } bytes) cover = Art.Cover(bytes, play.Now);
         }
         string? ring = Str(c, PanelArt.RingKey, "app") switch { "off" => null, { Length: 7 } hex when hex[0] == '#' => hex, _ => g == null ? "#777777" : Art.Teal };
 
@@ -643,13 +675,22 @@ internal sealed class Plugin
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
+    /// <summary>The cover of what plays; null when there is none, or while it is on its way.</summary>
+    private byte[]? CoverOf(Playing play)
+    {
+        if (play.Cover is not { } url) return null;
+        if (_covers.TryGetValue(url, out var bytes)) return bytes;
+        _ = LoadCover(url);
+        return null;
+    }
+
     private async Task LoadCover(string url)
     {
         if (_covers.Count > 12) _covers.Clear();
         if (!_covers.TryAdd(url, null)) return;
         try { _covers[url] = await Soap.Picture(url); }
         catch (Exception e) when (Soap.Expected(e) || e is UriFormatException) { Log.Write("cover: " + e.Message); }
-        if (_covers.GetValueOrDefault(url) != null) await WithGate(async () => { foreach (var c in _contexts.Values.Where(c => !c.Key).ToList()) await RenderAsync(c); });
+        if (_covers.GetValueOrDefault(url) != null) await WithGate(RenderAll);
     }
 
     // ---------- settings panel ----------
@@ -694,7 +735,7 @@ internal sealed class Plugin
             {
                 ["online"] = _home.Online,
                 ["message"] = _message,
-                ["rooms"] = new JsonArray(now.Rooms.OrderBy(r => r.Name).Select(r => (JsonNode)new JsonObject { ["id"] = r.Id, ["name"] = r.Name, ["volume"] = now.RoomLevels.GetValueOrDefault(r.Id)?.Volume }).ToArray()),
+                ["rooms"] = new JsonArray(now.Rooms.OrderBy(r => r.Name).Select(r => (JsonNode)new JsonObject { ["id"] = r.Id, ["name"] = Names.Of(r, now), ["sonos"] = r.Name, ["own"] = Names.Own(r.Id) ?? "", ["volume"] = now.RoomLevels.GetValueOrDefault(r.Id)?.Volume }).ToArray()),
                 ["favorites"] = new JsonArray(_favorites.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["ok"] = f.Uri.Length > 0 }).ToArray()),
                 ["dialSize"] = DialSize.Effective(c.Settings),
             },

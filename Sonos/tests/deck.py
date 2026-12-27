@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT, SHOTS, DATA = ROOT / 'tests/out', ROOT / 'tests/out/shots', ROOT / 'tests/out/data'
 S = 'com.stan.sonos.setup'
 D = 'com.stan.sonos.dial'
+O = 'com.stan.sonos.open'
 checks = []
 
 
@@ -56,7 +57,7 @@ class House:
         if action == 'GetMediaInfo': return {'NrTracks': len(me['queue']), 'CurrentURI': me['uri'], 'CurrentURIMetaData': me['meta']}
         if action == 'GetPositionInfo':
             song = me['queue'][me['track'] - 1] if me['queue'] and me['track'] else ''
-            return {'Track': me['track'], 'TrackMetaData': f'<DIDL-Lite xmlns:dc="d" xmlns:upnp="u"><item><dc:title>{song}</dc:title><dc:creator>Simple Minds</dc:creator><upnp:albumArtURI>/getaa?1</upnp:albumArtURI></item></DIDL-Lite>' if song else ''}
+            return {'Track': me['track'], 'RelTime': '0:01:00', 'TrackDuration': '0:04:00', 'TrackMetaData': f'<DIDL-Lite xmlns:dc="d" xmlns:upnp="u"><item><dc:title>{song}</dc:title><dc:creator>Simple Minds</dc:creator><upnp:albumArtURI>/getaa?1</upnp:albumArtURI></item></DIDL-Lite>' if song else ''}
         if action == 'GetVolume': return {'CurrentVolume': me['vol']}
         if action == 'GetMute': return {'CurrentMute': me['mute']}
         if action == 'SetVolume': me['vol'] = int(a['DesiredVolume']); return {}
@@ -109,6 +110,7 @@ class Speaker(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, b, kind='text/xml'): self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
+        if 'description' in self.path: return self.reply(200, f'<root><device><displayName>{"Arc" if self.room == "TV" else "One SL"}</displayName></device></root>'.encode())
         im = Image.new('RGB', (300, 300), (224, 92, 48)); ImageDraw.Draw(im).ellipse((50, 50, 250, 250), fill='white'); b = io.BytesIO(); im.save(b, 'PNG'); self.reply(200, b.getvalue(), 'image/png')
     def do_POST(self):
         body = self.rfile.read(int(self.headers['Content-Length'])).decode()
@@ -123,18 +125,19 @@ class Speaker(BaseHTTPRequestHandler):
 
 
 class Deck:
-    def __init__(self, house): self.h, self.sent, self.ws, self.info, self.keys, self.dials = house, [], None, {}, {}, {}
+    def __init__(self, house): self.h, self.sent, self.ws, self.info, self.keys, self.dials, self.layout = house, [], None, {}, {}, {}, {}
     async def on(self, ws):
         self.ws = ws
         try:
             async for m in ws:
                 m = json.loads(m); m['t'] = time.time(); self.sent.append(m); c, p = m.get('context'), m.get('payload') or {}
                 if m['event'] == 'setImage': self.keys[c] = p['image']
+                if m['event'] == 'setFeedbackLayout': self.layout[c] = p['layout']
                 if m['event'] == 'setFeedback': self.dials.setdefault(c, {}).update(p)
                 if m['event'] == 'setSettings': self.info[c][1] = p
         except websockets.ConnectionClosed: pass
     async def tell(self, ev, c, **p): await self.ws.send(json.dumps({'event': ev, 'action': self.info[c][0], 'context': c, 'device': 'DECK', 'payload': {'settings': self.info[c][1]} | p}))
-    async def add(self, c, action, **settings): self.info[c] = [action, settings]; await self.tell('willAppear', c, controller='Keypad' if action == S else 'Encoder', coordinates={'column': 0, 'row': 0})
+    async def add(self, c, action, column=0, **settings): self.info[c] = [action, settings]; await self.tell('willAppear', c, controller='Encoder' if action == D else 'Keypad', coordinates={'column': column, 'row': 0})
     async def clear(self):
         for c in list(self.info): await self.tell('willDisappear', c); del self.info[c]
         self.keys.clear(); self.dials.clear(); await asyncio.sleep(.2); self.h.reset()
@@ -142,6 +145,13 @@ class Deck:
     async def click(self, c, n=1):
         for _ in range(n): await self.tell('dialDown', c); await asyncio.sleep(.04); await self.tell('dialUp', c); await asyncio.sleep(.06)
         await asyncio.sleep(.9)
+    def pic(self, i): return self.dials[f'd{i}'].get('full-canvas', '')
+    def strip(self, name, n):
+        im = Image.new('RGB', (400 * n, 200))
+        for i in range(n): one = Image.open(io.BytesIO(base64.b64decode(self.pic(i).split(',', 1)[1]))).convert('RGBA'); im.paste(one, (400 * i, 0), one)
+        im.save(SHOTS / f'{name}.png')
+    async def turn(self, i, ticks, pressed=False): await self.tell('dialRotate', f'd{i}', ticks=ticks, pressed=pressed)
+    async def tap(self, i, wait=1.6): await self.tell('dialDown', f'd{i}'); await self.tell('dialUp', f'd{i}'); await asyncio.sleep(wait)
     def alerts(self, t): return [m for m in self.sent if m['t'] > t and m['event'] == 'showAlert']
     def text(self, c, k): return self.dials.get(c, {}).get(k, {}).get('value')
     def shot(self, name):
@@ -224,11 +234,57 @@ async def odd(d):
     await d.tell('propertyInspectorDidAppear', 'k'); await asyncio.sleep(1); p = [m for m in d.sent if m['event'] == 'sendToPropertyInspector'][-1]['payload']; check('settings get rooms and favorites', len(p['rooms']) == 3 and [f['ok'] for f in p['favorites']] == [False, True, True], p)
 
 
+async def six(d):
+    h = d.h; logo = DATA / 'logo.png'; im = Image.new('RGBA', (600, 560)); ImageDraw.Draw(im).rectangle((30, 100, 570, 200), fill='white'); im.save(logo)
+    h.play('KAST'); h.rooms['TV'].update(vol=35); h.rooms['KAST'].update(vol=25); h.rooms['DESK'].update(vol=20)
+    for i in range(6): await d.add(f'd{i}', D, i)
+    await d.add('o', O, logo=str(logo)); await d.add('own', O); await d.tell('propertyInspectorDidAppear', 'o'); await asyncio.sleep(1.5)
+    await d.tell('sendToPlugin', 'o'); await d.ws.send(json.dumps({'event': 'sendToPlugin', 'action': O, 'context': 'o', 'payload': {'cmd': 'name', 'room': 'KAST', 'name': 'Cabinet'}})); await asyncio.sleep(.5)
+    check('a name of your own', d.text('d0', 'title') == 'Cabinet', d.text('d0', 'title')); off = d.keys['o']; d.shot('open-off'); before = {c: dict(v) for c, v in d.dials.items()}
+    await d.press('o', 2); check('all six dials taken', all(d.layout[f'd{i}'] == '$A0' for i in range(6)), d.layout); check('the key gets a white rim', d.keys['o'] != off); d.shot('open-on'); d.strip('six', 6); check('nothing changes by opening', not h.calls, h.calls)
+    await d.turn(0, 3); await asyncio.sleep(1.5); check('All: volume of what takes part', (h.rooms['KAST']['vol'], h.rooms['DESK']['vol'], h.rooms['TV']['vol']) == (31, 20, 35))
+    await d.tap(3); check('press a room: it joins', h.group('DESK') == ['KAST', 'DESK'], h.groups); await d.tap(1); check('and the TV too', h.group('TV') == ['KAST', 'DESK', 'TV'] or h.sets() == [ALL], h.groups); check('the music goes on', h.rooms['KAST']['state'] == 'PLAYING'); await asyncio.sleep(1); d.strip('six-all', 6)
+    await d.turn(3, -4); await asyncio.sleep(1); check('a room: only its own volume', (h.rooms['DESK']['vol'], h.rooms['KAST']['vol']) == (12, 31), h.rooms['DESK']['vol'])
+    await d.tap(2, 2); check('the lead leaves: the music stays with the others', h.sets() == [['DESK', 'TV'], ['KAST']] and h.rooms[h.group('TV')[0]]['state'] == 'PLAYING', h.groups); d.strip('six-lead-left', 6)
+    v = h.rooms['KAST']['vol']; await d.turn(2, 5); await asyncio.sleep(.8); check('a room that is off has no volume to turn', h.rooms['KAST']['vol'] == v)
+    lead = h.rooms[h.group('TV')[0]]; await d.tap(0); check('All: press pauses', lead['state'] == 'PAUSED_PLAYBACK'); d.strip('six-paused', 6); await d.tap(5); check('what plays: press goes on', lead['state'] == 'PLAYING')
+    await d.turn(5, 1); await asyncio.sleep(1); check('what plays: turn is the next song', lead['track'] == 2); await d.tell('dialDown', 'd0'); await d.turn(0, -2, True); await d.tell('dialUp', 'd0'); await asyncio.sleep(1); check('All: press and turn is the previous song, no pause', lead['track'] == 1 and lead['state'] == 'PLAYING')
+    n = len(h.calls); await d.turn(4, 1); await asyncio.sleep(.5); a = d.pic(4); await d.turn(4, 1); await asyncio.sleep(.5); check('Setup: turning only chooses', len(h.calls) == n and d.pic(4) != a); await d.turn(4, 1); await asyncio.sleep(.3); d.strip('six-setup', 6)
+    # From here: All together, TV only, Cabinet + Desk
+    for want in ([['DESK', 'KAST'], ['TV']], [['DESK'], ['KAST'], ['TV']], [ALL]):
+        pics = set()
+        for _ in range(3):
+            if h.sets() == want: break
+            await d.turn(4, 1 if want != [ALL] else -1); await asyncio.sleep(.3); pics.add(d.pic(4)); await d.tap(4, 2.6)
+        check(f'Setup {want}', h.sets() == want, h.sets())
+    t = time.time(); await asyncio.sleep(2); await d.tap(1, 2); await d.tap(3, 2); await d.tap(2, 2); check('the last room pauses instead of leaving', len(h.groups) == 3 and all(h.rooms[r]['state'] != 'PLAYING' for r in ALL), (h.groups, [h.rooms[r]['state'] for r in ALL])); d.strip('six-last', 6)
+    t = time.time(); await asyncio.sleep(3.2); check('still = nothing sent', not [m for m in d.sent if m['t'] > t and m['event'] in ('setFeedback', 'setImage')])
+    await asyncio.sleep(6); check('stays open while its key is in view', d.layout['d0'] == '$A0'); await d.press('o', 1.5); check('press again: your own dials', all(d.layout[f'd{i}'] == 'layouts/player.json' for i in range(6)) and d.text('d0', 'title') and d.keys['o'] == off, d.layout)
+
+
+async def four(d):
+    h = d.h; h.rooms['TV'].update(uri='x-sonos-htastream:TV:spdif', state='PLAYING'); h.play('DESK')
+    for i in range(4): await d.add(f'd{i}', D, i)
+    await d.add('o', O, style='color', color='#d0d0d0'); await asyncio.sleep(1.5); await d.press('o', 2); d.strip('four', 4); d.shot('open-color'); check('four dials', all(d.layout[f'd{i}'] == '$A0' for i in range(4)))
+    await d.turn(0, -1); await asyncio.sleep(1); check('music goes before a TV that is on', h.rooms['DESK']['vol'] == 58 and h.rooms['TV']['vol'] == 38, h.rooms['DESK']['vol'])
+    await d.tell('dialDown', 'd0'); await d.turn(0, 1, True); await d.tell('dialUp', 'd0'); await asyncio.sleep(1); check('next song on All', h.rooms['DESK']['track'] == 2)
+    await d.tap(0); await asyncio.sleep(2); await d.tap(0); check('pause and on: still the music, not the TV', h.rooms['DESK']['state'] == 'PLAYING' and h.rooms['TV']['mute'] == 0)
+    await d.press('o'); h.rooms['DESK'].update(state='STOPPED', uri='', queue=[], track=0); await asyncio.sleep(2); await d.press('o', 2); d.strip('four-tv', 4)
+    n = len(h.did('Next')); await d.tell('dialDown', 'd0'); await d.turn(0, 1, True); await d.tell('dialUp', 'd0'); await asyncio.sleep(.7); check('no next on TV sound', len(h.did('Next')) == n)
+    await d.tap(0); check('TV sound: press mutes', h.rooms['TV']['mute'] == 1); await asyncio.sleep(1); d.strip('four-muted', 4); await d.tap(0); await d.tap(2); check('a room joins the TV sound', h.group('KAST')[0] == 'TV' or h.group('DESK')[0] == 'TV', h.groups)
+    h.down = True; await asyncio.sleep(4); d.strip('four-offline', 4); h.down = False; await asyncio.sleep(6)
+    await d.tell('willDisappear', 'o'); del d.info['o']; await asyncio.sleep(.5); await d.turn(1, 0); await asyncio.sleep(10.5); check('without its key it closes by itself', d.layout['d0'] == 'layouts/player.json', d.layout)
+    await d.clear(); await d.add('o', O); await asyncio.sleep(1); t = time.time(); await d.press('o'); check('no dials: a warning', d.alerts(t))
+    for n in (1, 2): 
+        for i in range(n): await d.add(f'd{i}', D, i)
+        await asyncio.sleep(1.5); await d.press('o'); check(f'{n} dial(s)', d.pic(n - 1)); d.strip(f'dials-{n}', n); await d.turn(n - 1, 1); await d.tap(n - 1); await d.press('o')
+
+
 async def one(part, data):
     """Every part has its own speakers, Stream Deck and plugin, so they can run at the same time."""
     h = House(); h.serve(); d = Deck(h); shutil.rmtree(data, ignore_errors=True)
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
-        env = os.environ | {'STAN_SONOS_HOSTS': ','.join(f'127.0.0.1:{h.rooms[r]["port"]}' for r in ('TV', 'KAST', 'DESK')), 'STAN_SONOS_DATA': str(data), 'STAN_DIALSTACK_PIPE': 'StanSonosTestStack', 'STAN_COVER_PIPE': 'StanSonosTestCover.' + part.__name__}
+        env = os.environ | {'STAN_SONOS_HOSTS': ','.join(f'127.0.0.1:{h.rooms[r]["port"]}' for r in ('TV', 'KAST', 'DESK')), 'STAN_SONOS_DATA': str(data), 'STAN_DIALSTACK_PIPE': 'StanSonosTestStack', 'STAN_COVER_PIPE': f'StanSonosTestCover{part.__name__}.'}
         plugin = subprocess.Popen([OUT / 'bin/StanSonos.exe', '-port', str(srv.sockets[0].getsockname()[1]), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         try:
             while d.ws is None: await asyncio.sleep(.1)
@@ -241,7 +297,7 @@ async def one(part, data):
 
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
-    parts = [p for p in (together, music, dial, odd) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
+    parts = [p for p in (together, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
     await asyncio.gather(*(one(p, DATA / p.__name__) for p in parts))
     print(f'{sum(checks)} of {len(checks)} ok'); sys.exit(0 if all(checks) else 1)
 

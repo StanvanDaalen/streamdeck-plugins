@@ -4,7 +4,8 @@ namespace SonosControl;
 
 /// <param name="Host">address:port</param>
 /// <param name="Tv">A soundbar: it has the TV, and its Sub and surrounds belong to it.</param>
-internal sealed record Room(string Id, string Name, string Host, bool Tv);
+/// <param name="Sub">With a Sub.</param>
+internal sealed record Room(string Id, string Name, string Host, bool Tv, bool Sub = false);
 
 /// <summary>Rooms that play together. The lead has the music; the others follow it.</summary>
 internal sealed record Group(Room Lead, List<Room> Rooms)
@@ -15,7 +16,8 @@ internal sealed record Group(Room Lead, List<Room> Rooms)
 internal sealed record Level(int Volume, bool Muted);
 
 /// <summary>What a group plays.</summary>
-internal sealed record Playing(string State, string Uri, int Tracks, string Title, string Artist, string? Cover)
+/// <param name="Part">How far the song is, 0 to 1; null when that is not known (radio, TV).</param>
+internal sealed record Playing(string State, string Uri, int Tracks, string Title, string Artist, string? Cover, double? Part = null)
 {
     public static readonly Playing Nothing = new("STOPPED", "", 0, "", "", null);
     public bool Now => State is "PLAYING" or "TRANSITIONING";
@@ -72,7 +74,8 @@ internal sealed class Home
                 var rooms = g.Elements("ZoneGroupMember").Where(m => (string?)m.Attribute("Invisible") != "1" && (string?)m.Attribute("IsZoneBridge") != "1").Select(m =>
                 {
                     var at = Uri.TryCreate((string?)m.Attribute("Location"), UriKind.Absolute, out var u) ? $"{u.Host}:{u.Port}" : "";
-                    return new Room((string?)m.Attribute("UUID") ?? "", (string?)m.Attribute("ZoneName") ?? "?", at, m.Attribute("HTSatChanMapSet") != null || m.Elements("Satellite").Any());
+                    return new Room((string?)m.Attribute("UUID") ?? "", (string?)m.Attribute("ZoneName") ?? "?", at, m.Attribute("HTSatChanMapSet") != null || m.Elements("Satellite").Any(),
+                        $"{(string?)m.Attribute("HTSatChanMapSet")};{(string?)m.Attribute("ChannelMapSet")}".Contains(":SW"));
                 }).Where(r => r.Id.Length > 0 && Finder.Local(r.Host)).ToList();
                 if (rooms.Count == 0) continue;
                 groups.Add(new Group(rooms.FirstOrDefault(r => r.Id == (string?)g.Attribute("Coordinator")) ?? rooms[0], rooms));
@@ -145,9 +148,32 @@ internal sealed class Home
                 else if (artist.Length == 0 && station != title) artist = station;
             }
             var url = cover.Length == 0 ? null : cover.StartsWith('/') ? $"http://{lead.Host}{cover}" : cover.StartsWith("https://", StringComparison.Ordinal) || cover.StartsWith($"http://{lead.Host}/", StringComparison.Ordinal) ? cover : null;
-            return new Playing(state, media.GetValueOrDefault("CurrentURI") ?? "", int.TryParse(media.GetValueOrDefault("NrTracks"), out var n) ? n : 0, title, artist, url);
+            return new Playing(state, media.GetValueOrDefault("CurrentURI") ?? "", int.TryParse(media.GetValueOrDefault("NrTracks"), out var n) ? n : 0, title, artist, url, PartOf(at));
         }
         catch (Exception e) when (Soap.Expected(e)) { Log.Write($"{lead.Name}: {e.Message}"); return null; }
+    }
+
+    private static double? PartOf(Dictionary<string, string> at) =>
+        TimeSpan.TryParse(at.GetValueOrDefault("RelTime"), out var now) && TimeSpan.TryParse(at.GetValueOrDefault("TrackDuration"), out var all) && all > TimeSpan.Zero ? Math.Clamp(now / all, 0, 1) : null;
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _models = new();
+
+    /// <summary>"Arc + Sub" or "One SL"; empty until the speaker told it.</summary>
+    public string Model(Room r)
+    {
+        if (_models.TryAdd(r.Id, ""))
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var xml = await Soap.Picture($"http://{r.Host}/xml/device_description.xml");
+                    if (Didl(xml == null ? null : System.Text.Encoding.UTF8.GetString(xml)) is { } d && Value(d, "displayName") is { Length: > 0 } name) { _models[r.Id] = name; return; }
+                }
+                catch (Exception e) when (Soap.Expected(e)) { Log.Write("model: " + e.Message); }
+                await Task.Delay(30000);
+                _models.TryRemove(r.Id, out _); // asked again later
+            });
+        return _models.GetValueOrDefault(r.Id) is { Length: > 0 } model ? model + (r.Sub ? " + Sub" : "") : "";
     }
 
     internal static XElement? Didl(string? xml)
@@ -179,6 +205,16 @@ internal sealed class Home
 
     private static Task Leave(Room r) => Av(r, "BecomeCoordinatorOfStandaloneGroup");
     private static Task Join(Room r, Room lead) => Av(r, "SetAVTransportURI", ("CurrentURI", "x-rincon:" + lead.Id), ("CurrentURIMetaData", ""));
+
+    /// <summary>One room more in the group of <paramref name="lead"/>: it gets what plays there. Rooms it had with it stay behind with their music.</summary>
+    public async Task Add(Room r, Room lead)
+    {
+        if (Now.GroupOf(r.Id) is { } from && from.Lead.Id == r.Id && from.Rooms.Count > 1) await Leave(r);
+        await Join(r, lead);
+    }
+
+    /// <summary>One room out of its group. When it had the music, Sonos hands that to the rooms that stay.</summary>
+    public Task Drop(Room r) => Leave(r);
 
     /// <summary>Every room by itself. The room with the music keeps playing.</summary>
     public async Task Separate(Group g)
