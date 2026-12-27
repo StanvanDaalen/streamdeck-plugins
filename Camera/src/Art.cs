@@ -93,11 +93,13 @@ internal static class Art
     }
 
     /// <summary>One key in the look that was chosen for it. A state shows in every look: chosen, looking away, or no camera.</summary>
-    public static string LookKey(Look look, string? name, string icon, string? photo, bool active, bool away, bool connected) => look.Style switch
+    public static string LookKey(Look look, string? name, string icon, string? photo, bool active, bool away, bool connected, bool dim = false) => look.Style switch
     {
-        "border" => Bordered(name, icon, photo, active, away, connected),
-        "icon" => Bare(name, icon, active, away, connected),
-        "color" => Colored(look.Color, name, icon, photo, active, away, connected),
+        "border" => Bordered(name, icon, photo, active, away, connected, dim),
+        "icon" => Bare(name, icon, active, away, connected, dim),
+        "color" => Colored(look.Color, name, icon, photo, active, away, connected, dim),
+        // Dim says off here; the line is kept for looking away.
+        _ when dim => Key(icon, On, false, connected, plain: true),
         // Tracking and looking away had their own colors in 1.0.1.
         _ => icon switch
         {
@@ -119,16 +121,16 @@ internal static class Art
     }
 
     /// <summary>Only the icon: pink when chosen, red with a line through it while the camera looks away.</summary>
-    private static string Bare(string? name, string icon, bool active, bool away, bool connected)
+    private static string Bare(string? name, string icon, bool active, bool away, bool connected, bool dim)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
-        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : Ink, !connected ? Dim : active && !away ? Pink : Ink, away && connected);
+        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : dim ? Dim : Ink, !connected ? Dim : active && !away ? Pink : Ink, away && connected);
         return Url(b);
     }
 
     /// <summary>Your own background. Chosen is a ring; looking away is dark with a rim, as red does not show on every color.</summary>
-    private static string Colored(string color, string? name, string icon, string? photo, bool active, bool away, bool connected)
+    private static string Colored(string color, string? name, string icon, string? photo, bool active, bool away, bool connected, bool dim)
     {
         var c = ColorTranslator.FromHtml(color);
         away &= connected;
@@ -136,11 +138,11 @@ internal static class Art
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         bool light = .299 * c.R + .587 * c.G + .114 * c.B > 150;
-        var ink = light && connected && !away ? Color.FromArgb(17, 17, 17) : Ink;
+        var ink = dim ? Color.FromArgb(200, 203, 210) : light && connected && !away ? Color.FromArgb(17, 17, 17) : Ink;
         using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
         {
             using (var fill = new SolidBrush(away ? Back : c)) g.FillPath(fill, tile);
-            if (!connected) using (var dark = new SolidBrush(Color.FromArgb(190, Back))) g.FillPath(dark, tile);
+            if (!connected || dim) using (var dark = new SolidBrush(Color.FromArgb(connected ? 140 : 190, Back))) g.FillPath(dark, tile);
         }
         if (Photo(photo) is { } picture)
         {
@@ -195,7 +197,7 @@ internal static class Art
     /// A setup, or tracking: a rim and a soft glow, and filled when it is chosen. While the camera looks away from it
     /// the icon is red with a line through it.
     /// </summary>
-    private static string Bordered(string? name, string icon, string? photo, bool active, bool away, bool connected)
+    private static string Bordered(string? name, string icon, string? photo, bool active, bool away, bool connected, bool dim)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
@@ -205,7 +207,7 @@ internal static class Art
         g.Clear(Back);
         if (connected)
         {
-            using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(107, Pink), SurroundColors = new[] { Color.FromArgb(0, Pink) } }; g.FillPath(soft, glow); }
+            using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(dim ? 30 : 107, Pink), SurroundColors = new[] { Color.FromArgb(0, Pink) } }; g.FillPath(soft, glow); }
             if (active) using (var fill = new SolidBrush(Color.FromArgb(140, Pink))) g.FillRectangle(fill, 0, 0, K, K);
         }
         g.ResetClip();
@@ -218,13 +220,13 @@ internal static class Art
             if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
             g.ResetClip();
         }
-        Border(g, !connected || picture != null && !active ? Track : Pink);
+        Border(g, !connected || picture != null && !active ? Track : dim ? Color.FromArgb(120, Pink) : Pink);
         icon = Plain(icon);
         if (picture == null || away)
         {
             // Without a name the icon is in the middle and a little larger.
             float size = (icon is "face" or "camera" or "away" ? 79 : 70) * (name == null ? 1 : .88f);
-            Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, away ? Red : connected ? Ink : Off, away);
+            Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, away ? Red : !connected ? Off : dim ? Dim : Ink, away);
         }
         if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
         return Url(b);
@@ -254,13 +256,13 @@ internal static class Art
     }
 
     /// <summary>On is bright, off is dark with a line through it.</summary>
-    public static string Key(string icon, Color c, bool on, bool connected)
+    public static string Key(string icon, Color c, bool on, bool connected, bool plain = false)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         on &= connected;
         Tile(g, c, on);
-        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off, !on && icon == "tracking");
+        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : plain && connected ? Dim : Off, !on && icon == "tracking" && !plain);
         return Url(b);
     }
 

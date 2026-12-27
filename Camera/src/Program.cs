@@ -49,9 +49,9 @@ internal static class Program
         }
         foreach (var (look, color) in new[] { ("classic", ""), ("border", ""), ("icon", ""), ("color", ""), ("color", "#f2c230") })
             foreach (var icon in new[] { "person", "keyboard", "tracking", "away" })
-                foreach (var state in new[] { "normal", "chosen", "looksaway", "nocamera" })
+                foreach (var state in new[] { "normal", "chosen", "dim", "looksaway", "nocamera" })
                     foreach (var name in new[] { null, "Name" })
-                        Save($"look-{look}{color.TrimStart('#')}-{icon}-{state}{(name == null ? "" : "-name")}", Art.LookKey(Look.Of(look, color), name, icon, null, state == "chosen", state == "looksaway", state != "nocamera"));
+                        Save($"look-{look}{color.TrimStart('#')}-{icon}-{state}{(name == null ? "" : "-name")}", Art.LookKey(Look.Of(look, color), name, icon, null, state == "chosen", state == "looksaway", state != "nocamera", state == "dim"));
     }
 
     private static async Task Try(string steps)
@@ -72,6 +72,7 @@ internal static class Program
                 case "tilt": c.Nudge(0, double.Parse(p[1])); break;
                 case "zoom": c.NudgeZoom(int.Parse(p[1])); break;
                 case "tracking": c.ToggleTracking(); break;
+                case "cycle": c.Cycle(list); break;
                 case "track": c.Track(); break;
                 case "away": c.ToggleAway(list); break;
                 case "center": c.Center(); break;

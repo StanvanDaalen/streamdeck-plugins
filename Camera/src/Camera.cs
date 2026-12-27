@@ -125,6 +125,21 @@ internal sealed class Camera
         }
     }
 
+    /// <summary>
+    /// Follows you, stands still, looks away, and follows you again. It goes on from what the camera really does. From
+    /// another setup, such as the desk, it first follows you: standing still there was not a step of this round.
+    /// </summary>
+    public void Cycle(List<Setup> setups)
+    {
+        lock (_lock)
+        {
+            var (setup, tracking, away) = Chosen(setups);
+            if (away || !tracking && setup != null) Track();
+            else if (tracking) ToggleTracking();
+            else ToggleAway(setups);
+        }
+    }
+
     /// <summary>Tracking by itself. When a setup already tracks, only the choice changes.</summary>
     public void Track()
     {
@@ -164,13 +179,13 @@ internal sealed class Camera
     }
 
     /// <summary>Reads the camera anew, also when no key is in sight and it was left alone.</summary>
-    public async Task Look()
+    public async Task Look(int patience = 3000)
     {
         TaskCompletionSource look;
         lock (_lock) look = _look ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
         _wake.Set();
         // While it is on its way somewhere this can take longer; what was asked last holds then.
-        await Task.WhenAny(look.Task, Task.Delay(3000));
+        await Task.WhenAny(look.Task, Task.Delay(patience));
     }
 
     /// <summary>Looks away, never back. Null when there is nothing to undo: no camera, asleep, or it looked away already.</summary>

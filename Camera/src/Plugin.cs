@@ -169,7 +169,13 @@ internal sealed class Plugin
                 if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
                 await RenderAsync(ctx);
                 break;
-            case "keyDown": await Press(ctx); break;
+            case "keyDown": await KeyDown(ctx); break;
+            case "keyUp":
+                bool shortPress = ctx.Pressed && !ctx.HoldFired;
+                ctx.Pressed = false;
+                ctx.Seq++;
+                if (shortPress) await Press(ctx);
+                break;
             case "dialDown": OnDown(ctx); break;
             case "dialUp": await OnUp(ctx); break;
             case "dialRotate":
@@ -244,13 +250,38 @@ internal sealed class Plugin
         await RenderAllAsync();
     }
 
+    /// <summary>A key acts at once, unless holding it does something too: then a press only counts when it is let go.</summary>
+    private async Task KeyDown(Ctx c)
+    {
+        if (c.Kind == "away" || Str(c.Settings, "hold", "none") != "away") { await Press(c); return; }
+        c.Pressed = true;
+        c.HoldFired = false;
+        int seq = ++c.Seq;
+        _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Seq != seq || !c.Pressed || !_contexts.ContainsValue(c)) return;
+            c.HoldFired = true;
+            await Do(c, "away");
+        }));
+    }
+
     /// <summary>The key of what is already chosen makes the camera look away, and back with the next press.</summary>
     private async Task Press(Ctx c)
     {
-        if (LooksAway(c) && KeyState(c).Chosen) { _camera.ToggleAway(List); await RenderAllAsync(); }
+        if (Cycles(c))
+        {
+            // What it does now, and where it looks now: standing still means still looking at you.
+            await _camera.Look(300);
+            _camera.Cycle(List);
+            await RenderAllAsync();
+        }
+        else if (LooksAway(c) && KeyState(c).Chosen) { _camera.ToggleAway(List); await RenderAllAsync(); }
         else if (c.Kind == "tracking" && LooksAway(c)) { _camera.Track(); await RenderAllAsync(); }
         else await Do(c, c.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(c.Settings, "setup", "") });
     }
+
+    /// <summary>The tracking key with all three: follows, stands still, looks away.</summary>
+    private static bool Cycles(Ctx c) => c.Kind == "tracking" && Str(c.Settings, "again", "off") == "cycle";
 
     // Off unless chosen: a key without this setting can be from 1.0.1, where a second press did not look away.
     private static bool LooksAway(Ctx c) => c.Kind is "tracking" or "setup" && Str(c.Settings, "again", "off") == "away" && Str(c.Settings, "setup", "") != "next";
@@ -363,6 +394,7 @@ internal sealed class Plugin
                 string? name = Str(c.Settings, "name", "on") == "off" && s != null ? null : id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed";
                 image = Art.LookKey(look, name, Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, lit, slash, connected);
             }
+            else if (Cycles(c)) image = Art.LookKey(look, null, "tracking", null, tracking && !away, away, connected, dim: !tracking && !away);
             else image = c.Kind == "tracking" ? Art.LookKey(look, null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected)
                 : Art.LookKey(look, null, "away", null, away, false, connected);
             if (c.Sent.GetValueOrDefault("key") == image) return;
