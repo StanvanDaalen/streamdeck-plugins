@@ -41,11 +41,13 @@ function connect(tab) {
       // The still of the video glides to where it is in the page now; then the helper is done.
       (m.state === 'off' ? where(tab, true) : Promise.resolve()).then(video => { if (video) say(p, { cmd: 'land', video }); }).finally(() => p.disconnect());
     }
+    deckNews();
   });
   p.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message;
     if (v.port === p) v.port = null;
     v.stopped?.();
+    deckNews();
     if (error && /not found|forbidden/i.test(error)) problem(error);
   });
   return p;
@@ -253,6 +255,7 @@ function problem(text) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
+  if (m.deck) { deckHeard(sender.tab.id, m.deck); return; } // for the Stream Deck: see deck.js
   const tab = sender.tab.id, v = video(tab);
   if (m.warm) { if (!v.port) warm(tab); return; }
   if (m.leaving) { if (runs(v)) say(v.port, { cmd: 'cover' }); return; }
@@ -267,14 +270,19 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
     neighbours(tab).then(async ({ full }) => { if (!full) { expect(tab); if (!runs(v)) await cover(tab); } answer({ full }); });
     return true;
   }
-  if (m.button === 'toggle') {            // the same button while the video is fullscreen already
-    // Back to how it was before the button: out of fullscreen when it came from there, and otherwise the whole monitor.
-    if (runs(v) && v.own && !v.whole) leave(tab);
-    else if (runs(v)) say(v.port, { cmd: 'toggle' });
-    else neighbours(tab).then(({ full }) => { if (full) return shake(tab); v.own = false; cover(tab).then(() => turnOn(tab)); });
-  } else onFullscreen(tab, m.fullscreen);
+  if (m.button === 'toggle') toggle(tab);
+  else onFullscreen(tab, m.fullscreen);
 });
 chrome.tabs.onRemoved.addListener(tab => { videos.get(tab)?.port?.disconnect(); videos.delete(tab); });
+
+// The same button while the video is fullscreen already.
+function toggle(tab) {
+  const v = video(tab);
+  // Back to how it was before the button: out of fullscreen when it came from there, and otherwise the whole monitor.
+  if (runs(v) && v.own && !v.whole) leave(tab);
+  else if (runs(v)) say(v.port, { cmd: 'toggle' });
+  else neighbours(tab).then(({ full }) => { if (full) return shake(tab); v.own = false; cover(tab).then(() => turnOn(tab)); });
+}
 
 function expect(tab) {
   clearTimeout(wanted.get(tab)); // the one of a click just before would end this one
@@ -326,3 +334,5 @@ chrome.runtime.onInstalled.addListener(async () => {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
 });
 chrome.contextMenus.onClicked.addListener(i => { if (i.menuItemId === 'auto') chrome.storage.local.set({ auto: i.checked }); else if (i.menuItemId === 'taskbar') setBars({ taskbar: i.checked }); else if (i.menuItemId in BARS) setBars({ bars: i.menuItemId }); });
+
+importScripts('deck.js');

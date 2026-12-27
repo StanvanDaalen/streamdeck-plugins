@@ -17,6 +17,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: the **Now Open Key** shows the game, the playing series or the AI app you are busy with. Press to bring it to the front, or to go to the next one when more is open.
 - **Volume & Launcher**: open your series, or your series and apps, over all dials at once, on four or six dials. Choose **All dials** for a tap on Continue Watching, or **Series and apps on all dials** for a gesture of a browser dial. The last dial goes back and turns through the rest.
 - **Volume & Launcher**: every new key has its own **Style**: a border, only the icon, or a background color you pick.
+- **Video Snap**: a new plugin with three keys for the video you watch in Chrome: **Video Snap** (to one side of the screen), **Zoom to Fill** (fills a wide screen, with the Zoom to Fill extension or, on services it does not know, by itself) and **Picture-in-Picture** (a small window on top). Press again to go back. Each key has its own look: a border, only the icon or your own background color. Keys beside each other can share one border. Needs version 1.14 of the Video Snap extension.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.

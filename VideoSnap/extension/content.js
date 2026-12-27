@@ -177,13 +177,144 @@ if (!self.sideVideoStart) {
     setInterval(soon, 1500); // a player inside a shadow root gives no mutations here
   }
 
-  // The key the helper presses (Ctrl+Alt+Shift+F24). Its code is empty, since it comes from a program.
+  // The keys a program presses for us; their code is empty. The helper: Ctrl+Alt+Shift+F24, the video goes fullscreen.
+  // The Stream Deck plugin: Ctrl+Shift+F24, picture-in-picture. That one can never make anything fullscreen.
   addEventListener('keydown', e => {
-    if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.altKey && e.shiftKey)) return;
+    if (!chrome.runtime?.id) return; // the extension was updated: the key is for the new one, which is in this page too
+    if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.shiftKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    self.sideVideoStart();
+    // Once for each press on the Stream Deck, and not when the key comes much later. With Alt too: plugin 1.1.1 and older.
+    if (Date.now() - floatAsked < 3000) { floatAsked = 0; float(); }
+    else if (e.altKey) self.sideVideoStart();
   }, true);
+
+  // ---------- the keys of the Stream Deck: see deck.js ----------
+  const YOUTUBE = /(^|\.)youtube\.com$/.test(location.hostname);
+  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0, floatClosed = 0;
+
+  // The video you watch: not a preview, trailer or advert, unless the page's own video was there already.
+  function watching() {
+    const own = document.pictureInPictureElement;
+    if (own?.matches('video')) return own;
+    if (YOUTUBE) {
+      const v = document.querySelector('#movie_player video');
+      return v && (v.currentSrc || v.src) && (/^\/(watch|live)\b/.test(location.pathname) || !v.paused) ? v : null;
+    }
+    const all = find('video').filter(v => v.readyState > 0 && !v.loop && area(v) > 20000);
+    if (all.includes(shown) && (!shown.paused || all.every(v => v.paused))) return shown;
+    return all.filter(v => shown || v.duration > 60).sort((a, b) => a.paused - b.paused || area(b) - area(a))[0] || null;
+  }
+  // Zoom to Fill enlarges the video itself.
+  const zoomed = v => parseFloat(getComputedStyle(v).scale) > 1.005;
+
+  // Zoom to Fill does not know every service (SkyShowtime, Viaplay, Videoland): there the video is enlarged here, in the
+  // same way. On for the next episode too, and only while the video has the whole page.
+  const KNOWN = /youtube|netflix|hbomax|(^|\.)max\.com|disneyplus|primevideo|amazon|paramountplus/.test(location.hostname);
+  let fillOn = false, filled = null, opened = [], ztf = null;
+  function bars(v) {
+    const w = v.offsetWidth, h = v.offsetHeight;
+    if (pinned || !v.videoWidth || w < innerWidth * .9 && h < innerHeight * .9) return 1;
+    const whole = /cover|fill/.test(getComputedStyle(v).objectFit), k = Math.min(w / v.videoWidth, h / v.videoHeight);
+    const scale = Math.max(innerWidth / (whole ? w : v.videoWidth * k), innerHeight / (whole ? h : v.videoHeight * k));
+    return scale > 1.01 && scale < 2.1 ? scale : 1; // more than that leaves too little of the picture: a monitor on its side
+  }
+  function fill(v) {
+    const scale = fillOn && v ? bars(v) : 1;
+    if (filled && (filled !== v || scale === 1)) { filled.style.removeProperty('scale'); filled = null; for (const el of opened.splice(0)) el.style.removeProperty('overflow'); }
+    if (scale === 1) return;
+    const text = scale.toFixed(4);
+    if (filled === v && v.style.getPropertyValue('scale') === text) return;
+    v.style.setProperty('transition', 'scale .25s ease-out');
+    v.style.setProperty('scale', text, 'important');
+    filled = v;
+    // A box around the picture, smaller than the page, would cut off what now sticks out.
+    for (let el = v.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement)
+      if (!opened.includes(el) && getComputedStyle(el).overflow !== 'visible' && (el.offsetWidth < innerWidth - 2 || el.offsetHeight < innerHeight - 2)) {
+        el.style.setProperty('overflow', 'visible', 'important');
+        opened.push(el);
+      }
+  }
+
+  function deckReport(force) {
+    if (!chrome.runtime?.id) return;
+    const v = shown = watching();
+    if (fillOn || filled) fill(v);
+    if (v && !used) used = v.paused ? 1 : Date.now();
+    const state = v && { playing: !v.paused && !v.ended, used, pip: !!document.pictureInPictureElement, zoom: zoomed(v), full: !!document.fullscreenElement };
+    const json = JSON.stringify(state);
+    if (!force && json === deckTold && (!v || Date.now() - deckAt < 15000)) return; // now and then also without news: the extension may have slept
+    if (!v && !deckTold) return;
+    deckTold = v ? json : ''; deckAt = Date.now();
+    tell({ deck: { state } });
+  }
+
+  async function float() {
+    const v = watching();
+    let result = 'no video';
+    tell({ deck: { came: true } });
+    if (v) try {
+      v.disablePictureInPicture = false; // some services switch it off
+      v.removeAttribute('disablepictureinpicture');
+      await v.requestPictureInPicture();
+      deckReport();
+      await new Promise(r => setTimeout(r, 500)); // some services close it at once
+      result = document.pictureInPictureElement === v ? 'ok' : 'the small window closed at once';
+    } catch (e) { result = `${e.name}: ${e.message}`; }
+    deckReport();
+    tell({ deck: { result } });
+    // For the log: whether the small window stays.
+    const at = Date.now();
+    if (result === 'ok') setTimeout(() => floatClosed < at && tell({ deck: { note: `pip: ${location.hostname}, after 1 s ${document.pictureInPictureElement === v ? 'open' : 'closed again'}` } }), 1000);
+  }
+
+  // The button that Zoom to Fill has in the player. Some players only have their buttons while the mouse moves.
+  async function zoom() {
+    const v = watching();
+    if (!v) return 'no video';
+    const was = zoomed(v);
+    const changed = async () => {
+      for (let i = 0; i < 20 && zoomed(v) === was; i++) await new Promise(r => setTimeout(r, 50));
+      deckReport();
+      return zoomed(v) === was ? `nothing to fill: ${location.hostname}, page ${innerWidth}x${innerHeight}, video ${v.offsetWidth}x${v.offsetHeight} of ${v.videoWidth}x${v.videoHeight}${was ? ', enlarged already' : ''}` : 'ok';
+    };
+    if (filled) { fillOn = false; fill(v); return changed(); }
+    let el = null;
+    for (let i = 0; KNOWN && i < 15 && !(el = find('.ztf-button').pop()); i++) {
+      if (i % 5 === 0) {
+        const r = v.getBoundingClientRect();
+        v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, clientX: r.x + r.width / 2 + i, clientY: r.y + r.height / 2 }));
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    // Its button can be gone with the controls; the last one still works then.
+    if (!el && was) el = ztf;
+    if (el) { ztf = el; fillOn = false; el.click(); return changed(); }
+    fillOn = true;
+    fill(v);
+    if (!filled) fillOn = false;
+    return changed();
+  }
+
+  if (window === window.top) {
+    chrome.runtime.onMessage.addListener((m, _, answer) => {
+      if (m.deck === 'report') deckReport(true);
+      else if (m.deck === 'zoom') { zoom().then(answer); return true; }
+      else if (m.deck === 'unfloat') { floatClosed = Date.now(); document.exitPictureInPicture().then(() => 'ok', e => `${e.name}: ${e.message}`).then(r => { deckReport(); answer(r); }); return true; }
+      else if (m.deck === 'float') {
+        floatAsked = Date.now();
+        if (document.activeElement?.matches('iframe')) document.activeElement.blur(); // the key has to come here
+        answer(true);
+      }
+    });
+    for (const type of ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'emptied', 'enterpictureinpicture', 'leavepictureinpicture', 'fullscreenchange'])
+      document.addEventListener(type, e => { if (type === 'play' && e.target === shown) used = Date.now(); deckReport(); }, true);
+    for (const type of ['pointerdown', 'keydown'])
+      addEventListener(type, e => { if (e.isTrusted && e.key !== 'F24' && Date.now() - used > 2000) { used = Date.now(); deckReport(); } }, true);
+    addEventListener('pagehide', () => { if (deckTold) tell({ deck: { state: null } }); deckTold = ''; });
+    addEventListener('pageshow', e => { if (e.persisted) deckReport(true); });
+    setInterval(deckReport, 1000);
+  }
 
   // ---------- the controls below the video, with three above each other: instead of the player's own, over the picture ----------
   // They look and work like YouTube's. On YouTube itself the menu is the real one.
@@ -446,6 +577,7 @@ if (!self.sideVideoStart) {
     const side = sides?.[shape()] || '';
     const turn = ++pinning, el = full(), tried = self.sideVideoTried = [side, innerWidth + 'x' + innerHeight, el?.tagName];
     if (sides && !side) return null;
+    if (side && (fillOn || filled)) { fillOn = false; fill(null); } // on one side there are no bars, and its size is measured
     if (pinned && pinned.side === side && pinned.el.isConnected && pinned.video.isConnected && inPlace(pinned.video, side)) return true;
     unpin();
     if (!side || !el) return false;

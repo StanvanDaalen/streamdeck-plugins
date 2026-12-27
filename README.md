@@ -38,6 +38,12 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 |---|---|---|
 | [F1 Party Control](#f1-party-control) | `F1.streamDeckPlugin` | Watching F1 with MultiViewer, also on Linux |
 
+### Video Snap
+
+| Plugin | File | What it's for |
+|---|---|---|
+| [Video Snap keys](#video-snap-keys) | `VideoSnap.streamDeckPlugin` | Three keys for the video in Chrome: to one side, filling the screen, or in a small window on top |
+
 ### Chrome extension, without Stream Deck
 
 | Plugin | File | What it's for |
@@ -464,6 +470,18 @@ It is not in the releases; install it from the [VideoSnap](VideoSnap) folder (ne
 3. Refresh the tabs that were open.
 
 **Updating**: run `install.ps1` again and click **Reload** on the extension. **Removing**: run `install.ps1 -Remove` and remove the extension in Chrome.
+
+## Video Snap keys
+
+Three keys for the video you watch in Chrome. A key shows whether it is on, and is dimmed without a video. Press again to go back.
+
+- **Video Snap**: the video to one side of the screen, the rest free.
+- **Zoom to Fill**: fills a wide screen with the video. Presses the button of the separate Chrome extension **Zoom to Fill - Ultrawide Video** where that has one; on other services, such as SkyShowtime, or without that extension, Video Snap fills the screen itself.
+- **Picture-in-Picture**: the video in Chrome's own small window, which stays on top.
+
+The keys need version 1.14 or newer of the [Video Snap extension](#video-snap-chrome-extension) and go to the video that plays; when none plays, to the one you used last. Chrome only allows Video Snap and Picture-in-Picture after a key press in the page, so the window with the video comes to the front for a moment; after Picture-in-Picture you are back where you were. A warning sign means it did not work, for example because no video is open.
+
+**Look**, for each key: **Border** (dark with a blue border, filled while it is on), **Icon** (only the icon, blue while it is on) or **Color** (your own background, with a ring while it is on). With **One block** on, keys with a border that are beside each other share one border.
 
 ## Building
 
