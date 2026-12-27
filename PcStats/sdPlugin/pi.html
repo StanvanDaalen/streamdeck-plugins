@@ -74,22 +74,28 @@
   .hint { color: #8a8a8a; font-size: 11px; }
   .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
-  /* One panel for the dial and the key: each shows only what it has. */
-  body[data-kind=dial] .notDial, body[data-kind=key] .notKey, body.stacked .notStacked { display: none !important; }
+  /* One panel for every action: data-for names the ones that have a part. */
+  body.stacked .notStacked, .otherKind { display: none !important; }
   .confirmBox p { margin: 0 0 8px; }
   .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 </style>
 </head>
 <body>
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
-  <div class="row notDial"><span class="lbl">Style</span><div class="seg" id="styleKey"><button value="graph">Graph</button><button value="gauge">Gauge</button><button value="list">List</button></div></div>
-  <div class="row notKey"><span class="lbl">Style</span><div class="seg" id="styleDial"><button value="graph">Graph</button><button value="overview">Overview</button></div></div>
-  <div id="oneBox">
+  <div class="row" data-for="key"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Graph</span><span>The number with the last minute below it</span></div><div><span>Small</span><span>The number with a small line in the corner</span></div><div><span>Gauge</span><span>The number in a round meter</span></div><div><span>List</span><span>Four stats below each other</span></div></span></span></span><div class="seg" id="styleKey"><button value="graph">Graph</button><button value="small">Small</button><button value="gauge">Gauge</button><button value="list">List</button></div></div>
+  <div class="row" data-for="dial"><span class="lbl">Style</span><div class="seg" id="styleDial"><button value="graph">Graph</button><button value="overview">Overview</button></div></div>
+  <div class="row" data-for="history"><span class="lbl">Shows</span><div class="seg" id="show"><button value="cpu">CPU</button><button value="gpu">Graphics</button><button value="net">Network</button></div></div>
+  <div class="row" data-for="history"><span class="lbl">Time<span class="info" tabindex="0">i<span class="tip">Turning the dial changes this too. So the graph is there when you come back to the page, measuring goes on in the background.</span></span></span><div class="seg" id="span"><button value="1">1 min</button><button value="5">5 min</button><button value="30">30 min</button></div></div>
+  <div class="row" data-for="programs"><span class="lbl">Heaviest in</span><div class="seg" id="sort"><button value="memory">Memory</button><button value="cpu">CPU</button></div></div>
+  <div class="card" data-for="wide" id="halfCard"><div class="cardHead"><span class="dot"></span><b>Wide key</b><span class="what" id="half"></span></div><div class="cardBody" id="halfHelp"><p class="say">Put a second PC Stats Wide Key directly beside this one. Together they become one wide key.</p></div></div>
+  <div id="oneBox" data-for="dial key wide">
   <div class="row"><label for="shown">Shows</label><select id="shown"></select></div>
+  <div data-for="dial key">
   <div class="grp">Switch between<span class="info" tabindex="0">i<span class="tip" id="switchTip"></span></span></div>
   <div class="grpbody"><div id="ticks"></div></div>
   </div>
-  <div id="rowsBox">
+  </div>
+  <div id="rowsBox" data-for="dial key">
   <div class="row"><label for="row0">Stat 1</label><select id="row0"></select></div>
   <div class="row"><label for="row1">Stat 2</label><select id="row1"></select></div>
   <div class="row"><label for="row2">Stat 3</label><select id="row2"></select></div>
@@ -98,31 +104,33 @@
   </details>
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="row notKey"><span class="lbl">Turn</span><span class="fixed" id="turnText"></span></div>
+  <div class="row" data-for="dial history programs"><span class="lbl">Turn</span><span class="fixed" id="turnText"></span></div>
   <div class="grp" id="pressTitle">Pressing the dial</div>
   <div class="grpbody">
   <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
   <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set this to Nothing and a click reacts a little faster: it no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
   <div class="row notStacked"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
   </div>
-  <div class="grp notKey">Touch screen</div>
-  <div class="grpbody notKey">
+  <div class="grp" data-for="dial history programs">Touch screen</div>
+  <div class="grpbody" data-for="dial history programs">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
   </div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row notKey"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial in the color of the stat.</span></span></span><div class="seg" id="ring"><button value="app">Stat color</button><button value="off">Off</button></div></div>
-  <div class="row notKey"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div class="row" data-for="dial history programs"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial in its own color.</span></span></span><div class="seg" id="ring"><button value="app">On</button><button value="off">Off</button></div></div>
+  <div class="row" data-for="dial history programs"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <div data-for="dial key wide">
   <div class="grp">Temperature colors<span class="info" tabindex="0">i<span class="tip">Drag the handles: the number is green below the first, orange from the first and red from the second.</span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">CPU</span><div class="range"><div class="track" id="cpuTrack"></div><input type="range" id="cpuWarm" min="40" max="100" title="Orange from"><input type="range" id="cpuHot" min="40" max="100" title="Red from"></div><span class="deg warm" id="cpuWarmText"></span><span class="deg hot" id="cpuHotText"></span></div>
   <div class="row"><span class="lbl">GPU</span><div class="range"><div class="track" id="gpuTrack"></div><input type="range" id="gpuWarm" min="40" max="100" title="Orange from"><input type="range" id="gpuHot" min="40" max="100" title="Red from"></div><span class="deg warm" id="gpuWarmText"></span><span class="deg hot" id="gpuHotText"></span></div>
   </div>
+  </div>
   </details>
 
-  <details class="section" id="secSources" open><summary><span class="sumTitle">Sources<span class="info" tabindex="0">i<span class="tip">Windows does not share the CPU temperature or FPS itself, so these need a free program that runs in the background. Everything else works without.</span></span></span><span class="sumState" id="sourcesState"></span></summary>
+  <details class="section" id="secSources" data-for="dial key wide history" open><summary><span class="sumTitle">Sources<span class="info" tabindex="0">i<span class="tip">Windows does not share the CPU temperature or FPS itself, so these need a free program that runs in the background. Everything else works without.</span></span></span><span class="sumState" id="sourcesState"></span></summary>
   <div id="works"></div>
   <div class="grp">Programs<span class="info" tabindex="0">i<span class="tip"><div><span>Afterburner</span><span>CPU temperature and FPS. This one is enough. Take the Final version; the beta is not needed.</span></div><div><span>RivaTuner</span><span>FPS. Comes with Afterburner: leave it ticked while installing.</span></div><div><span>Core Temp</span><span>Only the CPU temperature, for when you do not want Afterburner.</span></div></span></span></div>
   <div id="programs"></div>
@@ -136,7 +144,8 @@
 <script>
 const $ = id => document.getElementById(id);
 let ACTION_UUID = 'com.stan.pcstats.dial', kind = 'dial';
-const ACTIONS = [['none', 'Nothing'], ['details', 'More numbers'], ['next', 'Next stat'], ['previous', 'Previous stat'], ['taskmgr', 'Task Manager']];
+const ACTIONS = [['none', 'Nothing'], ['focus', 'Go to the program', 'programs'], ['close', 'Close, asks first', 'programs'], ['sort', 'Memory or CPU', 'programs'],
+  ['details', 'More numbers', 'dial key wide history'], ['next', 'Next stat', 'dial key'], ['previous', 'Previous stat', 'dial key'], ['taskmgr', 'Task Manager']];
 // Keep in step with Stat.All in Sensors.cs.
 const STATS = {
   'CPU': [['cpuTemp', 'CPU temperature'], ['cpuLoad', 'CPU load'], ['cpuClock', 'CPU speed']],
@@ -148,19 +157,25 @@ const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 const DEGREES = ['cpuWarm', 'cpuHot', 'gpuWarm', 'gpuHot'];
 // Keep in step with StatsOf, Gesture, Show and RenderAsync in Program.cs.
 const DEFAULTS = { stats: ['gpuTemp', 'cpuLoad', 'gpuLoad', 'ram'], press1: 'details', press2: 'none', hold: 'taskmgr', tap: 'details', touchHold: 'taskmgr',
-                   style: 'graph', ring: 'app', cpuWarm: 75, cpuHot: 88, gpuWarm: 70, gpuHot: 83 };
-const PARTS = { general: ['stats', 'shown', 'style'], controls: GESTURES, look: ['ring', 'size', 'sizeAt', ...DEGREES] };
+                   style: 'graph', ring: 'app', show: 'cpu', span: 5, sort: 'memory', cpuWarm: 75, cpuHot: 88, gpuWarm: 70, gpuHot: 83 };
+// What another action does differently out of the box.
+const OWN = {
+  key: { press2: 'next' },
+  wide: { stats: ['cpuLoad'] },
+  programs: { press1: 'focus', hold: 'close', tap: 'focus', touchHold: 'close' },
+};
+const PARTS = { general: ['stats', 'shown', 'style', 'show', 'span', 'sort'], controls: GESTURES, look: ['ring', 'size', 'sizeAt', ...DEGREES] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null;
 let state = { cpuTemp: null, gpu: null, fps: null, stacked: false };
 
-const value = k => settings[k] ?? (k === 'press2' && kind === 'key' ? 'next' : DEFAULTS[k]);
+const value = k => settings[k] ?? OWN[kind]?.[k] ?? DEFAULTS[k];
 const stats = () => {
   const l = (Array.isArray(settings.stats) ? settings.stats : []).filter(i => ALL.some(s => s[0] === i));
-  return l.length ? l : DEFAULTS.stats;
+  return l.length ? l : OWN[kind]?.stats ?? DEFAULTS.stats;
 };
 const shownNow = () => stats().includes(settings.shown) ? settings.shown : stats()[0];
 /** List and Overview show the first four stats together; the others show one. */
-const together = () => value('style') === (kind === 'key' ? 'list' : 'overview');
+const together = () => (kind === 'key' || kind === 'dial') && value('style') === (kind === 'key' ? 'list' : 'overview');
 
 function statOptions(sel, nothing) {
   if (nothing) sel.add(new Option('Nothing', ''));
@@ -174,6 +189,7 @@ function statOptions(sel, nothing) {
 statOptions($('shown'));
 $('shown').addEventListener('change', () => {
   const id = $('shown').value;
+  if (kind === 'wide') { settings.stats = [id]; save(); return; }
   // A stat you choose here is also one to switch to.
   if (!stats().includes(id)) settings.stats = inOrder([...stats(), id]);
   settings.shown = id;
@@ -208,7 +224,6 @@ for (let i = 0; i < 4; i++) {
 }
 
 for (const sel of document.querySelectorAll('select.action')) {
-  for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
   sel.addEventListener('change', () => { settings[sel.id] = sel.value; save(); });
 }
 // One bar with two handles for each: orange from the first, red from the second.
@@ -229,6 +244,14 @@ for (const k of DEGREES) {
   $(k).addEventListener('change', save);
 }
 
+/** Once the action is known: leave out what it does not have. */
+function setup() {
+  document.querySelectorAll('[data-for]').forEach(e => e.classList.toggle('otherKind', !e.dataset.for.split(' ').includes(kind)));
+  for (const sel of document.querySelectorAll('select.action'))
+    for (const [v, t, only] of ACTIONS) if (!only || only.split(' ').includes(kind)) sel.add(new Option(t, v));
+  if (kind === 'key' || kind === 'wide') $('pressTitle').textContent = 'Pressing the key';
+}
+
 function render() {
   const list = stats(), now = shownNow(), many = together();
   $('oneBox').classList.toggle('hide', many);
@@ -244,11 +267,16 @@ function render() {
     $('row' + i).disabled = i > list.length; // fill them from the top
   }
   $('switchTip').textContent = kind === 'key' ? 'The stats you go through with Next stat, normally a double-click on the key.' : 'The stats you go through by turning the dial.';
-  $('turnText').textContent = many ? 'More numbers, stat by stat' : 'Next or previous stat';
+  $('turnText').textContent = kind === 'history' ? '1, 5 or 30 minutes' : kind === 'programs' ? 'Choose a program' : many ? 'More numbers, stat by stat' : 'Next or previous stat';
   for (const k of GESTURES) $(k).value = value(k);
   drawBar('cpu'); drawBar('gpu');
-  for (const [id, v] of [['styleKey', value('style')], ['styleDial', value('style')], ['ring', value('ring')], ['size', dialSize]])
+  for (const [id, v] of [['styleKey', value('style')], ['styleDial', value('style')], ['ring', value('ring')], ['show', value('show')], ['span', String(value('span'))], ['sort', value('sort')], ['size', dialSize]])
     $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
+  const half = state.half;
+  $('half').textContent = half === 'left' ? 'This is the left half' : half === 'right' ? 'This is the right half' : half === 'alone' ? 'No second key yet' : '';
+  $('halfCard').classList.toggle('good', half === 'left' || half === 'right');
+  $('halfCard').classList.toggle('better', half === 'alone');
+  $('halfHelp').classList.toggle('hide', half !== 'alone');
   document.body.classList.toggle('stacked', !!state.stacked);
   renderPrograms();
 }
@@ -320,14 +348,14 @@ function renderPrograms() {
 function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
 function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
 
-for (const [id, k] of [['styleKey', 'style'], ['styleDial', 'style'], ['ring', 'ring']])
-  $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
+for (const [id, k] of [['styleKey', 'style'], ['styleDial', 'style'], ['ring', 'ring'], ['show', 'show'], ['span', 'span'], ['sort', 'sort']])
+  $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = k === 'span' ? Number(b.value) : b.value; save(); }));
 $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
 }));
 
 const CONFIRM = {
-  general: 'Put the style and stats back to the defaults?',
+  general: 'Put everything under General back to the defaults?',
   controls: 'Put every gesture back to the defaults?',
   look: 'Put everything under Look back to the defaults?',
   all: 'Put everything here back to the defaults?',
@@ -370,8 +398,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     ACTION_UUID = a.action; settings = a.payload.settings || {};
   } catch { settings = {}; }
   kind = ACTION_UUID.split('.').pop();
-  document.body.dataset.kind = kind;
-  if (kind === 'key') $('pressTitle').textContent = 'Pressing the key';
+  setup();
   render();
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => {
