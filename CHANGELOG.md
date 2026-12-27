@@ -7,6 +7,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Setup**: **Edit layout** opens a window with your monitors at their real size, not just their resolution. Drag apps onto them, open now or from the Start menu. Next to another window they share the space; drag an edge to choose the size, and the window beside it moves along. Halves and thirds are one click.
+- **Setup**: choose the websites of a Chrome window in the same place: from your open tabs, from your other setups or by typing an address. Drag them in order and choose the one in front.
+- **Setup**: **Arrange screens** in that window puts the monitors the way they stand on your desk. **Open this setup** tries it at once.
+- **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings.
+- **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.

@@ -52,7 +52,7 @@ internal static class Desk
         var (exe, packaged) = Win.ProcessOf(h);
         if (exe.Length == 0) return null;
         var w = new OpenWindow { H = h, Exe = exe, Class = cls, Title = title };
-        if (OwnPlaces.IsMatch(w.ExeName)) return null;
+        if (OwnPlaces.IsMatch(w.ExeName) || title.StartsWith(Editor.Title)) return null;
         if (TestOnly != null && w.ExeName != TestOnly) return null;
         if (w.ExeName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
         {
@@ -136,7 +136,9 @@ internal static class Desk
     // ---------- finding a saved window among the open ones ----------
 
     /// <summary>The path without version numbers, so an app is still the same one after an update.</summary>
-    private static string Plain(string exe) => Regex.Replace(exe, @"\d+(\.\d+)+", "#").ToLowerInvariant();
+    private static string Plain(string exe) => Regex.Replace(Regex.Replace(exe, @"\d+(\.\d+)+", "#").ToLowerInvariant(), @"\\bin\\cef\\.*\\steamwebhelper\.exe$", @"\steam.exe"); // Steam's windows belong to a helper of it
+
+    public static bool PlacesItself(string exe) => OwnPlaces.IsMatch(Path.GetFileNameWithoutExtension(exe));
 
     private static int Score(SavedWindow s, OpenWindow w)
     {
@@ -176,6 +178,7 @@ internal static class Desk
                 if (s.Folder.Length > 0 && !Directory.Exists(s.Folder)) return $"{s.Folder} is gone";
                 Run("explorer.exe", s.Folder.Length > 0 ? new[] { s.Folder } : Array.Empty<string>());
             }
+            else if (s.Shortcut is { Length: > 0 } link) Run("explorer.exe", new[] { @"shell:AppsFolder\" + link });
             else if (s.Store) Run("explorer.exe", new[] { @"shell:AppsFolder\" + s.AppId });
             else if (Regex.Match(s.AppId, "_crx_([a-p]{32})") is { Success: true } app)
                 Run(s.Exe, new[] { "--profile-directory=" + (s.Profile.Length > 0 ? s.Profile : "Default"), "--app-id=" + app.Groups[1].Value });
@@ -228,7 +231,7 @@ internal static class Desk
         int mw = mon.Bounds.Right - mon.Bounds.Left, mh = mon.Bounds.Bottom - mon.Bounds.Top;
         double sx = p.MonitorW > 0 ? (double)mw / p.MonitorW : 1, sy = p.MonitorH > 0 ? (double)mh / p.MonitorH : 1;
         int x = mon.Bounds.Left + (int)Math.Round(p.X * sx), y = mon.Bounds.Top + (int)Math.Round(p.Y * sy);
-        var rect = p.Part.Length > 0 && Parts.ContainsKey(p.Part) ? PartOf(Work(mon), p.Part)
+        var rect = Share(p) is { } share ? PartOf(Work(mon), share)
             : new Rect { Left = x, Top = y, Right = x + (int)Math.Round(p.W * sx), Bottom = y + (int)Math.Round(p.H * sy) };
         if ((p.Frame || p.Part.Length > 0) && h != 0)
         {
@@ -259,23 +262,52 @@ internal static class Desk
         ["tl"] = (0, 0, .5, .5), ["tr"] = (.5, 0, 1, .5), ["bl"] = (0, .5, .5, 1), ["br"] = (.5, .5, 1, 1),
     };
 
-    private static Rect PartOf(Rect w, string part)
+    /// <summary>A part you made yourself in the layout window.</summary>
+    public const string Free = "free";
+
+    /// <summary>The part of the monitor a place stands for; null when it is a rectangle in pixels.</summary>
+    public static (double L, double T, double R, double B)? Share(Place p) =>
+        p.Part == Free ? p.Area is { Length: 4 } a && a.All(v => v is >= 0 and <= 1) && a[2] - a[0] >= .02 && a[3] - a[1] >= .02 ? (a[0], a[1], a[2], a[3]) : null
+        : Parts.TryGetValue(p.Part, out var part) ? part : null;
+
+    private static Rect PartOf(Rect w, (double L, double T, double R, double B) part)
     {
-        var (l, t, r, b) = Parts[part];
+        var (l, t, r, b) = part;
         return new Rect { Left = w.Left + (int)Math.Round(w.W * l), Top = w.Top + (int)Math.Round(w.H * t), Right = w.Left + (int)Math.Round(w.W * r), Bottom = w.Top + (int)Math.Round(w.H * b) };
     }
 
     public static Rect Work(WindowPlacement.Mon m) => new() { Left = m.Work.Left, Top = m.Work.Top, Right = m.Work.Right, Bottom = m.Work.Bottom };
 
     /// <summary>A part of a connected monitor as a place; null when there is no such monitor or part.</summary>
-    public static Place? PlaceFor(string monitor, string part)
+    public static Place? PlaceFor(string monitor, string part, double[]? area = null)
     {
-        if (!Parts.ContainsKey(part) || WindowPlacement.Monitors().FirstOrDefault(m => m.Id == monitor) is not { } mon) return null;
-        var p = FrameAt(mon, PartOf(Work(mon), part));
+        if (Share(new Place { Part = part, Area = area }) is not { } share || WindowPlacement.Monitors().FirstOrDefault(m => m.Id == monitor) is not { } mon) return null;
+        var p = FrameAt(mon, PartOf(Work(mon), share));
         p.Part = part;
+        if (part == Free) p.Area = area;
         p.State = part == "max" ? "max" : "normal";
         return p;
     }
+
+    /// <summary>For the layout window: the monitor of a place and the part it takes there. Null when that monitor is off.</summary>
+    public static (string Monitor, double[] Area)? AreaOf(Place p) => Win.Pixels(() =>
+    {
+        if (Target(p) is not { } t || WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == t.Monitor) is not { } mon) return ((string, double[])?)null;
+        if (p.State == "max") return (mon.Id, new double[] { 0, 0, 1, 1 });
+        if (Share(p) is { } s) return (mon.Id, new[] { s.L, s.T, s.R, s.B });
+        var w = Work(mon);
+        double X(int v) => Math.Clamp((double)(v - w.Left) / w.W, 0, 1);
+        double Y(int v) => Math.Clamp((double)(v - w.Top) / w.H, 0, 1);
+        double l = Math.Min(X(t.R.Left), .95), top = Math.Min(Y(t.R.Top), .95);
+        return (mon.Id, new[] { l, top, Math.Max(X(t.R.Right), l + .05), Math.Max(Y(t.R.Bottom), top + .05) });
+    });
+
+    /// <summary>The smallest part of each monitor that the app of this window accepts, as fractions.</summary>
+    public static Dictionary<string, double[]> Least(SavedWindow w) => Win.Pixels(() => WindowPlacement.Monitors().ToDictionary(m => m.Id, m =>
+    {
+        var l = Limits.Of(Limits.Key(w), Win.DpiAt(m.Handle));
+        return new[] { Math.Min(1, (double)l.MinW / Work(m).W), Math.Min(1, (double)l.MinH / Work(m).H) };
+    }));
 
     /// <summary>
     /// Where each window of a setup goes, with the limits of the apps: one that needs more than its part takes that from the
@@ -284,13 +316,13 @@ internal static class Desk
     public static Dictionary<SavedWindow, Place?> Places(IEnumerable<SavedWindow> windows, IReadOnlyDictionary<SavedWindow, IntPtr> open) => Win.Pixels(() =>
     {
         var to = windows.ToDictionary(w => w, w => (Place?)w.At);
-        foreach (var g in to.Keys.Where(w => w.At.Part.Length > 0 && Parts.ContainsKey(w.At.Part)).GroupBy(w => Target(w.At)?.Monitor ?? 0).Where(g => g.Key != 0).ToList())
+        foreach (var g in to.Keys.Where(w => Share(w.At) != null).GroupBy(w => Target(w.At)?.Monitor ?? 0).Where(g => g.Key != 0).ToList())
         {
             var mon = WindowPlacement.Monitors().First(m => m.Handle == g.Key);
             var work = Work(mon);
             int dpi = Win.DpiAt(mon.Handle);
             var list = g.ToList();
-            var items = list.Select(w => new Layout.Item(PartOf(work, w.At.Part), Limits.Of(Limits.Key(w), dpi, open.GetValueOrDefault(w)))).ToList();
+            var items = list.Select(w => new Layout.Item(PartOf(work, Share(w.At)!.Value), Limits.Of(Limits.Key(w), dpi, open.GetValueOrDefault(w)))).ToList();
             var rects = Layout.Solve(work, items);
             for (int i = 0; i < list.Count; i++)
             {
@@ -308,9 +340,9 @@ internal static class Desk
         var all = WindowPlacement.Monitors();
         Limit On(WindowPlacement.Mon m) => Limits.Of(Limits.Key(w), Win.DpiAt(m.Handle));
         var small = all.Where(m => On(m) is var l && (l.MinW > Work(m).W || l.MinH > Work(m).H)).Select(m => m.Id).ToList();
-        if (w.Spot is not { } spot || !Parts.ContainsKey(spot.Part) || Target(spot) is not { } t) return ("", small); // read once: a save may be busy
+        if (w.Spot is not { } spot || Share(spot) is not { } share || Target(spot) is not { } t) return ("", small); // read once: a save may be busy
         var mon = all.First(m => m.Handle == t.Monitor);
-        var (lim, part) = (On(mon), PartOf(Work(mon), spot.Part));
+        var (lim, part) = (On(mon), PartOf(Work(mon), share));
         string text = small.Contains(mon.Id) ? $"Too large for this screen: {w.Name} needs at least {lim.MinW} × {lim.MinH}. It stays where it is."
             : lim.MinW > part.W || lim.MinH > part.H ? $"{w.Name} needs at least {lim.MinW} × {lim.MinH}, so it takes more than this part."
             : lim.MaxW > 0 && lim.MaxW < part.W || lim.MaxH > 0 && lim.MaxH < part.H ? $"{w.Name} cannot get this large, so it stands in the middle."

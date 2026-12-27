@@ -83,15 +83,15 @@
 <body>
   <div class="row have" id="top"><select id="setup" aria-label="Setup"></select><button id="new">+ New</button></div>
   <div id="kinds">
-    <p id="hello">Put your windows and Chrome tabs the way you want them, then choose:</p>
-    <button class="kind" id="desk"><b>Whole desk</b><span>Everything that is open now, with its place</span></button>
-    <button class="kind" id="pick"><b>Choose apps</b><span>One app or a few, each on its own place</span></button>
+    <button class="kind" id="pick"><b>Make a layout</b><span>Drag apps and websites onto your screens</span></button>
+    <button class="kind" id="desk"><b>Save what is open now</b><span>All windows and Chrome tabs, with their places</span></button>
   </div>
   <div class="msg hide" id="message"></div>
 
   <details class="section have" id="secApps" open><summary><span class="sumTitle">Opens</span><span class="sumState" id="sumApps"></span></summary>
+    <button class="big main" id="layout">Edit layout</button>
     <div id="windows"></div>
-    <p class="muted" id="first">Open an app, put it where you want it and add it here.</p>
+    <p class="muted" id="first">Drag apps and websites onto your screens in the layout, or add an app that is open here.</p>
     <div class="row" id="addRow"><select id="add" aria-label="Add an app"></select></div>
     <button class="big" id="save"></button>
     <p class="muted hide" id="tabHint">Chrome tabs are not saved yet. <a href="#" id="toChrome">Turn them on</a></p>
@@ -110,12 +110,14 @@
     <div class="row"><label for="name">Name</label><input type="text" id="name" maxlength="30"></div>
     <div class="row"><label for="color">Color</label><div id="colors"></div><input type="color" id="color" title="Another color"></div>
     <div class="row top"><span class="lbl">Icon</span><div id="icons"></div></div>
+    <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a border in the color of the setup. It glows while the setup is on</span></div><div><span>Icon</span><span>Only the icon. A line below it while the setup is on</span></div><div><span>Color</span><span>A background you choose. A ring while the setup is on</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+    <div class="row" id="backRow"><label for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
     <div class="row"><span class="lbl">Key shows</span><div class="seg" id="style"><button value="icon">Icon</button><button value="name">+ name</button><button value="screens">+ screens</button></div></div>
   </details>
   <details class="section have" id="secControls"><summary><span class="sumTitle">Controls</span><span class="sumState" id="sumControls"></span></summary>
-    <div class="row"><label for="press1">Click</label><select id="press1"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
-    <div class="row"><label for="press2">Double-click</label><select id="press2"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
-    <div class="row"><label for="hold">Hold</label><select id="hold"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
+    <div class="row"><label for="press1">Click</label><select id="press1"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="edit">Edit the layout</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
+    <div class="row"><label for="press2">Double-click</label><select id="press2"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="edit">Edit the layout</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
+    <div class="row"><label for="hold">Hold</label><select id="hold"><option value="apply">Open and place everything</option><option value="windows">Only place open windows</option><option value="next">Show the next setup</option><option value="edit">Edit the layout</option><option value="save">Save what is open now</option><option value="none">Nothing</option></select></div>
   </details>
   <details class="section have" id="secChrome"><summary><span class="sumTitle">Chrome tabs</span><span class="sumState" id="chromeState"></span></summary>
     <div class="row"><label for="profile">Open in</label><select id="profile"></select></div>
@@ -128,7 +130,7 @@
   <div class="have" id="bottom"><button id="delete">Delete this setup</button>
     <div class="confirmBox hide" id="confirm"><p>Delete this setup? Keys that use it become empty.</p><button class="danger" id="yes">Delete</button> <button id="no">Cancel</button></div></div>
 <script>
-const DEFAULTS = { press1: 'apply', press2: 'none', hold: 'windows', style: 'icon' }; // keep in step with Program.cs
+const DEFAULTS = { press1: 'apply', press2: 'none', hold: 'windows', style: 'icon', look: 'border' }; // keep in step with Program.cs
 // Keep in step with Icons.cs.
 const ICONS = { ai: 0, desk: 0, game: 0xE7FC, tv: 0xE7F4, stream: 0xE93E, flag: 0xE7C1, work: 0xE821, music: 0xE8D6, chat: 0xE8BD, web: 0xE774, video: 0xE714, camera: 0xE722, code: 0xE943, mail: 0xE715, calendar: 0xE787, home: 0xE80F, moon: 0xE708, star: 0xE734, heart: 0xEB51, headphones: 0xE7F6, folder: 0xE8B7, edit: 0xE70F };
 const COLORS = ['#4C8DFF', '#A66BFF', '#2FC27A', '#FF8A3D', '#FF5C7A', '#25BFD0'];
@@ -168,7 +170,7 @@ function options(select, list, chosen) {
 }
 
 const short = label => (label || '').split(' · ').slice(0, 2).join(' · ');
-const partName = part => (PARTS.find(p => p[0] === part) || [])[1];
+const partName = part => part === 'free' ? 'Own size' : (PARTS.find(p => p[0] === part) || [])[1];
 /** Where a window goes, in words. */
 function where(w) {
   const id = w.spot || w.screenId, on = (state.monitors || []).find(m => m.id === id), name = on ? short(on.name) : (w.spot ? w.spotName : w.screen) + ' (off)';
@@ -196,7 +198,7 @@ function windowBox(s, w) {
   const screens = [['', 'Where it was saved'], ...state.monitors.map(m => [m.id, short(m.name) + (w.small.includes(m.id) ? ' (too small)' : '')])];
   if (w.spot && !state.monitors.some(m => m.id === w.spot)) screens.push([w.spot, `${w.spotName} (off)`]);
   const more = el('div', { className: 'more' }, choice('Screen', screens, w.spot, v => change({ monitor: v, part: v ? w.part || 'max' : '' })));
-  if (w.spot) more.append(choice('Part', PARTS, w.part, v => change({ monitor: w.spot, part: v })));
+  if (w.spot) more.append(choice('Part', w.part === 'free' ? [...PARTS, ['free', 'Own size']] : PARTS, w.part, v => change({ monitor: w.spot, part: v })));
   if (w.fit) more.append(el('p', { className: 'muted', textContent: w.fit }));
   if (w.kind === 'chrome') more.append(el('h4', { textContent: 'Tabs' }), ...w.tabs.map((t, i) => el('div', { className: 'line' },
     el('span', { className: 't', textContent: t.title || t.url, title: t.url }), el('button', { textContent: '✕', title: 'Take out of this setup', onclick: () => change({ removeTab: i }) }))),
@@ -212,14 +214,13 @@ function render() {
   for (const e of document.querySelectorAll('.have')) e.classList.toggle('hide', !s);
   $('top').classList.toggle('hide', !state.setups.length);
   $('kinds').classList.toggle('hide', !!s && !choosing);
-  $('hello').classList.toggle('hide', !!s);
   $('new').classList.toggle('hide', !s);
   $('new').textContent = choosing ? 'Cancel' : '+ New';
   options($('setup'), [...(s ? [] : [['', 'Choose a setup…']]), ...state.setups.map(x => [x.id, x.name])], s?.id);
   $('message').textContent = state.busy ? 'Busy…' : state.message || '';
   $('message').classList.toggle('hide', !state.busy && !state.message);
   $('message').classList.toggle('ok', !!state.busy || /^Saved at \S+$/.test(state.message || ''));
-  for (const id of ['new', 'desk', 'pick', 'save', 'delete', 'add']) $(id).disabled = !!state.busy;
+  for (const id of ['new', 'desk', 'pick', 'layout', 'save', 'delete', 'add']) $(id).disabled = !!state.busy;
   if (!s) return;
 
   const g = k => settings[k] || DEFAULTS[k];
@@ -239,7 +240,8 @@ function render() {
   sum('sumPress', [s.start ? 'starts apps' : '', { room: 'makes room', minimize: 'minimizes the rest' }[s.others], s.back ? 'then puts back' : ''].filter(Boolean).join(', ') || 'only places open windows');
 
   value('name', s.name); value('color', s.color);
-  seg('style', g('style'));
+  seg('style', g('style')); seg('look', g('look'));
+  $('backRow').classList.toggle('hide', g('look') !== 'color'); value('backColor', settings.color || s.color);
   sum('sumLook', s.name);
   $('colors').replaceChildren(...COLORS.map(c => el('button', { className: c.toLowerCase() === s.color.toLowerCase() ? 'on' : '', title: c, style: 'background:' + c, onclick: () => edit({ color: c }) })));
   $('icons').replaceChildren(...[['', 'Auto'], ['app', 'App logo']].map(([v, t]) => el('button', { className: 'wide' + (s.icon === v ? ' on' : ''), textContent: t, onclick: () => edit({ icon: v }) })),
@@ -281,6 +283,7 @@ $('toChrome').onclick = e => { e.preventDefault(); $('secChrome').open = true; $
 $('pick').onclick = () => { choosing = false; send({ cmd: 'pick' }); };
 $('add').onchange = e => { e.target.blur(); if (e.target.value) send({ cmd: 'add', h: e.target.value }); };
 $('back').onclick = e => e.target.value && edit({ back: e.target.value === 'true' });
+$('layout').onclick = () => send({ cmd: 'layout' });
 $('save').onclick = () => send({ cmd: 'save' });
 $('name').onchange = e => edit({ name: e.target.value });
 $('profile').onchange = e => { e.target.blur(); edit({ profile: e.target.value }); };
@@ -291,6 +294,8 @@ $('lights').onchange = e => { e.target.blur(); const [kind, id] = e.target.value
 $('sound').onchange = e => { e.target.blur(); edit({ sound: e.target.value }); };
 $('input').onchange = e => { e.target.blur(); const at = e.target.value.indexOf('|'); edit(at < 0 ? { monitor: '', input: 0 } : { monitor: e.target.value.slice(at + 1), input: +e.target.value.slice(0, at) }); };
 for (const k of ['press1', 'press2', 'hold']) $(k).onchange = e => set(k, e.target.value);
+$('look').onclick = e => e.target.value && set('look', e.target.value);
+$('backColor').onchange = e => set('color', e.target.value);
 $('style').onclick = e => e.target.value && set('style', e.target.value);
 $('delete').onclick = () => $('confirm').classList.remove('hide');
 $('no').onclick = () => $('confirm').classList.add('hide');

@@ -20,6 +20,7 @@ internal static class Program
         {
             // Diagnostic, without Stream Deck: lines "save Name", "apply Name", "only Name", "back Name" (STAN_SETUP_DIR: another folder).
             _ = Chrome.Serve();
+            if (args.Contains("--editor")) Console.WriteLine(Editor.Address());
             while (await Console.In.ReadLineAsync() is { } line)
             {
                 var name = line[(line.IndexOf(' ') + 1)..];
@@ -53,6 +54,10 @@ internal static class Program
 internal sealed class Ctx
 {
     public required string Id { get; init; }
+    /// <summary>The Be Right Back key (<see cref="SetupKey.Away"/>) instead of a setup.</summary>
+    public bool IsAway { get; init; }
+    /// <summary>One from 1.8.0, no longer in the list: grey without a border unless you choose another look.</summary>
+    public bool Plain { get; init; }
     public JsonObject Settings { get; set; } = new();
     public string? Image;
     public bool Pressed, HoldFired;
@@ -68,16 +73,23 @@ internal sealed class Plugin(int port, string uuid, string register)
     private readonly Dictionary<string, Ctx> _contexts = new();
     private List<Art.Screen> _screens = new();
     private string? _pi, _busy;
+    private bool _awayBusy;
     private int _step;
     /// <summary>What the last save or press of each setup had to say, for the panel. Stays until the next one.</summary>
     private readonly Dictionary<string, string> _messages = new();
 
     public async Task RunAsync()
     {
+        Away.Load();
         Chrome.Sync();
         _screens = Art.Screens();
         Chrome.Changed += () => _ = WithGate(SendPi);
         _ = Chrome.Serve();
+        Editor.Gate = WithGate;
+        Editor.Busy = () => _busy != null;
+        Editor.Message = s => _messages.GetValueOrDefault(s.Id, "");
+        Editor.Changed = async () => { await RenderAll(); await SendPi(); };
+        Editor.Try = s => { _busy = s.Id; _ = Task.Run(() => Work(null, s, "try")); };
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = WatchScreens();
@@ -139,6 +151,8 @@ internal sealed class Plugin(int port, string uuid, string register)
     // Keep in step with DEFAULTS in pi.html.
     private static string Gesture(Ctx c, string key) => Str(c, key, key switch { "press1" => "apply", "hold" => "windows", _ => "none" });
 
+    private static Look LookOf(Ctx c) => Look.Of(c.Settings, c.Plain ? Look.Plain : "border");
+
     private static SavedSetup? SetupOf(Ctx c) => Store.Find(Str(c, "setup", ""));
 
     private async Task HandleAsync(JsonObject m)
@@ -149,7 +163,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var c = _contexts[id] = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = _contexts[id] = new Ctx { Id = id, IsAway = (string?)m["action"] is "com.stan.setup.away" or "com.stan.setup.brb", Plain = (string?)m["action"] == "com.stan.setup.away", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             await RenderAsync(c);
             return;
         }
@@ -176,6 +190,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private void OnDown(Ctx c)
     {
+        if (c.IsAway) { GoAway(c); return; }
         c.Pressed = true;
         c.HoldFired = false;
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
@@ -191,6 +206,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private void OnUp(Ctx c)
     {
+        if (c.IsAway) return;
         c.Pressed = false;
         c.LastUp = DateTime.UtcNow;
         int seq = ++c.Seq;
@@ -203,11 +219,37 @@ internal sealed class Plugin(int port, string uuid, string register)
         }));
     }
 
+    /// <summary>Away, or back again. The key changes at once; the other plugins answer in a moment.</summary>
+    private void GoAway(Ctx c)
+    {
+        if (_awayBusy) return;
+        _awayBusy = true;
+        var settings = (JsonObject)c.Settings.DeepClone();
+        var show = !Away.On;
+        _ = Task.Run(async () =>
+        {
+            await WithGate(() => RenderAway(show));
+            bool ok = false;
+            try { ok = await Away.Toggle(settings); }
+            catch (Exception e) { Log.Write("away: " + e); }
+            await WithGate(async () =>
+            {
+                _awayBusy = false;
+                await RenderAway(Away.On);
+                if (!ok) await Tell(c, false);
+                await SendPi();
+            });
+        });
+    }
+
+    private async Task RenderAway(bool on) { foreach (var c in _contexts.Values.Where(c => c.IsAway).ToList()) await Show(c, Away.Key(on, LookOf(c))); }
+
     private void Do(Ctx c, string what)
     {
         if (what == "none" || _busy != null) return;
         if (what == "next") { _ = WithGate(() => Next(c)); return; }
         if (SetupOf(c) is not { } setup) { _ = Tell(c, false); return; }
+        if (what == "edit") { _ = Task.Run(() => Editor.Open(setup)); return; }
         _busy = setup.Id;
         _ = Task.Run(() => Work(c, setup, what));
     }
@@ -224,7 +266,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     }
 
     /// <summary>Runs beside the gate, so keys keep answering while apps start.</summary>
-    private async Task Work(Ctx c, SavedSetup setup, string what)
+    private async Task Work(Ctx? c, SavedSetup setup, string what)
     {
         using var stop = new CancellationTokenSource();
         var light = Blink(stop.Token);
@@ -250,7 +292,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             _busy = null;
             _messages[setup.Id] = said.Count > 0 ? $"{(what == "save" ? "Saved" : "Used")} at {DateTime.Now:HH:mm}\n" + string.Join("\n", said) : what == "save" ? $"Saved at {DateTime.Now:HH:mm}" : "";
             await RenderAll();
-            if (warn) await Tell(c, false); else if (what == "save") await Tell(c, true);
+            if (c == null) { } else if (warn) await Tell(c, false); else if (what == "save") await Tell(c, true);
             await SendPi();
         });
     }
@@ -272,8 +314,14 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task RenderAsync(Ctx c)
     {
+        if (c.IsAway) { if (!_awayBusy || c.Image == null) await Show(c, Away.Key(Away.On, LookOf(c))); return; }
         var s = SetupOf(c);
-        var image = Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), s != null && s.Id == _busy ? _step : -1);
+        var image = Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), s != null && s.Id == _busy ? _step : -1, LookOf(c));
+        await Show(c, image);
+    }
+
+    private async Task Show(Ctx c, string image)
+    {
         if (image == c.Image) return;
         c.Image = image;
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -283,6 +331,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task OnPi(Ctx c, JsonObject p)
     {
+        if (c.IsAway) { await SendPi(); return; }
         var setup = SetupOf(c);
         string S(string k) => p[k] is JsonValue v && v.TryGetValue<string>(out var x) ? x : "";
         var cmd = S("cmd");
@@ -299,15 +348,15 @@ internal sealed class Plugin(int port, string uuid, string register)
                 break;
             case "pick":
                 // A setup of windows you choose yourself: one app, or a few.
-                setup = new SavedSetup { Name = PickName, Color = Colors[Store.All.Count % Colors.Length], Pick = true, Back = true, Others = "room" };
-                Store.All.Add(setup);
+                setup = Editor.Create();
                 Store.Save();
                 c.Settings["setup"] = setup.Id;
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+                Do(c, "edit");
                 break;
+            case "layout": Do(c, "edit"); break;
             case "add" when setup != null && Desk.Windows().FirstOrDefault(w => w.H.ToString() == S("h")) is { } add:
                 var without = await Runner.Add(setup, add);
-                if (setup.Name == PickName) setup.Name = setup.Windows[0].Name;
                 Store.Save();
                 _messages[setup.Id] = string.Join("\n", without.Select(p => $"No tabs saved for Chrome {p}: load the extension there"));
                 break;
@@ -335,7 +384,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (p["on"] is { } on) w.On = (bool)on;
                 if (p["remove"] != null) setup.Windows.Remove(w);
                 if (S("addTab") is { Length: > 0 } page && Chrome.PageOf(page) is { } tab) w.Tabs.Add(tab);
-                if (p["part"] != null) w.Spot = Desk.PlaceFor(S("monitor"), S("part"));
+                if (p["part"] != null) w.Spot = Desk.PlaceFor(S("monitor"), S("part"), w.Spot?.Area);
                 Runner.Forget(setup);
                 if ((int?)p["removeTab"] is { } t && t >= 0 && t < w.Tabs.Count) w.Tabs.RemoveAt(t);
                 Store.Save();
@@ -349,8 +398,6 @@ internal sealed class Plugin(int port, string uuid, string register)
         await SendPi();
     }
 
-    private const string PickName = "My apps";
-
     /// <summary>The windows that are open, to add to a setup.</summary>
     private static JsonArray OpenList() => new(Desk.Windows().Select(w =>
     {
@@ -359,12 +406,18 @@ internal sealed class Plugin(int port, string uuid, string register)
         return (JsonNode)new JsonObject { ["h"] = w.H.ToString(), ["name"] = s.Name, ["title"] = w.Title };
     }).ToArray());
 
-    private static readonly string[] Colors = { "#4C8DFF", "#A66BFF", "#2FC27A", "#FF8A3D", "#FF5C7A", "#25BFD0" };
+    public static readonly string[] Colors = { "#4C8DFF", "#A66BFF", "#2FC27A", "#FF8A3D", "#FF5C7A", "#25BFD0" };
 
     private async Task SendPi()
     {
         if (_pi == null || !_contexts.TryGetValue(_pi, out var c)) return;
         var context = _pi;
+        if (c.IsAway)
+        {
+            _ = Task.Run(async () => await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context,
+                ["payload"] = new JsonObject { ["here"] = await Away.Here(), ["message"] = Away.Message } }));
+            return;
+        }
         var setup = SetupOf(c);
         JsonObject? Show(SavedSetup? s) => s == null ? null : new JsonObject
         {

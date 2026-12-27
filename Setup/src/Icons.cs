@@ -88,6 +88,22 @@ internal static class Icons
     private static readonly Dictionary<string, Bitmap?> Logos = new();
     private static readonly Dictionary<string, string> Urls = new();
 
+    /// <summary>The logo as a picture for the layout window; null when there is none.</summary>
+    public static byte[]? LogoPng(SavedWindow w)
+    {
+        if (Logo(w) is not { } logo) return null;
+        using var small = new Bitmap(64, 64, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(small))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            lock (logo) g.DrawImage(logo, 0, 0, 64, 64);
+        }
+        using var ms = new MemoryStream();
+        small.Save(ms, ImageFormat.Png);
+        return ms.ToArray();
+    }
+
     /// <summary>The logo, small, for the list in the panel; "" when there is none.</summary>
     public static string LogoUrl(SavedWindow w)
     {
@@ -122,6 +138,7 @@ internal static class Icons
             {
                 if (File.Exists(w.Exe) && Icon.ExtractIcon(w.Exe, 0, 256) is { } icon)
                     using (icon) logo = icon.ToBitmap();
+                logo ??= w.Store || w.Shortcut != null ? Apps.ShellIcon(w.Store ? w.AppId : w.Shortcut!) : null; // an app from the Start menu
                 if (logo != null) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); logo.Save(file, ImageFormat.Png); }
             }
             catch (Exception e) { Log.Write($"logo of {w.Name}: {e.Message}"); }

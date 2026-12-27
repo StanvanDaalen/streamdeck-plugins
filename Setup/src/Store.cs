@@ -19,6 +19,8 @@ public sealed class Place
     public string State { get; set; } = "normal";
     /// <summary>A chosen part of the monitor, see <see cref="Desk.Parts"/>; "" = the rectangle.</summary>
     public string Part { get; set; } = "";
+    /// <summary>For the part "free": left, top, right and bottom as fractions of the space without the taskbar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double[]? Area { get; set; }
     /// <summary>The rectangle is what you see of the window, without the invisible borders Windows gives it.</summary>
     [JsonIgnore] public bool Frame { get; set; }
 }
@@ -30,6 +32,8 @@ public sealed class SavedTab
     public bool Pinned { get; set; }
     public bool Active { get; set; }
     public bool Muted { get; set; }
+    /// <summary>The address of the site's icon, for the layout window.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Icon { get; set; }
     /// <summary>The tab group: tabs with the same number belong together; -1 = none.</summary>
     public int Group { get; set; } = -1;
     public string GroupTitle { get; set; } = "";
@@ -52,6 +56,8 @@ public sealed class SavedWindow
     /// <summary>AppId is that of a Store app, which starts by it.</summary>
     public bool Store { get; set; }
     public string Class { get; set; } = "";
+    /// <summary>The entry in the Start menu, for an app that only starts well from there.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Shortcut { get; set; }
     public string Folder { get; set; } = "";
     /// <summary>Chrome: the profile's folder ("Profile 10") and the tabs of this window.</summary>
     public string Profile { get; set; } = "";
@@ -108,6 +114,8 @@ internal static class Store
     };
 
     public static List<SavedSetup> All { get; private set; } = new();
+    /// <summary>Goes up with every change, so the layout window knows when to read a setup again.</summary>
+    public static int Revision { get; private set; }
 
     public static void Load()
     {
@@ -123,6 +131,7 @@ internal static class Store
 
     public static void Save()
     {
+        Revision++;
         Directory.CreateDirectory(Dir);
         var temp = FilePath + ".new";
         File.WriteAllText(temp, JsonSerializer.Serialize(All, Json));

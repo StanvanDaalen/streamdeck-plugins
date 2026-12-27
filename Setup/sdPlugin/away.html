@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .msg { margin: 6px 0; padding: 6px 8px; background: #1e1e1e; border-left: 3px solid #e0a030; white-space: pre-line; line-height: 1.4; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  input[type=color] { width: 34px; height: 24px; margin-left: 6px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  .lbl { flex: 0 0 90px; color: #9a9a9a; }
+  .grp { margin: 4px 0; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; } .check input { margin: 0; }
+  .row small { margin-left: 8px; color: #8a8a8a; font-size: 11px; }
+</style>
+</head>
+<body>
+  <div class="msg" id="message" hidden></div>
+  <div class="grp"><span>When you walk away<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>Everything ticked here goes off. The key is orange while you are away.</span></div><div><span>Press again</span><span>Back as it was. What was already off stays off.</span></div></span></span></span></div>
+  <div class="grpbody" id="parts"></div>
+  <div class="grp"><span>Look<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border. All orange while you are away</span></div><div><span>Icon</span><span>Only the cup. Orange while you are away</span></div><div><span>Color</span><span>A background you choose. A ring while you are away</span></div></span></span></span></div>
+  <div class="grpbody">
+    <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="plain">Plain</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+    <div class="row" id="backRow"><label class="lbl" for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
+  </div>
+<script>
+// Keep in step with Parts in Away.cs. All are on unless turned off.
+const PARTS = [['mic', 'Mute my mic', 'Discord Control'], ['deafen', 'Deafen', 'Discord Control'], ['music', 'Pause the music', 'Spotify'],
+  ['series', 'Pause the series or video', 'Volume & Launcher'], ['camera', 'Turn the camera away', 'Camera Control']];
+const $ = id => document.getElementById(id);
+let ws, context, action, settings = {}, state = {};
+
+function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
+  const a = JSON.parse(actionInfo);
+  context = uuid; action = a.action; settings = a.payload.settings || {};
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); ws.send(JSON.stringify({ event: 'sendToPlugin', action, context, payload: { cmd: 'status' } })); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') settings = m.payload.settings || {};
+    if (m.event === 'sendToPropertyInspector') state = m.payload;
+    render();
+  };
+  render();
+}
+
+const save = () => { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
+$('look').onclick = e => { if (e.target.value) { settings.look = e.target.value; save(); } };
+$('backColor').onchange = e => { settings.color = e.target.value; save(); };
+
+function render() {
+  // A key made with 1.8.0 has the old action and keeps its plain grey (Look.Of in Look.cs).
+  const old = action === 'com.stan.setup.away', look = settings.look || (old ? 'plain' : 'border');
+  for (const b of $('look').children) { b.classList.toggle('on', b.value === look); b.classList.toggle('hide', b.value === 'plain' && !old); }
+  $('backRow').classList.toggle('hide', look !== 'color');
+  if (document.activeElement !== $('backColor')) $('backColor').value = settings.color || '#34373e';
+  $('message').hidden = !state.message;
+  $('message').textContent = state.message || '';
+  $('parts').replaceChildren(...PARTS.map(([id, name, plugin]) => {
+    const row = document.createElement('div'), label = document.createElement('label'), box = document.createElement('input');
+    row.className = 'row'; label.className = 'check'; box.type = 'checkbox'; box.id = id;
+    box.checked = settings[id] !== false;
+    box.onchange = () => { settings[id] = box.checked; save(); };
+    label.append(box, name); row.append(label);
+    if (state.here && !state.here.includes(id)) { const s = document.createElement('small'); s.textContent = plugin + ' is not ready'; row.append(s); }
+    return row;
+  }));
+}
+for (const i of document.querySelectorAll('.info')) i.onclick = () => i.classList.toggle('open');
+</script>
+</body>
+</html>

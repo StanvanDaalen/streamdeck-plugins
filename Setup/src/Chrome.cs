@@ -142,6 +142,7 @@ internal static class Chrome
     }
 
     public static bool Connected(string profile) => For(profile) != null;
+    public static bool AnyConnected { get { lock (Links) return Links.Count > 0; } }
     public static bool Outdated(string profile) => For(profile)?.Old == true;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Reloaded = new();
@@ -270,6 +271,26 @@ internal static class Chrome
             if (!result.ContainsKey(c.Id) && !used.Contains(w.H)) { result[c.Id] = w; used.Add(w.H); }
         }
         return result;
+    }
+
+    /// <summary>The tabs that are open now, per profile, for the layout window. Pages of Chrome itself are left out.</summary>
+    public static async Task<List<(string Profile, SavedTab Tab)>> OpenTabs()
+    {
+        List<Link> links;
+        lock (Links) { foreach (var l in Links) l.Profile ??= ProfileWith(l.Id); links = Links.ToList(); }
+        var all = await Task.WhenAll(links.Where(l => l.Profile != null).Select(async l =>
+        {
+            try { return (await ListAsync(l)).SelectMany(w => w.Tabs).Where(t => t.Url.StartsWith("http")).Select(t => (l.Profile!, t)).ToList(); }
+            catch (Exception e) { Log.Write("open tabs: " + e.Message); return new(); }
+        }));
+        return all.SelectMany(x => x).DistinctBy(x => x.Item2.Url).ToList();
+    }
+
+    /// <summary>The profile you used last in Chrome.</summary>
+    public static string LastUsed()
+    {
+        try { return (string?)JsonNode.Parse(ReadShared(Path.Combine(UserData, "Local State")))?["profile"]?["last_used"] is { Length: > 0 } p ? p : "Default"; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return "Default"; }
     }
 
     /// <summary>Puts the tabs in the saved Chrome windows; the names of profiles whose tabs could not be read.</summary>
@@ -468,7 +489,7 @@ internal static class Chrome
         if (without.Count > 0)
         {
             ByTitle(without, now.Where(w => !result.ContainsValue(w.H)).ToList(), result);
-            (open && !without.All(result.ContainsKey) ? problems : report.Notes).Add("A Chrome window was saved without its tabs: save the setup again");
+            (open && !without.All(result.ContainsKey) ? problems : report.Notes).Add("A Chrome window has no websites yet: choose them under Edit layout");
         }
         if (!open) return result;
 
@@ -542,7 +563,7 @@ internal static class Chrome
 
     private static JsonNode Tabs(List<SavedTab> tabs) => JsonSerializer.SerializeToNode(tabs, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    private static string? Exe(List<SavedWindow> saved) => saved.Select(s => s.Exe).Concat(new[]
+    public static string? Exe(IEnumerable<SavedWindow> saved) => saved.Select(s => s.Exe).Concat(new[]
     {
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe"),
