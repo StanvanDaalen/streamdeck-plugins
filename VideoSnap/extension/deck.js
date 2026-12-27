@@ -56,6 +56,8 @@ async function deckConnect() {
 }
 
 function deckHeard(tab, m) {
+  if (m.came) { waiting.key?.(true); return; }
+  if (m.note) { deckSay({ note: m.note }); return; }
   if (m.result) { waiting.page?.(m.result); return; }
   if (m.state) { told.set(tab, m.state); deckConnect(); } else deckDrop(tab);
   deckNews();
@@ -78,18 +80,21 @@ async function toFront(tab) {
   return await answer === true;
 }
 
+const host = async tab => { try { return new URL((await chrome.tabs.get(tab)).url).hostname; } catch { return 'unknown page'; } };
+
 /** 'ok', or why not. */
 async function deckDo(what) {
   const tab = what === 'pip' ? floating() ?? watched() : watched();
   if (tab === undefined) return 'no video';
   if (what === 'zoom') return await page(tab, { deck: 'zoom' }) || 'no answer';
   if (what === 'pip') {
-    if (told.get(tab).pip) return await page(tab, { deck: 'unfloat' }) || 'no answer';
+    if (told.get(tab).pip) return await page(tab, { deck: 'unfloat' }) || `the page did not answer when closing: ${await host(tab)}`;
     if (!await toFront(tab)) return 'not in front';
-    await page(tab, { deck: 'float' });
-    const answer = later('page', 2000);
+    if (!await page(tab, { deck: 'float' })) return `the page did not answer: ${await host(tab)}`;
+    const answer = later('page', 2000), key = later('key', 1900);
     deckSay({ press: true });
-    return await answer || 'no answer';
+    const result = await answer;
+    return result === 'ok' ? 'ok' : `${result || (await key ? 'opening did not finish' : 'the key did not reach the page')}: ${await host(tab)}`;
   }
   if (what !== 'snap') return 'unknown';
   if (runs(video(tab))) { toggle(tab); return 'ok'; }

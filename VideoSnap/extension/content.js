@@ -179,6 +179,7 @@ if (!self.sideVideoStart) {
 
   // The key the helper presses (Ctrl+Alt+Shift+F24). Its code is empty, since it comes from a program.
   addEventListener('keydown', e => {
+    if (!chrome.runtime?.id) return; // the extension was updated: the key is for the new one, which is in this page too
     if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.altKey && e.shiftKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -187,7 +188,7 @@ if (!self.sideVideoStart) {
 
   // ---------- the keys of the Stream Deck: see deck.js ----------
   const YOUTUBE = /(^|\.)youtube\.com$/.test(location.hostname);
-  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0;
+  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0, floatClosed = 0;
 
   // The video you watch: not a preview, trailer or advert, unless the page's own video was there already.
   function watching() {
@@ -248,14 +249,18 @@ if (!self.sideVideoStart) {
   async function float() {
     const v = watching();
     let result = 'no video';
+    tell({ deck: { came: true } });
     if (v) try {
       v.disablePictureInPicture = false; // some services switch it off
       v.removeAttribute('disablepictureinpicture');
       await v.requestPictureInPicture();
       result = 'ok';
-    } catch (e) { result = e.message; }
+    } catch (e) { result = `${e.name}: ${e.message}`; }
     deckReport();
     tell({ deck: { result } });
+    // For the log: whether the small window stays. Some services close it at once.
+    const at = Date.now();
+    if (result === 'ok') setTimeout(() => floatClosed < at && tell({ deck: { note: `pip: ${location.hostname}, after 1 s ${document.pictureInPictureElement === v ? 'open' : 'closed again'}` } }), 1000);
   }
 
   // The button that Zoom to Fill has in the player. Some players only have their buttons while the mouse moves.
@@ -290,7 +295,7 @@ if (!self.sideVideoStart) {
     chrome.runtime.onMessage.addListener((m, _, answer) => {
       if (m.deck === 'report') deckReport(true);
       else if (m.deck === 'zoom') { zoom().then(answer); return true; }
-      else if (m.deck === 'unfloat') { document.exitPictureInPicture().then(() => 'ok', e => e.message).then(r => { deckReport(); answer(r); }); return true; }
+      else if (m.deck === 'unfloat') { floatClosed = Date.now(); document.exitPictureInPicture().then(() => 'ok', e => `${e.name}: ${e.message}`).then(r => { deckReport(); answer(r); }); return true; }
       else if (m.deck === 'float') {
         floatAsked = Date.now();
         if (document.activeElement?.matches('iframe')) document.activeElement.blur(); // the key has to come here

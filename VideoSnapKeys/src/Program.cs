@@ -97,7 +97,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         string result;
         try { result = await _chrome.Do(key.Kind); } catch (Exception e) { result = e.Message; }
         Log.Write($"{key.Kind}: {result}");
-        if (result != "ok") await WithGate(() => Send(new JsonObject { ["event"] = "showAlert", ["context"] = key.Id }));
+        if (result is not ("ok" or Chrome.Busy)) await WithGate(() => Send(new JsonObject { ["event"] = "showAlert", ["context"] = key.Id }));
     }
 
     private Task TellPanel() => _panel == null ? Task.CompletedTask

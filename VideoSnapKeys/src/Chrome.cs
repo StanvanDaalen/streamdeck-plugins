@@ -40,6 +40,9 @@ internal sealed class Chrome
     private Connection? Best() { lock (_all) return _all.Where(c => c.State.Video).OrderByDescending(c => c.State.Playing).ThenByDescending(c => c.State.Used).FirstOrDefault(); }
     public State State => Best()?.State ?? default;
 
+    /// <summary>The press before this one is not done yet: this one does nothing.</summary>
+    public const string Busy = "busy with the press before";
+
     /// <summary>"ok", or why nothing came of it.</summary>
     public async Task<string> Do(string kind)
     {
@@ -49,7 +52,7 @@ internal sealed class Chrome
         c ??= Best();
         if (c == null) return "no video";
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (Interlocked.CompareExchange(ref c.Done, done, null) != null) return "ok"; // still busy with the press before this one
+        if (Interlocked.CompareExchange(ref c.Done, done, null) != null) return Busy;
         try
         {
             c.Before = Windows.Front;
@@ -72,6 +75,7 @@ internal sealed class Chrome
             c.State = new State(Is("video"), Is("playing"), (double?)s["used"] ?? 0, Is("snap"), Is("zoom"), Is("pip"));
             Changed?.Invoke();
         }
+        else if ((string?)m["note"] is { } note) Log.Write(note.Length > 200 ? note[..200] : note);
         else if ((string?)m["done"] != null) c.Done?.TrySetResult((string?)m["result"] ?? "no answer");
         else if (c.Done == null) return; // only right after a press on the Stream Deck
         else if ((string?)m["front"] is { } title)
