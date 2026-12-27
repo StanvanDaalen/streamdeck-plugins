@@ -494,8 +494,13 @@ internal sealed partial class Plugin
                 break;
             case "devices":
                 var devices = new JsonArray();
-                foreach (var d in (ApiOn ? await _api.Devices() : null) ?? new()) devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name });
+                var found = ApiOn ? await AllDevices() : null;
+                foreach (var d in found ?? new()) devices.Add(new JsonObject { ["id"] = d.Uri, ["name"] = d.Name });
                 await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["payload"] = new JsonObject { ["devices"] = devices } });
+                if (found != null) await SendTvs(context);
+                break;
+            case "tvConnect" or "tvCode" or "tvForget":
+                await OnTvMessage(context, p);
                 break;
             case "sizeAll":
                 if (_contexts.TryGetValue(context, out var from))
@@ -677,6 +682,7 @@ internal sealed partial class Plugin
 
     private async Task BrowseRotate(Ctx c, int ticks)
     {
+        if (c.BrowseKind == "devices") _devicesUsed = DateTime.UtcNow;
         var list = ListOf(c).Items;
         if (list.Count == 0) return;
         c.BrowseIndex = Math.Clamp(IndexOf(c, list) + ticks, 0, list.Count - 1);
@@ -1158,6 +1164,7 @@ internal sealed partial class Plugin
         string Cover(int n) => c.BrowseKind == "devices" ? "imgs/glyphs/device.svg" : PlaylistCovers.Get(list[n], loaded) ?? Icons.Get("noArtwork");
         string sub = list.Count == 0 ? c.BrowseKind == "songs" ? Str(c, "uriName") : ""
             : c.BrowseKind == "queue" && i == 0 ? c.Picking ? "Keep playing" : "Playing now"
+            : c.BrowseKind == "devices" && DeviceSub(list[i]) is { Length: > 0 } about ? about
             : list[i].Sub.Length > 0 ? list[i].Sub : $"{i + 1} / {list.Count}";
         // A wheel: the previous one small above, the chosen one larger in the middle, the next one small below.
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;

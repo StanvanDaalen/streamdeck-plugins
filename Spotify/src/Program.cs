@@ -22,6 +22,13 @@ internal static class Program
         if (Arg("--paint") is { } list) { TestPaint.Run(list); return 0; }
 #endif
 
+        if (Arg("--nearby") is { } near)
+        {
+            // Diagnostic output: the devices on the home network.
+            File.WriteAllLines(near, (await Nearby.Scan()).Select(d => d.ToString()));
+            return 0;
+        }
+
         if (Arg("--dump") is { } file)
         {
             // Diagnostic output: what the plugin sees of Spotify right now.

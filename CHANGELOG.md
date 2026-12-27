@@ -16,7 +16,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 - **Spotify**: every key has a **Style**: **Border** (green, for new keys), **Icon** (only the icon or the picture, as before) or **Color** (a background of your own). With **Movement** on, a key moves for a moment when you press it, like the buttons in Spotify. Keys and dials you already have look and work exactly as they did.
-- **Spotify**: **Play on Device** explains why a device can be missing: Spotify only tells plugins about devices that are awake and have Spotify open, and does not let them control Sonos speakers.
+- **Spotify**: **Play on Device** also finds the devices on your home network that Spotify does not name to plugins. Connect a **Google TV** once with the code it shows, and choosing it turns the TV on, opens Spotify and moves the music there.
+- **Spotify**: the plugin is now called **Better Spotify**, as it is much more than a dial. The dial itself is called **Player**. Your keys and dials stay as they are.
 - **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
 - **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.

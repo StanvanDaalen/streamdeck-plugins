@@ -5,7 +5,7 @@
 
 Pictures go to Spotify/tests/out/shots; the checks are printed.
 """
-import asyncio, base64, hashlib, io, json, math, os, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import asyncio, base64, hashlib, io, json, math, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import websockets
@@ -47,6 +47,7 @@ class Web(BaseHTTPRequestHandler):
     def do_PUT(self):
         n = int(self.headers.get('Content-Length') or 0); self.rfile.read(n)
         asked.append(('PUT', self.path))
+        if self.path == '/me/player' and not tvset.takes: self.send_response(404); self.end_headers(); return
         if 'volume_percent=' in self.path: volume[0] = int(self.path.split('volume_percent=')[1].split('&')[0])
         self.send_response(204); self.end_headers()
     do_POST = do_DELETE = do_PUT
@@ -64,11 +65,73 @@ class Web(BaseHTTPRequestHandler):
         elif p == '/me/playlists':
             o = int(q.get('offset', 0)); r = {'items': [{'uri': f'spotify:playlist:{i}', 'name': n, 'images': pic(i), 'owner': {'id': 'me'}} for i, n in list(enumerate(LISTS))[o:o + 50]]}
         elif p == '/me/library/contains': r = [False] * len(q['uris'].split(','))
+        elif p == '/me/player/devices' and tvset.port: r = {'devices': [{'id': 'pc', 'name': 'PC', 'type': 'Computer', 'is_active': True}]}
         elif p == '/lyrics/get': r = {'syncedLyrics': '\n'.join(f'[{t // 60:02}:{t % 60:02}.00] {x}' for t, x in LRC)}
         else: r = {'items': [], 'total': 0}
         self.reply(json.dumps(r).encode(), 'application/json')
     def reply(self, b, kind):
         self.send_response(200); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+
+
+class FakeTv:
+    """A Google TV: shows a code, checks what the plugin makes of it, and opens Spotify when asked."""
+    def __init__(self): self.port = self.pair = 0; self.takes, self.on, self.log = True, True, []
+    def start(self):
+        run = lambda *a: subprocess.run(['openssl', *a], check=True, capture_output=True, env=os.environ | {'MSYS2_ARG_CONV_EXCL': '*'}, cwd=SHOTS)
+        run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'tv.key', '-out', 'tv.crt', '-days', '9', '-subj', '/CN=tv'); self.run = run
+        self.takes = self.on = False; self.pair, self.port = self.serve(self.pairing), self.serve(self.remote)
+    def serve(self, talk):
+        s = socket.create_server(('127.0.0.1', 0))
+        def loop():
+            while True:
+                c, _ = s.accept(); x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(SHOTS / 'tv.crt', SHOTS / 'tv.key'); x.verify_mode = ssl.CERT_REQUIRED
+                for _ in range(50):
+                    if (LOG / 'tv.pem').exists(): break
+                    time.sleep(.1)
+                x.load_verify_locations(LOG / 'tv.pem')
+                try: talk(x.wrap_socket(c, server_side=True))
+                except (OSError, EOFError) as e: self.log.append(repr(e))
+        threading.Thread(target=loop, daemon=True).start(); return s.getsockname()[1]
+    @staticmethod
+    def var(n):
+        o = b''
+        while True:
+            b = n & 127; n >>= 7; o += bytes([b | (128 if n else 0)])
+            if not n: return o
+    def field(self, f, v): return self.var(f << 3) + self.var(v) if isinstance(v, int) else self.var(f << 3 | 2) + self.var(len(v)) + v
+    def send(self, s, m): s.sendall(self.var(len(m)) + m)
+    def read(self, s):
+        f = s.makefile('rb', buffering=0); one = lambda: f.read(1)[0]
+        def var(get):
+            n = sh = 0
+            while True:
+                x = get(); n |= (x & 127) << sh; sh += 7
+                if x < 128: return n
+        try: b = io.BytesIO(f.read(var(one)))
+        except IndexError: raise EOFError('closed')
+        r = {}; get = lambda: b.read(1)[0]
+        while b.tell() < len(b.getvalue()): t = var(get); r[t >> 3] = var(get) if t & 7 == 0 else b.read(var(get))
+        return r
+    def pairing(self, s):
+        ok = lambda m: self.send(s, self.field(1, 2) + self.field(2, 200) + m)
+        for got, answer in ((10, 11), (20, 20), (30, 31)): assert got in self.read(s); ok(self.field(answer, b''))
+        mod = lambda pem: bytes.fromhex(subprocess.run(['openssl', 'x509', '-noout', '-modulus', '-in', str(pem)], check=True, capture_output=True, text=True).stdout.strip().split('=')[1])
+        h = lambda nonce: hashlib.sha256(mod(LOG / 'tv.pem') + b'\1\0\1' + mod(SHOTS / 'tv.crt') + b'\1\0\1' + nonce).digest()
+        nonce = b'\x3a\xf7'; self.code = (h(nonce)[:1] + nonce).hex().upper()
+        m = self.read(s); good = m[40][2:] == h(nonce); self.log.append(('secret', good))
+        if good: ok(self.field(41, b''))
+    def remote(self, s):
+        self.send(s, self.field(1, self.field(1, 622))); assert 1 in self.read(s)
+        self.send(s, self.field(2, b'')); assert 2 in self.read(s)
+        self.send(s, self.field(8, self.field(1, 300))); assert self.read(s)[9] == self.field(1, 300)
+        self.send(s, self.field(40, self.field(1, int(self.on))))
+        while True:
+            m = self.read(s)
+            if 10 in m: self.on = True; self.log.append('power')
+            if 90 in m: self.log.append(m[90][2:].decode()); threading.Timer(5, lambda: setattr(self, 'takes', True)).start()
+
+
+tvset = FakeTv()
 
 
 def check(name, ok, more=''):
@@ -267,23 +330,45 @@ async def lend(d):
     await d.turn('d0', 1); await asyncio.sleep(1); check('and they work again', volume[0] != v, volume[0])
 
 
+async def devices(d):
+    """Play on Device: a TV Spotify does not name is found on the network, connected with a code, turned on and given the music."""
+    await d.clear(); await d.add('t', 'device', 0, 0, {}, 'layouts/browse.json'); await d.add('k', 'device', 1, 0, {'deviceId': 'castid', 'deviceName': 'Living room'}); await asyncio.sleep(2)
+    said = lambda: [m['payload']['tv'] for m in d.sent if m['event'] == 'sendToPropertyInspector' and 'tv' in m['payload']][-1]
+    text = lambda k: d.dials['t']['items'][k]['value']
+    async def tell(**p): await d.ws.send(json.dumps({'event': 'sendToPlugin', 'action': P + 'device', 'context': 't', 'payload': p})); await asyncio.sleep(1.5)
+    await tell(cmd='devices'); check('the page names the TV', said()['list'] == [{'id': 'tvid', 'name': 'Living room', 'connected': False}], said())
+    await d.turn('t', 1); await asyncio.sleep(.5); check('the dial lists what is on the network', (text('name'), text('position')) == ('Living room', 'On your network'), text('position')); d.strip('devices', ['t'])
+    await d.press('t'); await asyncio.sleep(.8); check('not connected: it says so', text('position') == 'Connect it in the settings', text('position'))
+    await tell(cmd='tvConnect', id='tvid'); check('the TV shows a code', said()['stage'] == 'code', said())
+    await tell(cmd='tvCode', code='00AAAA'); check('a wrong code is refused', 'not right' in said()['message'] and not said()['list'][0]['connected'], said())
+    await tell(cmd='tvConnect', id='tvid'); await tell(cmd='tvCode', code=tvset.code.lower()); check('the right code connects', said()['list'][0]['connected'], (said(), tvset.log))
+    await asyncio.sleep(3); await d.turn('t', 1); await d.press('t'); t = time.time(); await asyncio.sleep(1); d.strip('devices-opening', ['t']); check('it opens Spotify', text('position') == 'Opening Spotify…', text('position'))
+    n = song(); await d.add('n', 'playback', 2, 0, {'command': 'next'}); await d.press('n'); await asyncio.sleep(.7); check('the rest goes on meanwhile', song() != n)
+    while text('position') != 'Playing here' and time.time() - t < 25: await asyncio.sleep(.2)
+    check('the music is there', (text('name'), text('position')) == ('Living room', 'Playing here'), f'{time.time() - t:.0f} s'); check('the TV was turned on first', [x for x in tvset.log if x in ('power', 'spotify://')] == ['power', 'spotify://'], tvset.log); d.shot('devices-key')
+    tvset.log.clear(); await d.press('k'); await asyncio.sleep(5); check('a key with the Chromecast number opens it too', 'spotify://' in tvset.log and 'power' not in tvset.log, tvset.log)
+    await tell(cmd='tvForget', id='tvid'); check('it can be disconnected', not said()['list'][0]['connected'])
+
+
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.rmtree(LOG, ignore_errors=True)
     if 'DECK_OUT' not in os.environ: shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
     pics = OUT / 'covers'; pics.mkdir(exist_ok=True)
     for i in range(3): cover(i).save(pics / f'{i + 1}.png')
     web = ThreadingHTTPServer(('127.0.0.1', 0), Web); threading.Thread(target=web.serve_forever, daemon=True).start()
+    if 'devices' in sys.argv[1:] or len(sys.argv) < 2: tvset.start()
     d = Deck()
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
         port = d.port = srv.sockets[0].getsockname()[1]
         env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
+        if tvset.port: env |= {'STANSPOTIFY_TEST_TV': str(tvset.port), 'STANSPOTIFY_TEST_TVPAIR': str(tvset.pair), 'STANSPOTIFY_TEST_NEARBY': json.dumps([{'id': 'tvid', 'name': 'Living room', 'tv': True}])}
         plugin = subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         try:
             while d.ws is None: await asyncio.sleep(.1)
             await asyncio.sleep(1)
             if sys.argv[1:2] == ['record']: await record(d, sys.argv[2])
             else:
-                for part in (covers, keys, looks, dials, away, lend):
+                for part in (covers, keys, looks, dials, away, lend, devices):
                     if len(sys.argv) < 2 or part.__name__ in sys.argv[1:]: await part(d)
         finally: plugin.kill()
     log = (LOG / 'plugin.log').read_text('utf-8', 'replace') if (LOG / 'plugin.log').exists() else ''

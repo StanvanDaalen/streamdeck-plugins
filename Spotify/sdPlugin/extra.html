@@ -169,8 +169,8 @@ const SCHEMA = {
     ['Look', [{ key: 'showNext', label: 'Up next', type: 'check', text: 'Show the next song', when: () => apiOn() }, ...LOOK], 'dial'], KEYLOOK] },
   sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
     { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]], KEYLOOK] },
-  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Spotify only tells plugins about devices that are awake and have Spotify open. A TV or console shows up after you open Spotify on it. Sonos speakers can not be controlled by plugins.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
-    dialHelp: 'Turn to choose a device. Click or tap to move the music there. Spotify only tells plugins about devices that are awake and have Spotify open, so open Spotify on a TV or console first. Sonos speakers can not be controlled by plugins.' },
+  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'The devices Spotify names, and those on your home network. Some take the music only after you open Spotify on them.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
+    dialHelp: 'Turn to choose a device. Click or tap to move the music there. The list holds the devices Spotify names and those on your home network. Some take the music only after you open Spotify on them.' },
   window: { help: 'Brings the Spotify window to the front, or minimizes it.', groups: [KEYLOOK] },
 };
 // Keep in step with ActionDefaults and Defaults in the plugin. These are for keys and dials from before 2.2;
@@ -184,7 +184,7 @@ const DEFAULTS = {
   playback: { command: 'playPause' }, volume: { command: 'volumeUp', pressTurn: 'queue', press1: 'mute', pressHold: 'none', touch: 'playPause', touchHold: 'none' }, search: { searchType: 'track', searchText: '' },
   sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },
 };
-let ws, uuid, action = '', dial = false, settings = {}, globalSettings = {}, account = { loggedIn: false }, mine = [], devices = [], dialSize = 'panel', linkMsg = '', accountToggled = false;
+let ws, uuid, action = '', dial = false, settings = {}, globalSettings = {}, account = { loggedIn: false }, mine = [], devices = [], tv = { list: [], stage: '', message: '', id: '' }, dialSize = 'panel', linkMsg = '', accountToggled = false;
 const accountOn = () => !!globalSettings.account, apiOn = () => accountOn() && account.loggedIn;
 const all = () => ({ ...DEFAULTS.common, ...DEFAULTS[action], ...settings, size: dialSize });
 const send = o => ws?.send(JSON.stringify(o));
@@ -276,8 +276,33 @@ function render() {
       if (f.type === 'link' && linkMsg) main.append(el('p', 'muted', linkMsg));
     }
   }
+  if (action === 'device' && apiOn()) renderTvs(main);
   if (plan.note) main.append(el('p', 'muted', plan.note));
   renderAccount(plan);
+}
+
+// Google TV and Android TV: connected once with a code, the plugin can turn them on and open Spotify.
+function renderTvs(main) {
+  if (!tv.list.length) return;
+  const h = el('h4', '', 'Google TV');
+  h.append(info('Connect a TV once and the plugin can turn it on and open Spotify on it, before it moves the music there. The TV shows a code to type here.'));
+  main.append(h);
+  for (const t of tv.list) {
+    const r = el('div', 'row'); r.append(el('span', 'lbl', t.name));
+    if (tv.stage === 'code' && tv.id === t.id) {
+      const i = el('input'); i.type = 'text'; i.placeholder = 'Code on the TV'; i.maxLength = 6; i.spellcheck = false;
+      const b = el('button', '', 'OK'), go = () => { if (i.value.trim().length !== 6) return; const code = i.value.trim(); i.blur(); tv.stage = 'busy'; toPlugin({ cmd: 'tvCode', code }); render(); };
+      b.addEventListener('click', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      r.append(i, b);
+    } else {
+      const b = el('button', '', tv.stage === 'busy' ? 'One moment…' : t.connected ? 'Disconnect' : 'Connect'); b.disabled = tv.stage === 'busy';
+      b.addEventListener('click', () => { if (!t.connected) tv.stage = 'busy'; tv.message = ''; toPlugin({ cmd: t.connected ? 'tvForget' : 'tvConnect', id: t.id }); render(); });
+      if (t.connected) r.append(el('span', 'status ok', 'Connected'));
+      r.append(b);
+    }
+    main.append(r);
+  }
+  if (tv.message) main.append(el('p', 'muted', tv.message));
 }
 
 function renderAccount(plan) {
@@ -339,6 +364,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, inInfo, acti
       if (p.account) account = p.account;
       if (Array.isArray(p.playlists)) mine = p.playlists;
       if (Array.isArray(p.devices)) devices = p.devices;
+      if (p.tv) tv = p.tv;
       if (p.dialSize) dialSize = p.dialSize;
       if (p.resolved) {
         const r = p.resolved;

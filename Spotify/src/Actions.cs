@@ -130,9 +130,6 @@ internal sealed partial class Plugin
         return text.Length == 0 ? new ListState() : Load($"search:{type}:{text}", TimeSpan.FromHours(12), () => _api.Search(text, type));
     }
 
-    private ListState DeviceList() => Load("devices", _media.State.Playing ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(5), async () =>
-        (await _api.Devices())?.Select(d => new ListItem(d.Id, d.Name, d.Active ? "Playing here" : d.Type)).ToList());
-
     /// <summary>The playlist, album, … chosen for a Play playlist key or dial.</summary>
     private static string CollectionOf(Ctx c) => Str(c, "uri") is { Length: > 0 } uri ? uri : "liked";
 
@@ -169,7 +166,7 @@ internal sealed partial class Plugin
     {
         "library" => Math.Max(0, list.FindIndex(p => p.Uri == _api.PlayingFrom)),
         "queue" => Math.Min(1, list.Count - 1),
-        "devices" => Math.Max(0, list.FindIndex(d => d.Sub == "Playing here")),
+        "devices" => DeviceStart(list),
         _ => 0,
     };
 
@@ -197,9 +194,7 @@ internal sealed partial class Plugin
                     ? await _api.PlayTracks(list.Skip(index).Select(i => i.Uri)) : await _api.Play(item.Uri);
                 break;
             case "devices":
-                ok = await _api.Transfer(item.Uri);
-                if (ok && _lists.TryGetValue("devices", out var state) && state.Items != null)
-                    state.Items = state.Items.Select(d => d with { Sub = d.Uri == item.Uri ? "Playing here" : d.Sub == "Playing here" ? "" : d.Sub }).ToList();
+                ok = await MoveTo(c, item.Uri, item.Name);
                 break;
         }
         if (!ok) await AlertAsync(c);
@@ -588,7 +583,7 @@ internal sealed partial class Plugin
         if (item == null && c.Action == DeviceAction && ApiOn && Str(c, "deviceId").Length > 0)
         {
             // Not in the list a moment ago; it may have been turned on since.
-            if (!await _api.Transfer(Str(c, "deviceId"))) await AlertAsync(c);
+            if (!await MoveTo(c, Str(c, "deviceId"), Str(c, "deviceName"))) await AlertAsync(c);
             return;
         }
         if (item == null) { await AlertAsync(c); return; }
@@ -703,8 +698,8 @@ internal sealed partial class Plugin
             case DeviceAction:
                 if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
                 var device = KeyItem(c).Item;
-                var label = device?.Name ?? Str(c, "deviceName");
-                Icon("device", device?.Sub == "Playing here" ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
+                var label = device != null && _opening == device.Uri ? "Opening…" : device?.Name ?? Str(c, "deviceName");
+                Icon("device", device?.Sub == Here ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
                 break;
             case LyricsAction:
                 if (!track) { Icon("lyrics", KeyArt.Dim); break; }

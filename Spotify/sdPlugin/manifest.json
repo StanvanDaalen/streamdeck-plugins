@@ -1,12 +1,12 @@
 {
   "UUID": "com.stan.spotify",
-  "Name": "Better Spotify Dial",
+  "Name": "Better Spotify",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
   "Version": "2.2.0.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
-  "Category": "Better Spotify Dial",
+  "Category": "Better Spotify",
   "CategoryIcon": "imgs/category",
   "CodePathWin": "bin/StanSpotify.exe",
   "PropertyInspectorPath": "pi.html",
@@ -27,7 +27,7 @@
   "Actions": [
     {
       "UUID": "com.stan.spotify.player",
-      "Name": "Better Spotify Dial",
+      "Name": "Player",
       "Tooltip": "Track, cover and progress. Turn for volume or skip, hold and turn to seek. Choose what click, double-click, triple-click and hold do.",
       "Icon": "imgs/action",
       "Controllers": [
@@ -369,7 +369,7 @@
     {
       "UUID": "com.stan.spotify.device",
       "Name": "Play on Device",
-      "Tooltip": "Moves the music to another device, such as a speaker or your phone. Dial: turn to choose, press to move.",
+      "Tooltip": "Moves the music to another device, such as a TV, a speaker or your phone. It can turn on a Google TV and open Spotify on it. Dial: turn to choose, press to move.",
       "Icon": "imgs/glyphs/device",
       "PropertyInspectorPath": "extra.html",
       "Controllers": [

@@ -221,7 +221,7 @@ internal sealed partial class SpotifyApi
 
     private static async Task Reply(TcpClient client, int status, string text)
     {
-        var html = "<!DOCTYPE html><meta charset=utf-8><title>Better Spotify Dial</title>" +
+        var html = "<!DOCTYPE html><meta charset=utf-8><title>Better Spotify</title>" +
                    "<body style=\"background:#121212;color:#fff;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:90vh\">" +
                    "<p>" + text + "</p></body>";
         var body = Encoding.UTF8.GetBytes(html);
