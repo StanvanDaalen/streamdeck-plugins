@@ -70,6 +70,8 @@ public sealed class GlobalSettings
     public Dictionary<string, float> AppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Continue Watching: the country (US) VPN Control connects to first, per streaming service (paramount).</summary>
     public Dictionary<string, string> ServiceVpn { get; set; } = new();
+    /// <summary>Upcoming keys: the episodes you want a notification for when they come out (Reminders.cs).</summary>
+    public Dictionary<string, Reminder> Reminders { get; set; } = new();
     public string? LastGameId { get; set; }
     /// <summary>When each game (by id) was last played: started or closed. Orders the list of games on Game Volume.</summary>
     public Dictionary<string, DateTime> LastPlayed { get; set; } = new();

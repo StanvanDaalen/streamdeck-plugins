@@ -22,6 +22,8 @@ public sealed class Watched
     public DateTime At { get; set; }
     /// <summary>Watched to the end and passed on to your trackers.</summary>
     public bool Marked { get; set; }
+    /// <summary>When; also set after taking it back, so it is not marked once more by itself.</summary>
+    public DateTime MarkedAt { get; set; }
 
     internal Watched Copy() => (Watched)MemberwiseClone();
     /// <summary>From your Trakt or Simkl list, not watched in this browser.</summary>
@@ -56,12 +58,33 @@ internal static class WatchHistory
 
     public static void Load()
     {
-        try { if (File.Exists(FilePath)) lock (Lock) _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            if (File.Exists(FilePath))
+                lock (Lock)
+                {
+                    _all = JsonSerializer.Deserialize<List<Watched>>(File.ReadAllText(FilePath)) ?? new();
+                    // A trailer on a home page that an older version took for something you watched.
+                    if (_all.RemoveAll(w => w.Info is { } s && PlayPage(s, w.Url) == null) > 0 | Repair()) Save();
+                }
+        }
         catch (Exception e)
         {
             SettingsStore.Log("watched load: " + e.Message);
             try { File.Copy(FilePath, FilePath + ".unreadable", true); } catch { } // never lost under a new, empty list
         }
+    }
+
+    /// <summary>A menu for subtitles that an older version took for the episode: the series stays, its episode is not known.</summary>
+    private static bool Repair()
+    {
+        var wrong = _all.Where(w => w.Info is { VideoSite: false } && StreamingServices.MenuText(w.Title)).ToList();
+        foreach (var w in wrong)
+        {
+            if (w.Series.Length == 0 || StreamingServices.MenuText(w.Series)) { _all.Remove(w); continue; } // names nothing at all
+            (w.Title, w.Series, w.Season, w.Episode) = (w.Series, "", null, null);
+        }
+        return wrong.Count > 0;
     }
 
     /// <summary>Newest first. <paramref name="service"/>: one service, or empty for all (YouTube only when asked for).</summary>
@@ -93,10 +116,59 @@ internal static class WatchHistory
     /// <summary>Not live TV, sport or TikTok: those have nothing to continue.</summary>
     internal static bool Counted(StreamingService s) => !s.Motorsport && s.Id is not ("tiktok" or "ziggo" or "espn" or "kpn" or "odido");
 
+    private static string? Address(BrowserVideo v) => v.Service is { } service && !v.Live && Counted(service) ? PlayPage(service, v.Url) : null;
+
+    /// <summary>What this video is, as it would stand in the list; null for a trailer, live TV or a page that did not say.</summary>
+    internal static Watched? Of(BrowserVideo v, DateTime now)
+    {
+        if (Address(v) is not { } url || v.Service is not { } service) return null;
+        var told = new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, TimeSpan.Zero, TimeSpan.Zero,
+            null, null, null, false, false, false);
+        // Paramount+ names only the series; its tab says "Watch FBI Season 5 Episode 10: Second Life".
+        var m = StreamingServices.Tidy(service.VideoSite ? told : StreamingServices.FromPage(told, v.Page), service);
+        // Only the service's name: the page did not say what plays.
+        if (m.Title.Length == 0 || service.TitleNames.Any(n => n.Equals(m.Title, StringComparison.OrdinalIgnoreCase))) return null;
+        // "S2:E5" also stands apart from the title (Netflix).
+        var code = Regex.Match(v.Album, @"^S(\d+):E(\d+)$");
+        return new Watched
+        {
+            Service = service.Id, Series = v.Artist.Length == 0 && code.Success ? "" : m.Artist, Title = m.Title,
+            Season = m.Season ?? (code.Success ? int.Parse(code.Groups[1].Value) : null),
+            Episode = m.Episode ?? (code.Success ? int.Parse(code.Groups[2].Value) : null),
+            Url = url, Art = v.Art, App = v.App, Position = v.Position, Duration = v.Duration, At = now,
+        };
+    }
+
+    private static Watched? Same(Watched w) => _all.FirstOrDefault(x => x.Key == w.Key && x.Url == w.Url && x.Title == w.Title);
+
+    /// <summary>Whether this episode was passed on to your trackers as watched.</summary>
+    internal static bool IsMarked(Watched w) { lock (Lock) return Same(w) is { Marked: true }; }
+
+    /// <summary>The Watched key: passes this episode on now, or takes that back. False when no tracker is connected.</summary>
+    internal static bool Mark(Watched w, bool on)
+    {
+        if (!Trackers.Any) return false;
+        lock (Lock)
+        {
+            if (Same(w) is not { } mine)
+            {
+                _all.RemoveAll(x => x.Key == w.Key);
+                _all.Add(mine = w.Copy());
+            }
+            // The time it is marked with is how it is found again to take it back.
+            if (on) { mine.MarkedAt = DateTime.UtcNow; Trackers.Watched(mine, true); }
+            else if (mine.MarkedAt != default) Trackers.Watched(mine, false);
+            else mine.MarkedAt = DateTime.UtcNow; // from before that time was kept: only here
+            mine.Marked = on;
+            Save();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     internal static void Saw(BrowserVideo v, DateTime now)
     {
-        if (v.Service is not { } service || v.Live || !Counted(service)) return;
-        if (PlayPage(service, v.Url) is not { } url) return;
+        if (Address(v) is not { } url) return;
         bool news = false;
         lock (Lock)
         {
@@ -108,23 +180,9 @@ internal static class WatchHistory
             (seen.At, seen.Playing) = (now, v.Playing);
             if (seen.Played < Counts) return;
 
-            var told = new MediaInfo(v.Title, v.Artist.Length > 0 ? v.Artist : v.Album, v.Playing, TimeSpan.Zero, TimeSpan.Zero,
-                null, null, null, false, false, false);
-            // Paramount+ names only the series; its tab says "Watch FBI Season 5 Episode 10: Second Life".
-            var m = StreamingServices.Tidy(service.VideoSite ? told : StreamingServices.FromPage(told, v.Page), service);
-            // Only the service's name: the page did not say what plays.
-            if (m.Title.Length == 0 || service.TitleNames.Any(n => n.Equals(m.Title, StringComparison.OrdinalIgnoreCase))) return;
-            // "S2:E5" also stands apart from the title (Netflix).
-            var code = Regex.Match(v.Album, @"^S(\d+):E(\d+)$");
-            var w = new Watched
-            {
-                Service = service.Id, Series = v.Artist.Length == 0 && code.Success ? "" : m.Artist, Title = m.Title,
-                Season = m.Season ?? (code.Success ? int.Parse(code.Groups[1].Value) : null),
-                Episode = m.Episode ?? (code.Success ? int.Parse(code.Groups[2].Value) : null),
-                Url = url, Art = v.Art, App = v.App, Position = v.Position, Duration = v.Duration, At = now,
-            };
+            if (Of(v, now) is not { } w) return;
             var old = _all.FirstOrDefault(x => x.Key == w.Key);
-            w.Marked = old is { Marked: true } && old.Url == w.Url && old.Title == w.Title;
+            if (old != null && old.Url == w.Url && old.Title == w.Title) (w.Marked, w.MarkedAt) = (old.Marked, old.MarkedAt);
             var top = _all.MaxBy(x => x.At);
             // A paused video in another tab says something now and then: that does not bring it back on top.
             if (old != null && !v.Playing && old != top) return;
@@ -132,7 +190,7 @@ internal static class WatchHistory
             if (old != null) _all.Remove(old);
             _all.Add(w);
             bool marked = w.Marked;
-            Trackers.Progress(w, seen.Played);
+            if (!StreamingServices.MenuText(v.Title)) Trackers.Progress(w, seen.Played); // else the episode is not known
             if (_all.Count > Most) _all = _all.OrderByDescending(x => x.At).Take(Most).ToList();
             if (news || w.Marked != marked || !v.Playing || now - _saved > TimeSpan.FromMinutes(1)) Save();
         }
@@ -155,14 +213,19 @@ internal static class WatchHistory
     private static readonly Dictionary<string, Regex> Players = new()
     {
         ["netflix"] = new(@"^/watch/\d+"), ["disney"] = new(@"/(play|video)/"), ["hbomax"] = new(@"/(video|watch|play)/"), ["youtube"] = new(@"^/watch$"),
+        // Films play on their own page as well as on /movies/video/.
+        ["paramount"] = new(@"/video/|/movies/[^/]+/[^/]+"),
     };
+    // The first page of any other service.
+    private static readonly Regex HomePage = new(@"/(home|browse)/?$");
 
     /// <summary>The address to open again, without what only counted for this visit; null when this page plays nothing to continue.</summary>
     internal static string? PlayPage(StreamingService service, string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https" || u.UserInfo.Length > 0 || u.AbsolutePath.Length < 2) return null;
         if (StreamingServices.ForUrl(u.Host)?.Id != service.Id) return null;
-        if (Players.TryGetValue(service.Id, out var player) && !player.IsMatch(u.AbsolutePath)) return null;
+        if ((Players.GetValueOrDefault(service.Id) ?? MoreServices.Players.GetValueOrDefault(service.Id)) is { } player && !player.IsMatch(u.AbsolutePath)) return null;
+        if (HomePage.IsMatch(u.AbsolutePath)) return null;
         var page = $"https://{u.Host}{u.AbsolutePath}";
         if (service.Id != "youtube") return page;
         var id = Regex.Match(u.Query, @"[?&]v=([\w-]{11})(&|$)");
@@ -180,7 +243,17 @@ internal static class WatchHistory
         // CBS series are on the American Paramount+, under the same name.
         if (Regex.Match(u.Host + u.AbsolutePath, @"^(?:www\.)?cbs\.com/shows/([\w-]+)/?$") is { Success: true } cbs)
             return american ? ("paramount", $"https://www.paramountplus.com/shows/{cbs.Groups[1].Value}/") : null;
-        return StreamingServices.ForUrl(u.Host) is { VideoSite: false } s && Homes.ContainsKey(s.Id) ? (s.Id, $"https://{u.Host}{u.PathAndQuery}") : null;
+        // Of the services that not everyone has: only one you use (a tile, a VPN country or something you watched there).
+        return StreamingServices.ForUrl(u.Host) is { VideoSite: false } s && Home(s.Id) != null && (!s.ByAddress || Used(s.Id)) ? (s.Id, $"https://{u.Host}{u.PathAndQuery}") : null;
+    }
+
+    /// <summary>The services with a tile on one of the dials.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Tiles = new();
+
+    private static bool Used(string service)
+    {
+        if (Tiles.ContainsKey(service) || SettingsStore.Current.ServiceVpn.ContainsKey(service)) return true;
+        lock (Lock) return _all.Any(w => w.Service == service);
     }
 
     private static readonly Dictionary<string, string> Homes = new()
@@ -191,7 +264,7 @@ internal static class WatchHistory
     };
 
     /// <summary>The services you can choose on a key.</summary>
-    public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Homes.ContainsKey(s.Id));
+    public static IEnumerable<StreamingService> Services => StreamingServices.All.Where(s => Home(s.Id) != null);
     /// <summary>Its first page; also of the services that have nothing to continue.</summary>
     public static string? Start(string service) => Home(service) ?? service switch
     {
@@ -199,5 +272,5 @@ internal static class WatchHistory
         "wec" => "https://fiawec.tv", "ziggo" => "https://www.ziggogo.tv", "espn" => "https://www.espn.nl", "kpn" => "https://tv.kpn.com", "odido" => "https://tv.odido.nl",
         _ => null,
     };
-    public static string? Home(string service) => Homes.TryGetValue(service, out var h) ? "https://" + h : null;
+    public static string? Home(string service) => (Homes.GetValueOrDefault(service) ?? MoreServices.Start(service)) is { } h ? "https://" + h : null;
 }

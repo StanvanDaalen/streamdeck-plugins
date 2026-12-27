@@ -81,7 +81,7 @@ public static class ServiceLogos
     /// <summary>The real logo as a picture for the dial when it is ready; otherwise starts making it and returns null.</summary>
     public static string? TryGet(string id, bool online)
     {
-        if (!Sources.ContainsKey(id)) return null;
+        if (!Sources.ContainsKey(id) && MoreServices.Start(id) == null) return null;
         // Asked once per run (also when it failed), so a site that is down is not asked again on every refresh.
         var task = Loading.GetOrAdd(id, key => Task.Run(() => Load(key, online)));
         return task.IsCompletedSuccessfully ? task.Result : null;
@@ -96,11 +96,11 @@ public static class ServiceLogos
             if ((fresh || !online) && File.Exists(file)) return DataUrl(await File.ReadAllBytesAsync(file));
             if (!online) return null;
 
-            var source = Sources[id];
-            var bytes = await Http.GetByteArrayAsync(source.Url);
-            SaveTile(id, bytes, source);
+            var source = Sources.GetValueOrDefault(id);
+            var bytes = await Http.GetByteArrayAsync(source?.Url ?? Favicon(MoreServices.Start(id)!.Split('/')[0]));
+            if (source != null) SaveTile(id, bytes, source);
             using var input = new Bitmap(new MemoryStream(bytes));
-            using var badge = Make(input, source);
+            using var badge = source != null ? Make(input, source) : Round(input);
             using var ms = new MemoryStream();
             badge.Save(ms, ImageFormat.Png);
             Directory.CreateDirectory(Dir);
@@ -187,6 +187,32 @@ public static class ServiceLogos
     }
 
     private static string DataUrl(byte[] png) => "data:image/png;base64," + Convert.ToBase64String(png);
+
+    /// <summary>Whether the logo is a white shape made here; otherwise it is the site's own icon, in color.</summary>
+    public static bool White(string id) => Sources.ContainsKey(id);
+
+    /// <summary>A site's own icon in a circle, as small as the other logos.</summary>
+    private static Bitmap Round(Bitmap icon)
+    {
+        const int size = 36;
+        var result = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using var g = ArtworkService.HighQuality(result);
+        using var circle = new GraphicsPath();
+        circle.AddEllipse(0, 0, size - 1, size - 1);
+        g.FillPath(Brushes.Black, circle);
+        bool full = Full(icon);
+        if (full) g.SetClip(circle);
+        float side = full ? size : size * 0.62f, at = (size - side) / 2;
+        g.DrawImage(icon, new RectangleF(at, at, side, side));
+        return result;
+    }
+
+    /// <summary>An icon with a background of its own up to its edges, which may fill a tile.</summary>
+    internal static bool Full(Bitmap b)
+    {
+        int w = b.Width - 1, h = b.Height - 1;
+        return new[] { (w / 2, 0), (w / 2, h), (0, h / 2), (w, h / 2) }.All(p => b.GetPixel(p.Item1, p.Item2).A > 200);
+    }
 
     /// <summary>The logo's shape in white on a black circle, 36 pixels (shown at 18 on the dial, sharp on any screen).</summary>
     private static Bitmap Make(Bitmap input, Source source)

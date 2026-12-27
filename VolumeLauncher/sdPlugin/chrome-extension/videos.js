@@ -96,6 +96,9 @@
     if (m.skip && !YOUTUBE) document.dispatchEvent(new CustomEvent('sd-video-skip', { detail: m.skip })); // nowplaying.js
     else if (m.skip === 'next') document.querySelector('#movie_player .ytp-next-button')?.click();
     else if (m.skip) v.currentTime = 0;
+    // Relative, so also for players that do not tell or take their own time. Netflix only listens to its own player.
+    if (m.jump && /(^|\.)netflix\.com$/.test(location.hostname)) document.dispatchEvent(new CustomEvent('sd-video-skip', { detail: 'jump:' + m.jump })); // nowplaying.js
+    else if (m.jump) v.currentTime = Math.max(0, Math.min(v.currentTime + m.jump, Number.isFinite(v.duration) ? v.duration - 1 : Infinity));
     if (m.play === true) v.play().catch(() => {});
     if (m.play === false) v.pause();
     report();

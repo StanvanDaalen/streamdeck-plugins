@@ -7,13 +7,29 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Volume & Launcher**: the Setup key can pause the series and videos that play in the browser when you step away, and let the same ones play on when you are back. Live streams and muted videos are left alone.
+- **Volume & Launcher**: **Double tap** on the screen is a gesture of its own on the App, Game and System Volume dials and on Continue Watching while you watch, for example for Video Snap. It does nothing until you choose something; a single tap then waits a moment to see whether another follows.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
+- **Volume & Launcher**: the **Series Key**: a key for each of your series, with its service, episode and how far you are. Place several and they fill themselves, what you watched last first, or choose one series for a key. Press to go on (through the VPN when that service needs it), press again to pause. What plays has a white rim, and a dot means a new episode came out.
+- **Volume & Launcher**: the **Video Control** key: back, play / pause, forward, next episode, fullscreen or watched, for the series or video in your browser. Choose how many seconds it jumps. Netflix and Disney+ need version 1.13.0 of the Now Playing extension for that. **Watched** marks the episode at your trackers; press again to take it back at Trakt and Simkl. **One block** gives keys beside each other one border together.
+- **Volume & Launcher**: the **Upcoming Key**: the next episodes of the series you follow on Trakt, with day and time. Press for a Windows notification when it comes out, hold to open it on Trakt.
+- **Volume & Launcher**: the **Trakt Key** opens Trakt in the browser window you used last, or goes to its tab.
+- **Volume & Launcher**: the **Now Open Key** shows the game, the playing series or the AI app you are busy with. Press to bring it to the front, or to go to the next one when more is open.
+- **Volume & Launcher**: open your series, or your series and apps, over all dials at once, on four or six dials. Choose **All dials** for a tap on Continue Watching, or **Series and apps on all dials** for a gesture of a browser dial. The last dial goes back and turns through the rest.
+- **Volume & Launcher**: every new key has its own **Style**: a border, only the icon, or a background color you pick.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
+- **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
+- **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
+- **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
 
 ### Fixed
+- **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).
+- **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
+- **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
 - **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
 
 ## 1.1.122 (2026-12-27)

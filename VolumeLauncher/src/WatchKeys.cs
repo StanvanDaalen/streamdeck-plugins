@@ -91,18 +91,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 await Render(c);
                 if (_pi == id) await TellPi();
                 break;
-            case "propertyInspectorDidAppear": _pi = id; await TellPi(); _ = Task.Run(AskCountries); break;
-            case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
-            case "sendToPlugin" when payload is not null && (string?)payload["tracker"] is { } tracker:
-                if ((string?)payload["login"] is { } login) Trackers.Login(tracker, login);
-                else Trackers.Logout(tracker);
-                break;
-            case "sendToPlugin" when payload is not null && (string?)payload["vpn"] is { } service:
-                if ((string?)payload["country"] is { Length: 2 } country) SettingsStore.Current.ServiceVpn[service] = country;
-                else SettingsStore.Current.ServiceVpn.Remove(service);
-                SettingsStore.MarkDirty();
-                await TellPi();
-                break;
+            case "propertyInspectorDidAppear" or "propertyInspectorDidDisappear": await Panel(id, ev == "propertyInspectorDidAppear"); break;
+            case "sendToPlugin" when payload is not null: await FromPi(payload); break;
             case "dialRotate":
                 if (payload?["pressed"]?.GetValue<bool>() == true) { c.Hold?.Cancel(); c.Down = false; } // no click after it
                 await Turn(c, payload?["ticks"]?.GetValue<int>() ?? 0);
@@ -115,8 +105,34 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             case "stackCancel": c.Hold?.Cancel(); c.Down = false; break; // this press went to the next dial of a stack
             case "touchTap" when c.Back is { } back && (payload?["hold"]?.GetValue<bool>() ?? false): await back(); break;
             case "touchTap" when c.Plays && (payload?["hold"]?.GetValue<bool>() ?? false): (c.BrowseUntil, c.Waiting) = (default, null); await Follow(); break;
-            case "touchTap": await Do(c, Str(c, payload?["hold"]?.GetValue<bool>() == true ? "hold" : "click")); break;
+            case "touchTap": await Do(c, payload?["hold"]?.GetValue<bool>() == true ? Str(c, "hold") : c.Back == null && Str(c, "tap") == "spread" ? "spread" : Str(c, "click")); break;
         }
+    }
+
+    /// <summary>Your trackers and the VPN countries, set in the settings of any key or dial with series.</summary>
+    internal async Task FromPi(JsonObject payload)
+    {
+        if ((string?)payload["tracker"] is { } tracker)
+        {
+            if ((string?)payload["login"] is { } login) Trackers.Login(tracker, login);
+            else Trackers.Logout(tracker);
+        }
+        else if ((string?)payload["vpn"] is { } service)
+        {
+            if ((string?)payload["country"] is { Length: 2 } country) SettingsStore.Current.ServiceVpn[service] = country;
+            else SettingsStore.Current.ServiceVpn.Remove(service);
+            SettingsStore.MarkDirty();
+            await TellPi();
+        }
+    }
+
+    /// <summary>The settings page of this key or dial opened or closed.</summary>
+    internal async Task Panel(string id, bool open)
+    {
+        if (!open) { if (_pi == id) _pi = null; return; }
+        _pi = id;
+        await TellPi();
+        _ = Task.Run(AskCountries);
     }
 
     /// <summary>Its own id, and the look picked on another dial with "Same look on". True when the settings changed.</summary>
@@ -151,7 +167,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
 
     private async Task TellPi()
     {
-        if (_pi != null) await send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = _pi, ["payload"] = new JsonObject { ["trackers"] = Trackers.State(), ["dialSize"] = DialSize.Effective(_all.GetValueOrDefault(_pi)?.Settings), ["vpn"] = new JsonObject
+        if (_pi != null) await send(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = _pi, ["payload"] = new JsonObject { ["trackers"] = Trackers.State(), ["mySeries"] = new JsonArray(WatchHistory.ListWithTrackers("", false).Select(w => (JsonNode)(w.Series.Length > 0 ? w.Series : w.Title)).ToArray()), ["dialSize"] = DialSize.Effective(_all.GetValueOrDefault(_pi)?.Settings), ["vpn"] = new JsonObject
         {
             ["countries"] = _countries?.DeepClone(),
             ["services"] = new JsonObject(SettingsStore.Current.ServiceVpn.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Value))),
@@ -187,6 +203,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     private async Task Do(Ctx c, string what)
     {
         var (item, _, _) = Current(c);
+        if (what == "spread") { Spread(c.Id); return; }
         if (c.Dial && item != null && what is ("continue" or "service"))
         {
             // Stays on the series you chose until it plays.
@@ -195,29 +212,38 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             (c.Waiting, c.Stopped) = (c.Playing ?? "", !c.Plays);
             if (c.Back != null) c.LentUntil = c.AtUntil;
         }
+        if (what == "remove") c.At = null;
+        await Do(item, what, Str(c, "service"), c.Id);
+    }
+
+    /// <summary>Opens all dials (PluginSpread.cs); set by the Plugin.</summary>
+    public Action<string> Spread { get; set; } = _ => { };
+
+    /// <summary>One of the gestures for this series; <paramref name="id"/> is the key or dial that shows it when it fails.</summary>
+    internal async Task Do(Watched? item, string what, string service, string id)
+    {
         switch (what)
         {
             case "continue" when item != null:
-                _ = Task.Run(() => Continue(item, c.Id)); // finding the tab may take a second: keys keep answering
+                _ = Task.Run(() => Continue(item, id)); // finding the tab may take a second: keys keep answering
                 break;
             case "imdb" when item != null:
                 _ = Task.Run(async () =>
                 {
-                    string? id = null;
-                    try { if (item.Series.Length > 0) id = (await EpisodeArt.Lookup(item.Series, item.Season, item.Episode, item.Title))?.Imdb; } catch (Exception e) { SettingsStore.Log("imdb: " + e.Message); }
-                    Open(id is { Length: > 0 } ? $"https://www.imdb.com/title/{id}/episodes/?season={item.Season ?? 1}"
+                    string? imdb = null;
+                    try { if (item.Series.Length > 0) imdb = (await EpisodeArt.Lookup(item.Series, item.Season, item.Episode, item.Title))?.Imdb; } catch (Exception e) { SettingsStore.Log("imdb: " + e.Message); }
+                    Open(imdb is { Length: > 0 } ? $"https://www.imdb.com/title/{imdb}/episodes/?season={item.Season ?? 1}"
                         : "https://www.imdb.com/find/?s=tt&q=" + Uri.EscapeDataString(item.Series.Length > 0 ? item.Series : item.Title), item.App);
                 });
                 break;
-            case "service" when item is { FromTracker: true }: _ = Task.Run(() => OpenTracked(item, true, c.Id)); break;
+            case "service" when item is { FromTracker: true }: _ = Task.Run(() => OpenTracked(item, true, id)); break;
             case "service" or "continue":
                 // Nothing watched there yet: the service itself.
-                if (WatchHistory.Home(item?.Service ?? Str(c, "service")) is { } home) _ = Task.Run(() => OpenService(home, item?.Service ?? Str(c, "service"), item?.App, c.Id));
-                else await send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+                if (WatchHistory.Home(item?.Service ?? service) is { } home) _ = Task.Run(() => OpenService(home, item?.Service ?? service, item?.App, id));
+                else await send(new JsonObject { ["event"] = "showAlert", ["context"] = id });
                 break;
             case "remove" when item is { FromTracker: false }:
                 WatchHistory.Remove(item);
-                c.At = null;
                 break;
         }
     }
@@ -303,15 +329,16 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     public static bool NeedsVpn(string service) => SettingsStore.Current.ServiceVpn.ContainsKey(service);
 
     /// <summary>An app of the row: its tab when it has one open, else its page; the VPN first when that is set for it.</summary>
-    public async Task OpenTile(string service, string url, string app, Func<bool> toTab, string id)
+    public async Task<bool> OpenTile(string service, string url, string app, Func<bool> toTab, string id)
     {
         try
         {
-            if (!await VpnFirst(service, id)) return;
+            if (!await VpnFirst(service, id)) return false;
             PauseOthers(null);
             if (!toTab()) Open(url, NeedsVpn(service) ? "chrome" : app);
+            return true;
         }
-        catch (Exception e) { SettingsStore.Log("open app: " + e.Message); }
+        catch (Exception e) { SettingsStore.Log("open app: " + e.Message); return false; }
     }
 
     private int _connecting;
@@ -327,36 +354,38 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             var error = answer == null ? "VPN Control does not answer" : (string?)answer["error"];
             if (error == null) return true;
             SettingsStore.Log($"vpn {country} for {service}: {error}");
-            await send(new JsonObject { ["event"] = "showAlert", ["context"] = id });
+            if (id.Length > 0) await send(new JsonObject { ["event"] = "showAlert", ["context"] = id });
             return false;
         }
         finally { _connecting = 0; }
     }
 
-    private async Task OpenService(string url, string service, string? app, string id)
+    private async Task<bool> OpenService(string url, string service, string? app, string id)
     {
         try
         {
-            if (!await VpnFirst(service, id)) return;
+            if (!await VpnFirst(service, id)) return false;
             PauseOthers(null);
             // The VPN is for Chrome only.
             Open(url, SettingsStore.Current.ServiceVpn.ContainsKey(service) ? "chrome" : app);
+            return true;
         }
-        catch (Exception e) { SettingsStore.Log("open service: " + e.Message); }
+        catch (Exception e) { SettingsStore.Log("open service: " + e.Message); return false; }
     }
 
     /// <summary>A series from your tracker: its page at the streaming service (or that service itself), else the tracker's page.</summary>
-    private async Task OpenTracked(Watched w, bool home, string id)
+    private async Task<bool> OpenTracked(Watched w, bool home, string id)
     {
         string site = "";
         try { site = await EpisodeArt.OfficialSite(w.Series); } catch (Exception e) { SettingsStore.Log("site: " + e.Message); }
-        if (WatchHistory.PageOf(site, SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US") is not { } page) { Open(w.Url, null); return; }
-        await OpenService(home ? WatchHistory.Home(page.Service)! : page.Url, page.Service, null, id);
+        if (WatchHistory.PageOf(site, SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US") is not { } page) { Open(w.Url, null); return true; }
+        return await OpenService(home ? WatchHistory.Home(page.Service)! : page.Url, page.Service, null, id);
     }
 
-    private async Task Continue(Watched w, string id)
+    /// <summary>False when it did not open.</summary>
+    internal async Task<bool> Continue(Watched w, string id)
     {
-        if (w.FromTracker) { await OpenTracked(w, false, id); return; }
+        if (w.FromTracker) return await OpenTracked(w, false, id);
         try
         {
             if (videos.At(w.App, w.Url) is { } open && w.Info is { } service)
@@ -371,22 +400,22 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                     { PageTitle = open.Page, Service = service };
                 if (BrowserTabs.Find(w.App, info) is { } tab)
                 {
-                    if (!open.Playing && !await VpnFirst(w.Service, id)) return;
+                    if (!open.Playing && !await VpnFirst(w.Service, id)) return false;
                     PauseOthers(open);
                     WindowControl.Activate(tab.Window);
                     if (!tab.Selected) tab.Select();
                     if (!open.Playing) videos.Act(open, "playpause");
-                    return;
+                    return true;
                 }
-                if (open.Playing) return; // its tab can't be found, but it plays: no second one
+                if (open.Playing) return true; // its tab can't be found, but it plays: no second one
             }
         }
         catch (Exception e) { SettingsStore.Log("continue: " + e.Message); }
-        await OpenService(WatchHistory.ContinueUrl(w), w.Service, w.App, id);
+        return await OpenService(WatchHistory.ContinueUrl(w), w.Service, w.App, id);
     }
 
     /// <summary>In the browser it was watched in, as you are logged in there; otherwise the default one.</summary>
-    private void Open(string url, string? app)
+    internal void Open(string url, string? app)
     {
         if (SettingsStore.Testing) { SettingsStore.Log($"open {url} in {app}"); return; } // a test never opens your browser
         try
@@ -417,7 +446,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     private int _looks;
 
     /// <summary>The service it plays on; for a series from your tracker by its official site, once that is known.</summary>
-    private static StreamingService? ServiceOf(Watched? w)
+    internal static StreamingService? ServiceOf(Watched? w)
     {
         if (w is not { FromTracker: true }) return w?.Info;
         var page = WatchHistory.PageOf(EpisodeArt.TryOfficialSite(w.Series), SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US");

@@ -17,6 +17,10 @@
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <!-- Asks VPN Control for a country before a service opens. -->
     <Compile Include="..\VPN\shared\VpnLink.cs" Link="Shared\VpnLink.cs" />
+    <!-- Lets the Setup key pause what plays in the browser. -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
+    <!-- Lets every plugin open up over all dials (series, countries, people). -->
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
