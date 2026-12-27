@@ -687,7 +687,8 @@ internal static partial class Program
                 break;
         }
         if (!connected) { bright = false; strike = false; value = "Offline"; }
-        var image = icon is "person" or "personOff" && person != null && Avatars.Get(person.Id, person.Avatar) is { } avatar ? avatar : Icon(icon);
+        var image = icon is "person" or "personOff" && person != null && Avatars.Get(person.Id, person.Avatar) is { } avatar ? avatar
+            : icon == "chat" ? Brand.Url(KeyStyle(c) == "color" ? Ink(ColorTranslator.FromHtml(KeyColor(c))) : Color.White) ?? Icon(icon) : Icon(icon);
         var style = KeyStyle(c);
         // On: you are in this call, or this voice option is on. Muted: someone you muted for yourself.
         bool personMuted = icon == "personOff" && connected, on = connected && (action is "personmute" or "personreset" or "nextperson" ? personMuted : action is "join" or "noise" or "echo" or "agc" or "ptt" && bright);
@@ -706,8 +707,7 @@ internal static partial class Program
     /// <summary>"rim" (outlined), "icon" (only the icon, large), "name" (name and icon) or "full" (also the state below) or "color" (your own background).</summary>
     private static string KeyStyle(Ctx c)
     {
-        var action = c.Action[(c.Action.LastIndexOf('.') + 1)..];
-        var style = Str(c, "keyStyle", action is "share" or "camera" ? "rim" : "full");
+        var style = Str(c, "keyStyle", "rim");
         return style is "rim" or "icon" or "name" or "color" ? style : "full";
     }
 

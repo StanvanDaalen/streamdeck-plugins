@@ -273,22 +273,18 @@ internal static partial class Program
 
     private static Bitmap EveryoneTile(bool panel, int value, int max, bool off) => Tile(panel, Color.FromArgb(0x2B, 0x2F, 0x63), Color.White, g =>
     {
-        // Two people behind each other.
-        using (var white = new SolidBrush(Color.White))
-        using (var soft = new SolidBrush(Color.FromArgb(150, Color.White)))
+        // Two people behind each other, in outline.
+        var state = g.Save();
+        g.TranslateTransform(18, 17);
+        g.ScaleTransform(1.5f, 1.5f);
+        using (var pen = new Pen(Color.White, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
         {
-            g.FillEllipse(soft, 41, 25, 12, 12);
-            using (var back = RoundRect(36, 40, 22, 16, 8)) g.FillPath(soft, back);
-            using (var gap = new SolidBrush(Color.FromArgb(0x2B, 0x2F, 0x63)))
-            {
-                g.FillEllipse(gap, 22, 19, 20, 20);
-                using var cut = RoundRect(14, 38, 35, 22, 11);
-                g.FillPath(gap, cut);
-            }
-            g.FillEllipse(white, 24, 21, 16, 16);
-            using var front = RoundRect(17, 41, 30, 17, 8);
-            g.FillPath(white, front);
+            g.DrawEllipse(pen, 5.5f, 4.5f, 7, 7);
+            g.DrawArc(pen, 2.5f, 13, 13, 13, 180, 180);
+            g.DrawArc(pen, 11.08f, 4.5f, 7, 7, -66, 132);
+            g.DrawBezier(pen, 18, 14, 20.2f, 15, 21.5f, 17.1f, 21.5f, 19.5f);
         }
+        g.Restore(state);
         TileText(g, "Everyone", "Segoe UI Semibold", 16, Color.White, new RectangleF(63, 18, 80, 24));
         TileText(g, off ? "Mute" : value + "%", "Segoe UI", 14, Color.White, new RectangleF(130, 18, 56, 24), StringAlignment.Far);
         TileText(g, "Press to close", "Segoe UI", 13, Color.FromArgb(0xAE, 0xB4, 0xFF), new RectangleF(63, 41, 122, 20));

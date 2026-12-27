@@ -62,6 +62,8 @@ internal static partial class Program
         if (Arg("--preview") is { } preview) return Preview(preview);
         if (Arg("--keysheet") is { } keysheet) return KeySheet(keysheet, Arg("--logos"));
         if (Arg("--assets") is { } assets) return Assets(assets);
+        // install.ps1: Discord's own logo in the installed pictures, so Stream Deck shows it right away.
+        if (Arg("--brand") is { } brand) { Console.WriteLine($"Discord logo used for {Brand.Write(brand)} pictures."); return 0; }
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);
@@ -74,6 +76,8 @@ internal static partial class Program
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
         DiscordRpc.Changed += () => Redraw.Release();
         _ = Task.Run(RedrawLoop);
+        // Also after an update from GitHub: Stream Deck shows the logo from its next start.
+        _ = Task.Run(() => { try { if (Brand.Write(Path.Combine(AppContext.BaseDirectory, "..", "images")) is > 0 and var n) Store.Log($"Discord logo put in {n} pictures"); } catch (Exception e) { Store.Log("logo pictures: " + e.Message); } });
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         _ = Task.Run(ConnectLoop);
         _ = Task.Run(LobbyLoop);

@@ -177,18 +177,18 @@ internal static partial class Program
         return 0;
     }
 
-    /// <summary>"DiscordControl.exe --assets images": the pictures of the share and camera keys in Stream Deck's list and on a new key.</summary>
+    /// <summary>"DiscordControl.exe --assets images": the pictures of the mute, deafen, share and camera keys in Stream Deck's list and on a new key.</summary>
     private static int Assets(string folder)
     {
-        foreach (var icon in new[] { "share", "camera" })
-            foreach (var (file, size) in new[] { ($"action-{icon}", 20), ($"action-{icon}@2x", 40), ($"key-{icon}", 72), ($"key-{icon}@2x", 144) })
+        foreach (var (icon, name) in new[] { ("mic", "mute"), ("headphones", "deafen"), ("share", "share"), ("camera", "camera") })
+            foreach (var (file, size) in new[] { ($"action-{name}", 20), ($"action-{name}@2x", 40), ($"key-{name}", 72), ($"key-{name}@2x", 144) })
             {
                 using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    using var layer = IconLayer(icon, Color.White, 0, 0);
+                    using var layer = IconLayer(icon, Color.White, 0, false);
                     float d = file.StartsWith("key") ? size * 0.625f : size * 1.2f;
                     g.DrawImage(layer, (size - d) / 2, (size - d) / 2, d, d);
                 }
@@ -200,7 +200,7 @@ internal static partial class Program
     /// <summary>"DiscordControl.exe --keysheet sheet.png [--logos folder]": the outlined keys in both states and halfway, the other styles, and the people on the dials.</summary>
     private static int KeySheet(string path, string? logos)
     {
-        using var sheet = new Bitmap(1300, 1240);
+        using var sheet = new Bitmap(2180, 1400);
         using var g = Graphics.FromImage(sheet);
         g.Clear(Color.Black);
         var pictures = logos == null ? new List<Image>() : Directory.GetFiles(logos, "*.png").Take(3).Select(f => (Image)new Bitmap(f)).ToList();
@@ -216,9 +216,9 @@ internal static partial class Program
             Put(DrawFace(new("call", on, !on, "Algemeen", "", "", "Bros"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
             row++;
         }
-        foreach (var icon in new[] { "mic", "share" })
+        foreach (var (icon, on) in new[] { ("mic", true), ("share", true), ("share", false) })
         {
-            for (int i = 1; i <= KeyFrames; i++) Put(DrawFace(new(icon, true, false, "", ""), "rim", null, (float)i / KeyFrames), 10 + 154 * (i - 1), 10 + 154 * row, 144, 144);
+            for (int i = 1; i <= KeyFrames; i++) Put(DrawFace(new(icon, on, false, "", ""), "rim", null, (float)i / KeyFrames), 10 + 154 * (i - 1), 10 + 154 * row, 144, 144);
             row++;
         }
         int s = 0;

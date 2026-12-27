@@ -42,7 +42,7 @@ for (const controls of [undefined, 'everyone', 'recommended', 'custom'])
     for (const does of ['none', 'mute', 'people']) add('dial', { dialId: 'x', ...(controls && { controls }), [g]: does }, controls && { controls });
 const keys = ['mute', 'deafen', 'call', 'person', 'voice', 'text', 'share', 'camera'];
 for (const key of keys) {
-  add(key, {}, { keyStyle: key === 'share' || key === 'camera' ? 'rim' : 'full' });
+  add(key, {}, { keyStyle: 'rim' });
   for (const keyStyle of ['full', 'name', 'icon', 'rim', 'color', 'no such look']) add(key, { keyStyle, calls }, { keyStyle: keyStyle === 'no such look' ? 'full' : keyStyle });
   for (const keyColor of ['#FFE45C', '', 'red', 5]) add(key, { keyStyle: 'color', keyColor }, { keyColor: keyColor === '#FFE45C' ? keyColor : '#5865F2' });
   for (const does of ['noise', 'echo', 'agc', 'ptt', 'leave', 'join', 'text', 'none', 'window', 'nextperson', 'personmute', 'people']) for (const keyStyle of ['full', 'rim', 'color']) add(key, { singleAction: does, keyStyle });

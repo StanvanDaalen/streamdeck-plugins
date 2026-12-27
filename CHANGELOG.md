@@ -10,10 +10,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**: a **Share** key and a **Camera** key: green while on, dim while off. The first time Discord asks you to allow it.
 - **Discord Control**: the dial can be about **Everyone** in your call: turn to make them all louder or quieter, press it and the dials become the people, each with their own volume. Everyone is always on the far left; press it to close, or wait 12 seconds. New dials start with it; dials you have keep what they do.
 - **Discord Control**: the Setup plugin can mute and deafen you when you step away, and put it back afterwards.
-- **Discord Control**: **Outlined** keys. A Call key shows the picture of its server, in color while you are in the call; muted and deafened are red with a stroke, with a short movement when you switch. Keys you have keep their look until you choose it.
+- **Discord Control**: **Outlined** keys. A Call key shows the picture of its server, in color while you are in the call; muted and deafened are red with a stroke, with a short movement when you switch. New keys start with it, and so do keys whose look you never chose; for the old one choose **Icon, name and state** under Look.
 - **Discord Control**: every key can have your **Own background color**, with the icon in black or white, whichever reads best, and a ring while it is on. **Outlined** and **Only the icon** (nothing behind it) work on every key too.
 
 ### Improved
+- **Discord Control**: Discord's own logo, in white, in Stream Deck's list, on the dial's picture and on keys about Discord itself. The plugin takes it from the Discord on your PC; Stream Deck shows it in the list from its next start.
+- **Discord Control**: Mute, Deafen, Share and Camera are drawn like Discord's own icons in every look and in Stream Deck's list, with smoother movements: the stroke is drawn over the icon, and the arrow of Share flies out before the cross appears.
+- **Discord Control**: the red reset buttons are gone from the settings; resetting is under **Reset** at the bottom. **One by one** or **Everyone** is under **Look**, so Controls is as it was.
 - **Discord Control**: a dial from an older version that was never on screen and has no settings at all starts with Everyone, like a new one.
 - **Discord Control**: the settings say so when the plugin does not answer, instead of showing everything at once.
 - **Discord Control**: the people in your call keep their place in the order they joined.
