@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Volume & Launcher**: the Setup key can pause the series and videos that play in the browser when you step away, and let the same ones play on when you are back. Live streams and muted videos are left alone.
 - **Volume & Launcher**: **Double tap** on the screen is a gesture of its own on the App, Game and System Volume dials and on Continue Watching while you watch, for example for Video Snap. It does nothing until you choose something; a single tap then waits a moment to see whether another follows.
 
 ### Improved

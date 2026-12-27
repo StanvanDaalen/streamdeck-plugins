@@ -155,6 +155,7 @@ internal sealed partial class Plugin
         _ = _videos.RunAsync();
         _ = Task.Run(MediaLoop);
         if (!SettingsStore.Testing) _ = _stack.RunAsync();
+        _ = StanRemote.Remote.Serve(SettingsStore.Testing ? "volume.test" : "volume", OnRemote, SettingsStore.Log);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();

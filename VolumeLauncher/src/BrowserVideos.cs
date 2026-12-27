@@ -148,6 +148,15 @@ internal sealed class BrowserVideos
 
     public void Act(BrowserVideo v, string action) => Tell(v, action == "playpause" ? new JsonObject { ["play"] = !v.Playing } : new JsonObject { ["skip"] = action });
 
+    /// <summary>Playing or paused, whatever it does now.</summary>
+    public void Play(BrowserVideo v, bool on) => Tell(v, new JsonObject { ["play"] = on });
+
+    /// <summary>The video with this key ("tab:frame") in this browser, or null.</summary>
+    public BrowserVideo? Get(string app, string key)
+    {
+        lock (_videos) return _videos.Select(x => x.Video).FirstOrDefault(v => v.Key == key && v.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+    }
+
     public void Seek(BrowserVideo v, TimeSpan position) => Tell(v, new JsonObject { ["seek"] = position.TotalSeconds });
 
     /// <summary>A Continue Watching dial shows what plays.</summary>
