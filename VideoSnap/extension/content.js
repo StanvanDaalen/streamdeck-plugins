@@ -177,13 +177,16 @@ if (!self.sideVideoStart) {
     setInterval(soon, 1500); // a player inside a shadow root gives no mutations here
   }
 
-  // The key the helper presses (Ctrl+Alt+Shift+F24). Its code is empty, since it comes from a program.
+  // The keys a program presses for us; their code is empty. The helper: Ctrl+Alt+Shift+F24, the video goes fullscreen.
+  // The Stream Deck plugin: Ctrl+Shift+F24, picture-in-picture. That one can never make anything fullscreen.
   addEventListener('keydown', e => {
     if (!chrome.runtime?.id) return; // the extension was updated: the key is for the new one, which is in this page too
-    if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.altKey && e.shiftKey)) return;
+    if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.shiftKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (Date.now() - floatAsked < 3000) { floatAsked = 0; float(); } else self.sideVideoStart();
+    // Once for each press on the Stream Deck, and not when the key comes much later. With Alt too: plugin 1.1.1 and older.
+    if (Date.now() - floatAsked < 3000) { floatAsked = 0; float(); }
+    else if (e.altKey) self.sideVideoStart();
   }, true);
 
   // ---------- the keys of the Stream Deck: see deck.js ----------
@@ -254,11 +257,13 @@ if (!self.sideVideoStart) {
       v.disablePictureInPicture = false; // some services switch it off
       v.removeAttribute('disablepictureinpicture');
       await v.requestPictureInPicture();
-      result = 'ok';
+      deckReport();
+      await new Promise(r => setTimeout(r, 500)); // some services close it at once
+      result = document.pictureInPictureElement === v ? 'ok' : 'the small window closed at once';
     } catch (e) { result = `${e.name}: ${e.message}`; }
     deckReport();
     tell({ deck: { result } });
-    // For the log: whether the small window stays. Some services close it at once.
+    // For the log: whether the small window stays.
     const at = Date.now();
     if (result === 'ok') setTimeout(() => floatClosed < at && tell({ deck: { note: `pip: ${location.hostname}, after 1 s ${document.pictureInPictureElement === v ? 'open' : 'closed again'}` } }), 1000);
   }

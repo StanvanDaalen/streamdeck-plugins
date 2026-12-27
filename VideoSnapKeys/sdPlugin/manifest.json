@@ -3,7 +3,7 @@
   "Name": "Video Snap",
   "Author": "Stan",
   "Description": "Three keys for the video you watch in Chrome: to one side of the screen, filling a wide screen, and in a small window on top. Needs the Video Snap extension.",
-  "Version": "1.1.1.0",
+  "Version": "1.1.2.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Video Snap",

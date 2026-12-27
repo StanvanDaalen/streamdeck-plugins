@@ -69,10 +69,10 @@ internal static class Windows
         return false;
     }
 
-    /// <summary>Ctrl+Alt+Shift+F24, the key content.js of the extension listens to.</summary>
+    /// <summary>Ctrl+Shift+F24, the key for picture-in-picture that content.js of the extension listens to.</summary>
     public static void PressKey()
     {
-        byte[] keys = [0x11, 0x12, 0x10, 0x87];
+        byte[] keys = [0x11, 0x10, 0x87];
         foreach (var k in keys) keybd_event(k, (byte)MapVirtualKey(k, 0), 0, UIntPtr.Zero);
         foreach (var k in keys.Reverse()) keybd_event(k, (byte)MapVirtualKey(k, 0), 2, UIntPtr.Zero);
     }

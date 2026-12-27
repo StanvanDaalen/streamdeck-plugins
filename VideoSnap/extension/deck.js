@@ -88,11 +88,16 @@ async function deckDo(what) {
   if (tab === undefined) return 'no video';
   if (what === 'zoom') return await page(tab, { deck: 'zoom' }) || 'no answer';
   if (what === 'pip') {
-    if (told.get(tab).pip) return await page(tab, { deck: 'unfloat' }) || `the page did not answer when closing: ${await host(tab)}`;
+    if (told.get(tab).pip) {
+      const result = await page(tab, { deck: 'unfloat' });
+      if (result === 'ok') return 'ok';
+      if (!result) deckDrop(tab); // that page is gone: the next press opens one again
+      return `${result || 'the page did not answer when closing'}: ${await host(tab)}`;
+    }
     if (!await toFront(tab)) return 'not in front';
     if (!await page(tab, { deck: 'float' })) return `the page did not answer: ${await host(tab)}`;
     const answer = later('page', 2000), key = later('key', 1900);
-    deckSay({ press: true });
+    deckSay({ press: true, key: 'pip' });
     const result = await answer;
     return result === 'ok' ? 'ok' : `${result || (await key ? 'opening did not finish' : 'the key did not reach the page')}: ${await host(tab)}`;
   }
