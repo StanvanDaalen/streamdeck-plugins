@@ -207,7 +207,7 @@ if (!self.sideVideoStart) {
   // Zoom to Fill does not know every service (SkyShowtime, Viaplay, Videoland): there the video is enlarged here, in the
   // same way. On for the next episode too, and only while the video has the whole page.
   const KNOWN = /youtube|netflix|hbomax|(^|\.)max\.com|disneyplus|primevideo|amazon|paramountplus/.test(location.hostname);
-  let fillOn = false, filled = null;
+  let fillOn = false, filled = null, opened = [], ztf = null;
   function bars(v) {
     const w = v.offsetWidth, h = v.offsetHeight;
     if (pinned || !v.videoWidth || w < innerWidth * .9 && h < innerHeight * .9) return 1;
@@ -217,13 +217,19 @@ if (!self.sideVideoStart) {
   }
   function fill(v) {
     const scale = fillOn && v ? bars(v) : 1;
-    if (filled && (filled !== v || scale === 1)) { filled.style.removeProperty('scale'); filled = null; }
+    if (filled && (filled !== v || scale === 1)) { filled.style.removeProperty('scale'); filled = null; for (const el of opened.splice(0)) el.style.removeProperty('overflow'); }
     if (scale === 1) return;
     const text = scale.toFixed(4);
     if (filled === v && v.style.getPropertyValue('scale') === text) return;
     v.style.setProperty('transition', 'scale .25s ease-out');
     v.style.setProperty('scale', text, 'important');
     filled = v;
+    // A box around the picture, smaller than the page, would cut off what now sticks out.
+    for (let el = v.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement)
+      if (!opened.includes(el) && getComputedStyle(el).overflow !== 'visible' && (el.offsetWidth < innerWidth - 2 || el.offsetHeight < innerHeight - 2)) {
+        el.style.setProperty('overflow', 'visible', 'important');
+        opened.push(el);
+      }
   }
 
   function deckReport(force) {
@@ -260,18 +266,20 @@ if (!self.sideVideoStart) {
     const changed = async () => {
       for (let i = 0; i < 20 && zoomed(v) === was; i++) await new Promise(r => setTimeout(r, 50));
       deckReport();
-      return zoomed(v) === was ? 'nothing to fill' : 'ok';
+      return zoomed(v) === was ? `nothing to fill: ${location.hostname}, page ${innerWidth}x${innerHeight}, video ${v.offsetWidth}x${v.offsetHeight} of ${v.videoWidth}x${v.videoHeight}${was ? ', enlarged already' : ''}` : 'ok';
     };
     if (filled) { fillOn = false; fill(v); return changed(); }
     let el = null;
-    for (let i = 0; i < (KNOWN ? 15 : 2) && !(el = find('.ztf-button').pop()); i++) {
+    for (let i = 0; KNOWN && i < 15 && !(el = find('.ztf-button').pop()); i++) {
       if (i % 5 === 0) {
         const r = v.getBoundingClientRect();
         v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, clientX: r.x + r.width / 2 + i, clientY: r.y + r.height / 2 }));
       }
       await new Promise(r => setTimeout(r, 100));
     }
-    if (el) { fillOn = false; el.click(); return changed(); }
+    // Its button can be gone with the controls; the last one still works then.
+    if (!el && was) el = ztf;
+    if (el) { ztf = el; fillOn = false; el.click(); return changed(); }
     fillOn = true;
     fill(v);
     if (!filled) fillOn = false;
