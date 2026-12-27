@@ -1,0 +1,44 @@
+{
+  "UUID": "com.stan.videosnap",
+  "Name": "Video Snap",
+  "Author": "Stan",
+  "Description": "Three keys for the video you watch in Chrome: to one side of the screen, filling a wide screen, and in a small window on top. Needs the Video Snap extension.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Video Snap",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanVideoSnap.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.videosnap.snap",
+      "Name": "Video Snap",
+      "Tooltip": "Puts the video on one side of the screen, and back with the next press.",
+      "Icon": "images/snap",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/snapkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.videosnap.zoom",
+      "Name": "Zoom to Fill",
+      "Tooltip": "Fills a wide screen with the video, and back with the next press. Needs the Zoom to Fill extension.",
+      "Icon": "images/zoom",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/zoomkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.videosnap.pip",
+      "Name": "Picture-in-Picture",
+      "Tooltip": "Puts the video in a small window that stays on top, and back with the next press.",
+      "Icon": "images/pip",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/pipkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}

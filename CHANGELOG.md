@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Video Snap**: a new plugin with three keys for the video you watch in Chrome: **Video Snap** (to one side of the screen), **Zoom to Fill** (fills a wide screen, with the Zoom to Fill extension) and **Picture-in-Picture** (a small window on top). Press again to go back. A key is filled while it is on, and beside each other the three look like one block. Needs version 1.14 of the Video Snap extension.
 
 ### Improved
 

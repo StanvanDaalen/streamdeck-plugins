@@ -182,8 +182,92 @@ if (!self.sideVideoStart) {
     if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.altKey && e.shiftKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    self.sideVideoStart();
+    if (Date.now() - floatAsked < 3000) { floatAsked = 0; float(); } else self.sideVideoStart();
   }, true);
+
+  // ---------- the keys of the Stream Deck: see deck.js ----------
+  const YOUTUBE = /(^|\.)youtube\.com$/.test(location.hostname);
+  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0;
+
+  // The video you watch: not a preview, trailer or advert, unless the page's own video was there already.
+  function watching() {
+    const own = document.pictureInPictureElement;
+    if (own?.matches('video')) return own;
+    if (YOUTUBE) {
+      const v = document.querySelector('#movie_player video');
+      return v && (v.currentSrc || v.src) && (/^\/(watch|live)\b/.test(location.pathname) || !v.paused) ? v : null;
+    }
+    const all = find('video').filter(v => v.readyState > 0 && !v.loop && area(v) > 20000);
+    if (all.includes(shown) && (!shown.paused || all.every(v => v.paused))) return shown;
+    return all.filter(v => shown || v.duration > 60).sort((a, b) => a.paused - b.paused || area(b) - area(a))[0] || null;
+  }
+  // Zoom to Fill enlarges the video itself.
+  const zoomed = v => parseFloat(getComputedStyle(v).scale) > 1.005;
+
+  function deckReport(force) {
+    if (!chrome.runtime?.id) return;
+    const v = shown = watching();
+    if (v && !used) used = v.paused ? 1 : Date.now();
+    const state = v && { playing: !v.paused && !v.ended, used, pip: !!document.pictureInPictureElement, zoom: zoomed(v), full: !!document.fullscreenElement };
+    const json = JSON.stringify(state);
+    if (!force && json === deckTold && (!v || Date.now() - deckAt < 15000)) return; // now and then also without news: the extension may have slept
+    if (!v && !deckTold) return;
+    deckTold = v ? json : ''; deckAt = Date.now();
+    tell({ deck: { state } });
+  }
+
+  async function float() {
+    const v = watching();
+    let result = 'no video';
+    if (v) try {
+      v.disablePictureInPicture = false; // some services switch it off
+      v.removeAttribute('disablepictureinpicture');
+      await v.requestPictureInPicture();
+      result = 'ok';
+    } catch (e) { result = e.message; }
+    deckReport();
+    tell({ deck: { result } });
+  }
+
+  // The button that Zoom to Fill has in the player. Some players only have their buttons while the mouse moves.
+  async function zoom() {
+    const v = watching();
+    if (!v) return 'no video';
+    const was = zoomed(v);
+    let el = null;
+    for (let i = 0; i < 15 && !(el = find('.ztf-button').pop()); i++) {
+      if (i % 5 === 0) {
+        const r = v.getBoundingClientRect();
+        v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, clientX: r.x + r.width / 2 + i, clientY: r.y + r.height / 2 }));
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    if (!el) return 'no Zoom to Fill';
+    el.click();
+    for (let i = 0; i < 20 && zoomed(v) === was; i++) await new Promise(r => setTimeout(r, 50));
+    deckReport();
+    return zoomed(v) === was ? 'nothing to fill' : 'ok';
+  }
+
+  if (window === window.top) {
+    chrome.runtime.onMessage.addListener((m, _, answer) => {
+      if (m.deck === 'report') deckReport(true);
+      else if (m.deck === 'zoom') { zoom().then(answer); return true; }
+      else if (m.deck === 'unfloat') { document.exitPictureInPicture().then(() => 'ok', e => e.message).then(r => { deckReport(); answer(r); }); return true; }
+      else if (m.deck === 'float') {
+        floatAsked = Date.now();
+        if (document.activeElement?.matches('iframe')) document.activeElement.blur(); // the key has to come here
+        answer(true);
+      }
+    });
+    for (const type of ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'emptied', 'enterpictureinpicture', 'leavepictureinpicture', 'fullscreenchange'])
+      document.addEventListener(type, e => { if (type === 'play' && e.target === shown) used = Date.now(); deckReport(); }, true);
+    for (const type of ['pointerdown', 'keydown'])
+      addEventListener(type, e => { if (e.isTrusted && e.key !== 'F24' && Date.now() - used > 2000) { used = Date.now(); deckReport(); } }, true);
+    addEventListener('pagehide', () => { if (deckTold) tell({ deck: { state: null } }); deckTold = ''; });
+    addEventListener('pageshow', e => { if (e.persisted) deckReport(true); });
+    setInterval(deckReport, 1000);
+  }
 
   // ---------- the controls below the video, with three above each other: instead of the player's own, over the picture ----------
   // They look and work like YouTube's. On YouTube itself the menu is the real one.
