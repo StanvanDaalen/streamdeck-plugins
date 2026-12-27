@@ -14,6 +14,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Spotify**: new dial **Playlists**: turn through Liked Songs and all your playlists, press to play.
 - **Spotify**: the **Volume** key is now also a dial. Turn for the volume, press to mute, press and turn to choose one of the next songs.
 - **Spotify**: the **Lyrics** dial can show the line now large with the one before and after small above and below it. With two next to each other, the right one goes through the song.
+- **Hue Control**: **Sleep** key: dims the lights to off in 30 minutes, or another time. Press again to stop. The Hue bridge does the dimming, so it goes on when the PC is off.
+- **Hue Control**: **Color Dial**: turn through every color for the lights that are on, click to save it as a scene of your own.
+- **Hue Control**: **White Dial**: turn from warm to cool white, click to go back to the scene.
+- **Hue Control**: choose the style of each key under **Look**: with a border, only the icon, on a background color of your own, or filled with the color of the light.
+- **Hue Control**: **Hue** key: one key for all your lights, with a rim in the color they have now.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 - **Volume & Launcher**: the **Series Key**: a key for each of your series, with its service, episode and how far you are. Place several and they fill themselves, what you watched last first, or choose one series for a key. Press to go on (through the VPN when that service needs it), press again to pause. What plays has a white rim, and a dot means a new episode came out.
 - **Volume & Launcher**: the **Video Control** key: back, play / pause, forward, next episode, fullscreen or watched, for the series or video in your browser. Choose how many seconds it jumps. Netflix and Disney+ need version 1.13.0 of the Now Playing extension for that. **Watched** marks the episode at your trackers; press again to take it back at Trakt and Simkl. **One block** gives keys beside each other one border together.
@@ -31,6 +36,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Spotify**: the plugin is now called **Better Spotify**, as it is much more than a dial. The dial itself is called **Player**. Your keys and dials stay as they are.
 - **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
 - **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
+- **Hue Control**: its dials take part when another plugin shows its choices on all dials, such as the countries of VPN Control.
+- **Hue Control**: a scene key has a rim and a glow in the color of its scene, or two colors, and is filled with the bright color while the scene is on. Reading, Nightlight, Dim and a few other names get a small icon. Put your own picture in `%APPDATA%\StanHue\icons` to use that, such as `red bull.png`.
+- **Hue Control**: a new Hue Lights key or Hue Dial shows a drawn lamp that fits the room, in the color it has now. Hold the key to give only these lights the scene you chose last. Keys and dials you already have keep their look, gestures and scenes; choose another under **Look**.
+- **Hue Control**: a new dial for a part of a zone can use the scenes of the whole zone, on its own lights only.
+- **Hue Control**: a scene also shows as on when it was set in the Hue app or with a wall switch.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 - **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
 - **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
@@ -60,6 +70,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 - **Scarlett Switch**: the key can show your own logos, such as the maker of your speakers and headphones. It shows the logo of the one in use in a red glow, and slides to the other one when you switch. Pick them under **Logo** in the settings of the key; an icon of your own still comes first.
+- **Hue Control**: a Hue smart plug is never switched, also not as part of a room, a scene or all lights.
 
 ## 1.1.121 (2026-12-26)
 

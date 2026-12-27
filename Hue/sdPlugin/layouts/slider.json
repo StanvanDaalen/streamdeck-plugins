@@ -1,0 +1,10 @@
+{
+  "id": "hue-slider",
+  "items": [
+    { "key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "images/black.svg", "opacity": 0, "zOrder": 0 },
+    { "key": "name", "type": "text", "rect": [14, 18, 80, 22], "font": { "size": 16, "weight": 600 }, "alignment": "left", "zOrder": 10 },
+    { "key": "state", "type": "text", "rect": [94, 18, 92, 22], "font": { "size": 15, "weight": 400 }, "alignment": "right", "opacity": 0.7, "zOrder": 11 },
+    { "key": "strip", "type": "pixmap", "rect": [8, 48, 184, 30], "zOrder": 20 },
+    { "key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 99 }
+  ]
+}
