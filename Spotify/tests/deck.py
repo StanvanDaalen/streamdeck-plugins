@@ -194,6 +194,27 @@ async def away(d):
     check('back plays, twice is still playing', c == c2 == {'ok': True} and e['undo'] == {} and f['undo'] == {'music': True}, f); await go({'cmd': 'back', 'undo': f['undo']})
 
 
+async def lend(d):
+    """Another plugin borrows the dials: it draws on them and gets what you do, and gives them back."""
+    await d.clear()
+    for i, a in enumerate(('volume', 'lyrics', 'lyrics', 'playlists')): await d.add(f'd{i}', a, i, 0, {'volumeOf': 'spotify'} if i == 0 else {}, f'layouts/{a}.json')
+    await asyncio.sleep(3); cs = list(d.info); d.strip('lend-before', cs); was = {c: d.dials[c]['layout'] for c in cs}
+    f = open(r'\\.\pipe\StanSpotifyTestCover.com.stan.spotify', 'r+b', buffering=0)
+    say = lambda m: asyncio.to_thread(f.write, (json.dumps(m) + '\n').encode())
+    hear = lambda: asyncio.wait_for(asyncio.to_thread(lambda: json.loads(f.readline())), 5)
+    await say({'cmd': 'dials', 'device': 'DECK'}); got = await hear(); check('all four dials can be borrowed', sorted(x['context'] for x in got['dials']) == cs, got)
+    await say({'cmd': 'cover', 'contexts': cs}); await say({'cmd': 'show', 'context': 'd0', 'image': 'data:test'}); await asyncio.sleep(.5)
+    check('borrowed dials get one picture', all(d.dials[c]['layout'] == '$A0' for c in cs) and d.dials['d0']['items']['full-canvas']['value'] == 'data:test')
+    s, v, t = song(), volume[0], time.time(); await d.turn('d0', 4); e = await hear(); await d.press('d3'); e2, e3 = await hear(), await hear(); await d.turn('d2', 3); e4 = await hear(); await asyncio.sleep(1.5)
+    check('turning and pressing go to the borrower', [e['event'], e.get('ticks'), e2['event'], e3['event'], e4['context']] == ['dialRotate', 4, 'dialDown', 'dialUp', 'd2'], e)
+    check('Spotify does nothing meanwhile', (song(), volume[0]) == (s, v) and not [m for m in d.sent if m['t'] > t and m['event'].startswith('setFeedback')])
+    await d.add('n', 'playback', 0, 0, {'command': 'next'}); await d.press('n'); await asyncio.sleep(2)
+    check('a new song does not draw over it', all(d.dials[c]['layout'] == '$A0' for c in cs)); f.close(); await asyncio.sleep(1.5); d.strip('lend-after', cs)
+    check('the dials come back', {c: d.dials[c]['layout'] for c in cs} == was, was)
+    check('with the new song', SONGS[(song() + 1) % len(SONGS)][0] in d.dials['d0']['items']['below']['value'], d.dials['d0']['items']['below'])
+    await d.turn('d0', 1); await asyncio.sleep(1); check('and they work again', volume[0] != v, volume[0])
+
+
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.rmtree(LOG, ignore_errors=True)
     shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
@@ -203,12 +224,12 @@ async def main():
     d = Deck()
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
         port = srv.sockets[0].getsockname()[1]
-        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STAN_DIALSTACK_PIPE': 'StanSpotifyTestStack'}
+        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STAN_DIALSTACK_PIPE': 'StanSpotifyTestStack', 'STAN_COVER_PIPE': 'StanSpotifyTestCover.'}
         plugin = subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         try:
             while d.ws is None: await asyncio.sleep(.1)
             await asyncio.sleep(1)
-            for part in (covers, keys, dials, away):
+            for part in (covers, keys, dials, away, lend):
                 if len(sys.argv) < 2 or part.__name__ in sys.argv[1:]: await part(d)
         finally: plugin.kill()
     log = (LOG / 'plugin.log').read_text('utf-8', 'replace') if (LOG / 'plugin.log').exists() else ''

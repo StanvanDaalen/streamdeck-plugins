@@ -18,6 +18,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Spotify**: new keys have a green frame, and move for a moment when you press them, like the buttons in Spotify. Keys you already have keep their look; choose under **Style**.
 - **Spotify**: the key for the next song in the queue shows its cover over the whole key.
 - **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
+- **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed

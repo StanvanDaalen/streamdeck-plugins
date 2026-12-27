@@ -163,11 +163,13 @@ internal sealed partial class Plugin
     private bool _likedWasPlaying;
 
     private readonly DialStack.StackLink _stack;
+    private readonly StanDialCover.CoverHost _cover;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.spotify", m => WithGate(() => HandleAsync(m)), Log.Write);
+        _cover = new("com.stan.spotify", SendAsync, Log.Write);
     }
 
     public async Task RunAsync()
@@ -178,6 +180,7 @@ internal sealed partial class Plugin
         _ = Task.Run(TickLoop);
         _ = Task.Run(LyricsLoop);
         _ = _stack.RunAsync();
+        _ = _cover.RunAsync();
         _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
         var buffer = new byte[1 << 16];
@@ -193,7 +196,9 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var m = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(m)) continue; // the dial is lent to another plugin
+            await WithGate(() => HandleAsync(m));
         }
     }
 
@@ -212,6 +217,7 @@ internal sealed partial class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
+        if (_cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
