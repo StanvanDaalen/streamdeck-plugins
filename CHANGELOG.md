@@ -8,12 +8,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 - **Sonos Control**: a new plugin for Sonos speakers, straight over your home network, without logging in. The **Sonos Setup** key puts the rooms you choose together, each at its own volume, and can start a Sonos favorite or a Spotify playlist, album, song or podcast. What was playing goes on in all rooms. Press again to separate them.
+- **Sonos Control**: the **Sonos Speakers** key turns all dials into your speakers, on the page you are on: everything together, one dial for each room (press to let it take part or not), ready-made setups and what plays. Press again and your own dials are back. It works on four and on six dials.
 - **Sonos Control**: the **Sonos Dial** has the volume of a room or its whole group, with play and pause, next and previous song, and the cover of what plays. Every gesture can be changed.
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
+- **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
 
 ## 1.1.122 (2026-12-27)
 
