@@ -26,7 +26,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on dials and keys: brightness, on/off, scenes, colors and Sleep |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
-| [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
+| [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and dials, and the heaviest programs |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
 | [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
@@ -393,17 +393,21 @@ Lights, sound and monitor input go through [Hue Control](#hue-control), [Scarlet
 
 ## PC Stats
 
-How your PC is doing, on a key or a Stream Deck + dial.
+How your PC is doing, on keys and Stream Deck + dials.
 
 - **Stats**: temperature, load and speed of the CPU; temperature, load, speed, power, fan and video memory of the graphics card; FPS, memory, download, upload, ping (to 1.1.1.1) and disk activity. **Shows** under **General** is the one on screen now; tick under **Switch between** the ones you also want to go to. With **List** and **Overview** you choose the four stats themselves.
-- **PC Stats Key**: **Graph** (the number with the last minute below it), **Gauge**, or **List** with the first four stats.
+- **PC Stats Key**: **Graph** (the number with the last minute below it), **Small** (a small line in the corner), **Gauge**, or **List** with the first four stats.
 - **PC Stats Dial**: **Graph**, or **Overview** with the first four stats as gauges. Turning goes to the next stat.
+- **Look** of a key: **Border**, **Plain** (only the number and graph) or **Color** (your own background, which turns red when a value is too high). **Show** both, only the number or only the graph.
+- **PC Stats Wide Key**: put two directly beside each other and they become one wide key, with the number on the left and the last minute over both. Settings of one half also go to the other.
+- **PC Stats History Dial**: load and temperature of the CPU or graphics card, or download and upload, over the last 1, 5 or 30 minutes. Turn to change the time.
+- **Heaviest Programs Dial**: the programs that use the most memory or CPU. Turn to choose, click to go to that program, hold to close it. It asks first: press the dial or tap **Close** to go on; turning, tapping **Keep** or waiting leaves the program open. Closing is the same as the X of its windows, so a program can still ask to save. What stays behind without a window is ended after five seconds. Windows itself, services and Stream Deck are not in the list.
 - **Click**: more numbers for six seconds, such as the apps that use the most CPU or memory. **Double-click** (key): next stat. **Hold**: Task Manager. Each can be changed.
 - **Temperature colors**: green, orange and red, with your own limits for CPU and GPU.
 - **CPU temperature** needs [Core Temp](https://www.alcpu.com/CoreTemp/) or MSI Afterburner running, because Windows does not share it. **FPS** needs RivaTuner Statistics Server, which comes with MSI Afterburner. MSI Afterburner alone is enough for both: take **4.6.6 Final** or a newer Final version (not the beta), and leave RivaTuner ticked while installing. **Sources** in the settings shows what you have, which version to take, and opens the download page or starts the program.
 - Graphics card stats need an NVIDIA card.
 
-Nothing is measured while no key or dial of the plugin is in sight.
+Nothing is measured while no key or dial of the plugin is in sight, unless you use a History Dial: that keeps measuring, so its graph is complete when you come back. That stops when you have not used one for two weeks.
 
 ## Camera Control
 

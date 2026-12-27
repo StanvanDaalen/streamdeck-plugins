@@ -35,6 +35,9 @@ internal sealed record Stat(string Id, string Name, string Short, string Unit, s
         new("disk", "Disk activity", "DISK", "%", "#FF8A3D", 100, "disk"),
     };
 
+    /// <summary>The color on everything that came after 1.2.1: network stats alike, and no two that look the same beside each other. Older keys and dials keep theirs.</summary>
+    public string NewColor => Id switch { "ping" => "#25BFD0", "disk" => "#FF6FA5", "fps" => "#FFB84D", _ => Color };
+
     public static Stat? Find(string? id) => All.FirstOrDefault(s => s.Id == id);
 
     /// <summary>The widest value there is room for: the size of the number follows this, so it never changes with the value.</summary>
@@ -48,25 +51,65 @@ internal sealed record Stat(string Id, string Name, string Short, string Unit, s
     };
 }
 
-/// <summary>The last minutes of one stat, a value per second.</summary>
+/// <summary>The last half hour of one stat, a value per second.</summary>
 internal sealed class History
 {
-    public const int Seconds = 60;
-    private readonly Queue<double> _values = new();
+    public const int Seconds = 60, Longest = 30 * 60;
+    private readonly List<(double At, double Value)> _values = new();
+    private double _since; // of the row without a break that is going on
     public double? Now { get; private set; }
     /// <summary>The highest since the plugin started.</summary>
     public double? Top { get; private set; }
 
-    public void Add(double? v)
+    public void Add(double? v, double? at = null)
     {
+        double now = at ?? Environment.TickCount64 / 1000.0;
         Now = v;
-        if (v is not { } x) { _values.Clear(); return; }
-        _values.Enqueue(x);
-        while (_values.Count > Seconds) _values.Dequeue();
+        if (v is not { } x) { _since = now; return; }
+        _values.Add((now, x));
+        // Thrown away in batches, so the list does not move up every second.
+        if (_values.Count > Longest + 300) _values.RemoveRange(0, _values.Count - Longest);
         Top = Math.Max(Top ?? x, x);
     }
 
-    public double[] Values => _values.ToArray();
+    /// <summary>The last minute that was measured, without what came before a break.</summary>
+    public double[] Values
+    {
+        get
+        {
+            if (Now == null) return Array.Empty<double>();
+            int i = _values.Count, first = Math.Max(0, i - Seconds);
+            while (i > first && _values[i - 1].At > _since) i--;
+            return _values.Skip(i).Select(p => p.Value).ToArray();
+        }
+    }
+
+    /// <summary>
+    /// The last <paramref name="span"/> seconds as lines: X from 0 (then) to 1 (now). A longer time takes the average of a few seconds
+    /// per point, always the same seconds, so the line slides along and does not flicker. Where nothing was measured the line stops.
+    /// </summary>
+    public List<List<(double X, double Value)>> Lines(double span, double now, int points = 110)
+    {
+        var lines = new List<List<(double, double)>>();
+        double step = span / points, last = double.MinValue;
+        void Point(double at, double value)
+        {
+            if (lines.Count == 0 || at - last > Math.Max(10, step * 3)) lines.Add(new());
+            lines[^1].Add((Math.Min(1, 1 - (now - at) / span), value));
+            last = at;
+        }
+        int i = _values.Count;
+        while (i > 0 && _values[i - 1].At > now - span - step * 2) i--;
+        if (step <= 1) { for (; i < _values.Count; i++) Point(_values[i].At, _values[i].Value); return lines; }
+        while (i < _values.Count)
+        {
+            double part = Math.Floor(_values[i].At / step), sum = 0;
+            int n = 0;
+            for (; i < _values.Count && Math.Floor(_values[i].At / step) == part; i++, n++) sum += _values[i].Value;
+            Point(i == _values.Count ? _values[^1].At : (part + .5) * step, sum / n);
+        }
+        return lines;
+    }
 }
 
 /// <summary>Reads everything once a second. Only reads: no driver, no administrator rights.</summary>
@@ -87,8 +130,9 @@ internal sealed class Sensors
     public double DiskMb { get; private set; }
 
     private readonly Gpu _gpu = new();
-    private readonly Counters _counters = new();
-    private long _down = -1, _up;
+    internal readonly Counters _counters = new();
+    private long _down = -1, _up, _adaptersUntil;
+    private List<NetworkInterface>? _adapters;
     private DateTime _netAt;
     private volatile bool _pinging;
     private double? _ping;
@@ -134,15 +178,22 @@ internal sealed class Sensors
         try
         {
             // Only adapters with a router behind them: a VPN's traffic also goes through the real one.
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            // Which those are is looked up now and then; the counters are read every time.
+            if (_adapters == null || Environment.TickCount64 > _adaptersUntil)
             {
-                if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet)) continue;
-                if (!n.GetIPProperties().GatewayAddresses.Any(g => g.Address.ToString() is not ("0.0.0.0" or "::"))) continue;
+                var found = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up
+                    && n.NetworkInterfaceType is (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet)
+                    && n.GetIPProperties().GatewayAddresses.Any(g => g.Address.ToString() is not ("0.0.0.0" or "::"))).ToList();
+                if (_adapters == null || !found.Select(n => n.Id).SequenceEqual(_adapters.Select(n => n.Id))) _down = -1; // others count from another number
+                (_adapters, _adaptersUntil) = (found, Environment.TickCount64 + 15000);
+            }
+            foreach (var n in _adapters)
+            {
                 var s = n.GetIPStatistics();
                 down += s.BytesReceived; up += s.BytesSent;
             }
         }
-        catch (NetworkInformationException) { return; }
+        catch (NetworkInformationException) { _adapters = null; return; }
         var now = DateTime.UtcNow;
         double sec = (now - _netAt).TotalSeconds;
         bool ok = _down >= 0 && down >= _down && up >= _up && sec is > 0.2 and < 10;
@@ -170,37 +221,13 @@ internal sealed class Sensors
 
     // ---------- which apps use it ----------
 
-    private Dictionary<int, (string Name, TimeSpan Cpu)> _before = new();
-    private DateTime _beforeAt;
-    private List<(string Name, double Value)> _topCpu = new();
+    public readonly Apps Apps = new();
 
-    /// <summary>The three apps that use the most: CPU (over the time since the last call) or memory. Processes of one app count together.</summary>
+    /// <summary>The three apps that use the most: CPU in percent (over the time since the last call) or memory in GB.</summary>
     public List<(string Name, double Value)> TopApps(bool memory)
     {
-        var now = DateTime.UtcNow;
-        double since = (now - _beforeAt).TotalSeconds;
-        if (!memory && since < 0.9) return _topCpu; // too short to measure, or another key just did
-        var next = new Dictionary<int, (string, TimeSpan)>();
-        var use = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        double span = since * Environment.ProcessorCount;
-        foreach (var p in Process.GetProcesses())
-            using (p)
-            {
-                try
-                {
-                    if (p.Id is 0 or 4) continue;
-                    if (memory) { use[p.ProcessName] = use.GetValueOrDefault(p.ProcessName) + p.WorkingSet64 / 1073741824.0; continue; }
-                    var t = p.TotalProcessorTime;
-                    next[p.Id] = (p.ProcessName, t);
-                    if (_before.TryGetValue(p.Id, out var b) && b.Name == p.ProcessName && t >= b.Cpu)
-                        use[p.ProcessName] = use.GetValueOrDefault(p.ProcessName) + 100 * (t - b.Cpu).TotalSeconds / span;
-                }
-                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // ended, or Windows' own
-            }
-        var top = use.OrderByDescending(x => x.Value).Take(3).Select(x => (x.Key, x.Value)).ToList();
-        if (memory) return top;
-        (_before, _beforeAt) = (next, now);
-        return _topCpu = since > 5 ? new() : top; // the first look only starts the measurement
+        var top = Apps.Read().Select(a => (a.Name, Value: memory ? a.Memory / 1073741824.0 : a.Cpu)).OrderByDescending(a => a.Value).Take(3).ToList();
+        return top.All(a => a.Value == 0) ? new() : top; // the first look only starts the measurement
     }
 }
 
@@ -261,26 +288,36 @@ internal sealed class Counters
 {
     public sealed record Values(double? Load, double? Ghz, double? Disk, double DiskBytes);
 
-    private readonly IntPtr _query, _load, _speed, _idle, _bytes;
+    private readonly IntPtr _query, _load, _time, _speed, _idle, _bytes;
     private readonly double _baseGhz;
+    /// <summary>Since May 2025 (Windows 11 build 26100.4061) Task Manager shows plain processor time; before that a value that also counts turbo speed.</summary>
+    private readonly bool _taskManagerCountsTime;
 
     public Counters()
     {
         if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0) return;
         PdhAddEnglishCounterW(_query, @"\Processor Information(_Total)\% Processor Utility", IntPtr.Zero, out _load);
+        PdhAddEnglishCounterW(_query, @"\Processor Information(_Total)\% Processor Time", IntPtr.Zero, out _time);
         PdhAddEnglishCounterW(_query, @"\Processor Information(_Total)\% Processor Performance", IntPtr.Zero, out _speed);
         PdhAddEnglishCounterW(_query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out _idle);
         PdhAddEnglishCounterW(_query, @"\PhysicalDisk(_Total)\Disk Bytes/sec", IntPtr.Zero, out _bytes);
         PdhCollectQueryData(_query);
         using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+        using (var version = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+            _taskManagerCountsTime = Environment.OSVersion.Version.Build is var build && (build > 26100 || build == 26100 && version?.GetValue("UBR") is int update && update >= 4061);
         _baseGhz = key?.GetValue("~MHz") is int mhz ? mhz / 1000.0 : 0;
     }
+
+    /// <summary>For --test: the two ways Windows counts processor load.</summary>
+    public (double Utility, double Time) Both { get; private set; }
 
     public Values Read()
     {
         if (_query == IntPtr.Zero || PdhCollectQueryData(_query) != 0) return new(null, null, null, 0);
         double? Get(IntPtr c) => c != IntPtr.Zero && PdhGetFormattedCounterValue(c, 0x8200, IntPtr.Zero, out var v) == 0 && v.Status <= 1 ? v.Double : null;
-        double? idle = Get(_idle), speed = Get(_speed), load = Get(_load);
+        double? idle = Get(_idle), speed = Get(_speed), utility = Get(_load), time = Get(_time);
+        Both = (utility ?? -1, time ?? -1);
+        double? load = _taskManagerCountsTime ? time : utility;
         return new(load is { } l ? Math.Clamp(l, 0, 100) : null, speed is { } s && _baseGhz > 0 ? s / 100 * _baseGhz : null,
             idle is { } i ? Math.Clamp(100 - i, 0, 100) : null, Get(_bytes) ?? 0);
     }
@@ -295,15 +332,19 @@ internal sealed class Counters
 /// <summary>Memory another program shares with whoever wants to read it.</summary>
 internal static class Shared
 {
+    private static readonly Dictionary<string, long> NotThere = new();
+
     public static T? Read<T>(string name, Func<MemoryMappedViewAccessor, T?> read) where T : struct
     {
+        // Looking for a program that does not run is the slow part: once every five seconds is enough.
+        if (NotThere.TryGetValue(name, out long until) && Environment.TickCount64 < until) return null;
         try
         {
             using var map = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read);
             using var view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
             return read(view);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; } // it does not run
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { NotThere[name] = Environment.TickCount64 + 5000; return null; } // it does not run
     }
 }
 
