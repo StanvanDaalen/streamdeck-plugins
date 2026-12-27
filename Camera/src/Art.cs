@@ -10,6 +10,8 @@ namespace CameraControl;
 internal static class Art
 {
     public static readonly Color Accent = ColorTranslator.FromHtml("#1FB4CC"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
+    /// <summary>The keys: every subject has its own color, and the camera is pink.</summary>
+    private static readonly Color Pink = ColorTranslator.FromHtml("#FF6FA3"), Red = ColorTranslator.FromHtml("#F23F43");
     private static readonly Color Ink = Color.White, Dim = Color.FromArgb(150, 154, 164), Off = Color.FromArgb(90, 94, 104), Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(60, 62, 70);
 
     public static string Url(Bitmap b)
@@ -78,39 +80,75 @@ internal static class Art
         g.DrawPath(pen, path);
     }
 
-    /// <summary>The house style of a page: the rim and a soft glow in its color, and filled where the camera is now.</summary>
-    public static string SetupKey(string name, string icon, string? photo, bool active, bool connected)
+    /// <summary>
+    /// A setup, or tracking: a rim and a soft glow, and filled when it is chosen. While the camera looks away from it
+    /// the icon is red with a line through it.
+    /// </summary>
+    public static string SetupKey(string? name, string icon, string? photo, bool active, bool away, bool connected)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
-        Tile(g, Accent, active);
-        if (!active && connected)
+        active &= connected;
+        away &= connected;
+        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
+        g.Clear(Back);
+        if (connected)
         {
-            using (var glow = new GraphicsPath()) { glow.AddEllipse(-10, -20, K + 20, K + 20); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(70, Accent), SurroundColors = new[] { Color.FromArgb(0, Accent) } }; g.FillPath(soft, glow); }
-            Border(g, Color.FromArgb(150, Accent));
+            using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(107, Pink), SurroundColors = new[] { Color.FromArgb(0, Pink) } }; g.FillPath(soft, glow); }
+            if (active) using (var fill = new SolidBrush(Color.FromArgb(140, Pink))) g.FillRectangle(fill, 0, 0, K, K);
         }
-        if (Photo(photo) is { } p)
+        g.ResetClip();
+        var picture = Photo(photo);
+        if (picture != null)
         {
             using (var clip = PanelArt.Rounded(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
-            Fill(g, p, new RectangleF(4, 4, K - 8, K - 8));
+            Fill(g, picture, new RectangleF(4, 4, K - 8, K - 8));
             using (var shade = new LinearGradientBrush(new PointF(0, 75), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0))) g.FillRectangle(shade, 0, 76, K, K - 76);
-            if (!connected) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
+            if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
             g.ResetClip();
-            Border(g, active ? Accent : Track);
         }
-        else Drawn(g, icon, new RectangleF(39, 24, 66, 66), connected ? Ink : Off);
-        Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
+        Border(g, !connected || picture != null && !active ? Track : Pink);
+        if (picture == null || away)
+        {
+            // Without a name the icon is in the middle and a little larger.
+            float size = (icon is "person" or "camera" ? 79 : 70) * (name == null ? 1 : .88f);
+            Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, away ? Red : connected ? Ink : Off, away);
+        }
+        if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
         return Url(b);
     }
 
-    /// <summary>On is bright, off is dark with a line through it.</summary>
+    /// <summary>The icon, with a gap around the line so both stay clear.</summary>
+    private static void Slashed(Graphics g, string icon, PointF at, float size, Color c, bool slash, int w = K, int h = K)
+    {
+        // Twice as fine, as the dials are drawn at twice their size.
+        using var b = new Bitmap(w * 2, h * 2, PixelFormat.Format32bppArgb);
+        using (var on = Open(b))
+        {
+            on.ScaleTransform(2, 2);
+            Drawn(on, icon, new RectangleF(at.X - size / 2, at.Y - size / 2, size, size), c, 1.7f);
+            if (slash)
+            {
+                float r = size >= 70 ? 30 : size * .44f, thick = Math.Min(6, size * .085f);
+                PointF from = new(at.X - r, at.Y + r), to = new(at.X + r, at.Y - r);
+                on.CompositingMode = CompositingMode.SourceCopy;
+                using (var gap = new Pen(Color.Transparent, thick * 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) on.DrawLine(gap, from, to);
+                on.CompositingMode = CompositingMode.SourceOver;
+                using var line = new Pen(c, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                on.DrawLine(line, from, to);
+            }
+        }
+        g.DrawImage(b, new Rectangle(0, 0, w, h));
+    }
+
+    /// <summary>On is bright, off is dark.</summary>
     public static string Key(string icon, Color c, bool on, bool connected)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         on &= connected;
         Tile(g, c, on);
-        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off, !on && icon == "tracking");
+        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off);
         return Url(b);
     }
 
@@ -126,7 +164,7 @@ internal static class Art
     }
 
     /// <summary>
-    /// Left a map of everywhere the camera can look, with the piece it sees now; right the direction in numbers.
+    /// Left a map of everywhere the camera can look, with the piece it sees now; right how far it is turned.
     /// The arrows on the map are what turning does.
     /// </summary>
     public static string Dial(Pose p, string axis, bool away, bool connected, bool panel)
@@ -152,20 +190,26 @@ internal static class Art
         Arrow(map.X - 6, cy, -1, 0, axis == "pan"); Arrow(map.Right + 6, cy, 1, 0, axis == "pan");
         Arrow(cx, map.Y - 6, 0, -1, axis == "tilt"); Arrow(cx, map.Bottom + 6, 0, 1, axis == "tilt");
 
-        var right = new RectangleF(114, 0, 74, 0);
-        string title = away ? "Looking away" : tracking ? "AI tracking" : axis switch { "pan" => "Left / right", "tilt" => "Up / down", _ => "Zoom" };
-        Text(g, title, right with { Y = 20, Height = 16 }, away || tracking ? c : Dim, 12.5f, StringAlignment.Center);
-        string value = axis switch { "pan" => Degrees(p.Pan), "tilt" => Degrees(p.Tilt), _ => Times(p.Zoom) };
-        Text(g, value, right with { Y = 36, Height = 28 }, Ink, 25, StringAlignment.Center);
-        string side = axis switch
+        // One thing to read: how far, and below it which way. While the camera follows you or looks away the direction
+        // says nothing, so then an icon tells what it does. The zoom only shows where you turn the zoom.
+        var right = new RectangleF(112, 0, 76, 0);
+        string label;
+        if (axis != "zoom" && (away || tracking))
         {
-            "pan" => Math.Round(p.Pan) == 0 ? "center" : p.Pan > 0 ? "left" : "right",
-            "tilt" => Math.Round(p.Tilt) == 0 ? "level" : p.Tilt > 0 ? "up" : "down",
-            _ => "zoom",
-        };
-        // Zoomed in shows beside the direction; without zoom that would be one number too many.
-        if (axis != "zoom" && p.Zoom > 105) side += " · " + Times(p.Zoom);
-        if (axis != "zoom") Text(g, side, right with { Y = 64, Height = 16 }, Dim, 12.5f, StringAlignment.Center);
+            Slashed(g, away ? "camera" : "tracking", new PointF(150, away ? 50 : 41), away ? 44 : 34, c, away, 200, 100);
+            label = away ? "" : "Following"; // the icon with the line says enough
+        }
+        else
+        {
+            Text(g, axis switch { "pan" => Degrees(p.Pan), "tilt" => Degrees(p.Tilt), _ => Times(p.Zoom) }, right with { Y = 23, Height = 36 }, Ink, 32, StringAlignment.Center);
+            label = axis switch
+            {
+                "pan" => Math.Round(p.Pan) == 0 ? "Center" : p.Pan > 0 ? "Left" : "Right",
+                "tilt" => Math.Round(p.Tilt) == 0 ? "Level" : p.Tilt > 0 ? "Up" : "Down",
+                _ => "Zoom",
+            };
+        }
+        Text(g, label, right with { Y = 60, Height = 18 }, axis != "zoom" && (away || tracking) ? c : Dim, 15, StringAlignment.Center);
         return Url(b);
     }
 
@@ -236,9 +280,10 @@ internal static class Art
 
     private static readonly Dictionary<string, string> Lucide = new()
     {
-        ["person"] = "<path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>",
+        ["person"] = "<circle cx='12' cy='8' r='4'/><path d='M4.5 20a7.5 7.5 0 0 1 15 0'/>",
         ["car"] = "<path d='m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8M7 14h.01M17 14h.01M5 18v2M19 18v2'/><rect width='18' height='8' x='3' y='10' rx='2'/>",
-        ["keyboard"] = "<path d='M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10'/><rect width='20' height='16' x='2' y='4' rx='2'/>",
+        ["keyboard"] = "<rect x='1.5' y='6' width='21' height='12.5' rx='2'/><path d='M5 9.5h.01M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01M19 9.5h.01M5 12.3h.01M8.5 12.3h.01M12 12.3h.01M15.5 12.3h.01M19 12.3h.01M8 15.3h8'/>",
+        ["tracking"] = "<path d='M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3'/><circle cx='12' cy='10' r='2.5'/><path d='M7.5 17a4.5 4.5 0 0 1 9 0'/>",
         ["bed"] = "<path d='M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20'/>",
         ["wrench"] = "<path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/>",
         ["home"] = "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
@@ -255,10 +300,10 @@ internal static class Art
             : Has("cam", "face", "me", "person") ? "person" : "camera";
     }
 
-    private static void Drawn(Graphics g, string icon, RectangleF r, Color c)
+    private static void Drawn(Graphics g, string icon, RectangleF r, Color c, float width = 2)
     {
         if (!Lucide.TryGetValue(icon, out var shape)) { Icon(g, "camera", r, c); return; }
-        var svg = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>");
+        var svg = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' stroke-width='{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>");
         using var image = svg.Draw(192, 192);
         g.DrawImage(image, r);
     }
@@ -348,7 +393,7 @@ internal static class Art
         foreach (var (file, icon) in new[] { ("action", "camera"), ("setups", "setups"), ("tracking", "tracking"), ("away", "away") })
             Save(file, 20, g => Icon(g, icon, new RectangleF(0, 0, 20, 20), Color.White));
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
-        foreach (var (file, icon, c) in new[] { ("key", "setups", Accent), ("trackingkey", "tracking", On), ("awaykey", "away", Away) })
+        foreach (var (file, icon, c) in new[] { ("key", "setups", Pink), ("trackingkey", "tracking", Pink), ("awaykey", "away", Away) })
             Save(file, 72, g => { g.ScaleTransform(.5f, .5f); Tile(g, c, true); Icon(g, icon, new RectangleF(32, 32, 80, 80), Ink); });
     }
 }

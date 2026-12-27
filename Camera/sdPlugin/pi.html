@@ -61,7 +61,9 @@
   <div class="row forKey"><label for="setup">Setup<span class="info" tabindex="0">i<span class="tip">The setups you saved in Insta360 Link Controller. Next setup goes through all of them.</span></span></label><select id="setup"></select></div>
   <div class="row forKey"><span class="lbl">Shows</span><div class="seg" data-key="photo"><button value="off">Icon</button><button value="on">Photo</button></div></div>
   <div class="row forKey" id="iconRow"><label for="icon">Icon</label><select id="icon"><option value="auto">By name</option><option value="camera">Camera</option><option value="person">Person</option><option value="car">Car</option><option value="keyboard">Keyboard</option><option value="bed">Bed</option><option value="wrench">Wrench</option><option value="home">House</option><option value="game">Game controller</option></select></div>
-  <div class="muted forTracking">Switches AI tracking on and off. The camera keeps looking the same way when you switch it off.</div>
+  <div class="row forKey"><span class="lbl">Name</span><div class="seg" data-key="name"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forKey" id="againRow"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Look away</span><span>Press the setup you are in and the camera turns aside. Press once more to go back to it</span></div><div><span>Stay</span><span>The camera stays at the setup</span></div></span></span></span><div class="seg" data-key="again"><button value="away">Look away</button><button value="off">Stay</button></div></div>
+  <div class="row forTracking"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Look away</span><span>The camera turns aside. Press once more and it follows you again</span></div><div><span>Tracking off</span><span>The camera stops following and keeps looking the same way</span></div></span></span></span><div class="seg" data-key="again"><button value="away">Look away</button><button value="off">Tracking off</button></div></div>
   <div class="muted forAway">Turns the camera all the way to the side. The camera itself stays on. Press again to go back to where it was.</div>
 
   <div class="forDials">
@@ -104,8 +106,8 @@ const $ = id => document.getElementById(id);
 let ACTION_UUID = 'com.stan.camera.dial', kind = 'dial';
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', 'icon', ...GESTURES];
-// Keep in step with Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
-const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
+// Keep in step with LooksAway, Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
+const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'away', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
 const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' } };
 const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', ...GESTURES], look: ['photo', 'ring', 'size', 'sizeAt'] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null, filled = '';
@@ -138,6 +140,7 @@ function render() {
   // A choice that no longer fits this list, such as the other direction when there is only one.
   if ($('pressTurn').selectedIndex < 0) $('pressTurn').value = 'zoom';
   $('iconRow').classList.toggle('hide', value('photo') === 'on' || setupNow() === 'next');
+  $('againRow').classList.toggle('hide', setupNow() === 'next');
   $('step').classList.toggle('hide', value('turn') === 'zoom');
   $('zoomStep').classList.toggle('hide', value('pressTurn') !== 'zoom' && !(kind === 'dial' && value('turn') === 'zoom'));
   document.querySelectorAll('.seg[data-key] button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));

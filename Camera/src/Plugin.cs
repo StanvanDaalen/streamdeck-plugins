@@ -45,6 +45,7 @@ internal sealed class Plugin
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{_port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = _stack.RunAsync();
+        _ = StanRemote.Remote.Serve("camera", OnRemote, Log.Write);
         _ = Refresh();
 
         var buffer = new byte[1 << 16];
@@ -89,6 +90,34 @@ internal sealed class Plugin
             await Task.Delay(2000);
             await WithGate(async () => { DialSize.Refresh(); await RenderAllAsync(); });
         }
+    }
+
+    /// <summary>The Setup plugin asks the camera to look away, and later to go back. Setup keeps "undo", also when we restart.</summary>
+    private async Task<JsonObject> OnRemote(JsonObject ask)
+    {
+        var cmd = (string?)ask["cmd"];
+        if (cmd is not ("away" or "back")) return new() { ["error"] = "Unknown command" };
+        var undo = new JsonObject();
+        var from = ask["undo"] as JsonObject;
+        if (cmd == "away" ? ask["parts"] is JsonArray parts && !parts.Any(p => (string?)p == "camera") : from is not { Count: > 0 }) return Done();
+        await _camera.Look();
+        await _gate.WaitAsync();
+        try
+        {
+            if (cmd == "back")
+            {
+                double Get(string key, double low, double high) => Math.Clamp((double?)from![key] ?? 0, low, high);
+                _camera.ComeBack(new(Get("pan", -Camera.PanMax, Camera.PanMax), Get("tilt", Camera.TiltMin, Camera.TiltMax),
+                    (int)Get("zoom", Camera.ZoomMin, Camera.ZoomMax), (int)Get("mode", 0, 6)), (string?)from!["setup"], List);
+            }
+            else if (_camera.GoAway(List) is var (p, setup))
+                undo = new() { ["pan"] = p.Pan, ["tilt"] = p.Tilt, ["zoom"] = p.Zoom, ["mode"] = p.Mode, ["setup"] = setup };
+            await RenderAllAsync();
+        }
+        finally { _gate.Release(); }
+        return Done();
+
+        JsonObject Done() => cmd == "away" ? new() { ["ok"] = true, ["undo"] = undo } : new() { ["ok"] = true };
     }
 
     // ---------- settings: keep in step with DEFAULTS in pi.html ----------
@@ -140,7 +169,7 @@ internal sealed class Plugin
                 if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
                 await RenderAsync(ctx);
                 break;
-            case "keyDown": await Do(ctx, ctx.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(ctx.Settings, "setup", "") }); break;
+            case "keyDown": await Press(ctx); break;
             case "dialDown": OnDown(ctx); break;
             case "dialUp": await OnUp(ctx); break;
             case "dialRotate":
@@ -213,6 +242,28 @@ internal sealed class Plugin
                 break;
         }
         await RenderAllAsync();
+    }
+
+    /// <summary>The key of what is already chosen makes the camera look away, and back with the next press.</summary>
+    private async Task Press(Ctx c)
+    {
+        if (LooksAway(c) && KeyState(c).Chosen) { _camera.ToggleAway(List); await RenderAllAsync(); }
+        else if (c.Kind == "tracking" && LooksAway(c)) { _camera.Track(); await RenderAllAsync(); }
+        else await Do(c, c.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(c.Settings, "setup", "") });
+    }
+
+    private static bool LooksAway(Ctx c) => c.Kind is "tracking" or "setup" && Str(c.Settings, "again", "away") == "away" && Str(c.Settings, "setup", "") != "next";
+
+    /// <summary>
+    /// Whether this key is what was chosen. A setup can track too: then the key of that setup lights up and the
+    /// tracking key does not, unless that setup has no key in sight.
+    /// </summary>
+    private (bool Chosen, bool Away) KeyState(Ctx c)
+    {
+        var (setup, tracking, away) = _camera.Chosen(List);
+        bool mine = c.Kind == "setup" ? setup != null && Find(Str(c.Settings, "setup", ""))?.Id == setup.Id
+            : tracking && (setup == null || !_contexts.Values.Any(k => k.Kind == "setup" && Str(k.Settings, "setup", "") != "next" && Find(Str(k.Settings, "setup", ""))?.Id == setup.Id));
+        return (mine, away);
     }
 
     private Setup? Find(string id) => id.Length == 0 ? List.FirstOrDefault() : List.FirstOrDefault(s => s.Id == id);
@@ -298,15 +349,19 @@ internal sealed class Plugin
         if (!c.Dial)
         {
             string image;
+            var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
+            bool slash = chosen && turned;
             if (c.Kind == "setup")
             {
                 var id = Str(c.Settings, "setup", "");
                 bool photo = Str(c.Settings, "photo", "off") == "on";
                 // The Next setup key shows where the camera is now.
                 var s = id == "next" ? active : Find(id);
-                image = Art.SetupKey(id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed", Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, s != null && s == active, connected);
+                bool lit = LooksAway(c) ? chosen && !turned : s != null && s == active;
+                string? name = Str(c.Settings, "name", "on") == "off" && s != null ? null : id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed";
+                image = Art.SetupKey(name, Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, lit, slash, connected);
             }
-            else image = c.Kind == "tracking" ? Art.Key("tracking", Art.On, tracking, connected) : Art.Key("away", Art.Away, away, connected);
+            else image = c.Kind == "tracking" ? Art.SetupKey(null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected) : Art.Key("away", Art.Away, away, connected);
             if (c.Sent.GetValueOrDefault("key") == image) return;
             c.Sent["key"] = image;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
