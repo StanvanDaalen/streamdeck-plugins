@@ -23,7 +23,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 
 | Plugin | File | What it's for |
 |---|---|---|
-| [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
+| [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on dials and keys: brightness, on/off, scenes, colors and Sleep |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
@@ -274,13 +274,16 @@ The volume is OBS in the Windows volume mixer: it only changes what you hear, no
 
 Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spotify dial, and on keys.
 
-- **Hue Dial**: one room or zone (under **General → Lights**; a new dial takes the one with the most color lights). The tile at the left and the bar have the color of your lights, the title is the room and the line below it the scene, *On* or *Off*. Turning sets the brightness (1, 2, 5 or 10% per step; down to 0% turns the lights off, turning up turns them on); the bar is white while you turn.
+- **Hue Dial**: one room or zone (under **General → Lights**; a new dial takes the one with the most color lights). The lamp at the left and the bar have the color of your lights, the title is the room and the line below it the scene, *On* or *Off*. Turning sets the brightness (1, 2, 5 or 10% per step; down to 0% turns the lights off, turning up turns them on); the bar is white while you turn.
 - **Press and turn**: one scene per step.
 - **Click, double-click, triple-click, hold, tap and long touch** each do what you choose: on/off, on, off, next scene, previous scene, one scene you pick, or nothing. Default: click and tap turn the lights on or off, double-click and long touch go to the next scene.
 - **Scenes…** opens a window with every scene: tick the ones for this dial and drag them into the order that Next scene, Previous scene and Press and turn go through (with none ticked: the room's scenes, then your own). ▶ shows a scene on your lights. **+ New scene** makes your own: **One color** (your lights show it while you pick; works on any room) or **My lights now** (every light of the room as it is now). Your own scenes are kept by the plugin, not in the Hue app, and every Hue dial can use them.
 - **Look**: a **Color ring** in the color of your lights (or off) and **Size** Panel or Full, like the other dials.
-- **Hue Lights** (key): a room or zone in the color its lights have now, with the brightness (can be hidden); dark with a line through the bulb when off. Press: on/off, double-press: next scene; click, double-click, triple-click and hold can each be changed.
-- **Hue Scene** (key): one scene, from the Hue app or your own, in its color and with its name (can be hidden). A white edge shows that it is on; **When it is on** sets whether pressing it again sets the scene again or turns the lights off.
+- **Hue Lights** (key): a room or zone as a drawn lamp in the color its lights have now, grey when off. Press: on/off, hold: the scene you chose last, on these lights only; click, double-click, triple-click and hold can each be changed. Under **Look** choose the lamp and the text: name, brightness or none. **Hue** (key) is the same for all your lights, as a white Hue lamp with a colored rim.
+- **Hue Scene** (key): one scene, from the Hue app or your own, with a rim and a glow in its color and its name (can be hidden). While it is on, the key is filled with the bright color; **When it is on** sets whether pressing it again sets the scene again or turns the lights off. Some names get an icon (Reading, Nightlight, Dim, PC, Beach). Your own picture: put it in `%APPDATA%\StanHue\icons` with the name of the scene, such as `red bull.png` (or `.svg`). No logos are shipped with the plugin.
+- **Sleep** (key): dims the lights to off in 5 to 90 minutes and shows the minutes left. Press again to stop; the lights stay as they are then. The bridge does the dimming, so the PC may be off. When you turn the lights on again they come back at the brightness from before.
+- **Color Dial**: turn through every color, for the lights that are on. Click saves it as a scene of your own, named after the color. **White Dial**: from warm to cool white; click goes back to the scene.
+- A Hue **smart plug** is never switched, not even as part of a room or a scene: your monitors or PC could be on it.
 - **Hue bridge**: on a PC where F1 Party Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
 
 Settings are stored in `%APPDATA%\StanHue`.

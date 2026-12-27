@@ -10,7 +10,8 @@ internal sealed class BridgeInfo
     public string Ip { get; set; } = "";
     public string Key { get; set; } = "";
 
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanHue");
+    /// <summary>STANHUE_DIR: another folder, for tests against a pretend bridge.</summary>
+    public static readonly string Dir = Environment.GetEnvironmentVariable("STANHUE_DIR") is { Length: > 0 } test ? test : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanHue");
     private static string FilePath => Path.Combine(Dir, "bridge.json");
 
     public bool Paired => Ip.Length > 0 && Key.Length > 0;
@@ -75,7 +76,7 @@ internal sealed record Group(string Id, string Name, string Type, List<string> L
 
 internal sealed record Scene(string Id, string Name, string Group);
 
-internal sealed record LightState(bool On, int Bri, double X, double Y, bool Color, bool Reachable, string Mode = "xy", int Ct = 366);
+internal sealed record LightState(bool On, int Bri, double X, double Y, bool Color, bool Reachable, string Mode = "xy", int Ct = 366, bool Lamp = true, string Archetype = "");
 
 /// <summary>Philips Hue bridge over the local v1 REST API.</summary>
 internal sealed class Bridge
@@ -116,28 +117,102 @@ internal sealed class Bridge
         }
     }
 
-    public async Task PutAsync(string path, JsonObject body)
+    // ---------- changing lights ----------
+    // A smart plug is not a lamp: a screen or a PC can hang on it. This plugin never switches one, not even as part of
+    // a room, a scene or "all lights". Everything that changes a light goes through PutAsync, which refuses it.
+
+    private DateTime _groupsAt = DateTime.MinValue;
+    /// <summary>How many commands were refused because a plug (or something unknown) would have gone along.</summary>
+    public int Refused { get; private set; }
+
+    public bool IsLamp(string id) => Lights.TryGetValue(id, out var l) && l.Lamp;
+
+    /// <summary>The lamps of a room or zone: everything in it that gives light, so no plugs.</summary>
+    public List<string> Lamps(Group g) => g.Lights.Where(IsLamp).ToList();
+
+    /// <summary>Someone can put a plug in a zone at any moment, in the Hue app: what a group holds is never older than a second when a command goes to it.</summary>
+    private async Task FreshGroupsAsync()
+    {
+        if (DateTime.UtcNow - _groupsAt > TimeSpan.FromSeconds(1)) await LoadGroupsAsync();
+    }
+
+    private bool Allowed(string path)
+    {
+        var part = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return part is ["lights", var light, "state"] ? IsLamp(light)
+            : part is ["groups", var id, "action"] && Groups.FirstOrDefault(g => g.Id == id) is { Lights.Count: > 0 } g && g.Lights.All(IsLamp);
+    }
+
+    private async Task PutAsync(string path, JsonObject body)
     {
         if (!Paired) return;
+        if (path.StartsWith("/groups/")) await FreshGroupsAsync();
+        if (!Allowed(path)) { Refused++; Log.Write($"not sent, a smart plug or an unknown light would be switched: {path}"); return; }
         try
         {
             using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var r = await Http.PutAsync(Base + path, content);
             Online = true;
+            var answer = await r.Content.ReadAsStringAsync();
+            // "Not modifiable, device is set to off" and a lamp without color are ordinary answers.
+            if (answer.Contains("\"error\"") && !answer.Contains("\"type\":201") && !answer.Contains("\"type\":6,")) Log.Write($"hue PUT {path}: {answer}");
         }
         catch (Exception e) { Online = false; Log.Write($"hue PUT {path}: {e.Message}"); }
+    }
+
+    public Task SetLightAsync(string id, JsonObject body) => PutAsync($"/lights/{id}/state", body);
+
+    /// <summary>
+    /// Changes the lamps of a room or zone. With a plug in it, the command goes to a zone with only its lamps, or else
+    /// to each lamp by itself. False when it has no lamps.
+    /// </summary>
+    public async Task<bool> SetGroupAsync(Group group, JsonObject body)
+    {
+        await FreshGroupsAsync();
+        var g = Groups.FirstOrDefault(x => x.Id == group.Id) ?? group;
+        var lamps = Lamps(g);
+        if (lamps.Count == 0) { Log.Write($"{g.Name}: no lamps, nothing sent"); return false; }
+        await SetLampsAsync(lamps, body);
+        return true;
+    }
+
+    /// <summary>The same change for several lamps: in one command when a room or zone holds exactly these.</summary>
+    public async Task SetLampsAsync(IReadOnlyCollection<string> lamps, JsonObject body)
+    {
+        await FreshGroupsAsync();
+        if (ExactGroup(lamps) is { } g) await PutAsync($"/groups/{g.Id}/action", body);
+        else await Task.WhenAll(lamps.Select(l => SetLightAsync(l, (JsonObject)body.DeepClone())));
+    }
+
+    public Group? ExactGroup(IReadOnlyCollection<string> lamps) =>
+        lamps.Count < 2 ? null : Groups.FirstOrDefault(g => g.Lights.Count == lamps.Count && g.Lights.All(lamps.Contains));
+
+    /// <summary>Puts a scene of the Hue app on these lamps: all of it, or only a part of the room.</summary>
+    public async Task RecallAsync(Scene s, IReadOnlyCollection<string> lamps)
+    {
+        await FreshGroupsAsync();
+        var states = SceneStates.GetValueOrDefault(s.Id);
+        var home = Groups.FirstOrDefault(g => g.Id == s.Group);
+        // The bridge gives a scene only to the lamps that are in the scene and in the group.
+        if (home != null && home.Lights.All(lamps.Contains) && home.Lights.All(IsLamp) && states?.Keys.All(IsLamp) != false) await PutAsync($"/groups/{home.Id}/action", new JsonObject { ["scene"] = s.Id });
+        else if (states != null) await Task.WhenAll(states.Where(x => lamps.Contains(x.Key)).Select(x => SetLightAsync(x.Key, x.Value.Body(4))));
+    }
+
+    private async Task LoadGroupsAsync()
+    {
+        if (await GetAsync("/groups") is not { } groups) return;
+        _groupsAt = DateTime.UtcNow;
+        Groups = groups.Where(g => (string?)g.Value?["type"] is "Room" or "Zone")
+                .Select(g => new Group(g.Key, (string?)g.Value!["name"] ?? g.Key, (string)g.Value!["type"]!,
+                    g.Value["lights"]?.AsArray().Select(l => (string)l!).ToList() ?? new()))
+                .ToList();
     }
 
     /// <summary>Reads the rooms, zones and scenes (rarely changes).</summary>
     public async Task LoadSetupAsync()
     {
-        var groups = await GetAsync("/groups");
+        await LoadGroupsAsync();
         var scenes = await GetAsync("/scenes");
-        if (groups != null)
-            Groups = groups.Where(g => (string?)g.Value?["type"] is "Room" or "Zone")
-                .Select(g => new Group(g.Key, (string?)g.Value!["name"] ?? g.Key, (string)g.Value!["type"]!,
-                    g.Value["lights"]?.AsArray().Select(l => (string)l!).ToList() ?? new()))
-                .ToList();
         if (scenes != null)
             Scenes = scenes.Where(s => (string?)s.Value?["type"] == "GroupScene" && s.Value?["group"] != null
                                        && !((string?)s.Value["name"] ?? "").Contains("recover", StringComparison.OrdinalIgnoreCase))
@@ -150,6 +225,13 @@ internal sealed class Bridge
 
     /// <summary>The average color of each Hue scene (for the small swatch in the Scenes window), read once per scene version.</summary>
     public Dictionary<string, string> Swatches { get; } = new();
+    /// <summary>What each lamp does in a scene of the Hue app, in the order of the scene.</summary>
+    public Dictionary<string, Dictionary<string, SavedLight>> SceneStates { get; } = new();
+
+    /// <summary>The colors of a scene, one for each lamp that is on in it.</summary>
+    public IReadOnlyList<System.Drawing.Color> ColorsOf(string scene) =>
+        SceneStates.GetValueOrDefault(scene)?.Values.Where(x => x.On && x.HasColor).Select(x => x.Shown).ToList() ?? new();
+
     private readonly Dictionary<string, string> _swatchVersion = new();
     private Dictionary<string, string> _sceneVersion = new();
 
@@ -161,13 +243,15 @@ internal sealed class Bridge
             if (_swatchVersion.GetValueOrDefault(s.Id) == version && Swatches.ContainsKey(s.Id)) continue;
             var detail = await GetAsync("/scenes/" + s.Id);
             if (detail?["lightstates"] is not JsonObject states) continue;
-            var colors = new List<System.Drawing.Color>();
-            foreach (var (_, st) in states)
-            {
-                if ((bool?)st?["on"] != true) continue;
-                if (st["xy"] is JsonArray xy) colors.Add(Art.FromXy((double)xy[0]!, (double)xy[1]!));
-                else if ((int?)st["ct"] is { } ct) colors.Add(Art.FromCt(ct));
-            }
+            var saved = new Dictionary<string, SavedLight>();
+            foreach (var (light, st) in states)
+                saved[light] = new SavedLight
+                {
+                    On = (bool?)st?["on"] ?? false, Bri = (int?)st?["bri"] ?? 254, Ct = (int?)st?["ct"],
+                    Xy = st?["xy"] is JsonArray xy ? new[] { (double)xy[0]!, (double)xy[1]! } : null,
+                };
+            SceneStates[s.Id] = saved;
+            var colors = saved.Values.Where(x => x.On && x.HasColor).Select(x => x.Shown).ToList();
             Swatches[s.Id] = colors.Count == 0 ? "#333333" : Art.Hex(Art.Average(colors));
             _swatchVersion[s.Id] = version;
         }
@@ -191,11 +275,19 @@ internal sealed class Bridge
                 xy != null,
                 (bool?)st["reachable"] ?? true,
                 (string?)st["colormode"] ?? (xy != null ? "xy" : "ct"),
-                (int?)st["ct"] ?? 366);
+                (int?)st["ct"] ?? 366,
+                // Only what gives light: a plug has no brightness, and says so in its type.
+                st["bri"] != null && ((string?)v!["type"] ?? "").Contains("light", StringComparison.OrdinalIgnoreCase)
+                    && !((string?)v["type"] ?? "").Contains("plug", StringComparison.OrdinalIgnoreCase)
+                    && !((string?)v["config"]?["archetype"] ?? "").Contains("plug", StringComparison.OrdinalIgnoreCase),
+                (string?)v!["config"]?["archetype"] ?? "");
         }
         Lights = map;
         return true;
     }
+
+    /// <summary>For --snapshot: the groups, scenes and lights as the bridge gives them.</summary>
+    public Task<JsonObject?> RawAsync(string path) => GetAsync(path);
 
     /// <summary>Finds bridges on the network through Philips' discovery service.</summary>
     public static async Task<List<string>> DiscoverAsync()

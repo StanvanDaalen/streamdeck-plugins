@@ -19,6 +19,11 @@ internal static class Art
     /// <summary>A painter's palette in a 24x24 box (Material Design "palette", Apache 2.0), for scenes.</summary>
     private const string PalettePath = "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z";
 
+    /// <summary>A moon, a drop of paint and a sun in a 24x24 box (Material Design "dark_mode", "water_drop" and "light_mode", Apache 2.0).</summary>
+    private const string MoonPath = "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z",
+        DropPath = "M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z",
+        SunPath = "M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.93 3.51l2.83 2.83-1.42 1.42L3.51 4.93zM17.66 16.24l2.83 2.83-1.42 1.42-2.83-2.83zM3.51 19.07l2.83-2.83 1.42 1.42-2.83 2.83zM16.24 6.34l2.83-2.83 1.42 1.42-2.83 2.83z";
+
     private static Bitmap Bulb(int size, Color color) => Icon(BulbPath, size, color);
 
     private static Bitmap Icon(string path, int size, Color color)
@@ -76,7 +81,7 @@ internal static class Art
             }
         }
         var url = DataUrl(bmp);
-        lock (Covers) { if (Covers.Count > 64) Covers.Clear(); Covers[key] = url; }
+        lock (Covers) { if (Covers.Count > 240) Covers.Clear(); Covers[key] = url; }
         return url;
     }
 
@@ -133,7 +138,17 @@ internal static class Art
             draw(g);
         }
         var url = DataUrl(bmp);
-        lock (Covers) { if (Covers.Count > 64) Covers.Clear(); Covers[id] = url; }
+        lock (Covers) { if (Covers.Count > 240) Covers.Clear(); Covers[id] = url; }
+        return url;
+    }
+
+    /// <summary>A picture that is drawn once and then remembered.</summary>
+    public static string Cached(string id, Func<Bitmap> draw)
+    {
+        lock (Covers) if (Covers.TryGetValue(id, out var hit)) return hit;
+        using var bmp = draw();
+        var url = DataUrl(bmp);
+        lock (Covers) { if (Covers.Count > 240) Covers.Clear(); Covers[id] = url; }
         return url;
     }
 
@@ -147,7 +162,7 @@ internal static class Art
     private static Color Ink(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 135 ? Color.FromArgb(215, 0, 0, 0) : Color.White;
 
     /// <summary>Text in the middle of a box, as large as fits on that many lines.</summary>
-    private static void Text(Graphics g, string text, RectangleF box, Color color, float size, int lines)
+    internal static void Text(Graphics g, string text, RectangleF box, Color color, float size, int lines)
     {
         using var brush = new SolidBrush(color);
         using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
@@ -191,6 +206,21 @@ internal static class Art
         return Color.FromArgb((int)Math.Clamp(r, 0, 255), (int)Math.Clamp(g, 0, 255), (int)Math.Clamp(b, 0, 255));
     }
 
+    /// <summary>The temperature of a white, in mired; null when the average of these colors is not a white.</summary>
+    public static int? MiredOf(IEnumerable<(double X, double Y)> colors)
+    {
+        var list = colors.ToList();
+        if (list.Count == 0) return null;
+        double x = list.Average(c => c.X), y = list.Average(c => c.Y);
+        // Close to the line of whites (Kim et al.), then McCamy's formula.
+        double line = x < 0.38 ? -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+            : x < 0.4 ? -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867
+            : 3.0817580 * x * x * x - 5.8733867 * x * x + 3.75112997 * x - 0.37001483;
+        if (x is < 0.29 or > 0.56 || Math.Abs(y - line) > 0.025) return null;
+        double n = (x - 0.3320) / (0.1858 - y), k = 449 * n * n * n + 3525 * n * n + 6823.3 * n + 5520.33;
+        return (int)Math.Clamp(1_000_000 / k, 153, 500);
+    }
+
     /// <summary>An sRGB color as Hue xy (the bridge keeps it within what the lights can show).</summary>
     public static (double X, double Y) ToXy(Color c)
     {
@@ -231,8 +261,14 @@ internal static class Art
         Save("action", s => Bulb(s, Color.White), 20);
         Save("action-scene", s => Icon(PalettePath, s, Color.White), 20);
         Bitmap Full(string url, int s) { using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); using var b = new Bitmap(ms); return new Bitmap(b, s, s); }
-        Save("key-light", s => Full(LightKey(ColorTranslator.FromHtml("#FFC27A"), null, false), s), 72);
-        Save("key-scene", s => Full(SceneKey(ColorTranslator.FromHtml("#6A5CFF"), null, false), s), 72);
+        Save("action-sleep", s => Icon(MoonPath, s, Color.White), 20);
+        Save("action-color", s => Icon(DropPath, s, Color.White), 20);
+        Save("action-white", s => Icon(SunPath, s, Color.White), 20);
+        var warm = ColorTranslator.FromHtml("#FFB45A");
+        Save("key-light", s => Full(Pictures.LampKey("ceiling", warm, [], null, false), s), 72);
+        Save("key-hue", s => Full(Pictures.LampKey("hue", warm, [], null, false), s), 72);
+        Save("key-sleep", s => Full(Pictures.Sleep(null, false), s), 72);
+        Save("key-scene", s => Full(Pictures.Scene("Relax", [warm], null, false), s), 72);
         File.WriteAllText(Path.Combine(dir, "bulb.svg"), BulbSvg("#fff"));
     }
 }
