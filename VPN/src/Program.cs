@@ -26,6 +26,7 @@ internal sealed class Ctx
 {
     public required string Id { get; init; }
     public bool Dial;
+    public string Device = "";
     public JsonObject Settings = new();
     public string? Sent, Layout;
     /// <summary>The dial: the country it stands on, and until when; then back to the one in use.</summary>
@@ -38,7 +39,7 @@ internal sealed class Ctx
 }
 
 /// <summary>NordVPN for Chrome on a key or dial. The extension does the work; this chooses the server and shows the state.</summary>
-internal sealed class Plugin(int port, string uuid, string register)
+internal sealed partial class Plugin(int port, string uuid, string register)
 {
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
@@ -64,6 +65,8 @@ internal sealed class Plugin(int port, string uuid, string register)
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = Nord.LoadCountries().ContinueWith(_ => WithGate(async () => { await RenderAll(); await SendPi(); }));
+        _host = new("com.stan.vpn", SendAsync, Store.Log);
+        _ = _host.RunAsync();
         _ = Tick();
 
         var buffer = new byte[1 << 16];
@@ -79,6 +82,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            if (_host.Take(m)) continue;
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -95,6 +99,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task SendAsync(JsonObject msg)
     {
+        if (_host?.Holds(msg) == true) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -106,11 +111,11 @@ internal sealed class Plugin(int port, string uuid, string register)
     private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
 
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "toggle", "hold" => c.Dial ? "off" : "new", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
+        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => "pick", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
 
-    private static List<Country> ListFor(Ctx c)
+    private static List<Country> ListFor(Ctx c, string[]? usual = null)
     {
-        var codes = (c.Settings["countries"] as JsonArray)?.Select(x => (string?)x ?? "").Where(x => x.Length == 2).ToArray() is { Length: > 0 } own ? own : Usual;
+        var codes = (c.Settings["countries"] as JsonArray)?.Select(x => (string?)x ?? "").Where(x => x.Length == 2).ToArray() is { Length: > 0 } own ? own : usual ?? Usual;
         // Your own list, in your order. The country Chrome is on now is there too, so you can always see and turn it off.
         var now = Chrome.State is { On: true, Country.Length: 2 } s ? new[] { s.Country } : [];
         return codes.Concat(now).Distinct().Select(Nord.Find).ToList();
@@ -129,7 +134,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             if (added.Dial && DialSize.EnsureId(added.Settings)) await SaveSettings(added);
             await Render(added);
             return;
@@ -149,9 +154,9 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "dialDown" or "keyDown": Press(c); break;
             case "dialUp" or "keyUp":
                 c.Hold?.Cancel();
-                if (c.Down) { c.Down = false; await Do(c, Str(c, "click")); }
+                if (c.Down) { c.Down = false; await Do(c, Picks(c) ? "pick" : Str(c, "click")); }
                 break;
-            case "touchTap": await Do(c, Str(c, (bool?)payload?["hold"] == true ? "hold" : "click")); break;
+            case "touchTap": await Do(c, Str(c, (bool?)payload?["hold"] == true ? "hold" : "tap")); break;
             case "propertyInspectorDidAppear": _pi = id; await SendPi(); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
             case "sendToPlugin":
@@ -188,6 +193,13 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task Do(Ctx c, string what)
     {
+        if (what == "pick")
+        {
+            if (_picker?.Device == c.Device) { ClosePicker(); await RenderAll(); return; }
+            if (await OpenPicker(c.Device, c)) return;
+            if (!c.Dial) { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id }); return; } // no dials here
+            what = Str(c, "click");
+        }
         if (what == "none" || _busy != null) return;
         var code = CountryOf(c);
         bool here = Chrome.State is { On: true } s && s.Country == code;
@@ -256,11 +268,18 @@ internal sealed class Plugin(int port, string uuid, string register)
     private async Task<JsonObject> Answer(JsonObject ask)
     {
         if ((string?)ask["use"] is { } code) return new JsonObject { ["error"] = await Use(code) };
+        // The countries over the dials of a device, for a test without pressing a key.
+        if ((string?)ask["pick"] is { } device)
+        {
+            bool open = false;
+            await WithGate(async () => open = await OpenPicker(device, null));
+            return new JsonObject { ["open"] = open };
+        }
         var list = new JsonArray();
         await WithGate(() =>
         {
             // The usual ones and your own, not all 150: Stream Deck draws a long drop-down empty.
-            foreach (var x in Usual.Concat(_all.Values.Where(c => c.Dial).SelectMany(ListFor).Select(x => x.Code)).Distinct().Select(Nord.Find).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var x in Usual.Concat(_all.Values.Where(c => c.Dial).SelectMany(c => ListFor(c)).Select(x => x.Code)).Distinct().Select(Nord.Find).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
                 list.Add(new JsonObject { ["code"] = x.Code, ["name"] = x.Name });
             return Task.CompletedTask;
         });
@@ -333,7 +352,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             _busy = null;
             (_error, _errorAt, _errorUntil) = (error, code, DateTime.UtcNow.AddSeconds(6));
-            if (error == null && !off) { Store.Last = code; Store.Used(code); foreach (var c in _all.Values) c.At = null; }
+            if (error == null && !off) { Store.Last = code; Store.Used(code); foreach (var c in _all.Values) c.At = null; PickerChosen(); }
             await RenderAll();
         });
         return error;
@@ -358,7 +377,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     // ---------- drawing ----------
 
-    private async Task RenderAll() { ShowMenu(); foreach (var c in _all.Values.ToList()) await Render(c); }
+    private async Task RenderAll() { ShowMenu(); RenderPicker(); foreach (var c in _all.Values.ToList()) await Render(c); }
 
     /// <summary>The text only when there is something to know or do; on, off and busy show in the ring and the flag.</summary>
     private (Look Look, string Text) StateOf(string code)
@@ -402,7 +421,8 @@ internal sealed class Plugin(int port, string uuid, string register)
             });
             return;
         }
-        image = Art.Key(Nord.Find(code), look, look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "");
+        text = look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "";
+        image = Picks(c) ? PickKey(c) : text.Length == 0 ? Art.FlagKey(Nord.Find(code), look, false) : Art.Key(Nord.Find(code), look, text);
         if (image == c.Sent) return;
         c.Sent = image;
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -418,7 +438,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             ["payload"] = new JsonObject
             {
                 ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
-                ["usual"] = new JsonArray(Usual.Select(x => (JsonNode)x).ToArray()),
+                ["usual"] = new JsonArray((_all.TryGetValue(_pi, out var shown) && Picks(shown) ? OnDials : Usual).Select(x => (JsonNode)x).ToArray()),
                 ["last"] = Store.Last, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
             },
         });

@@ -7,8 +7,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 
 ### Improved
+- **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 
 ### Fixed
 
