@@ -33,6 +33,8 @@
     <Compile Include="..\VolumeLauncher\src\LayoutPainter.cs" Link="Shared\LayoutPainter.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- Lends the dial to a plugin that shows something on all dials for a moment. -->
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

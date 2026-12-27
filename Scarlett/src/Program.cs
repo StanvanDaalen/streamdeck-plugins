@@ -139,11 +139,13 @@ internal sealed partial class Plugin
     private LinkStatus? _loggedStatus;
     private bool _masterBound;
     private readonly DialStack.StackLink _stack;
+    private readonly StanDialCover.CoverHost _cover;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.scarlett", m => WithGate(() => HandleAsync(m)), SettingsStore.Log);
+        _cover = new("com.stan.scarlett", SendAsync, SettingsStore.Log);
     }
 
     private void EnsureStarted()
@@ -163,6 +165,7 @@ internal sealed partial class Plugin
         _ = WatchDialSize();
         _ = StanRemote.Remote.Serve("scarlett", OnRemote, SettingsStore.Log);
         _ = _stack.RunAsync();
+        _ = _cover.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -177,7 +180,9 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var m = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(m)) continue; // for the plugin that borrowed the dial
+            await WithGate(() => HandleAsync(m));
         }
     }
 
@@ -216,7 +221,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg) || _stack.Route(msg)) return;
+        if (Captured(msg) || _stack.Route(msg) || _cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
