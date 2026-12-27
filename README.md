@@ -173,6 +173,8 @@ The series, films and videos you were watching in the browser, newest first, wit
 
 Something counts after half a minute of playing. Live TV, sport and TikTok are left out, and there is one entry per series. Series on Discovery+, Peacock, Hulu, Crunchyroll, NPO Start and the other added services need version 1.12.0 of the extension; a website you added yourself only opens. It needs the Chrome extension *Stream Deck Now Playing*, version 1.11.0 or newer. The list is kept on your PC, in `%APPDATA%\StanGameVolume\watched.json`; only trackers you connect get what you finish. Disney+ does not tell how far you are, so it has no time left.
 
+**On all dials**: set **Tap the screen** to **All dials**, and a tap puts your series on all dials of the Stream Deck, four or six, without going to another page. Press one to open it. The last dial goes back, and turns through the rest. After a while without touching it the dials come back by themselves. An App Volume dial for a browser can do the same with your apps: choose **Series and apps on all dials** for a gesture. Dials of other plugins join when they can lend theirs.
+
 **Trackers** (in the settings; once for all keys and dials):
 
 | | Marks as watched | Next episodes in the list | To connect |
@@ -185,6 +187,18 @@ Something counts after half a minute of playing. Live TV, sport and TikTok are l
 A series from Trakt or Simkl that you did not watch in this browser yet opens on its own page at the streaming service, as far as TVmaze knows it (CBS series: Paramount+, when that has United States under **VPN first**); otherwise at the tracker. You log in on their own page. Something is marked when you played it to 85%, and not when you only jumped to the end. For Disney+ the plugin goes by how long it played. Without a connection it is passed on later. The logins are kept encrypted for your Windows account in `trackers.dat`. TV Time stopped in 2026 and Letterboxd gives no access to personal projects.
 
 Volume & Launcher uses Trakt but is not endorsed or certified by Trakt.
+
+### Keys for your series
+
+They use the same list, trackers and **VPN first** as Continue Watching.
+
+- **Series Key**: one series per key. **Automatic** keys fill themselves in reading order, what you watched last first, and stay in place while you look at them; or choose a series for the key. Press: go on, or pause while it plays. Hold: open the service (or IMDb, remove from the list, nothing). A white rim: it plays. A dot: an episode of the last week you did not start yet.
+- **Video Control**: back, play / pause, forward (5 to 60 seconds), next episode, fullscreen or watched. It controls the video you used last. With nothing open, play goes on with what you watched last. **Watched** needs a tracker; press again to take it back at Trakt and Simkl (not at TVmaze). Jumping in Netflix and Disney+ needs version 1.13.0 of the Chrome extension *Stream Deck Now Playing*. **Join into one block** draws keys next to each other as one.
+- **Upcoming Key**: the next episode of each series you follow on Trakt, for a month ahead. Press: a Windows notification when it comes out, also later when the PC was off. Hold: open it on Trakt.
+- **Trakt Key**: opens Trakt in the browser window you used last, or goes to its tab.
+- **Now Open Key**: a game, a series that plays, or AI you worked in during the last five minutes (Claude, ChatGPT or Codex, as an app or in the browser, and Gemini in the browser). Large is what is in front, small is what a press goes to.
+
+**Background** of these keys: a tile, none (only the icon and text), or a color of your own.
 
 ## Scarlett Switch
 
