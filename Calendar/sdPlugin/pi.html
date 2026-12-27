@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  /* One panel for the dial and the key: each shows only what it has. */
+  body[data-kind=dial] .notDial, body[data-kind=key] .notKey, body.stacked .notStacked { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+  .row input[type=text]::placeholder { color: #8a8a8a; }
+  input[type=color] { flex: none; width: 30px; height: 22px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  .cal { margin: 6px 0; } .cal .line { display: flex; align-items: center; gap: 6px; }
+  .cal input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .cal .line button { padding: 3px 8px; }
+  .cal .state { margin: 2px 0 0 36px; color: #8a8a8a; font-size: 11px; } .cal .state.bad { color: #ff7a7a; }
+  .wrong { color: #ff7a7a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  ol { margin: 6px 0 4px; padding-left: 18px; color: #b8b8b8; font-size: 11px; line-height: 1.5; } ol b { color: #fff; font-weight: 600; }
+  .how { margin: 4px 0; } .how summary { font-size: 11px; }
+</style>
+</head>
+<body>
+  <details class="section first" id="secCalendars" open><summary><span class="sumTitle">Calendars<span class="info" tabindex="0">i<span class="tip">The same for every key and dial. Whoever has the link can read your calendar, so it is kept in Windows Credential Manager on this PC and is never shown again. The plugin only reads: it cannot change anything.</span></span></span><span class="sumState" id="calState"></span></summary>
+  <div id="cals"></div>
+  <div class="row"><input type="text" id="link" placeholder="Paste an iCal link" autocomplete="off" spellcheck="false" aria-label="iCal link"><button id="add">Add</button></div>
+  <div class="wrong hide" id="wrong"></div>
+  <details class="how" id="howGoogle"><summary>Where to find it in Google Calendar</summary><ol>
+    <li>Open Google Calendar on your PC, then <b>Settings</b>.</li>
+    <li>Click your calendar on the left, under <b>Settings for my calendars</b>.</li>
+    <li>Copy <b>Secret address in iCal format</b> at the bottom.</li></ol></details>
+  <details class="how" id="howOutlook"><summary>Where to find it in Outlook</summary><ol>
+    <li>Open Outlook in your browser, then <b>Settings</b>, <b>Calendar</b>, <b>Shared calendars</b>.</li>
+    <li>Under <b>Publish a calendar</b>, choose your calendar and <b>Can view all details</b>, and click <b>Publish</b>.</li>
+    <li>Copy the <b>ICS</b> link, not the HTML one.</li></ol></details>
+  <div class="row hide" id="onlyRow"><label for="calendar">Shows<span class="info" tabindex="0">i<span class="tip">Only for this key or dial.</span></span></label><select id="calendar"></select></div>
+  <div class="row"><span class="lbl">All-day events</span><div class="seg" id="allDay"><button value="off">Hide</button><button value="on">Show</button></div></div>
+  <div class="row"><span class="lbl">Free items<span class="info" tabindex="0">i<span class="tip">Appointments and tasks marked as free: they do not block your time, such as reminders you made for yourself in Outlook.</span></span></span><div class="seg" id="free"><button value="off">Hide</button><button value="on">Show</button></div></div>
+  </details>
+
+  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="row notKey"><span class="lbl">Turn</span><span class="fixed">Next appointments</span></div>
+  <div class="grp" id="pressTitle">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set this to Nothing and a click reacts a little faster: it no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row notStacked"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+  <div class="grp notKey">Touch screen</div>
+  <div class="grpbody notKey">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  <div class="grp">Calendar opens in<small>all keys and dials</small></div>
+  <div class="grpbody"><div class="seg" id="opens"><button value="google">Google Calendar</button><button value="outlook">Outlook</button></div></div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Countdown</span><span>The minutes as large as possible</span></div><div><span>Ring</span><span>A ring that empties during the last hour</span></div><div><span>Card</span><span>The name first</span></div></span></span></span><div class="seg" id="style"><button value="countdown">Countdown</button><button value="ring">Ring</button><button value="card">Card</button></div></div>
+  <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim in the color of the moment</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim; the number takes the color</span></div><div><span>Color</span><span>A background of your own; a rim shows when it is almost time</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row notDial" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
+  <div class="row"><label for="orange">Orange from</label><select id="orange"></select></div>
+  <div class="row"><label for="red">Red from</label><select id="red"></select></div>
+  <div class="row notKey"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial: the color of the calendar, orange and red when it is almost time, green during the appointment.</span></span></span><div class="seg" id="ring"><button value="app">On</button><button value="off">Off</button></div></div>
+  <div class="row notKey"><span class="lbl">Size<span class="info up" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button><span class="info up" tabindex="0">i<span class="tip">Only this key or dial. Your calendars stay.</span></span></div>
+  </details>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.calendar.dial', kind = 'dial';
+const ACTIONS = [['none', 'Nothing'], ['open', 'Open the call, or the calendar'], ['calendar', 'Open the calendar'], ['next', 'Show the one after'], ['list', 'Rest of the day'], ['refresh', 'Refresh now']];
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+// Keep in step with Gesture, Orange, Red, ItemsOf and RenderAsync in Plugin.cs.
+const DEFAULTS = { calendar: 'all', allDay: 'off', free: 'on', press1: 'open', press2: 'none', hold: 'list', tap: 'open', touchHold: 'list',
+                   style: 'countdown', orange: '15', red: '5', ring: 'app', color: '#2b4a7a',
+                   look: 'plain' }; // a key without a look is one from 1.0.0; new keys get 'border' from the plugin
+const PARTS = { calendars: ['calendar', 'allDay', 'free'], controls: GESTURES, look: ['style', 'look', 'color', 'orange', 'red', 'ring', 'size', 'sizeAt'] };
+const SEGMENTS = ['allDay', 'free', 'style', 'look', 'ring'];
+let ws, uuid, settings = {}, dialSize = 'panel', onYes = null;
+let state = { calendars: null, opens: 'google', stacked: false };
+
+const value = k => settings[k] ?? (k === 'press2' && kind === 'key' ? 'next' : DEFAULTS[k]);
+
+for (const sel of document.querySelectorAll('select.action')) {
+  for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
+  sel.addEventListener('change', () => { settings[sel.id] = sel.value; save(); });
+}
+for (const [id, list] of [['orange', [5, 10, 15, 20, 30, 45, 60]], ['red', [1, 2, 3, 5, 10, 15]]]) {
+  for (const n of list) $(id).add(new Option(n + (n === 1 ? ' minute before' : ' minutes before'), n));
+  $(id).addEventListener('change', () => {
+    settings[id] = $(id).value;
+    // Red never comes before orange.
+    if (Number(value('red')) > Number(value('orange'))) settings[id === 'red' ? 'orange' : 'red'] = $(id).value;
+    save();
+  });
+}
+for (const k of SEGMENTS) $(k).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+$('opens').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { state.opens = b.value; toPlugin({ cmd: 'opens', where: b.value }); render(); }));
+$('color').addEventListener('change', () => { settings.color = $('color').value; save(); });
+$('calendar').addEventListener('change', () => { settings.calendar = $('calendar').value; save(); });
+
+function add() {
+  const link = $('link').value.trim();
+  if (!link) return;
+  $('add').disabled = true; $('add').textContent = 'Checking';
+  $('wrong').classList.add('hide');
+  toPlugin({ cmd: 'add', link });
+}
+$('add').addEventListener('click', add);
+$('link').addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+
+let drawnCals = '';
+function renderCalendars() {
+  const list = state.calendars;
+  $('calState').textContent = list == null ? '' : !list.length ? '\u00b7 none yet' : list.some(c => c.error) ? '\u00b7 check below' : '\u00b7 connected';
+  $('calState').className = 'sumState' + (list?.length && !list.some(c => c.error) ? ' ok' : '');
+  const now = JSON.stringify(list);
+  // Not while you type a name: the box would lose what you typed.
+  if (list == null || now === drawnCals || $('cals').contains(document.activeElement) && document.activeElement.type === 'text') return;
+  drawnCals = now;
+  if ($('cals').contains($('confirm'))) closeAsk();
+  $('cals').replaceChildren(...list.map(c => {
+    const box = document.createElement('div'); box.className = 'cal';
+    const line = document.createElement('div'); line.className = 'line';
+    const color = Object.assign(document.createElement('input'), { type: 'color', value: c.color, title: 'Color' });
+    const name = Object.assign(document.createElement('input'), { type: 'text', value: c.name, maxLength: 40, title: 'Name' });
+    const x = Object.assign(document.createElement('button'), { textContent: '\u2715', title: 'Remove' });
+    color.addEventListener('change', () => toPlugin({ cmd: 'change', id: c.id, color: color.value }));
+    name.addEventListener('change', () => toPlugin({ cmd: 'change', id: c.id, name: name.value }));
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+    x.addEventListener('click', () => ask(`Remove ${c.name} from every key and dial, with its link?`, 'Remove', () => toPlugin({ cmd: 'remove', id: c.id }), box));
+    line.append(color, name, x);
+    const st = document.createElement('div');
+    st.className = 'state' + (c.error ? ' bad' : '');
+    st.textContent = c.error ? c.error + (c.at ? ', last read at ' + c.at : '') : c.at ? 'Read at ' + c.at : 'Loading';
+    box.append(line, st);
+    return box;
+  }));
+  $('calendar').replaceChildren(new Option('All calendars', 'all'), ...list.map(c => new Option(c.name, c.id)));
+}
+
+function render() {
+  renderCalendars();
+  const many = (state.calendars?.length ?? 0) > 1;
+  $('onlyRow').classList.toggle('hide', !many);
+  $('calendar').value = value('calendar');
+  if ($('calendar').selectedIndex < 0) $('calendar').value = 'all';
+  for (const k of [...GESTURES, 'orange', 'red']) $(k).value = value(k);
+  for (const [id, v] of [...SEGMENTS.map(k => [k, value(k)]), ['size', dialSize], ['opens', state.opens]])
+    $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
+  $('color').value = value('color');
+  $('colorRow').classList.toggle('hide', value('look') !== 'color');
+  document.body.classList.toggle('stacked', !!state.stacked);
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+/** A question right below what it is about. */
+function ask(text, yes, then, below) {
+  $('confirmText').textContent = text; $('confirmYes').textContent = yes;
+  onYes = then;
+  below.after($('confirm'));
+  $('confirm').classList.remove('hide');
+}
+const CONFIRM = { controls: 'Put every gesture back to the defaults?', look: 'Put everything under Look back to the defaults?', all: 'Put everything of this key or dial back to the defaults? Your calendars stay.' };
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => ask(CONFIRM[b.dataset.part], 'Reset', () => {
+  const keys = b.dataset.part === 'all' ? Object.values(PARTS).flat() : PARTS[b.dataset.part];
+  for (const k of keys) delete settings[k];
+  if (keys.includes('look') && kind === 'key') settings.look = 'border'; // what a new key starts with
+  if (keys.includes('size')) dialSize = 'panel';
+  save();
+}, b.parentElement)));
+const closeAsk = () => { $('confirm').classList.add('hide'); document.body.append($('confirm')); };
+$('confirmNo').addEventListener('click', closeAsk);
+$('confirmYes').addEventListener('click', () => { closeAsk(); onYes?.(); });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secCalendars', 'secControls', 'secLook'];
+try {
+  const open = JSON.parse(localStorage.getItem('calendarSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('calendarSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  if (kind === 'key') $('pressTitle').textContent = 'Pressing the key';
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event !== 'sendToPropertyInspector') return;
+    const p = m.payload || {};
+    if ('added' in p) {
+      $('add').disabled = false; $('add').textContent = 'Add';
+      if (p.added) $('link').value = '';
+      $('wrong').textContent = p.wrong || '';
+      $('wrong').classList.toggle('hide', !p.wrong);
+      return;
+    }
+    Object.assign(state, p);
+    if (p.size) dialSize = p.size;
+    render();
+  };
+}
+</script>
+</body>
+</html>

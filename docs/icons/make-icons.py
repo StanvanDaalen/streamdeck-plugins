@@ -112,6 +112,12 @@ def broadcast(x, y, u, pen):
             f'<path d="M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14" {W} stroke-width="{pen}"/></g>')
 
 
+def calendar(x, y, u, pen):
+    """Calendar: a page with clock hands, a 20 x 20 drawing (Art.Logo in Calendar/src/Art.cs)."""
+    return (f'<g transform="translate({x} {y}) scale({u})" {W} stroke-width="{pen}"><rect x="2.5" y="4" width="15" height="13.5" rx="2.4"/>'
+            '<path d="M6.5 2.2V5.4M13.5 2.2V5.4M2.8 8H17.2M10 10.2V12.9L12.4 14.3"/></g>')
+
+
 def flag(x, y, w, h, cols, rows, wave, line, pole, pole_h):
     """A waving chequered flag on a pole."""
     def p(c, r):
@@ -196,6 +202,7 @@ def logos():
             "clipper-plugin": svg(256, with_s(256, film(-14, -8, 1.72), 180, 181, .6)), "clipper-category": svg(56, with_s(56, film(-7.5, -6, .43, 6.6), 40, 40, .152)),
             "video-snap-plugin": svg(256, with_s(256, snapped(-6, 5, 7.6, 2), 180, 181, .6)), "video-snap-category": svg(56, with_s(56, snapped(-3.5, -1, 1.85, 2.1), 40, 40, .152)),
             "obs-plugin": svg(256, with_s(256, broadcast(8, 0, 9.6, 1.9), 180, 181, .6)), "obs-category": svg(56, with_s(56, broadcast(-2.4, -3, 2.45, 2), 40, 40, .152)),
+            "calendar-plugin": svg(256, with_s(256, calendar(6, 0, 11.8, 1.7), 180, 181, .6)), "calendar-category": svg(56, with_s(56, calendar(-2.5, -4, 2.95, 1.8), 40, 40, .152)),
             # The extension of Setup has no button in the toolbar, only an icon on the extensions page.
             "setup": svg(128, edged(128, with_s(128, screens(-7, 7, 6.6, 1.6), 87, 4, .35), 3))}
 
@@ -285,7 +292,7 @@ def main():
         (ROOT / folder).mkdir(exist_ok=True)
         for file in ("icon16", "icon32", "icon48", "icon128", "toolbar16", "toolbar32"):
             shutil.copy(OUT / name / f"{file}.png", ROOT / folder)
-    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera"), ("clipper", "Clipper"), ("video-snap", "VideoSnapKeys"), ("obs", "Obs")):
+    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera"), ("clipper", "Clipper"), ("video-snap", "VideoSnapKeys"), ("obs", "Obs"), ("calendar", "Calendar")):
         images = ROOT / project / "sdPlugin/images"
         for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
             done[f"{logo}-{name}"][small].save(images / f"{name}.png", optimize=True)
