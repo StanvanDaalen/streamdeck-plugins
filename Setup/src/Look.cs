@@ -8,7 +8,9 @@ namespace SetupKey;
 /// of your own). The same names as in Video Snap and Volume &amp; Launcher. A setting that is missing or not right gets the standard.
 /// </summary>
 /// <param name="Color">The background you chose; null = none yet.</param>
-internal sealed record Look(string Style, Color? Color)
+/// <param name="Orange">In the same orange as the other keys that have this, with icons to match, instead of the color and icon of the
+/// setup. The setting "theme" = "orange": a new key gets it, a key from before 1.10.0 has no "theme" and stays as it was.</param>
+internal sealed record Look(string Style, Color? Color, bool Orange = false)
 {
     /// <summary>The grey of the first Be Right Back key, without a border: what keys made with 1.8.0 keep.</summary>
     public const string Plain = "plain";
@@ -20,7 +22,7 @@ internal sealed record Look(string Style, Color? Color)
         var hex = Text("color");
         bool good = hex.Length == 7 && hex[0] == '#' && hex.Skip(1).All(char.IsAsciiHexDigit);
         return new(Text("look") is "border" or "icon" or "color" ? Text("look") : standard,
-            good ? System.Drawing.Color.FromArgb(255, System.Drawing.Color.FromArgb(Convert.ToInt32(hex[1..], 16))) : null);
+            good ? System.Drawing.Color.FromArgb(255, System.Drawing.Color.FromArgb(Convert.ToInt32(hex[1..], 16))) : null, Text("theme") == "orange");
     }
 
     /// <summary>What to draw with on this background: black where that reads better than white.</summary>

@@ -108,7 +108,8 @@
   </details>
   <details class="section have" id="secLook"><summary><span class="sumTitle">Name and look</span><span class="sumState" id="sumLook"></span></summary>
     <div class="row"><label for="name">Name</label><input type="text" id="name" maxlength="30"></div>
-    <div class="row"><label for="color">Color</label><div id="colors"></div><input type="color" id="color" title="Another color"></div>
+    <div class="row"><span class="lbl">Theme<span class="info" tabindex="0">i<span class="tip"><div><span>Orange</span><span>The same orange on every key with this theme, with a controller and a television that match</span></div><div><span>Per setup</span><span>The color you choose for this setup</span></div></span></span></span><div class="seg" id="theme"><button value="orange">Orange</button><button value="setup">Per setup</button></div></div>
+    <div class="row" id="colorRow"><label for="color">Color</label><div id="colors"></div><input type="color" id="color" title="Another color"></div>
     <div class="row top"><span class="lbl">Icon</span><div id="icons"></div></div>
     <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a border in the color of the setup. It glows while the setup is on</span></div><div><span>Icon</span><span>Only the icon. A line below it while the setup is on</span></div><div><span>Color</span><span>A background you choose. A ring while the setup is on</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
     <div class="row" id="backRow"><label for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
@@ -130,11 +131,13 @@
   <div class="have" id="bottom"><button id="delete">Delete this setup</button>
     <div class="confirmBox hide" id="confirm"><p>Delete this setup? Keys that use it become empty.</p><button class="danger" id="yes">Delete</button> <button id="no">Cancel</button></div></div>
 <script>
-const DEFAULTS = { press1: 'apply', press2: 'none', hold: 'windows', style: 'icon', look: 'border' }; // keep in step with Program.cs
+const DEFAULTS = { press1: 'apply', press2: 'none', hold: 'windows', style: 'icon', look: 'border', theme: 'setup' }; // keep in step with Program.cs
 // Keep in step with Icons.cs.
-const ICONS = { ai: 0, desk: 0, game: 0xE7FC, tv: 0xE7F4, stream: 0xE93E, flag: 0xE7C1, work: 0xE821, music: 0xE8D6, chat: 0xE8BD, web: 0xE774, video: 0xE714, camera: 0xE722, code: 0xE943, mail: 0xE715, calendar: 0xE787, home: 0xE80F, moon: 0xE708, star: 0xE734, heart: 0xEB51, headphones: 0xE7F6, folder: 0xE8B7, edit: 0xE70F };
+const ICONS = { ai: 0, desk: 0, pad: 0, telly: 0, game: 0xE7FC, tv: 0xE7F4, stream: 0xE93E, flag: 0xE7C1, work: 0xE821, music: 0xE8D6, chat: 0xE8BD, web: 0xE774, video: 0xE714, camera: 0xE722, code: 0xE943, mail: 0xE715, calendar: 0xE787, home: 0xE80F, moon: 0xE708, star: 0xE734, heart: 0xEB51, headphones: 0xE7F6, folder: 0xE8B7, edit: 0xE70F };
 const COLORS = ['#4C8DFF', '#A66BFF', '#2FC27A', '#FF8A3D', '#FF5C7A', '#25BFD0'];
-const DRAWN = { ai: '<path d="M9 3Q9 11 17 11Q9 11 9 19Q9 11 1 11Q9 11 9 3ZM16 1Q16 4 19 4Q16 4 16 7Q16 4 13 4Q16 4 16 1Z"/>', desk: '<path fill-rule="evenodd" d="M2 4H12V16H2ZM3.5 5.5V14.5H10.500V5.500ZM14 4H18.500V16H14ZM15.500 5.500V14.500H17V5.500Z"/>' };
+const line = d => `<g transform="scale(.8333)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+const DRAWN = { pad: line('<path d="M6.5 5.500C9 5.500 15 5.500 17.500 5.500C20.500 5.500 22.800 13 22.600 16.300C22.400 19.200 19.600 19.300 18.200 17.300C17.200 15.800 16.600 15 15.200 15C13 15 11 15 8.800 15C7.400 15 6.800 15.800 5.800 17.300C4.400 19.300 1.600 19.200 1.400 16.300C1.200 13 3.500 5.500 6.500 5.500ZM7.800 8.600V11.800M6.200 10.200H9.400"/><path d="M14.800 11.400h.01M17.200 9h.01" stroke-width="2.2"/>'), telly: line('<rect x="2.500" y="6" width="19" height="13" rx="2"/><path d="M8 2.500L12 6l4-3.500"/>'),
+  ai: '<path d="M9 3Q9 11 17 11Q9 11 9 19Q9 11 1 11Q9 11 9 3ZM16 1Q16 4 19 4Q16 4 16 7Q16 4 13 4Q16 4 16 1Z"/>', desk: '<path fill-rule="evenodd" d="M2 4H12V16H2ZM3.5 5.5V14.5H10.500V5.500ZM14 4H18.500V16H14ZM15.500 5.500V14.500H17V5.500Z"/>' };
 const PARTS = [['max', 'Full screen'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half'], ['l3', 'Left third'], ['c3', 'Middle third'], ['r3', 'Right third'], ['l23', 'Left two thirds'], ['r23', 'Right two thirds'], ['t3', 'Top third'], ['b3', 'Bottom third'], ['t23', 'Top two thirds'], ['b23', 'Bottom two thirds'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
 const $ = id => document.getElementById(id);
 let ws, context, action, settings = {}, state = { setups: [] }, devices = null;
@@ -240,8 +243,9 @@ function render() {
   sum('sumPress', [s.start ? 'starts apps' : '', { room: 'makes room', minimize: 'minimizes the rest' }[s.others], s.back ? 'then puts back' : ''].filter(Boolean).join(', ') || 'only places open windows');
 
   value('name', s.name); value('color', s.color);
-  seg('style', g('style')); seg('look', g('look'));
-  $('backRow').classList.toggle('hide', g('look') !== 'color'); value('backColor', settings.color || s.color);
+  seg('style', g('style')); seg('look', g('look')); seg('theme', g('theme'));
+  $('colorRow').classList.toggle('hide', g('theme') === 'orange');
+  $('backRow').classList.toggle('hide', g('look') !== 'color'); value('backColor', settings.color || (g('theme') === 'orange' ? '#ff8330' : s.color));
   sum('sumLook', s.name);
   $('colors').replaceChildren(...COLORS.map(c => el('button', { className: c.toLowerCase() === s.color.toLowerCase() ? 'on' : '', title: c, style: 'background:' + c, onclick: () => edit({ color: c }) })));
   $('icons').replaceChildren(...[['', 'Auto'], ['app', 'App logo']].map(([v, t]) => el('button', { className: 'wide' + (s.icon === v ? ' on' : ''), textContent: t, onclick: () => edit({ icon: v }) })),
@@ -276,7 +280,9 @@ function renderDevices() {
   sum('sumAlso', ['lights', 'sound', 'input'].map($).filter(e => e.value).map(e => e.selectedOptions[0].textContent).join(', ') || 'nothing');
 }
 
-$('setup').onchange = e => { e.target.blur(); set('setup', e.target.value); };
+$('setup').onchange = e => { e.target.blur(); choose(e.target.value); };
+// A key that never had a setup is new: the orange theme. Keep in step with Choose in Program.cs.
+function choose(id) { if (!settings.setup && !settings.theme) settings.theme = 'orange'; set('setup', id); }
 $('new').onclick = () => { choosing = !choosing; render(); };
 $('desk').onclick = () => { choosing = false; send({ cmd: 'new' }); };
 $('toChrome').onclick = e => { e.preventDefault(); $('secChrome').open = true; $('secChrome').scrollIntoView(); };
@@ -294,6 +300,7 @@ $('lights').onchange = e => { e.target.blur(); const [kind, id] = e.target.value
 $('sound').onchange = e => { e.target.blur(); edit({ sound: e.target.value }); };
 $('input').onchange = e => { e.target.blur(); const at = e.target.value.indexOf('|'); edit(at < 0 ? { monitor: '', input: 0 } : { monitor: e.target.value.slice(at + 1), input: +e.target.value.slice(0, at) }); };
 for (const k of ['press1', 'press2', 'hold']) $(k).onchange = e => set(k, e.target.value);
+$('theme').onclick = e => e.target.value && set('theme', e.target.value);
 $('look').onclick = e => e.target.value && set('look', e.target.value);
 $('backColor').onchange = e => set('color', e.target.value);
 $('style').onclick = e => e.target.value && set('style', e.target.value);

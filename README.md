@@ -350,6 +350,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - **Other windows**: what happens to windows that are not in the setup. **Leave**, **Make room** (windows in the way move beside it and get smaller if they must; without room they stay behind it) or **Minimize**. On a monitor with a game in fullscreen nothing moves aside.
 - **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New layouts start with **Make room** and **Put back**.
 - **Style**: for each key, **Border** (dark with a border in the color of the setup), **Icon** (only the icon) or **Color** (a background you choose). While the setup is on the key glows, or shows a line or a ring.
+- **Theme**: **Orange** (the same on every key with this theme; new keys start with it) or **Per setup** (the color you choose for the setup). With Orange you can use your own picture for AI and for the controller: `ai.png` and `pad.png` in `%APPDATA%\StanSetup\look`, a square picture of the whole key with a see-through background.
 - **Name and look**: an icon, an icon with the name, or an icon with small monitors (white where something goes). Choose the icon yourself, or the logo of the app.
 - A warning on the key means something went wrong; the settings say what, and also have the smaller notes of the last press.
 - **Hold**: only puts the windows that are open back in place.

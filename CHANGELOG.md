@@ -12,6 +12,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Setup**: **Arrange screens** in that window puts the monitors the way they stand on your desk. **Open this setup** tries it at once.
 - **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings.
 - **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
+- **Setup**: the theme **Orange** gives every key the same orange border, with a controller and a television in lines to match. New keys start with it; keys you already have keep the color of their setup until you choose it.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.

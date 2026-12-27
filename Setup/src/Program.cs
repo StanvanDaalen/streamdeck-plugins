@@ -254,12 +254,19 @@ internal sealed class Plugin(int port, string uuid, string register)
         _ = Task.Run(() => Work(c, setup, what));
     }
 
+    /// <summary>The setup of a key. A key that never had one is new and gets the orange style; keep in step with choose() in pi.html.</summary>
+    private static void Choose(Ctx c, SavedSetup setup)
+    {
+        if (Str(c, "setup", "").Length == 0 && c.Settings["theme"] == null) c.Settings["theme"] = "orange";
+        c.Settings["setup"] = setup.Id;
+    }
+
     /// <summary>Puts the next setup on this key; nothing opens until you press.</summary>
     private async Task Next(Ctx c)
     {
         if (Store.All.Count == 0) { await Tell(c, false); return; }
         var next = Store.All[(Store.All.FindIndex(s => s.Id == Str(c, "setup", "")) + 1) % Store.All.Count];
-        c.Settings["setup"] = next.Id;
+        Choose(c, next);
         await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
         await RenderAsync(c);
         await SendPi();
@@ -342,7 +349,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "new":
                 setup = new SavedSetup { Name = $"Setup {Store.All.Count + 1}", Color = Colors[Store.All.Count % Colors.Length] };
                 Store.All.Add(setup);
-                c.Settings["setup"] = setup.Id;
+                Choose(c, setup);
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
                 Do(c, "save");
                 break;
@@ -350,7 +357,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 // A setup of windows you choose yourself: one app, or a few.
                 setup = Editor.Create();
                 Store.Save();
-                c.Settings["setup"] = setup.Id;
+                Choose(c, setup);
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
                 Do(c, "edit");
                 break;

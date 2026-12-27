@@ -36,9 +36,11 @@ internal static class Art
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         Color accent;
         try { accent = ColorTranslator.FromHtml(setup?.Color ?? "#8A8F9C"); } catch { accent = Color.DodgerBlue; }
+        bool orange = look.Orange && setup != null;
+        if (orange) accent = Color.FromArgb(0xFF, 0x83, 0x30);
 
         var ink = Color.White;
-        if (look.Style == "border") Tile(g, accent, on || step >= 0 ? 190 : 100);
+        if (look.Style == "border") Tile(g, accent, on || step >= 0 ? 190 : orange ? 107 : 100, orange);
         else if (look.Style == "color")
         {
             var back = look.Color ?? accent;
@@ -55,7 +57,7 @@ internal static class Art
 
         string text = setup == null ? "Choose" : style == "name" ? setup.Name : "";
         bool small = text.Length > 0 || style == "screens" && screens.Count > 0;
-        Icons.Draw(g, setup == null ? "desk" : Icons.Of(setup), K / 2f, small ? 56 : step >= 0 ? 66 : 72, small ? 58 : 74, ink, setup);
+        Icons.Draw(g, setup == null ? "desk" : Icons.Of(setup, orange), K / 2f, small ? 56 : step >= 0 ? 66 : 72, small ? 58 : 74, ink, setup, orange);
         if (step >= 0)
         {
             for (int i = 0; i < 3; i++)
@@ -70,17 +72,18 @@ internal static class Art
     }
 
     /// <summary>The house key style: dark, a glow behind the icon and a border, all around.</summary>
-    public static void Tile(Graphics g, Color accent, int glowing)
+    /// <param name="even">The glow fades evenly up to the border.</param>
+    public static void Tile(Graphics g, Color accent, int glowing, bool even = false)
     {
         using (var tile = Rounded(new RectangleF(0, 0, K, K), 20))
         {
             using var back = new SolidBrush(Color.FromArgb(17, 17, 21));
             g.FillPath(back, tile);
             using var round = new GraphicsPath();
-            round.AddEllipse(-6, -6, K + 12, K + 12);
+            if (even) round.AddEllipse(0, 0, K, K); else round.AddEllipse(-6, -6, K + 12, K + 12);
             using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(glowing, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
-            glow.SetSigmaBellShape(1f);
-            g.FillPath(glow, tile);
+            if (!even) glow.SetSigmaBellShape(1f);
+            g.FillPath(glow, even ? round : tile);
         }
         using (var path = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18))
         using (var border = new Pen(accent, 4f)) g.DrawPath(border, path);
