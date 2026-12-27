@@ -21,6 +21,7 @@ $plugins = @(
     @{ Project = 'Camera'; Id = 'com.stan.camera'; File = 'CameraControl' },
     @{ Project = 'Clipper'; Id = 'com.stan.clipper'; File = 'ClipperControl' },
     @{ Project = 'VideoSnapKeys'; Id = 'com.stan.videosnap'; File = 'VideoSnap' },
+    @{ Project = 'Obs'; Id = 'com.stan.obs'; File = 'ObsControl' },
     # F1 also runs on Linux under OpenDeck: its package carries a linux-x64 build in bin-linux as well
     # (sdPlugin\manifest.linux.json points OpenDeck there; Stream Deck itself only reads manifest.json).
     @{ Project = 'F1'; Id = 'com.stan.f1'; File = 'F1'; Linux = $true }

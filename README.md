@@ -31,6 +31,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and dials, and the heaviest programs |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
 | [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
+| [OBS Control](#obs-control) | `ObsControl.streamDeckPlugin` | Scenes, sources, going live, recording and clips in OBS Studio on keys |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -460,6 +461,19 @@ For the clip recorder **Clipper** on Windows. The plugin reads what Clipper is d
 - The color is the accent color you chose in Clipper, or one of your own. Every gesture can be changed.
 
 In Clipper's editor mode nothing is recorded: the key shows scissors and a press opens Clipper.
+
+## OBS Control
+
+Keys for **OBS Studio** on this PC. In OBS, open **Tools → WebSocket Server Settings** once and check **Enable WebSocket server**. The plugin reads the password from OBS itself, so there is nothing to fill in.
+
+- **Scene Key**: switches to a scene. The key is filled while that scene is on, also when you switch in OBS itself.
+- **Stream mic off once**: for scenes like Starting, Be right back and Ending. When such a scene starts, your microphone in OBS goes off, once: you can switch it on again whenever you want. Back on another scene it goes on again if it was on before. This also works after closing OBS in between. Your mic in Discord and your camera stay as they are.
+- **Source Key**: switches a sound or a picture on or off, such as your stream mic, facecam or Discord. Red with a line while it is off. A picture goes on and off in every scene it is in, and a second one can go with it, such as the frame around your camera.
+- **Go Live Key**: hold to start or stop your stream, so it never happens by accident. While you are live it shows how long. Choose **Press** if you do not want to hold.
+- **Record Key**: starts and stops recording, with the time on the key.
+- **Clip Key**: saves the last part with the replay buffer of OBS (Settings, Output, Replay Buffer). While the buffer is off the key is dim and a press switches it on; hold to switch it on or off.
+
+Icon, text and color of every key can be changed, and so can its style: **Border** (dark with a colored border), **Icon** (no background or border) or **Color** (your own background). While OBS is closed the keys are grey and do nothing. A hidden OBS that another program brings along, such as the recorder of Clipper, is left alone.
 
 ## F1 Party Control
 

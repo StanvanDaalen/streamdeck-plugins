@@ -31,6 +31,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: open your series, or your series and apps, over all dials at once, on four or six dials. Choose **All dials** for a tap on Continue Watching, or **Series and apps on all dials** for a gesture of a browser dial. The last dial goes back and turns through the rest.
 - **Volume & Launcher**: every new key has its own **Style**: a border, only the icon, or a background color you pick.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
+- **OBS Control**: a new plugin with keys for OBS Studio. Scenes, with the active one filled. Your stream mic, facecam, Discord or any other source on or off, red with a line while it is off. Go live, record and save a clip, with the time on the key.
+- **OBS Control**: Starting, Be right back and Ending switch your stream mic off once. You can switch it on again whenever you want, and back on another scene it is on again if it was on before.
+- **OBS Control**: choose a style for every key: a colored border, only the icon, or your own background color.
 
 ### Improved
 - **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards, or go round three steps with **Off, then away**: it follows you, stands still, looks away. **Hold** can look away too. Keys you already have work as before.
