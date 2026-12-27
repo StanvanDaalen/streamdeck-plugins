@@ -193,12 +193,12 @@ Volume & Launcher uses Trakt but is not endorsed or certified by Trakt.
 They use the same list, trackers and **VPN first** as Continue Watching.
 
 - **Series Key**: one series per key. **Automatic** keys fill themselves in reading order, what you watched last first, and stay in place while you look at them; or choose a series for the key. Press: go on, or pause while it plays. Hold: open the service (or IMDb, remove from the list, nothing). A white rim: it plays. A dot: an episode of the last week you did not start yet.
-- **Video Control**: back, play / pause, forward (5 to 60 seconds), next episode, fullscreen or watched. It controls the video you used last. With nothing open, play goes on with what you watched last. **Watched** needs a tracker; press again to take it back at Trakt and Simkl (not at TVmaze). Jumping in Netflix and Disney+ needs version 1.13.0 of the Chrome extension *Stream Deck Now Playing*. **Join into one block** draws keys next to each other as one.
+- **Video Control**: back, play / pause, forward (5 to 60 seconds), next episode, fullscreen or watched. It controls the video you used last. With nothing open, play goes on with what you watched last. **Watched** needs a tracker; press again to take it back at Trakt and Simkl (not at TVmaze). Jumping in Netflix and Disney+ needs version 1.13.0 of the Chrome extension *Stream Deck Now Playing*. **One block** (off until you turn it on) gives keys beside each other one border together.
 - **Upcoming Key**: the next episode of each series you follow on Trakt, for a month ahead. Press: a Windows notification when it comes out, also later when the PC was off. Hold: open it on Trakt.
 - **Trakt Key**: opens Trakt in the browser window you used last, or goes to its tab.
 - **Now Open Key**: a game, a series that plays, or AI you worked in during the last five minutes (Claude, ChatGPT or Codex, as an app or in the browser, and Gemini in the browser). Large is what is in front, small is what a press goes to.
 
-**Background** of these keys: a tile, none (only the icon and text), or a color of your own.
+**Style** of these keys: **Border** (the look above), **Icon** (only what is on it, without a background or border), or **Color** (your own background).
 
 ## Scarlett Switch
 

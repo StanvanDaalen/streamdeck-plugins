@@ -27,26 +27,28 @@ internal static class SeriesArt
 
     // ---------- the look of a key ----------
 
-    /// <summary>Tile: as designed. Icon: without a background and a rim. Or a background color of your own.</summary>
-    public readonly record struct Look(string Kind)
+    /// <summary>Border: as designed. Icon: without a background and a border. Color: a background of your own. The settings are called the same in the other plugins.</summary>
+    public readonly record struct Look(string Style, string Color)
     {
-        public static readonly Look Tile = new("tile");
-        public static Look Of(string setting) => setting == "icon" || setting.Length == 7 && setting[0] == '#' && setting.Skip(1).All(Uri.IsHexDigit) ? new(setting) : Tile;
-        public bool IsTile => Kind == "tile";
-        public bool IsIcon => Kind == "icon";
-        public bool Own => Kind[0] == '#';
+        public const string DefaultColor = "#2b4a7a"; // keep in step with watch.html and series.html
+        public static readonly Look Border = new("border", DefaultColor);
+        public static Look Of(string style, string color) =>
+            new(style is "icon" or "color" ? style : "border", color.Length == 7 && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit) ? color : DefaultColor);
+        public bool IsBorder => Style == "border";
+        public bool IsIcon => Style == "icon";
+        public bool Own => Style == "color";
         /// <summary>What is drawn on it goes dark on a light color.</summary>
-        public bool Light => Own && ColorTranslator.FromHtml(Kind) is var c && .299 * c.R + .587 * c.G + .114 * c.B > 150;
+        public bool Light => Own && ColorTranslator.FromHtml(Color) is var c && .299 * c.R + .587 * c.G + .114 * c.B > 150;
         public string Ink => Light ? "#111318" : "#ffffff";
     }
 
     /// <param name="active">Something is going on: a clear rim on your own color. An icon has no rim, so its drawing has to tell.</param>
     private static string Key(Look look, string back, string rim, string inside, bool active = false)
     {
-        if (look.IsTile) return Key(back + inside + rim);
+        if (look.IsBorder) return Key(back + inside + rim);
         if (look.IsIcon) return Key(inside);
         if (look.Light) foreach (var light in new[] { "#fff\"", Soft + "\"", Grey + "\"", Gold + "\"" }) inside = inside.Replace(light, look.Ink + "\"");
-        return Key($"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{look.Kind}\"/>" + inside + (active ? Border(look.Ink, 4, 1) : Border(look.Ink, 2.5, .3)));
+        return Key($"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{look.Color}\"/>" + inside + (active ? Border(look.Ink, 4, 1) : Border(look.Ink, 2.5, .3)));
     }
 
     // ---------- the color of a series ----------
@@ -140,7 +142,7 @@ internal static class SeriesArt
     }
 
     /// <summary>A key for which there is no series (yet).</summary>
-    public static string Nothing(Look look, string? say = null) => Key(look, "", "",
+    public static string Nothing(Look look, string? say = null) => Key(look, "", Border("#fff", 2.5, .18),
         "<g fill=\"none\" stroke=\"#fff\" stroke-opacity=\".28\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
         + (say is null ? "<rect x=\"36\" y=\"42\" width=\"72\" height=\"48\" rx=\"8\"/><path d=\"M57 104h30\"/></g>"
             : "<rect x=\"42\" y=\"30\" width=\"60\" height=\"52\" rx=\"8\"/><path d=\"M42 48h60M57 22v14M87 22v14\"/></g>" + Text(say, 72, 114, 17, Grey, 400, "middle")));
@@ -160,14 +162,14 @@ internal static class SeriesArt
             "forward" => Icon("<path d=\"M20 4v5h-5\"/><path d=\"M19.5 9A8.7 8.7 0 1 0 20.7 13\"/>", 36.87, 33.79, 2.925) + number,
             "next" => Icon("<path d=\"M5 4.5v15l10.5-7.5zM19 4.5v15\" fill=\"#fff\"/>", 30.32, 30.32, 3.473),
             "fullscreen" => Icon("<path d=\"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6\"/>", 36.67, 36.67, 2.944),
-            "watched" when on && !look.IsTile => Icon("<circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#fff\"/>", 36.67, 36.67, 2.944) + Icon("<path d=\"M8 12.3l2.8 2.8L16.2 9.5\"/>", 36.67, 36.67, 2.944).Replace("#fff", look.IsIcon ? "#000" : look.Kind),
+            "watched" when on && !look.IsBorder => Icon("<circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#fff\"/>", 36.67, 36.67, 2.944) + Icon("<path d=\"M8 12.3l2.8 2.8L16.2 9.5\"/>", 36.67, 36.67, 2.944).Replace("#fff", look.IsIcon ? "#000" : look.Color),
             "watched" => Icon("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.3l2.8 2.8L16.2 9.5\"/>", 36.67, 36.67, 2.944),
             _ when playing => "<rect x=\"49\" y=\"46\" width=\"14\" height=\"52\" rx=\"4.5\" fill=\"#fff\"/><rect x=\"81\" y=\"46\" width=\"14\" height=\"52\" rx=\"4.5\" fill=\"#fff\"/>",
             _ => Icon("<path d=\"M7 4.5v15l12.5-7.5z\" fill=\"#fff\"/>", 25.98, 30.32, 3.473),
         };
         string shape = $"<rect x=\"{N(x)}\" y=\"2\" width=\"{N(end - x)}\" height=\"140\" rx=\"18\"";
         if (look.IsIcon) return Key(icon);
-        if (look.Own) return Key($"{shape} fill=\"{look.Kind}\" stroke=\"{look.Ink}\" stroke-width=\"3\" stroke-opacity=\".3\"/>{icon.Replace("#fff\"", look.Ink + "\"")}");
+        if (look.Own) return Key($"{shape} fill=\"{look.Color}\" stroke=\"{look.Ink}\" stroke-width=\"3\" stroke-opacity=\".3\"/>{icon.Replace("#fff\"", look.Ink + "\"")}");
         return Key($"{shape} fill=\"#17191e\"/>{shape} fill=\"{Green}\" fill-opacity=\"{(on ? ".6" : ".13")}\" stroke=\"{Green}\" stroke-width=\"3\"/>{icon}");
     }
 
@@ -202,7 +204,7 @@ internal static class SeriesArt
     {
         string Picture(int i, int x, int y, int size) => $"<image x=\"{x}\" y=\"{y}\" width=\"{size}\" height=\"{size}\" preserveAspectRatio=\"xMidYMid meet\" xlink:href=\"{pictures[i]}\"/>";
         // The small ones keep free of what is behind them.
-        var ground = look.IsTile ? Tile : look.IsIcon ? "#000" : look.Kind;
+        var ground = look.IsBorder ? Tile : look.IsIcon ? "#000" : look.Color;
         var sb = new StringBuilder();
         if (pictures.Count == 0)
             sb.Append("<g opacity=\".4\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linejoin=\"round\"><rect x=\"38\" y=\"45\" width=\"68\" height=\"54\" rx=\"8\"/><path d=\"M38 61h68\"/></g>");
@@ -213,7 +215,7 @@ internal static class SeriesArt
             sb.Append(Picture(front, 16, 16, 80)).Append($"<rect x=\"75\" y=\"75\" width=\"58\" height=\"58\" rx=\"14\" fill=\"{ground}\"/>").Append(Picture((front + 1) % pictures.Count, 80, 80, 48));
             for (int i = 0; i < pictures.Count; i++) sb.Append($"<circle cx=\"118\" cy=\"{26 + i * 15}\" r=\"4.5\" fill=\"{(i == front ? Front : "#7b808b")}\"/>");
         }
-        return Key(look, $"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{Tile}\"/>", "", sb.ToString());
+        return Key(look, $"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{Tile}\"/>", Border("#fff", 2.5, .3), sb.ToString());
     }
 
     // ---------- the list of actions in Stream Deck ----------
@@ -295,28 +297,28 @@ internal static class SeriesArt
         {
             var (name, service, line, done) = shows[i];
             var colors = ColorsOf(name, "", null);
-            Save($"a{i}", Series(Look.Tile, name, service, colors, line, done, line == "Playing", i == 2, i == 0 ? "play" : null));
-            if (i < 6) Save($"c{i}", Upcoming(Look.Tile, name, colors, DateTime.Now.Date.AddDays(i == 5 ? 9 : i).AddHours(21).ToUniversalTime(), "S3 E9", i == 1));
+            Save($"a{i}", Series(Look.Border, name, service, colors, line, done, line == "Playing", i == 2, i == 0 ? "play" : null));
+            if (i < 6) Save($"c{i}", Upcoming(Look.Border, name, colors, DateTime.Now.Date.AddDays(i == 5 ? 9 : i).AddHours(21).ToUniversalTime(), "S3 E9", i == 1));
             if (i < 5) Save($"e{i}", SeriesDial(name, service, colors, line, done, line == "Playing"));
         }
         var parts = new[] { "back", "play", "forward", "next", "fullscreen", "watched" };
-        for (int i = 0; i < parts.Length; i++) Save($"b{i}", Control(Look.Tile, parts[i], 10, true, i == 5, i > 0, i < 5));
-        Save("b6", Control(Look.Tile, "play", 10, false, false, false, false));
-        Save("b7", Trakt(Look.Tile));
-        Save("d0", NowOpen(Look.Tile, [], 0));
-        Save("d1", NowOpen(Look.Tile, [Spark()], 0));
-        Save("d2", NowOpen(Look.Tile, [Spark(), Trakt(Look.Tile)], 1));
-        Save("d3", Nothing(Look.Tile));
-        Save("d4", Nothing(Look.Tile, "Connect Trakt"));
+        for (int i = 0; i < parts.Length; i++) Save($"b{i}", Control(Look.Border, parts[i], 10, true, i == 5, i > 0, i < 5));
+        Save("b6", Control(Look.Border, "play", 10, false, false, false, false));
+        Save("b7", Trakt(Look.Border));
+        Save("d0", NowOpen(Look.Border, [], 0));
+        Save("d1", NowOpen(Look.Border, [Spark()], 0));
+        Save("d2", NowOpen(Look.Border, [Spark(), Trakt(Look.Border)], 1));
+        Save("d3", Nothing(Look.Border));
+        Save("d4", Nothing(Look.Border, "Connect Trakt"));
         Save("e5", BackDial("Turn: more series"));
         for (int i = 0; i < 4; i++) Save($"f{i}", AppDial(Plugin.ParseTile(new[] { "paramount", "netflix", "disney", "youtube" }[i])!, i == 0 ? "via USA" : "", i == 1));
         Save("f4", BackDial(""));
         foreach (var (row, kind) in new[] { ("g", "icon"), ("h", "#7a1f5c"), ("i", "#f2d24b") })
         {
-            var look = Look.Of(kind);
+            var look = Look.Of(kind == "icon" ? kind : "color", kind);
             var colors = ColorsOf("FBI", "", null);
             var keys = new[] { Series(look, "FBI", "paramount", colors, "S5 E12", .62, false, true, null), Series(look, "Ghosts", "paramount", colors, "Playing", .3, true, false, "pause"), Control(look, "back", 10, true, false, false, false),
-                Control(look, "play", 10, true, false, false, true), Control(look, "watched", 10, true, true, true, false), Upcoming(look, "Ghosts", colors, DateTime.UtcNow.AddDays(1), "S3 E9", true), Trakt(look), NowOpen(look, [Spark(), Trakt(Look.Tile)], 1), Nothing(look, "Connect Trakt") };
+                Control(look, "play", 10, true, false, false, true), Control(look, "watched", 10, true, true, true, false), Upcoming(look, "Ghosts", colors, DateTime.UtcNow.AddDays(1), "S3 E9", true), Trakt(look), NowOpen(look, [Spark(), Trakt(Look.Border)], 1), Nothing(look, "Connect Trakt") };
             for (int i = 0; i < keys.Length; i++) Save(row + i, keys[i]);
         }
     }

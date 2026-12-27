@@ -106,8 +106,9 @@
   <div class="row"><span class="lbl">Shows</span><span class="fixed">Your game, playing series or AI app</span></div>
   <div class="row"><span class="lbl">Click</span><span class="fixed">To the front, or to the next one</span></div>
   </div>
-  <div class="row"><span class="lbl">Background<span class="info" tabindex="0">i<span class="tip"><div><span>Tile</span><span>With its own background and rim</span></div><div><span>None</span><span>Only the icon and text, without a background or rim</span></div><div><span>Color</span><span>A background color of your own</span></div></span></span></span><div class="seg" id="keyLook"><button value="tile">Tile</button><button value="icon">None</button></div><input type="color" id="keyColor" class="pick" title="Pick your own color"></div>
-  <div class="row" data-for="control" id="joinedRow"><span class="lbl">Neighbours<span class="info" tabindex="0">i<span class="tip">Draws Video Control keys next to each other as one block. Turn it on for each of them, with the same background.</span></span></span><label class="check"><input type="checkbox" id="joined">Join into one block</label></div>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Its own background, with a border</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="keyColor">Background</label><input type="color" id="keyColor" class="pick"></div>
+  <div class="row" data-for="control" id="blockRow"><span class="lbl">One block<span class="info" tabindex="0">i<span class="tip">Video Control keys beside each other get one border together. Turn it on for each of those keys.</span></span></span><div class="seg" id="block"><button value="off">Off</button><button value="on">On</button></div></div>
 <script>
 const ABOUT = { play: 'With nothing open it goes on with what you watched last.', watched: 'Marks it at the trackers you connected (Continue Watching or Series Key). Again: takes that back at Trakt and Simkl.',
   back: 'Netflix and Disney+ need the Now Playing extension, version 1.13.0 or newer.' };
@@ -127,19 +128,19 @@ function render() {
   $('button').value = settings.button || 'play'; // keep the defaults in step with PluginSeries.cs
   $('seconds').value = settings.seconds || '10';
   $('seconds').classList.toggle('hide', !['back', 'forward'].includes($('button').value));
-  const look = /^(icon|#[0-9a-f]{6})$/i.test(settings.keyLook || '') ? settings.keyLook : 'tile';
+  const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border'; // keep in step with Look.Of in SeriesArt.cs
   for (const b of $('keyLook').children) b.classList.toggle('on', b.value === look);
-  $('keyColor').classList.toggle('on', look[0] === '#');
-  $('keyColor').value = look[0] === '#' ? look : '#2b4a7a';
-  $('joined').checked = !!settings.joined;
-  $('joinedRow').classList.toggle('hide', look === 'icon');
+  $('colorRow').classList.toggle('hide', look !== 'color');
+  $('keyColor').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : '#2b4a7a';
+  for (const b of $('block').children) b.classList.toggle('on', b.value === (settings.block === 'on' ? 'on' : 'off'));
+  $('blockRow').classList.toggle('hide', look !== 'border');
   $('about').textContent = ABOUT[$('button').value] || '';
 }
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
 for (const id of ['button', 'seconds']) $(id).onchange = e => set(id, e.target.value);
-$('joined').onchange = e => set('joined', e.target.checked);
-$('keyLook').onclick = e => e.target.value && set('keyLook', e.target.value);
-$('keyColor').onchange = e => set('keyLook', e.target.value);
+$('block').onclick = e => e.target.value && set('block', e.target.value);
+$('keyLook').onclick = e => e.target.value && set('look', e.target.value);
+$('keyColor').onchange = e => set('color', e.target.value);
 </script>
 </body>
 </html>

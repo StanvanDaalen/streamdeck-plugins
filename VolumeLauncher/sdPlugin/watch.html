@@ -19,7 +19,6 @@
   .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
-  .pick.on { outline: 2px solid #e6e6e6; }
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
@@ -93,7 +92,6 @@
   .cardBody .say { margin: 0 0 6px; color: #d8d8d8; line-height: 1.5; }
   .cardBody .code { display: block; margin-top: 4px; font: 600 18px Consolas, monospace; letter-spacing: .12em; color: #fff; user-select: all; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
-  .pick.on { outline: 2px solid #e6e6e6; }
 </style>
 </head>
 <body>
@@ -135,7 +133,8 @@
   </div></div>
   </details>
   <details class="section" id="secKeyLook" data-for="serieskey upcoming" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row"><span class="lbl">Background<span class="info" tabindex="0">i<span class="tip"><div><span>Tile</span><span>In the color of the series</span></div><div><span>None</span><span>Only the icon and text, without a background or rim</span></div><div><span>Color</span><span>A background color of your own</span></div></span></span></span><div class="seg" id="keyLook"><button value="tile">Tile</button><button value="icon">None</button></div><input type="color" id="keyColor" class="pick" title="Pick your own color"></div>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>In the color of the series</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="keyColor">Background</label><input type="color" id="keyColor" class="pick"></div>
   </details>
   <details class="section dial" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">My series</span><div class="seg" id="look"><button value="row">All series</button><button value="picture">One large</button></div></div>
@@ -187,10 +186,10 @@ function render() {
   for (const e of document.querySelectorAll('.nowOnly')) e.classList.toggle('hide', settings.now === 'off');
   for (const k of CHOICES) for (const b of $(k).children) b.classList.toggle('on', b.value === (settings[k] || DEFAULTS[k]));
   for (const b of $('size').children) b.classList.toggle('on', b.value === dialSize);
-  const look = /^(icon|#[0-9a-f]{6})$/i.test(settings.keyLook || '') ? settings.keyLook : 'tile';
+  const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border'; // keep in step with Look.Of in SeriesArt.cs
   for (const b of $('keyLook').children) b.classList.toggle('on', b.value === look);
-  $('keyColor').classList.toggle('on', look[0] === '#');
-  $('keyColor').value = look[0] === '#' ? look : '#2b4a7a';
+  $('colorRow').classList.toggle('hide', look !== 'color');
+  $('keyColor').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : '#2b4a7a';
   $('corner').checked = !!settings.corner;
   mySeries([...$('series').options].map(o => o.value).filter(Boolean));
   $('trackers').checked = settings.trackers !== false;
@@ -202,8 +201,8 @@ for (const k of CHECKS) $(k).onchange = e => set(k, e.target.checked);
 for (const k of SELECTS) $(k).onchange = e => set(k, e.target.value);
 for (const k of CHOICES) $(k).onclick = e => e.target.value && set(k, e.target.value);
 $('size').onclick = e => { if (e.target.value) { dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', dialSize); } };
-$('keyLook').onclick = e => e.target.value && set('keyLook', e.target.value);
-$('keyColor').onchange = e => set('keyLook', e.target.value);
+$('keyLook').onclick = e => e.target.value && set('look', e.target.value);
+$('keyColor').onchange = e => set('color', e.target.value);
 $('series').onchange = e => set('series', e.target.value);
 $('corner').onchange = e => set('corner', e.target.checked);
 $('trackers').onchange = e => set('trackers', e.target.checked);

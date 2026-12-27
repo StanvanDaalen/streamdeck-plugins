@@ -25,7 +25,7 @@ internal sealed partial class Plugin
         public DateTime JumpUntil;
 
         public string Str(string key, string fallback) => Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
-        public SeriesArt.Look Look => SeriesArt.Look.Of(Str("keyLook", "tile"));
+        public SeriesArt.Look Look => SeriesArt.Look.Of(Str("look", "border"), Str("color", ""));
         public bool Flag(string key) => Settings[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     }
 
@@ -252,8 +252,9 @@ internal sealed partial class Plugin
 
     private string ControlImage(SKey k)
     {
-        // Only when both want it, else one of them would miss its edge.
-        bool Beside(int by) => k.Flag("joined") && _keys.Values.Any(x => x.Action == ControlKey && x.Flag("joined") && x.Look == k.Look && x.Device == k.Device && x.Row == k.Row && x.Column == k.Column + by);
+        // Only when both want it, else one of them would miss its edge. Only a border can go on over two keys.
+        static bool Joins(SKey x) => x.Action == ControlKey && x.Look.IsBorder && x.Str("block", "off") == "on";
+        bool Beside(int by) => Joins(k) && _keys.Values.Any(x => Joins(x) && x.Device == k.Device && x.Row == k.Row && x.Column == k.Column + by);
         var what = k.Str("button", "play");
         var v = what is "play" or "watched" ? _videos.Watching() : null;
         return SeriesArt.Control(k.Look, what, JumpSeconds(k), v is { Playing: true }, what == "watched" && v != null && WatchHistory.Of(v, DateTime.UtcNow) is { } w && WatchHistory.IsMarked(w), Beside(-1), Beside(1));
