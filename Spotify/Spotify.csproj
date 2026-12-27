@@ -11,10 +11,18 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TestDeck)' == 'true'">
+    <DefineConstants>$(DefineConstants);TEST</DefineConstants>
+    <IntermediateOutputPath>obj\testdeck\</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- dotnet build -p:TestDeck=true: a build for tests/deck.py, with a made up Spotify. Never installed. -->
+    <Compile Include="tests\FakeSpotify.cs" Condition="'$(TestDeck)' == 'true'" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- Lends the dials for a moment to a plugin that shows something on all of them. -->
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <!-- Look → Size: Panel cuts full-screen pictures to the touch-strip background's rounded panel. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\TouchStrip.cs" Link="Shared\TouchStrip.cs" />
@@ -22,6 +30,8 @@
     <!-- Look window: paints the dial from a layout and its items for the previews. -->
     <Compile Include="..\VolumeLauncher\src\LayoutPainter.cs" Link="Shared\LayoutPainter.cs" />
     <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
+    <!-- Lets the Setup plugin pause and resume the music ("Be right back"). -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

@@ -9,6 +9,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 - **Volume & Launcher**: the Setup key can pause the series and videos that play in the browser when you step away, and let the same ones play on when you are back. Live streams and muted videos are left alone.
 - **Volume & Launcher**: **Double tap** on the screen is a gesture of its own on the App, Game and System Volume dials and on Continue Watching while you watch, for example for Video Snap. It does nothing until you choose something; a single tap then waits a moment to see whether another follows.
+- **Spotify**: new key **Album Cover**. Put 2×2, 3×3 or 4×4 of them together and the cover of the song fills them all; every key finds its own piece. Press to play or pause.
+- **Spotify**: new key **Title and Artist**: the song and its timeline as one wide display over the keys next to each other.
+- **Spotify**: new dial **Playlists**: turn through Liked Songs and all your playlists, press to play.
+- **Spotify**: the **Volume** key is now also a dial. Turn for the volume, press to mute, press and turn to choose one of the next songs.
+- **Spotify**: the **Lyrics** dial can show the line now large with the one before and after small above and below it. With two next to each other, the right one goes through the song.
 - **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or tap the screen of the VPN Dial: every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. For now only the dials of VPN Control take part; the other plugins follow.
 - **Volume & Launcher**: the **Series Key**: a key for each of your series, with its service, episode and how far you are. Place several and they fill themselves, what you watched last first, or choose one series for a key. Press to go on (through the VPN when that service needs it), press again to pause. What plays has a white rim, and a dot means a new episode came out.
 - **Volume & Launcher**: the **Video Control** key: back, play / pause, forward, next episode, fullscreen or watched, for the series or video in your browser. Choose how many seconds it jumps. Netflix and Disney+ need version 1.13.0 of the Now Playing extension for that. **Watched** marks the episode at your trackers; press again to take it back at Trakt and Simkl. **One block** gives keys beside each other one border together.
@@ -21,6 +26,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
+- **Spotify**: every key has a **Style**: **Border** (green, for new keys), **Icon** (only the icon or the picture, as before) or **Color** (a background of your own). With **Movement** on, a key moves for a moment when you press it, like the buttons in Spotify. Keys and dials you already have look and work exactly as they did.
+- **Spotify**: **Play on Device** also finds the devices on your home network that Spotify does not name to plugins. Connect a **Google TV** once with the code it shows, and choosing it turns the TV on, opens Spotify and moves the music there.
+- **Spotify**: the plugin is now called **Better Spotify**, as it is much more than a dial. The dial itself is called **Player**. Your keys and dials stay as they are.
+- **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
+- **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
 - **VPN Control**: a VPN Key without a name shows a check mark on the flag while it is on, and a dimmed flag while it is off. What a tap on the VPN Dial does has its own setting, **Tap**.
 - **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
 - **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.

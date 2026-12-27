@@ -15,7 +15,7 @@ internal sealed record SavedTrack(string Uri, string Name, string[] Artists, str
 internal sealed class LikedIndex
 {
     private static readonly string File_ = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify", "liked-index.json");
+        Log.Dir, "liked-index.json");
     private static readonly TimeSpan SyncEvery = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan FullRetry = TimeSpan.FromMinutes(10);
 

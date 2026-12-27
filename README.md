@@ -9,7 +9,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | Plugin | File | What it's for |
 |---|---|---|
 | [Volume & Launcher](#volume--launcher) | `VolumeLauncher.streamDeckPlugin` | Volume dials for games, apps and Windows, keys that start, hide and close games and apps, and keys for output device and microphone |
-| [Better Spotify Dial](#better-spotify-dial) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial and keys: your own action for every click, lyrics, the queue and more |
+| [Better Spotify](#better-spotify) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial and keys: your own action for every click, lyrics, the queue and more |
 | [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
 | [Scarlett Switch](#scarlett-switch) | `ScarlettSwitch.streamDeckPlugin` | Switch a Focusrite Scarlett between speakers and headphones |
 
@@ -245,7 +245,7 @@ LG monitors ignore the standard input command. On a PC with an NVIDIA graphics c
 
 You can choose your own icon per input. The plugin ships its own drawings of a PC, PS5 Pro, Xbox, Switch, Steam Deck, laptop, Google TV, media player and controller; they are in the Library under "Monitor".
 
-## Better Spotify Dial
+## Better Spotify
 
 Spotify on a Stream Deck + dial, with the same screen as the official Spotify plugin: cover, title, artist, time, progress, shuffle, play and repeat. The difference: you choose what the dial does.
 
@@ -259,6 +259,13 @@ Spotify on a Stream Deck + dial, with the same screen as the official Spotify pl
 - **Lyrics** (dial or key, or **Show / hide lyrics** on the player dial): the words turn from grey to white as they are sung (with the exact moment of every word for many songs, else at the pace of the line), and lines glide up in time with the music, on a background in the color of the cover. Three dots count down during a break. Settings: text size, side, background (color, blurred cover or none), words and movement. On the Lyrics dial, turn to scroll (or for volume or previous/next) and click to go to that line. Lyrics dials next to each other make one wide display. The words come from [lrclib.net](https://lrclib.net), a free database that gets the title, artist and length of the song; it is only asked while lyrics show, and it does not have every song.
 - **Queue** (dial or key): what comes next. Dial: turn to scroll, press to play from there. Key: the next song (or the second to fifth) with its cover; press to play it.
 - **Keys**: **Now Playing** (cover, title, timeline; own action for click, double-click, triple-click and hold), **Playback** (play/pause, next, previous, seek), **Add to Liked Songs**, **Add to Playlist** (both green when the song is in there; press again to remove it), **Play Playlist** (also an album, artist or podcast), **Saved Search**, **Shuffle**, **Repeat**, **Volume** (hold to keep going), **Sleep Timer** (counts down; hold stops it), **Play on Device** and **Show / Hide Spotify**. Play Playlist, Saved Search and Play on Device are also dials with a list. The queue, Add to Playlist, Saved Search and devices need the Spotify account.
+- **Album Cover** (key): put 2×2 (fits a Stream Deck +), 3×3 or 4×4 of these keys together and choose that **Size**; every key shows its own piece of the cover, anywhere on the page. A new song flows over the old one and a paused song is darker. What you set on one key counts for the whole square.
+- **Title and Artist** (key): keys next to each other form one wide display with the song, the artist and the timeline.
+- **Style** (every key): **Border**, a green border around the key; **Icon**, only the icon or the picture; or **Color**, a background in your own color, with the icon in black or white, whichever reads best. What is on is green with Border and Icon, and has a ring with Color. **Movement** lets a key move for a moment when you press it. New keys start with Border and Movement; keys from before version 2.2 stay as they were.
+- **Play on Device** lists the devices Spotify names and those it finds on your home network, such as TVs, consoles and speakers. Some take the music only after you open Spotify on them; the dial then says so. **Google TV** (also Android TV): click **Connect** in the settings and type the code the TV shows, once. From then on, choosing the TV turns it on, opens Spotify on it and moves the music there. The key for it is kept in Windows Credential Manager; **Disconnect** removes it.
+- **Volume** (dial): turn for Spotify's volume, press to mute. **Press and turn** goes through the next songs and plays the one you let go on (needs the Spotify account), or seeks, or goes to the previous / next song.
+- **Playlists** (dial): Liked Songs and all your playlists. Turn to choose, press to play; it starts at the one that plays. Without the account it has the playlists you added yourself.
+- **Lyrics** (dial) → **Lines**: *Three* (the line now large, the one before and after small) or *As in Spotify* (as many lines as fit). New dials start with Three and **Turn: Automatic**, which scrolls, and with Lyrics dials next to each other the last one goes through the song.
 - If Spotify is closed, every action starts Spotify.
 - **Window**: on which monitor Spotify opens (a monitor by name, the main display, or where the mouse is) and where on it: full screen (maximized), the left, right, top or bottom half, or a quarter. **When**: only when it starts (Opening), or also every time Show / hide Spotify brings it back. Default: Don't change, so Spotify opens where it was last time.
 

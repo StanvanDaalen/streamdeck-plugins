@@ -21,11 +21,15 @@ internal sealed partial class SpotifyApi
     private const string Scopes = "user-library-read user-library-modify playlist-read-private playlist-read-collaborative " +
                                   "user-read-currently-playing user-read-playback-state user-modify-playback-state " +
                                   "playlist-modify-public playlist-modify-private";
+#if TEST
+    private static readonly string Api = Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_API") ?? "http://127.0.0.1:9";
+#else
     private const string Api = "https://api.spotify.com/v1";
+#endif
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly string File_ = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify", "account.dat");
+        Log.Dir, "account.dat");
 
     private readonly SemaphoreSlim _requestLock = new(1, 1);
     private readonly ApiCooldown _cooldown = new();
@@ -57,6 +61,9 @@ internal sealed partial class SpotifyApi
 
     public SpotifyApi()
     {
+#if TEST
+        if (Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_API") != null) { _refresh = _clientId = "test"; _userId = "me"; Name = "Test"; return; }
+#endif
         Load();
         try
         {
@@ -214,7 +221,7 @@ internal sealed partial class SpotifyApi
 
     private static async Task Reply(TcpClient client, int status, string text)
     {
-        var html = "<!DOCTYPE html><meta charset=utf-8><title>Better Spotify Dial</title>" +
+        var html = "<!DOCTYPE html><meta charset=utf-8><title>Better Spotify</title>" +
                    "<body style=\"background:#121212;color:#fff;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:90vh\">" +
                    "<p>" + text + "</p></body>";
         var body = Encoding.UTF8.GetBytes(html);
@@ -248,6 +255,9 @@ internal sealed partial class SpotifyApi
 
     private async Task<string?> Token()
     {
+#if TEST
+        if (_refresh == "test") return "test";
+#endif
         if (_refresh == null || _clientId == null) return null;
         await _tokenLock.WaitAsync();
         try
@@ -324,11 +334,24 @@ internal sealed partial class SpotifyApi
         var n = await Get("/me/player?market=from_token");
         PlayingIsrc = (string?)n?["item"]?["external_ids"]?["isrc"];
         PlayerVolumeSeen = (int?)n?["device"]?["volume_percent"];
+        PlayingCover = (string?)((n?["item"]?["album"]?["images"] ?? n?["item"]?["images"]) as JsonArray)?.FirstOrDefault()?["url"];
+        if (n?["item"] != null) PlayingFrom = (string?)n["context"]?["uri"];
         return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
     }
 
     /// <summary>Spotify's volume as <see cref="CurrentTrackFull"/> found it last; null without an active device.</summary>
     public int? PlayerVolumeSeen { get; private set; }
+
+    /// <summary>The largest cover (640 px) of what <see cref="CurrentTrackFull"/> found last.</summary>
+    public string? PlayingCover { get; private set; }
+
+    /// <summary>The playlist or album the music comes from, as last seen or started; "liked" for Liked Songs. Null when not known.</summary>
+    public string? PlayingFrom
+    {
+        get => _playingFrom;
+        private set => _playingFrom = value != null && value.StartsWith("spotify:user:", StringComparison.Ordinal) && value.EndsWith(":collection", StringComparison.Ordinal) ? "liked" : value;
+    }
+    private string? _playingFrom;
 
     /// <summary>ISRC (the recording, the same on every release of it) of what <see cref="CurrentTrackFull"/> found last.</summary>
     public string? PlayingIsrc { get; private set; }
@@ -441,7 +464,9 @@ internal sealed partial class SpotifyApi
     public async Task<bool> Play(string uri)
     {
         if (await ContextUri(uri) is not { } context) return false;
-        return await PlayBody(new JsonObject { ["context_uri"] = context });
+        if (!await PlayBody(new JsonObject { ["context_uri"] = context })) return false;
+        PlayingFrom = context;
+        return true;
     }
 
     /// <summary>"liked" as the address Spotify's servers use for Liked Songs; other addresses as they are.</summary>

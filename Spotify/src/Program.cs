@@ -18,6 +18,17 @@ internal static class Program
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
+#if TEST
+        if (Arg("--paint") is { } list) { TestPaint.Run(list); return 0; }
+#endif
+
+        if (Arg("--nearby") is { } near)
+        {
+            // Diagnostic output: the devices on the home network.
+            File.WriteAllLines(near, (await Nearby.Scan()).Select(d => d.ToString()));
+            return 0;
+        }
+
         if (Arg("--dump") is { } file)
         {
             // Diagnostic output: what the plugin sees of Spotify right now.
@@ -45,7 +56,12 @@ internal static class Program
 
 internal static class Log
 {
-    private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify");
+#if TEST
+    // The test build never touches your login, log or lists.
+    public static readonly string Dir = Path.Combine(Path.GetTempPath(), "StanSpotifyTest");
+#else
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify");
+#endif
 
     public static void Write(string line)
     {

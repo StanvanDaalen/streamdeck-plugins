@@ -13,8 +13,11 @@ namespace StanSpotify;
 /// </summary>
 internal static class LyricsArt
 {
-    /// <summary><paramref name="Volume"/>: shown at the bottom while it is turned; null: not.</summary>
-    internal sealed record Options(int Dials = 1, string Align = "left", string Size = "normal", int? Volume = null, bool Muted = false);
+    /// <summary><paramref name="Volume"/>: shown at the bottom while it is turned; null: not.
+    /// <paramref name="Lines"/>: three = the line now large, one small line above and below; otherwise the column.
+    /// <paramref name="Seek"/>: how far the song is (0-1) while you turn through it, with <paramref name="Time"/> beside the bar.</summary>
+    internal sealed record Options(int Dials = 1, string Align = "left", string Size = "normal", int? Volume = null, bool Muted = false,
+        string Lines = "all", double? Seek = null, string Time = "");
 
     private const int Scale = 2;
     private const string Face = "Segoe UI Variable Display Semib", FallbackFace = "Segoe UI Semibold";
@@ -103,9 +106,13 @@ internal static class LyricsArt
                 {
                     float size = (o.Dials > 1 ? 25 : 16.5f) * o.Size switch { "small" => 0.85f, "large" => 1.18f, _ => 1f };
                     var area = new RectangleF(16, 9, 200 * o.Dials - 32, 82);
-                    Words(g, area, lyrics, position, sung, dots, size, 3, o.Align, o.Volume == null ? fade : fade * 0.5);
+                    bool bar = o.Volume != null || o.Seek != null;
+                    // With a bar below it only the line now is left, in the room above the bar.
+                    if (o.Lines == "three") Three(g, bar ? area with { Height = 46 } : area, lyrics, position, sung, dots, o, bar ? fade * 0.7 : fade, alone: bar);
+                    else Words(g, area, lyrics, position, sung, dots, size, 3, o.Align, bar ? fade * 0.5 : fade);
                 }
-                FadeEdges(bmp, 9 * Scale, (o.Volume == null ? 91 : 56) * Scale, 10 * Scale);
+                FadeEdges(bmp, 9 * Scale, (o.Volume == null && o.Seek == null ? 91 : 56) * Scale, (o.Lines == "three" ? 4 : 10) * Scale);
+                if (o.Seek is { } seek) using (var g = Canvas(bmp)) Seek(g, new RectangleF(16, 0, 200 * o.Dials - 32, 100), seek, o.Time);
                 if (o.Volume is { } volume) using (var g = Canvas(bmp)) Volume(g, new RectangleF(12, 0, 200 * o.Dials - 24, 100), volume, o.Muted);
                 _cache = Slices(bmp, o.Dials);
                 _cacheKey = key;
@@ -171,6 +178,111 @@ internal static class LyricsArt
             }
             g.Restore(state);
         }
+    }
+
+    // ---------- three lines ----------
+
+    /// <summary>A line in its two sizes: large with its rows while it is sung, small on one row before and after.</summary>
+    private sealed record Pair(string[] Rows, int[] Starts, float Size, string Small);
+
+    private static readonly Dictionary<string, (Lyrics Lyrics, Dictionary<int, Pair> Lines)> Pairs = new();
+
+    private static Pair PairOf(Graphics g, Lyrics lyrics, int i, float width, float large, float small)
+    {
+        var key = $"{width}|{large}|{small}";
+        if (!Pairs.TryGetValue(key, out var known) || !ReferenceEquals(known.Lyrics, lyrics))
+        {
+            if (Pairs.Count > 6) Pairs.Clear();
+            Pairs[key] = known = (lyrics, new());
+        }
+        if (known.Lines.TryGetValue(i, out var pair)) return pair;
+        var text = lyrics.Lines[i].Text;
+        using var smallFont = new Font(FontName, small, GraphicsUnit.Pixel);
+        // One row as long as it fits in letters that still read well from a distance; else two rows.
+        float own = large, two = large * 0.68f;
+        List<string> rows;
+        while (true)
+        {
+            using var font = new Font(FontName, own, GraphicsUnit.Pixel);
+            if (Width(g, text, font) <= width) { rows = new() { text }; break; }
+            if (own - 1 >= two) { own -= 1; continue; }
+            rows = Wrap(g, text, font, width);
+            if (rows.Count <= 2) break;
+            if (own > large * 0.5f) { own -= 1; continue; }
+            rows = new() { rows[0], Cut(g, string.Join(' ', rows.Skip(1)), font, width) };
+            break;
+        }
+        var all = rows.ToArray();
+        return known.Lines[i] = new Pair(all, Starts(text, all), own, Cut(g, text, smallFont, width));
+    }
+
+    /// <summary>The line that is sung large in the middle, the one before and the one after small above and below it.</summary>
+    private static void Three(Graphics g, RectangleF area, Lyrics lyrics, double position, TimeSpan? sung, int dots, Options o, double strength, bool alone)
+    {
+        float part = o.Size switch { "small" => 0.86f, "large" => 1.12f, _ => 1f };
+        float large = (o.Dials > 1 ? 32 : 21) * part, small = (o.Dials > 1 ? 14 : 12) * Math.Min(part, 1.05f);
+        position = Math.Clamp(position, 0, lyrics.Lines.Count - 1);
+        int low = (int)Math.Floor(position);
+        for (int i = Math.Max(0, low - 1); i <= Math.Min(lyrics.Lines.Count - 1, low + 2); i++)
+        {
+            double away = i - position, focus = Math.Clamp(1 - Math.Abs(away), 0, 1);
+            double seen = strength * Math.Clamp(2 - Math.Abs(away), 0, 1); // the line after next comes up from nothing
+            if (alone) seen *= focus;
+            if (seen <= 0) continue;
+            var pair = PairOf(g, lyrics, i, area.Width, large, small);
+            float aside = area.Height / 2 - small * 0.8f; // the small ones stand at the top and bottom edge
+            float y = area.Y + area.Height / 2 + (float)Math.Clamp(away, -1.4, 1.4) * aside;
+            float anchor = o.Align == "center" ? area.X + area.Width / 2 : o.Align == "right" ? area.Right : area.X;
+            Color White(double p) => Color.FromArgb((int)(255 * Math.Clamp(seen * p, 0, 1)), 255, 255, 255);
+            void Row(string row, float size, float at, Func<Font, float, float, Brush> brush)
+            {
+                using var font = new Font(FontName, size, GraphicsUnit.Pixel);
+                float w = Width(g, row, font), x = anchor - (o.Align == "center" ? w / 2 : o.Align == "right" ? w : 0);
+                using var b = brush(font, x, w);
+                g.DrawString(row, font, b, x, at - size * 0.67f, StringFormat.GenericTypographic);
+            }
+            if (lyrics.Lines[i].Text.Length == 0)
+            {
+                var state = g.Save();
+                g.TranslateTransform(anchor, y);
+                DrawDots(g, small + (large - small) * (float)focus * 0.7f, o.Align, focus, dots, seen);
+                g.Restore(state);
+                continue;
+            }
+            bool words = sung != null && lyrics.Synced;
+            double letters = words ? lyrics.SungAt(i, sung!.Value) : 0;
+            if (pair.Rows.Length == 1)
+            {
+                // Grows from small to large while it moves to the middle.
+                float size = small + (pair.Size - small) * (float)focus;
+                bool cut = focus < 0.02;
+                Row(cut ? pair.Small : pair.Rows[0], size, y, (font, x, w) => words && !cut
+                    ? Light(g, pair.Rows[0], font, x, w, letters, size, White(0.55 + 0.45 * focus), White(0.55 - 0.05 * focus))
+                    : new SolidBrush(White(0.55 + 0.45 * focus)));
+                continue;
+            }
+            // Two rows can not grow out of one: the small line turns into the large one.
+            if (focus < 1) Row(pair.Small, small, y, (_, _, _) => new SolidBrush(White(0.55 * (1 - focus))));
+            if (focus <= 0) continue;
+            for (int r = 0; r < 2; r++)
+            {
+                int row = r;
+                Row(pair.Rows[r], pair.Size, y + (r - 0.5f) * pair.Size * 1.08f, (font, x, w) => words
+                    ? Light(g, pair.Rows[row], font, x, w, letters - pair.Starts[row], pair.Size, White(focus), White(0.5 * focus))
+                    : new SolidBrush(White(focus)));
+            }
+        }
+    }
+
+    /// <summary>Turning through the song: the time and a timeline at the bottom.</summary>
+    private static void Seek(Graphics g, RectangleF area, double part, string time)
+    {
+        using var font = new Font("Segoe UI", 16, GraphicsUnit.Pixel);
+        g.DrawString(time, font, Brushes.White, area.X + (area.Width - Width(g, time, font)) / 2, 56, StringFormat.GenericTypographic);
+        using var track = new SolidBrush(Color.FromArgb(80, 255, 255, 255));
+        using var fill = new SolidBrush(Color.White);
+        using (var p = PanelArt.Rounded(new RectangleF(area.X, 80, area.Width, 7), 3.4f)) g.FillPath(track, p);
+        using (var p = PanelArt.Rounded(new RectangleF(area.X, 80, Math.Max(7, area.Width * (float)Math.Clamp(part, 0, 1)), 7), 3.4f)) g.FillPath(fill, p);
     }
 
     /// <summary>White up to the letter that is sung, with a soft edge, and grey after it.</summary>
@@ -401,9 +513,9 @@ internal static class LyricsArt
 
     // ---------- key ----------
 
-    public static string Key(Lyrics lyrics, int line, int dots, string? cover)
+    public static Bitmap Key(Lyrics lyrics, int line, int dots, string? cover)
     {
-        using var bmp = new Bitmap(72 * Scale, 72 * Scale, PixelFormat.Format32bppArgb);
+        var bmp = new Bitmap(72 * Scale, 72 * Scale, PixelFormat.Format32bppArgb);
         using (var words = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format32bppArgb))
         {
             using (var g = Canvas(words)) Words(g, new RectangleF(6, 3, 60, 66), lyrics, line, null, dots, 12.5f, 4, "left", 1);
@@ -414,7 +526,7 @@ internal static class LyricsArt
                 if (picture != null) Backdrop(under, new Rectangle(0, 0, bmp.Width, bmp.Height), picture, "color");
             under.DrawImage(words, new Rectangle(0, 0, bmp.Width, bmp.Height));
         }
-        return Url(bmp);
+        return bmp;
     }
 
     // ---------- helpers ----------

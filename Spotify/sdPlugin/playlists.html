@@ -63,7 +63,7 @@ const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;'
 const cover = p => p.image ? `<img src="${esc(p.image)}" alt="">` : '<span class="cover"></span>';
 
 function render() {
-  if (!api) { $('list').innerHTML = '<div class="empty">Open this from the Better Spotify Dial settings.</div>'; return; }
+  if (!api) { $('list').innerHTML = '<div class="empty">Open this from the Better Spotify settings.</div>'; return; }
   const s = api.state(), list = s.list || [];
   const q = $('find').value.trim().toLowerCase();
 
