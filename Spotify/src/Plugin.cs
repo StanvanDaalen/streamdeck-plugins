@@ -52,6 +52,21 @@ internal sealed class Ctx
     public string? Layout;
     /// <summary>The dial's place on the touch strip (0–3), for the Look window's previews on your own background.</summary>
     public int Column;
+
+    /// <summary>The key's row on the device; -1: none (in a multi action).</summary>
+    public int Row = -1;
+    /// <summary>The place in a row of Title and Artist keys, and how many there are.</summary>
+    public int PlaceColumn, PlaceCount = 1;
+    /// <summary>The piece of the cover this key shows; anything else is sent.</summary>
+    public volatile string Picture = "";
+    /// <summary>The page went away: nothing is sent to it any more.</summary>
+    public volatile bool Gone;
+    /// <summary>The pictures of a key, with their movement.</summary>
+    public KeyMotion? Motion;
+
+    /// <summary>Volume dial: pressed and turned, the next songs go by; letting go plays <see cref="PickUri"/>.</summary>
+    public bool Picking;
+    public string PickUri = "";
 }
 
 internal sealed partial class Plugin
@@ -163,6 +178,7 @@ internal sealed partial class Plugin
         _ = Task.Run(TickLoop);
         _ = Task.Run(LyricsLoop);
         _ = _stack.RunAsync();
+        _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -218,7 +234,7 @@ internal sealed partial class Plugin
                     if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil)
                     {
                         // A dial that always shows a list goes back to its start; the others back to the player.
-                        if (FixedList(c) != null) { if (c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1; }
+                        if (FixedList(c) != null) { if (c.BrowseKind is "queue" or "devices" || c.BrowseKind == "library" && _api.PlayingFrom != null) c.BrowseIndex = -1; }
                         else { c.Browse = false; c.Seq++; }
                     }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
@@ -303,6 +319,8 @@ internal sealed partial class Plugin
                     Log.Write($"liked: playing on Spotify's servers: {name ?? "-"} {u ?? "-"} (linked {linked ?? "-"}, status {_api.LastStatus})");
                     if (u != null && SpotifyApi.Same(name, title))
                     {
+                        // The same answer has a sharper cover, for the cover over several keys.
+                        if (_api.PlayingCover is { } picture) _sharp = (key, picture);
                         uris.Add(u);
                         if (linked != null && linked != u) uris.Add(linked);
                         isrc = _api.PlayingIsrc;
@@ -633,7 +651,7 @@ internal sealed partial class Plugin
         var list = ListOf(c).Items;
         int index = IndexOf(c, list);
         if (FixedList(c) == null) c.Browse = false;
-        else if (!play || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
+        else if (!play && c.BrowseKind != "library" || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
         await RenderAsync(c);
         if (!play) return;
         if (!SpotifyMedia.IsRunning && c.BrowseKind != "devices")
@@ -810,7 +828,7 @@ internal sealed partial class Plugin
     // ---------- events ----------
 
     /// <summary>Settings a dial needs before it is used; true when they changed and must be saved.</summary>
-    private static bool Prepare(Ctx c) => !c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings));
+    private static bool Prepare(Ctx c) => PinLooks(c) | (!c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings)));
 
     private async Task HandleAsync(JsonObject msg)
     {
@@ -846,16 +864,23 @@ internal sealed partial class Plugin
             case "willAppear":
                 if ((string?)msg["action"] is not { } action || !action.StartsWith(Prefix, StringComparison.Ordinal)) return;
                 bool key = (string?)payload?["controller"] == "Keypad";
-                var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
+                var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0, Row = (int?)payload?["coordinates"]?["row"] ?? -1 };
+                if (_contexts.TryGetValue(context, out var before)) { before.Gone = true; before.Motion?.Stop(); }
                 _contexts[context] = c;
                 if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
                 if (Prepare(c) | (!key && TakeLook(c)))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
+                if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
                 await _media.RefreshAsync();
                 await RenderAsync(c);
                 return;
             case "willDisappear":
-                if (_contexts.Remove(context, out var gone)) { gone.Seq++; gone.Pressed = false; } // cancels pending clicks/holds
+                if (_contexts.Remove(context, out var gone))
+                {
+                    gone.Seq++; gone.Pressed = false; gone.Gone = true; // cancels pending clicks/holds
+                    gone.Motion?.Stop();
+                    if (InBlock(gone)) LayoutSoon();
+                }
                 return;
         }
 
@@ -863,23 +888,31 @@ internal sealed partial class Plugin
         switch (ev)
         {
             case "didReceiveSettings":
+                int size = CoverSize(ctx);
+                bool pinned = ctx.Settings["looks"] != null;
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
+                if (pinned) ctx.Settings["looks"] ??= 1; // the settings window was opened a moment too early to know it
                 if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
                 if (Prepare(ctx))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
-                await RenderAsync(ctx);
+                ctx.Picture = "";
+                ctx.Motion?.Forget();
+                if (InBlock(ctx)) { await ShareWithBlock(ctx, size); await LayoutBlocks(); }
+                else await RenderAsync(ctx);
                 if (context == _piContext) await SendSizeAsync(context);
                 break;
             case "keyDown": await KeyDown(ctx); break;
             case "keyUp": await KeyUp(ctx); break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
-            case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
+            case "dialUp": if (ctx.Picking) await PlayPick(ctx); else if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
             case "stackCancel":
                 // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                if (ctx.Picking) EndPick(ctx);
                 ctx.Pressed = false; ctx.HoldFired = false; ctx.Turned = false; ctx.Count = 0; ctx.Seq++;
                 break;
             case "dialRotate":
+                if (await PickSong(ctx, (int?)payload?["ticks"] ?? 0)) break;
                 if (ctx.Browse) await BrowseRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 else await OnRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 break;
@@ -975,9 +1008,9 @@ internal sealed partial class Plugin
             if (c.VolumeUntil == DateTime.MaxValue) c.VolumeUntil = DateTime.UtcNow;
         }
         if (c.Pressed) c.Turned = true;
-        var turn = c.Action == LyricsAction && !c.Pressed ? Str(c, "turn") : "";
+        var turn = c.Action == LyricsAction && !c.Pressed ? TurnOf(c) : "";
         if (turn == "scroll") { await ScrollLyrics(c, ticks); return; }
-        if (c.Pressed && PressSeeks(c))
+        if (turn == "seek" || c.Pressed && (IsVolumeDial(c) ? Str(c, "pressTurn") == "seek" : PressSeeks(c)))
         {
             var s = _media.State;
             if (!SpotifyMedia.IsRunning || !s.HasSession || !s.CanSeek || s.Duration <= TimeSpan.Zero) return;
@@ -985,11 +1018,11 @@ internal sealed partial class Plugin
             var target = from + TimeSpan.FromSeconds(ticks * SeekStep(c));
             if (target < TimeSpan.Zero) target = TimeSpan.Zero;
             if (target > s.Duration) target = s.Duration - TimeSpan.FromSeconds(1);
-            c.SeekTarget = target;
-            c.SeekUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.5);
+            var row = LyricsRow(c);
+            foreach (var o in row) { o.SeekTarget = target; o.SeekUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.5); o.ScrollLine = null; }
             Log.Write($"seek: {Clock(from)} -> {Clock(target)}");
             try { await _media.Seek(target); } catch (Exception e) { Log.Write("seek: " + e.Message); }
-            await RenderAsync(c);
+            await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
             return;
         }
         bool volume = turn.Length > 0 ? turn == "volume" : PreferVolume(c) != c.Pressed;
@@ -1089,9 +1122,10 @@ internal sealed partial class Plugin
                 await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
                 break;
         }
+        if (c.IsKey) await RenderAll(); // the press shows at once on every key
         await Task.Delay(150);
         await _media.RefreshAsync();
-        await RenderAsync(c);
+        await RenderAll();
         if (c.VolumeUntil > DateTime.UtcNow && c.VolumeUntil != DateTime.MaxValue)
             _ = Task.Delay(VolumeShown + TimeSpan.FromMilliseconds(50)).ContinueWith(_ => WithGate(() => RenderAsync(c)));
     }
@@ -1109,7 +1143,7 @@ internal sealed partial class Plugin
         Func<Task> loaded = () => WithGate(async () => { if (c.Browse) await RenderAsync(c); });
         string Cover(int n) => c.BrowseKind == "devices" ? "imgs/glyphs/device.svg" : PlaylistCovers.Get(list[n], loaded) ?? Icons.Get("noArtwork");
         string sub = list.Count == 0 ? c.BrowseKind == "songs" ? Str(c, "uriName") : ""
-            : c.BrowseKind == "queue" && i == 0 ? "Playing now"
+            : c.BrowseKind == "queue" && i == 0 ? c.Picking ? "Keep playing" : "Playing now"
             : list[i].Sub.Length > 0 ? list[i].Sub : $"{i + 1} / {list.Count}";
         // A wheel: the previous one small above, the chosen one larger in the middle, the next one small below.
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
@@ -1209,7 +1243,8 @@ internal sealed partial class Plugin
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
         if (c.IsKey) { await RenderKey(c); return; }
-        if (c.Browse) { await RenderBrowse(c); return; }
+        if (c.Browse) { await (c.BrowseKind == "library" ? RenderLibrary(c) : RenderBrowse(c)); return; }
+        if (IsVolumeDial(c)) { await RenderVolumeDial(c); return; }
         if (ShowsLyrics(c)) { await RenderLyrics(c); return; }
         var s = _media.State;
         bool running = SpotifyRuns();

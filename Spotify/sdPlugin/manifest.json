@@ -3,7 +3,7 @@
   "Name": "Better Spotify Dial",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
-  "Version": "2.1.1.0",
+  "Version": "2.2.0.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify Dial",
@@ -70,7 +70,7 @@
         "layout": "layouts/lyrics.json",
         "Icon": "imgs/glyphs/lyrics",
         "TriggerDescription": {
-          "Rotate": "Scroll the lyrics",
+          "Rotate": "Scroll the lyrics, or go through the song",
           "Push": "Play / pause, or go to the line",
           "Touch": "Play / pause",
           "LongTouch": "Add to Liked Songs"
@@ -118,6 +118,40 @@
       "States": [
         {
           "Image": "imgs/keys/nowPlaying",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.cover",
+      "Name": "Album Cover",
+      "Tooltip": "The cover of the song over 4, 9 or 16 keys: put 2x2, 3x3 or 4x4 of these keys together. Every key finds its own piece. Press to play or pause.",
+      "Icon": "imgs/glyphs/cover",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/cover",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.title",
+      "Name": "Title and Artist",
+      "Tooltip": "The song that plays with its timeline, over all of these keys next to each other (three works well). Press to play or pause.",
+      "Icon": "imgs/glyphs/title",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/title",
           "ShowTitle": false
         }
       ]
@@ -172,6 +206,31 @@
           "ShowTitle": false
         }
       ]
+    },
+    {
+      "UUID": "com.stan.spotify.playlists",
+      "Name": "Playlists",
+      "Tooltip": "All your playlists on a dial: turn to choose, press to play.",
+      "Icon": "imgs/glyphs/playlist",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/glyphs/playlist"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/playlists.json",
+        "Icon": "imgs/glyphs/playlist",
+        "TriggerDescription": {
+          "Rotate": "Choose a playlist",
+          "Push": "Play",
+          "Touch": "Play",
+          "LongTouch": "Back to the one that plays"
+        }
+      }
     },
     {
       "UUID": "com.stan.spotify.collection",
@@ -266,11 +325,12 @@
     {
       "UUID": "com.stan.spotify.volume",
       "Name": "Volume",
-      "Tooltip": "Spotify louder, softer or muted. Hold to keep going.",
+      "Tooltip": "Key: Spotify louder, softer or muted, hold to keep going. Dial: turn for the volume, press to mute, press and turn to choose the next song.",
       "Icon": "imgs/glyphs/volumeUp",
       "PropertyInspectorPath": "extra.html",
       "Controllers": [
-        "Keypad"
+        "Keypad",
+        "Encoder"
       ],
       "DisableAutomaticStates": true,
       "States": [
@@ -278,7 +338,16 @@
           "Image": "imgs/keys/volumeUp",
           "ShowTitle": false
         }
-      ]
+      ],
+      "Encoder": {
+        "layout": "layouts/volume.json",
+        "Icon": "imgs/glyphs/volumeUp",
+        "TriggerDescription": {
+          "Rotate": "Spotify volume",
+          "Push": "Mute; press and turn: next songs",
+          "Touch": "Play / pause"
+        }
+      }
     },
     {
       "UUID": "com.stan.spotify.sleep",

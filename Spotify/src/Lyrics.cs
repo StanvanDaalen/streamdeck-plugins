@@ -285,6 +285,12 @@ internal sealed class LyricsFinder
     private readonly HashSet<string> _loading = new();
     private DateTime _pauseUntil = DateTime.MinValue;
 
+#if TEST
+    private static readonly string Server = Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_API") + "/lyrics/";
+#else
+    private const string Server = "https://lrclib.net/api/";
+#endif
+
     private static HttpClient Client()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
@@ -326,7 +332,7 @@ internal sealed class LyricsFinder
 
     private async Task<JsonNode?> Ask(string path)
     {
-        using var r = await Http.GetAsync("https://lrclib.net/api/" + path);
+        using var r = await Http.GetAsync(Server + path);
         if (r.StatusCode == HttpStatusCode.NotFound) return null;
         if (r.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             lock (_cache) _pauseUntil = DateTime.UtcNow + (r.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1));

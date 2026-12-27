@@ -7,7 +7,7 @@ namespace StanSpotify;
 internal static class DuckLeftover
 {
     private static readonly string RestoreFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanSpotify", "duck-restore.txt");
+        Log.Dir, "duck-restore.txt");
     private static bool _done;
 
     /// <summary>Call every tick; does its work once, as soon as Spotify plays.</summary>

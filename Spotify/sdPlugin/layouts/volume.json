@@ -1,0 +1,11 @@
+{
+  "id": "stan-spotify-volume",
+  "items": [
+    {"key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0, "value": "imgs/black.svg", "opacity": 0},
+    {"key": "icon", "type": "pixmap", "rect": [17, 18, 30, 30], "zOrder": 10, "value": "imgs/volume.svg"},
+    {"key": "level", "type": "text", "rect": [70, 15, 113, 36], "zOrder": 11, "font": {"size": 28, "weight": 600}, "alignment": "right", "color": "#FFFFFF", "value": "", "text-overflow": "ellipsis"},
+    {"key": "bar", "type": "bar", "rect": [17, 52, 166, 14], "zOrder": 12, "subtype": 4, "border_w": 0, "bar_h": 14, "bar_bg_c": "#4D4D4D", "bar_fill_c": "#FFFFFF", "value": 0, "range": {"min": 0, "max": 100}},
+    {"key": "below", "type": "text", "rect": [17, 67, 168, 19], "zOrder": 13, "font": {"size": 13, "weight": 400}, "alignment": "left", "color": "#B3B3B3", "value": "", "text-overflow": "ellipsis"},
+    {"key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101}
+  ]
+}

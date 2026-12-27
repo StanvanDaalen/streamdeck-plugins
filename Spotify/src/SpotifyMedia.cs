@@ -12,7 +12,7 @@ namespace StanSpotify;
 internal sealed record MediaState(
     bool HasSession, bool Playing, string Title, string Artist, string? Artwork,
     TimeSpan Position, TimeSpan Duration, bool? Shuffle, MediaPlaybackAutoRepeatMode? Repeat, bool CanSeek,
-    string? Backdrop = null, string? BackdropDim = null, string? KeyCover = null, DateTime At = default)
+    string? Backdrop = null, string? BackdropDim = null, string? KeyCover = null, DateTime At = default, CoverArt? Cover = null)
 {
     /// <summary>Where the song is this moment (the state itself is read twice a second).</summary>
     public TimeSpan Now => NowAt(DateTime.UtcNow);
@@ -27,21 +27,77 @@ internal sealed record MediaState(
 }
 
 /// <summary>Spotify's now-playing info and transport controls through the Windows media controls.</summary>
-internal sealed class SpotifyMedia
+internal sealed partial class SpotifyMedia
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
     private string _trackKey = "";
     private string? _artwork, _backdrop, _backdropDim, _keyCover;
     private string _title = "", _artist = "";
+    private CoverArt? _cover;
+    private int _coverTries;
+    private DateTime _coverAt;
 
     public MediaState State { get; private set; } = MediaState.Empty;
+
+    // What a press just asked for. Shown at once; Spotify needs a moment before Windows reports it.
+    private static readonly TimeSpan Believe = TimeSpan.FromSeconds(1.5);
+    private DateTime _wantedUntil;
+    private bool? _wantPlaying, _wantShuffle;
+    private MediaPlaybackAutoRepeatMode? _wantRepeat;
+
+    private void Want(bool? playing = null, bool? shuffle = null, MediaPlaybackAutoRepeatMode? repeat = null)
+    {
+        (_wantPlaying, _wantShuffle, _wantRepeat, _wantedUntil) = (playing ?? _wantPlaying, shuffle ?? _wantShuffle, repeat ?? _wantRepeat, DateTime.UtcNow + Believe);
+        State = Wanted(State with { Position = State.Now, At = DateTime.UtcNow });
+    }
+
+    private MediaState Wanted(MediaState s)
+    {
+        if (DateTime.UtcNow > _wantedUntil) (_wantPlaying, _wantShuffle, _wantRepeat) = (null, null, null);
+        if (_wantPlaying == s.Playing) _wantPlaying = null;
+        if (_wantShuffle == s.Shuffle) _wantShuffle = null;
+        if (_wantRepeat == s.Repeat) _wantRepeat = null;
+        return s with { Playing = _wantPlaying ?? s.Playing, Shuffle = _wantShuffle ?? s.Shuffle, Repeat = _wantRepeat ?? s.Repeat };
+    }
+
+    /// <summary>A sharper cover than the one Windows gives, for the song that plays. False when another song plays by now.</summary>
+    public bool Sharpen(string title, string artist, byte[] picture)
+    {
+        if (title != _title || artist != _artist) return false;
+        try
+        {
+            using var ms = new MemoryStream(picture);
+            using var src = new Bitmap(ms);
+            if (_cover != null && Math.Min(src.Width, src.Height) <= _cover.Picture.Width) return false;
+            _cover = new CoverArt(_trackKey, Whole(src, Middle(src)));
+            State = State with { Cover = _cover };
+            return true;
+        }
+        catch (Exception e) { Log.Write("sharper cover: " + e.Message); return false; }
+    }
+
+    private static Rectangle Middle(Bitmap src)
+    {
+        int side = Math.Min(src.Width, src.Height);
+        return new Rectangle((src.Width - side) / 2, (src.Height - side) / 2, side, side);
+    }
+
+    private static Bitmap Whole(Bitmap src, Rectangle crop)
+    {
+        var bmp = new Bitmap(crop.Width, crop.Height, PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(bmp);
+        g.DrawImage(src, new Rectangle(0, 0, crop.Width, crop.Height), crop, GraphicsUnit.Pixel);
+        return bmp;
+    }
 
     /// <summary>Windows media calls can hang (e.g. while Spotify restarts); never let one block the plugin.</summary>
     private static Task<T> Wait<T>(Windows.Foundation.IAsyncOperation<T> op) =>
         op.AsTask().WaitAsync(TimeSpan.FromSeconds(3));
 
+#if !TEST // tests/FakeSpotify.cs plays instead
     public static bool IsRunning => Process.GetProcessesByName("Spotify").Length > 0;
+#endif
 
     public static void Launch(WindowPlacement.Spot? spot = null)
     {
@@ -53,6 +109,7 @@ internal sealed class SpotifyMedia
     private static bool IsSpotify(GlobalSystemMediaTransportControlsSession s) =>
         s.SourceAppUserModelId.Contains("spotify", StringComparison.OrdinalIgnoreCase);
 
+#if !TEST
     public async Task RefreshAsync()
     {
         try
@@ -70,7 +127,14 @@ internal sealed class SpotifyMedia
                 _trackKey = key;
                 _title = props.Title ?? "";
                 _artist = props.Artist ?? "";
-                (_artwork, _backdrop, _backdropDim, _keyCover) = await LoadArtwork(props.Thumbnail);
+                (_artwork, _backdrop, _backdropDim, _keyCover, _cover) = await LoadArtwork(props.Thumbnail, key);
+                (_coverTries, _coverAt) = (0, DateTime.UtcNow);
+            }
+            else if (_keyCover == null && _cover == null && _coverTries < 5 && DateTime.UtcNow - _coverAt > TimeSpan.FromSeconds(1))
+            {
+                // Windows can name a new song before it has its cover.
+                (_coverTries, _coverAt) = (_coverTries + 1, DateTime.UtcNow);
+                (_artwork, _backdrop, _backdropDim, _keyCover, _cover) = await LoadArtwork(props.Thumbnail, key);
             }
 
             bool playing = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -80,9 +144,9 @@ internal sealed class SpotifyMedia
                 position += DateTimeOffset.Now - timeline.LastUpdatedTime;
             if (duration > TimeSpan.Zero) position = TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, duration.Ticks));
 
-            State = new MediaState(true, playing, _title, _artist, _artwork, position, duration,
+            State = Wanted(new MediaState(true, playing, _title, _artist, _artwork, position, duration,
                 playback.IsShuffleActive, playback.AutoRepeatMode, playback.Controls.IsPlaybackPositionEnabled,
-                _backdrop, _backdropDim, _keyCover, DateTime.UtcNow);
+                _backdrop, _backdropDim, _keyCover, DateTime.UtcNow, _cover));
         }
         catch (Exception e)
         {
@@ -93,17 +157,18 @@ internal sealed class SpotifyMedia
         }
     }
 
-    private static async Task<(string?, string?, string?, string?)> LoadArtwork(Windows.Storage.Streams.IRandomAccessStreamReference? thumb)
+#endif
+
+    private static async Task<(string?, string?, string?, string?, CoverArt?)> LoadArtwork(Windows.Storage.Streams.IRandomAccessStreamReference? thumb, string song)
     {
-        if (thumb == null) return (null, null, null, null);
+        if (thumb == null) return (null, null, null, null, null);
         try
         {
             using var stream = await Wait(thumb.OpenReadAsync());
             using var net = stream.AsStreamForRead();
             using var src = new Bitmap(net);
             // Spotify's Windows thumbnail carries a branded strip; crop to the square cover in the middle.
-            int side = Math.Min(src.Width, src.Height);
-            var crop = new Rectangle((src.Width - side) / 2, (src.Height - side) / 2, side, side);
+            var crop = Middle(src);
             using var bmp = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
             {
@@ -117,9 +182,9 @@ internal sealed class SpotifyMedia
             }
             // The Picture style: the cover over the whole screen, darkened so white text stays readable,
             // and an even darker version while the volume shows.
-            return (DataUrl(bmp), Backdrop(src, crop, 150), Backdrop(src, crop, 215), Square(src, crop));
+            return (DataUrl(bmp), Backdrop(src, crop, 150), Backdrop(src, crop, 215), Square(src, crop), new CoverArt(song, Whole(src, crop)));
         }
-        catch (Exception e) { Log.Write("artwork: " + e.Message); return (null, null, null, null); }
+        catch (Exception e) { Log.Write("artwork: " + e.Message); return (null, null, null, null, null); }
     }
 
     /// <summary>A picture (playlist cover) as a square with rounded corners, size × size, as a data URL.</summary>
@@ -206,9 +271,10 @@ internal sealed class SpotifyMedia
         return false;
     }
 
-    public async Task PlayPause() { if (_session != null) await Wait(_session.TryTogglePlayPauseAsync()); }
-    public async Task Play() { if (_session != null) await Wait(_session.TryPlayAsync()); }
-    public async Task Pause() { if (_session != null) await Wait(_session.TryPauseAsync()); }
+#if !TEST
+    public async Task PlayPause() { if (_session != null && await Wait(_session.TryTogglePlayPauseAsync())) Want(playing: !State.Playing); }
+    public async Task Play() { if (_session != null && await Wait(_session.TryPlayAsync())) Want(playing: true); }
+    public async Task Pause() { if (_session != null && await Wait(_session.TryPauseAsync())) Want(playing: false); }
     public async Task Next() { if (_session != null) await Wait(_session.TrySkipNextAsync()); }
     public async Task Previous() { if (_session != null) await Wait(_session.TrySkipPreviousAsync()); }
 
@@ -224,7 +290,7 @@ internal sealed class SpotifyMedia
     {
         if (_session == null) return;
         var on = _session.GetPlaybackInfo().IsShuffleActive ?? false;
-        await Wait(_session.TryChangeShuffleActiveAsync(!on));
+        if (await Wait(_session.TryChangeShuffleActiveAsync(!on))) Want(shuffle: !on);
     }
 
     public async Task CycleRepeat()
@@ -236,8 +302,9 @@ internal sealed class SpotifyMedia
             MediaPlaybackAutoRepeatMode.List => MediaPlaybackAutoRepeatMode.Track,
             _ => MediaPlaybackAutoRepeatMode.None,
         };
-        await Wait(_session.TryChangeAutoRepeatModeAsync(next));
+        if (await Wait(_session.TryChangeAutoRepeatModeAsync(next))) Want(repeat: next);
     }
+#endif
 }
 
 /// <summary>Spotify's own volume in the Windows mixer, on every active output device.</summary>

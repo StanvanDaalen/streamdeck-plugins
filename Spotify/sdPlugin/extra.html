@@ -112,15 +112,21 @@ const PRESS = [
   { key: 'press3', label: 'Triple-click', type: 'select', options: PLAYER_ACTIONS },
   { key: 'pressHold', label: 'Hold', type: 'select', options: PLAYER_ACTIONS },
 ];
+const FRAME = { key: 'frame', label: 'Style', type: 'seg', options: [['frame', 'Frame'], ['plain', 'Plain']],
+  tip: '<div><span>Frame</span><span>A green frame with a white icon</span></div><div><span>Plain</span><span>Only the icon, on black</span></div>' };
+const KEYLOOK = ['Look', [FRAME], 'key'];
 // Which rows each action has. login: works only with the Spotify login. dial / key: only there.
 const SCHEMA = {
   lyrics: { groups: [
-    ['Turn the dial', [{ key: 'turn', label: 'Turn', type: 'select', options: [['scroll', 'Scroll the lyrics'], ['volume', 'Volume'], ['track', 'Previous / next']],
-      tip: 'After scrolling, a click goes to that line. Lyrics dials next to each other show the text as one wide display; give each its own Turn.' },
+    ['Turn the dial', [{ key: 'turn', label: 'Turn', type: 'select', options: [['scroll', 'Scroll the lyrics'], ['volume', 'Volume'], ['track', 'Previous / next'], ['seek', 'Go through the song'], ['auto', 'Automatic']],
+      tip: '<div><span>Automatic</span><span>With Lyrics dials next to each other the last one goes through the song, the others scroll</span></div><div><span>Scroll</span><span>After scrolling, a click goes to that line</span></div>' },
+      { key: 'seekStep', label: 'Song step', type: 'select', number: true, options: SEEK, when: s => s.turn === 'seek' || s.turn === 'auto' },
       { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.turn === 'volume' }], 'dial'],
     ['Press', PRESS],
     ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
-    ['Look', [{ key: 'align', label: 'Text', type: 'seg', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
+    ['Look', [{ key: 'lines', label: 'Lines', type: 'seg', options: [['three', 'Three'], ['all', 'As in Spotify']],
+        tip: '<div><span>Three</span><span>The line now large, the one before and after small</span></div><div><span>As in Spotify</span><span>As many lines as fit, all about the same size</span></div>' },
+      { key: 'align', label: 'Text', type: 'seg', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
       { key: 'textSize', label: 'Text size', type: 'seg', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
       { key: 'background', label: 'Background', type: 'seg', options: [['color', 'Color'], ['cover', 'Cover'], ['none', 'None']],
         tip: '<div><span>Color</span><span>The color of the cover, like in Spotify</span></div><div><span>Cover</span><span>The cover itself, blurred</span></div><div><span>None</span><span>Only the words</span></div>' },
@@ -128,36 +134,51 @@ const SCHEMA = {
       { key: 'glide', label: 'Movement', type: 'check', text: 'Lines glide to the next' }, ...LOOK.map(o => o.key === 'ring' ? { ...o, text: 'Ring in the color of the background' } : o)], 'dial'],
   ], note: 'Lyrics come from lrclib.net, which gets the title, artist and length of the song. Not every song has them.' },
   queue: { login: true, groups: [
-    ['Key', [{ key: 'position', label: 'Shows', type: 'select', number: true, options: [[1, 'Next song'], [2, 'Second song'], [3, 'Third song'], [4, 'Fourth song'], [5, 'Fifth song']] }, NAME], 'key'],
+    ['Key', [{ key: 'position', label: 'Shows', type: 'select', number: true, options: [[1, 'Next song'], [2, 'Second song'], [3, 'Third song'], [4, 'Fourth song'], [5, 'Fifth song']] }, NAME], 'key'], KEYLOOK,
     ['Look', LOOK, 'dial']], dialHelp: 'Turn to go through the queue. Click or tap to play from there; hold to go back to the next song.' },
   nowplaying: { groups: [['Press', PRESS], ['Look', [{ ...NAME, text: 'Show title and artist' }, { key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' },
     { key: 'showLiked', label: 'Liked mark', type: 'check', text: 'Green check for Liked Songs', when: () => apiOn() }]]] },
+  cover: { help: 'Put these keys together in a square. Every key finds its own piece, and what you set here counts for the whole square.', groups: [
+    ['Look', [{ key: 'coverSize', label: 'Size', type: 'seg', options: [['2', '2 × 2'], ['3', '3 × 3'], ['4', '4 × 4']],
+      tip: '<div><span>2 × 2</span><span>4 keys, also fits a Stream Deck +</span></div><div><span>3 × 3</span><span>9 keys, for a Stream Deck XL or + XL</span></div><div><span>4 × 4</span><span>16 keys, the full height of an XL</span></div>' }]],
+    ['Press', PRESS]] },
+  title: { help: 'Put these keys next to each other: they become one wide display. What you set here counts for all of them.', groups: [
+    ['Look', [{ key: 'showTimeline', label: 'Timeline', type: 'check', text: 'Show the timeline' }, FRAME]], ['Press', PRESS]] },
+  playlists: { groups: [['Look', LOOK, 'dial']], dialHelp: 'Turn to go through Liked Songs and all your playlists. Click or tap to play. After a while it goes back to the one that plays. Without the Spotify login only the playlists you chose for the player dial are here.' },
   playback: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['playPause', 'Play / pause'], ['play', 'Play'], ['pause', 'Pause'], ['next', 'Next track'], ['previous', 'Previous track'], ['seekForward', 'Seek forward'], ['seekBack', 'Seek back']] },
-    { key: 'seekStep', label: 'Step', type: 'select', number: true, options: SEEK, when: s => s.command.startsWith('seek') }]]] },
-  like: { help: 'Adds the song to your Liked Songs, or removes it. With the Spotify login the key is green while the song is in there; without it Spotify comes to the front for a moment.' },
-  addto: { login: true, edit: true, groups: [['Press', [{ key: 'playlist', label: 'Playlist', type: 'own' }, NAME]]], keyHelp: 'Click adds the song, or removes it when it is in there. Only your own playlists.' },
-  collection: { groups: [['Plays', [{ key: 'uri', label: 'Playlist', type: 'collection' }, { type: 'link' }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial']],
+    { key: 'seekStep', label: 'Step', type: 'select', number: true, options: SEEK, when: s => s.command.startsWith('seek') }]], KEYLOOK] },
+  like: { help: 'Adds the song to your Liked Songs, or removes it. With the Spotify login the key is green while the song is in there; without it Spotify comes to the front for a moment.', groups: [KEYLOOK] },
+  addto: { login: true, edit: true, groups: [['Press', [{ key: 'playlist', label: 'Playlist', type: 'own' }, NAME]], KEYLOOK], keyHelp: 'Click adds the song, or removes it when it is in there. Only your own playlists.' },
+  collection: { groups: [['Plays', [{ key: 'uri', label: 'Playlist', type: 'collection' }, { type: 'link' }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial'], KEYLOOK],
     dialHelp: 'Turn to go through the songs. Click or tap to play from there. Spotify only gives the songs of your own playlists, albums, podcasts and Liked Songs; anything else plays from the start. Needs the Spotify login.' },
   search: { login: true, groups: [['Search', [{ key: 'searchText', label: 'Search for', type: 'text', placeholder: 'lofi beats' },
-    { key: 'searchType', label: 'Kind', type: 'select', options: [['track', 'Songs'], ['playlist', 'Playlists'], ['album', 'Albums'], ['artist', 'Artists'], ['show', 'Podcasts'], ['episode', 'Episodes'], ['audiobook', 'Audiobooks']] }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial']],
+    { key: 'searchType', label: 'Kind', type: 'select', options: [['track', 'Songs'], ['playlist', 'Playlists'], ['album', 'Albums'], ['artist', 'Artists'], ['show', 'Podcasts'], ['episode', 'Episodes'], ['audiobook', 'Audiobooks']] }, { ...NAME, only: 'key' }]], ['Look', LOOK, 'dial'], KEYLOOK],
     dialHelp: 'Turn to go through the results. Click or tap to play.', keyHelp: 'Click plays the first result; with songs, the other results after it.' },
-  shuffle: { help: 'Turns shuffle on or off. Green while it is on.' },
-  repeat: { help: 'Goes through off, playlist and song. Green while it is on.' },
-  volume: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['volumeUp', 'Volume up'], ['volumeDown', 'Volume down'], ['mute', 'Mute']], tip: 'Hold to keep going.' },
-    { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.command !== 'mute' },
-    { key: 'volumeOf', label: 'Volume via', type: 'seg', options: [['windows', 'Windows mixer'], ['spotify', 'Spotify app']], when: () => apiOn() }]]] },
+  shuffle: { help: 'Turns shuffle on or off. Green while it is on.', groups: [KEYLOOK] },
+  repeat: { help: 'Goes through off, playlist and song. Green while it is on.', groups: [KEYLOOK] },
+  volume: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['volumeUp', 'Volume up'], ['volumeDown', 'Volume down'], ['mute', 'Mute']], tip: 'Hold to keep going.', only: 'key' },
+    { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => dial || s.command !== 'mute' },
+    { key: 'volumeOf', label: 'Volume via', type: 'seg', options: [['windows', 'Windows mixer'], ['spotify', 'Spotify app']], when: () => apiOn() },
+    { key: 'pressTurn', label: 'Press and turn', type: 'select', only: 'dial', options: [['queue', 'Choose the next song'], ['seek', 'Seek'], ['skip', 'Previous / next']],
+      tip: 'Choose the next song: the songs in the queue go by, letting go plays the one you see. Needs the Spotify login; without it this is previous / next.' },
+    { key: 'seekStep', label: 'Step', type: 'select', number: true, only: 'dial', options: SEEK, when: s => s.pressTurn === 'seek' },
+    { key: 'press1', label: 'Click', type: 'select', only: 'dial', options: PLAYER_ACTIONS }, { key: 'pressHold', label: 'Hold', type: 'select', only: 'dial', options: PLAYER_ACTIONS },
+    { key: 'touch', label: 'Tap', type: 'select', only: 'dial', options: PLAYER_ACTIONS }, { key: 'touchHold', label: 'Long touch', type: 'select', only: 'dial', options: PLAYER_ACTIONS }]],
+    ['Look', [{ key: 'showNext', label: 'Up next', type: 'check', text: 'Show the next song', when: () => apiOn() }, ...LOOK], 'dial'], KEYLOOK] },
   sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
-    { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]]] },
-  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Only devices that are on and have Spotify open are listed.' }], 'key'], ['Look', LOOK, 'dial']],
+    { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]], KEYLOOK] },
+  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'Only devices that are on and have Spotify open are listed.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
     dialHelp: 'Turn to choose a device. Click or tap to move the music there.' },
-  window: { help: 'Brings the Spotify window to the front, or minimizes it.' },
+  window: { help: 'Brings the Spotify window to the front, or minimizes it.', groups: [KEYLOOK] },
 };
 // Keep in step with ActionDefaults and Defaults in the plugin.
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true },
-  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'scroll', align: 'left' },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, frame: 'frame', showNext: true },
+  lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touchHold: 'like', turn: 'auto', align: 'center', lines: 'three' },
+  cover: { coverSize: '3', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
+  title: { press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
   nowplaying: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'window' },
-  playback: { command: 'playPause' }, volume: { command: 'volumeUp' }, search: { searchType: 'track', searchText: '' },
+  playback: { command: 'playPause' }, volume: { command: 'volumeUp', pressTurn: 'queue', press1: 'mute', pressHold: 'none', touch: 'playPause', touchHold: 'none' }, search: { searchType: 'track', searchText: '' },
   sleep: { minutes: 30, whileRunning: 'stop' }, queue: { position: 1 }, collection: { uri: 'liked' },
 };
 let ws, uuid, action = '', dial = false, settings = {}, globalSettings = {}, account = { loggedIn: false }, mine = [], devices = [], dialSize = 'panel', linkMsg = '', accountToggled = false;
@@ -255,7 +276,7 @@ function render() {
 
 function renderAccount(plan) {
   // Actions that never use the login don't show it.
-  $('accountBox').classList.toggle('hide', ['shuffle', 'repeat', 'sleep', 'window', 'playback'].includes(action));
+  $('accountBox').classList.toggle('hide', ['shuffle', 'repeat', 'sleep', 'window', 'playback', 'title'].includes(action));
   $('account').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (accountOn() ? '1' : '0')));
   $('accountOff').classList.toggle('hide', accountOn());
   $('accountOn').classList.toggle('hide', !accountOn());

@@ -7,8 +7,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Spotify**: new key **Album Cover**. Put 2×2, 3×3 or 4×4 of them together and the cover of the song fills them all; every key finds its own piece. Press to play or pause.
+- **Spotify**: new key **Title and Artist**: the song and its timeline as one wide display over the keys next to each other.
+- **Spotify**: new dial **Playlists**: turn through Liked Songs and all your playlists, press to play.
+- **Spotify**: the **Volume** key is now also a dial. Turn for the volume, press to mute, press and turn to choose one of the next songs.
+- **Spotify**: the **Lyrics** dial can show the line now large with the one before and after small above and below it. With two next to each other, the right one goes through the song.
 
 ### Improved
+- **Spotify**: new keys have a green frame, and move for a moment when you press them, like the buttons in Spotify. Keys you already have keep their look; choose under **Style**.
+- **Spotify**: the key for the next song in the queue shows its cover over the whole key.
+- **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
 
 ### Fixed
 
