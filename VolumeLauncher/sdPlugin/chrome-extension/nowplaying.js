@@ -709,6 +709,8 @@
   document.addEventListener('sd-video-skip', e => {
     if (MOTORSPORT) return;
     returnSoon();
+    const jump = /^jump:(-?\d+)$/.exec(e.detail);
+    if (jump) { const p = netflixPlayer(); if (p) p.seek(Math.max(0, p.getCurrentTime() + jump[1] * 1000)); return; }
     if (e.detail === 'next') next().catch(() => {}); else previous();
   });
 
@@ -722,5 +724,5 @@
     soundOn();
     update().catch(() => {});
   }, 1000);
-  document.documentElement.dataset.streamDeckNowPlaying = '1.10.1'; // to check which version runs in a tab
+  document.documentElement.dataset.streamDeckNowPlaying = '1.13.0'; // to check which version runs in a tab
 })();

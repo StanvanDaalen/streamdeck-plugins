@@ -160,7 +160,16 @@ internal sealed partial class Plugin
         c.Overlay = vpn ? "VPN first\u2026" : "Opening\u2026";
         c.OverlayUntil = DateTime.UtcNow.AddSeconds(vpn ? 90 : 3);
         await RenderDial(c);
-        var app = Str(c, "app", "");
+        OpenApp(tile, Str(c, "app", ""), c.Id, _ =>
+        {
+            if (vpn) c.OverlayUntil = DateTime.UtcNow.AddSeconds(1);
+            return _contexts.GetValueOrDefault(c.Id) == c ? RenderDial(c) : Task.CompletedTask;
+        });
+    }
+
+    /// <summary>Its tab when it has one open, else its page; <paramref name="done"/> hears whether that worked (inside the gate).</summary>
+    private void OpenApp(AppTile tile, string app, string id, Func<bool, Task> done)
+    {
         var host = BrowserTabs.HostOf(tile.Url) ?? "";
         var service = StreamingServices.All.FirstOrDefault(s => s.Id == tile.Id);
         // The service on any of its addresses ("play.hbomax.com" and "www.hbomax.com"); a website of your own on its own.
@@ -170,12 +179,8 @@ internal sealed partial class Plugin
         string[] names = tile.Id is "kpn" or "odido" ? [] : service?.TitleNames ?? (tile.Id == "twitch" ? ["Twitch"] : []);
         _ = Task.Run(async () => // finding the tab may take a second, the VPN longer: the dials keep answering
         {
-            await _watch.OpenTile(tile.Id, tile.Url, app, () => !SettingsStore.Testing && tile.Id is not ("iplayer" or "itvx" or "vrtmax") && BrowserTabs.Show(app, host, names), c.Id);
-            await WithGate(() =>
-            {
-                if (vpn) c.OverlayUntil = DateTime.UtcNow.AddSeconds(1);
-                return _contexts.GetValueOrDefault(c.Id) == c ? RenderDial(c) : Task.CompletedTask;
-            });
+            bool opened = await _watch.OpenTile(tile.Id, tile.Url, app, () => !SettingsStore.Testing && tile.Id is not ("iplayer" or "itvx" or "vrtmax") && BrowserTabs.Show(app, host, names), id);
+            await WithGate(() => done(opened));
         });
     }
 
@@ -274,7 +279,7 @@ internal sealed partial class Plugin
 
     private static bool OwnIcon(AppTile t) => t.Id is not (SeriesTile or "twitch") && !ServiceLogos.White(t.Id);
 
-    private static Bitmap? LogoOf(AppTile t) => OwnIcon(t)
+    internal static Bitmap? LogoOf(AppTile t) => OwnIcon(t)
         ? BrowserTabs.HostOf(t.Url) is { } host ? ServiceLogos.Site(host, G.EpisodeArt) : null : ServiceLogos.Tile(t.Id, G.EpisodeArt);
 
     /// <summary>The tiles with a frame around the chosen one, its name and a line below; at most six, then the row moves along.</summary>

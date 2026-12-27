@@ -126,16 +126,19 @@ internal sealed partial class Plugin
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.gamevolume", m => WithGate(() => HandleAsync(m)), SettingsStore.Log);
+        _cover = new("com.stan.gamevolume", SendAsync, SettingsStore.Log);
         _detector = new GameDetector(_library);
         _art = new ArtworkService(_library);
         _launcher = new LauncherKeys(_library, _detector, _art, SendAsync, WithGate, OnLauncherLogo,
             app => _media.GetValueOrDefault(app), app => _audio.ForProcess(app).ToList() is { Count: > 0 } s && AudioSessions.Muted(s), KeyAppAction);
         _watch = new WatchKeys(SendAsync, WithGate, _videos, app => _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app));
         _watch.Follow = FollowWatch;
+        _watch.Spread = id => _ = WithGate(() => OpenSpread(id, "series"));
+        _videos.Changed += () => _ = WithGate(RenderKeys);
         WatchHistory.Load();
         Trackers.Start();
-        Trackers.Changed += () => _ = WithGate(_watch.TrackersChanged);
-        WatchHistory.Changed += () => _ = WithGate(_watch.RenderAll);
+        Trackers.Changed += () => _ = WithGate(async () => { Reminders.Follow(Trackers.Upcoming()); await _watch.TrackersChanged(); await RenderKeys(); });
+        WatchHistory.Changed += () => _ = WithGate(async () => { await _watch.RenderAll(); await RenderKeys(); });
     }
 
     /// <summary>A launcher key set a game's logo: every dial and key of that game shows it.</summary>
@@ -153,6 +156,7 @@ internal sealed partial class Plugin
         await SendAsync(new JsonObject { ["event"] = _register, ["uuid"] = _uuid });
         _ = Task.Run(TickLoop);
         _ = _videos.RunAsync();
+        _ = _cover.RunAsync();
         _ = Task.Run(MediaLoop);
         if (!SettingsStore.Testing) _ = _stack.RunAsync();
         _ = StanRemote.Remote.Serve(SettingsStore.Testing ? "volume.test" : "volume", OnRemote, SettingsStore.Log);
@@ -171,7 +175,8 @@ internal sealed partial class Plugin
             } while (!r.EndOfMessage);
 
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var message = JsonNode.Parse(text)!.AsObject();
+            if (!_cover.Take(message)) await WithGate(() => HandleAsync(message));
         }
     }
 
@@ -185,7 +190,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg) || _stack.Route(msg)) return;
+        if (Captured(msg) || _stack.Route(msg) || _cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -249,6 +254,9 @@ internal sealed partial class Plugin
                 _systemApp = systemApp;
                 await RenderSystemAll();
                 await FollowWatch();
+                LookAtFront();
+                Reminders.Tick();
+                await RenderKeys();
             });
         }
     }
@@ -1022,7 +1030,7 @@ internal sealed partial class Plugin
     }
 
 
-    private Task Perform(Ctx c, string action) => action == "series" ? c.Guest ? BrowseWatch(c) : ShowSeries(c) : action == "apps" ? BrowseApps(c) : IsSystem(c) ? PerformSystem(c, action)
+    private Task Perform(Ctx c, string action) => action == "spread" ? OpenSpread(c.Id, c.Guest ? "series" : "apps") : action == "series" ? c.Guest ? BrowseWatch(c) : ShowSeries(c) : action == "apps" ? BrowseApps(c) : IsSystem(c) ? PerformSystem(c, action)
         : action == "deafen" ? Task.CompletedTask
         : action == "micmute" ? ToggleMic(c) : AppClosed(c) ? OpenApp(c) : action switch
     {
@@ -1579,6 +1587,14 @@ internal sealed partial class Plugin
         var action = m["action"]?.GetValue<string>();
         var payload = m["payload"] as JsonObject;
 
+        if (ev == "willAppear" && id != null) _devices[id] = (string?)m["device"] ?? "";
+        else if (ev == "willDisappear" && id != null) _devices.Remove(id);
+        if (ev != null && id != null && IsSeriesPart(action))
+        {
+            await OnSeriesPart(ev, id, action!, m);
+            return;
+        }
+
         if (ev != null && id != null && LauncherKeys.Handles(action))
         {
             await _launcher.Handle(ev, id, action!, payload);
@@ -1658,7 +1674,7 @@ internal sealed partial class Plugin
                 if (ShelfMode(ctx)) { if (payload?["hold"]?.GetValue<bool>() != true) await ShelfTap(ctx, payload); }
                 else if (payload?["hold"]?.GetValue<bool>() == true)
                     await Perform(ctx, Gesture(ctx, "touchHoldAction") is var th && th != "dial" ? th : Gesture(ctx, "holdAction"));
-                else if (AppsMode(ctx)) await OnClick(ctx);
+                else if (AppsMode(ctx) && Gesture(ctx, "tapAction") != "spread") await OnClick(ctx);
                 else if (Gesture(ctx, "doubleTapAction") is var twice && twice == "none") await Tap(ctx, payload, false);
                 else if (second) await Perform(ctx, twice);
                 else
@@ -1686,7 +1702,7 @@ internal sealed partial class Plugin
     /// is a single click at once, without waiting for a double-click as well.</summary>
     private async Task Tap(Ctx c, JsonObject? payload, bool alone)
     {
-        if (AppsMode(c)) await OnClick(c); // the row of apps came up while it waited
+        if (AppsMode(c) && Gesture(c, "tapAction") != "spread") await OnClick(c); // the row of apps came up while it waited
         else if (await SystemSplitTap(c, payload)) { }
         else if (Gesture(c, "tapAction") is var tap && tap != "dial") await Perform(c, tap);
         else if (alone && !AppClosed(c) && !GameClosed(c)) await Perform(c, Gesture(c, "singleAction"));

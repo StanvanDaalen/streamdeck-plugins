@@ -626,6 +626,11 @@ public static class Glyphs
             using var gr = Graphics.FromImage(k); gr.DrawImage(g, 0, 0, s, s);
             return k;
         }, 72);
+        foreach (var (name, svg) in SeriesArt.ListIcons)
+        {
+            Save("action-" + name, s => SeriesArt.ListIcon(svg, s, "#FFFFFF", null), 20);
+            Save("key-" + name, s => SeriesArt.ListIcon(svg, s, "#707070", "#000000"), 72);
+        }
         Save("key-game", keyGame, 72);
         Save("key-app", keyApp, 72);
         Save("key-appkey", keyWindow, 72);

@@ -2,8 +2,8 @@
   "UUID": "com.stan.gamevolume",
   "Name": "Volume & Launcher",
   "Author": "Stan",
-  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and a key and dial to continue the series you were watching. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.38.1.0",
+  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and keys and a dial for your series: continue them, control what plays and see which episodes come out soon. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
+  "Version": "3.39.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -126,6 +126,56 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-watch", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.serieskey",
+      "Name": "Series Key",
+      "Tooltip": "A key for each of your series, with its service, episode and how far you are. Place several: they fill themselves, what you watched last first. Click: go on, or pause. Hold: open the service.",
+      "Icon": "images/action-serieskey",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-serieskey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.control",
+      "Name": "Video Control",
+      "Tooltip": "Control the series or video that plays in the browser: 10 seconds back or forward, play / pause, next episode, fullscreen, or mark as watched. Next to each other they look like one block.",
+      "Icon": "images/action-control",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-control", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.upcoming",
+      "Name": "Upcoming Key",
+      "Tooltip": "The next episodes of the series you follow on Trakt, with day and time. Place several for more series. Click: get a notification when it comes out. Hold: open it on Trakt.",
+      "Icon": "images/action-upcoming",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-upcoming", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.trakt",
+      "Name": "Trakt Key",
+      "Tooltip": "Opens Trakt in the browser window you used last, or goes to its tab when it is open already.",
+      "Icon": "images/action-trakt",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-trakt", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.nowopen",
+      "Name": "Now Open Key",
+      "Tooltip": "Shows the game, the playing series or the AI app you are busy with. Click: bring it to the front, or go to the next one.",
+      "Icon": "images/action-nowopen",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-nowopen", "ShowTitle": false }]
     }
   ]
 }

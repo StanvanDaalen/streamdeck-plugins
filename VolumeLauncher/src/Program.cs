@@ -64,6 +64,13 @@ internal static class Program
             await WatchKeys.LookTest(watchDir, Arg("--strip"));
             return 0;
         }
+        if (Arg("--series-look") is { } seriesDir)
+        {
+            // Diagnostic: every key for series and the opened dials, as SVG and PNG files.
+            Directory.CreateDirectory(seriesDir);
+            await SeriesArt.LookTest(seriesDir);
+            return 0;
+        }
         if (Arg("--page-test") is { } pageOut)
         {
             // Diagnostic: where series from a tracker open (--series "FBI|NCIS"), with Paramount+ through the United States.
