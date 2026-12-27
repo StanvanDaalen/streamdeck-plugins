@@ -443,7 +443,7 @@ internal static partial class Program
     private static readonly string[] Fields =
     {
         "turn", "pressTurn", "step", "personId", "personName", "guildId", "voiceChannelId", "voiceChannelName",
-        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "show", "talkColor", "ring", "serverLogo", "lobbyStyle", "size", "sizeAt", "controls", "volumeVia", "calls",
+        "textGuildId", "textChannelId", "textChannelName", "keyStyle", "keyColor", "show", "talkColor", "ring", "serverLogo", "lobbyStyle", "size", "sizeAt", "controls", "volumeVia", "calls",
         "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction",
         "winMonitor", "winMonitorName", "winPos", "winWhen",
     };
@@ -482,6 +482,7 @@ internal static partial class Program
             ["pressTurn"] = PressTurn(c),
             ["step"] = Step(c).ToString(),
             ["keyStyle"] = KeyStyle(c),
+            ["keyColor"] = KeyColor(c),
             ["size"] = PanelSize(c) ? "panel" : "full",
             ["controls"] = ControlsMode(c),
             ["talkColor"] = TalkColor(c),
@@ -613,7 +614,7 @@ internal static partial class Program
             string[] keys = part switch
             {
                 "controls" => new[] { "controls", "step", "pressTurn", "volumeVia", "singleAction", "doubleAction", "tripleAction", "holdAction", "tapAction", "touchHoldAction" },
-                "look" => new[] { "serverLogo", "lobbyStyle", "size", "sizeAt", "talkColor", "ring", "keyStyle" },
+                "look" => new[] { "serverLogo", "lobbyStyle", "size", "sizeAt", "talkColor", "ring", "keyStyle", "keyColor" },
                 _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
             };
             foreach (var k in keys) c.Settings.Remove(k);

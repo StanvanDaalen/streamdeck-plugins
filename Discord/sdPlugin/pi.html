@@ -39,6 +39,7 @@
   details.fold > summary .info { vertical-align: 0; }
   details.fold > summary + .help, details.fold > summary + .row, details.fold > summary + div { margin-top: 8px; }
   .hide { display: none !important; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   /* Until the plugin answers there is nothing to show: no settings are known yet. */
   body.waiting > *:not(#waiting) { display: none !important; }
   body:not(.waiting) > #waiting { display: none; }
@@ -215,9 +216,10 @@
   </div>
 
   <details class="fold only key" id="secKeyLook">
-    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Red</span><span>You are muted or deafened</span></div><div><span>Green</span><span>You share your screen, or your camera is on</span></div><div><span>Dim</span><span>It is off; a call you are not in is grey</span></div><div><span>Outlined</span><span>Icon with a rim; a call shows its server's picture</span></div><div><span>Key</span><span>Only the icon, with its name, or also its state (Full)</span></div></span></span></summary>
-    <div class="row"><span class="lbl">Key</span><div class="seg fit" data-group="keyStyle">
-      <button value="rim">Outlined</button><button value="icon">Icon</button><button value="name">Icon + name</button><button value="full">Full</button></div></div>
+    <summary>Look <span class="info" tabindex="0">i<span class="tip"><div><span>Outlined</span><span>Dark with a rim. Muted is red, sharing and camera are green, and a call shows its server's picture, grey while you are not in it</span></div><div><span>Own color</span><span>Your own background. A ring while it is on</span></div><div><span>Dim</span><span>It is off</span></div></span></span></summary>
+    <div class="row"><span class="lbl">Key</span><select id="keyStyle">
+      <option value="full">Icon, name and state</option><option value="name">Icon and name</option><option value="icon">Only the icon</option><option value="rim">Outlined</option><option value="color">Own background color</option></select></div>
+    <div class="row" id="keyColorRow"><label for="keyColor">Background</label><input type="color" id="keyColor"></div>
   </details>
 
   <div id="winMount"></div>
@@ -386,6 +388,9 @@ function apply(p) {
   if (!window.isDial) $('touchGrp').classList.add('hide'); // a key has no screen
   $('pressBody').classList.toggle('hide', reco);
   $('pressTurn').value = p.pressTurn;
+  $('keyStyle').value = p.keyStyle || 'full';
+  if (document.activeElement !== $('keyColor')) $('keyColor').value = p.keyColor || '#5865F2';
+  $('keyColorRow').classList.toggle('hide', p.keyStyle !== 'color');
   $('step').value = p.step;
   $('viaRow').classList.toggle('hide', !reco && $('pressTurn').value !== 'output');
   const rows = list => list.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
@@ -484,6 +489,10 @@ document.querySelectorAll('.seg[data-group]').forEach(s => s.querySelectorAll('b
   send(s.dataset.group === 'mode' ? { discordMode: b.value } : s.dataset.group === 'size' ? { size: b.value, sizeAt: String(Date.now()) } : { [s.dataset.group]: b.value });
   if (['controls', 'size'].includes(s.dataset.group)) { last[s.dataset.group] = b.value; apply(last); }
 })));
+$('keyStyle').addEventListener('change', () => { last.keyStyle = $('keyStyle').value; send({ keyStyle: last.keyStyle }); apply(last); });
+// While you drag through the colors the key follows, at most ten times a second.
+let colorTimer = 0;
+$('keyColor').addEventListener('input', () => { colorTimer = colorTimer || setTimeout(() => { colorTimer = 0; send({ keyColor: $('keyColor').value }); }, 100); });
 $('keyPerson').addEventListener('change', () => {
   const v = $('keyPerson').value;
   send(v ? { turn: 'person', personId: v, personName: $('keyPerson').selectedOptions[0].textContent } : { turn: 'call' });

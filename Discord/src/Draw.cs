@@ -688,7 +688,12 @@ internal static partial class Program
         }
         if (!connected) { bright = false; strike = false; value = "Offline"; }
         var image = icon is "person" or "personOff" && person != null && Avatars.Get(person.Id, person.Avatar) is { } avatar ? avatar : Icon(icon);
-        var svg = KeySvg(name, image, bright, strike, value, KeyStyle(c));
+        var style = KeyStyle(c);
+        // On: you are in this call, or this voice option is on. Muted: someone you muted for yourself.
+        bool personMuted = icon == "personOff" && connected, on = connected && (action is "personmute" or "personreset" or "nextperson" ? personMuted : action is "join" or "noise" or "echo" or "agc" or "ptt" && bright);
+        var svg = style is "rim" or "color"
+            ? TileSvg(style, KeyColor(c), name, image, action is "personmute" or "personreset" or "nextperson" or "join" or "leave" or "text", bright, strike, on, personMuted)
+            : KeySvg(name, image, bright, strike, value, style);
         if (svg == c.KeyHash) return;
         c.KeyHash = svg;
         await Send(new JsonObject
@@ -698,12 +703,12 @@ internal static partial class Program
         });
     }
 
-    /// <summary>"rim" (outlined), "icon" (only the icon, large), "name" (name and icon) or "full" (also the state below).</summary>
+    /// <summary>"rim" (outlined), "icon" (only the icon, large), "name" (name and icon) or "full" (also the state below) or "color" (your own background).</summary>
     private static string KeyStyle(Ctx c)
     {
         var action = c.Action[(c.Action.LastIndexOf('.') + 1)..];
         var style = Str(c, "keyStyle", action is "share" or "camera" ? "rim" : "full");
-        return style is "rim" or "icon" or "name" ? style : "full";
+        return style is "rim" or "icon" or "name" or "color" ? style : "full";
     }
 
     /// <summary>A key: the name on top, the icon, and a value below; off is dim, with a stroke through the icon when asked.</summary>
@@ -712,7 +717,6 @@ internal static partial class Program
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\">");
         var main = bright ? White : "#777777";
-        if (style == "rim") style = "icon";
         if (style != "full") value = "";
         if (style != "icon") sb.Append(Text(Fit(name, 19, true), 72, 27, 19, main, 600));
         var (size, top) = style == "icon" ? (92, 26) : value.Length > 0 ? (62, 38) : (80, 44);
@@ -729,14 +733,14 @@ internal static partial class Program
         $"<text x=\"{x}\" y=\"{y}\" text-anchor=\"middle\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
 
     /// <summary>Shortens text with "…" so it fits on a key.</summary>
-    private static string Fit(string text, int size, bool bold)
+    private static string Fit(string text, int size, bool bold, int width = 126)
     {
         text = text.Trim();
         using var bmp = new Bitmap(1, 1);
         using var g = Graphics.FromImage(bmp);
         using var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var fmt = StringFormat.GenericTypographic;
-        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= 126;
+        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= width;
         if (Fits(text)) return text;
         for (int n = text.Length - 1; n > 0; n--)
             if (Fits(text[..n].TrimEnd() + "…")) return text[..n].TrimEnd() + "…";

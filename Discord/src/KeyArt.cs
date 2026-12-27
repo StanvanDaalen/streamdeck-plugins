@@ -19,12 +19,12 @@ internal static partial class Program
 
     private const int KeyFrames = 6, KeyFrameTime = 45;
 
-    /// <summary>The face of an outlined key, or of one for sharing or the camera; null for the others, which look as they always did.</summary>
+    /// <summary>The face of a key with the Outlined or Color look, or of one for sharing or the camera; null for the others, which look as they always did.</summary>
     private static KeyFace? FaceOf(Ctx c)
     {
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string Value(string s) => connected ? s : "Offline";
-        if (KeyStyle(c) != "rim" && Gesture(c, "singleAction") is not ("share" or "camera")) return null;
+        if (KeyStyle(c) is not ("rim" or "color") && Gesture(c, "singleAction") is not ("share" or "camera")) return null;
         switch (Gesture(c, "singleAction"))
         {
             case "mute":
@@ -53,6 +53,7 @@ internal static partial class Program
         if (before != null && before.Icon == face.Icon && before.Guild == face.Guild && before.On != face.On && face.Value != "Offline" && before.Value != "Offline")
         {
             c.FaceAnim?.Cancel();
+            c.FaceShown = null; // so the last picture of the movement is always drawn, also when you switch back halfway
             var cts = c.FaceAnim = new CancellationTokenSource();
             _ = Task.Run(async () =>
             {
@@ -73,7 +74,7 @@ internal static partial class Program
         }
         if (c.FaceAnim != null) return;
         // Drawn already (this runs for every word someone speaks).
-        var shown = $"{face} {KeyStyle(c)} {FaceLogo(face) != null}";
+        var shown = $"{face} {KeyStyle(c)} {KeyColor(c)} {FaceLogo(face) != null}";
         if (c.KeyHash != null && c.FaceShown == shown) return;
         c.FaceShown = shown;
         await SendFace(c, face, 1);
@@ -84,7 +85,7 @@ internal static partial class Program
 
     private static async Task SendFace(Ctx c, KeyFace face, float p)
     {
-        using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p);
+        using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p, KeyColor(c));
         var url = DataUrl(bmp);
         if (url == c.KeyHash) return;
         c.KeyHash = url;
@@ -96,7 +97,7 @@ internal static partial class Program
     }
 
     /// <summary>The key, 144x144; p goes from 0 (the other state) to 1 (this one).</summary>
-    private static Bitmap DrawFace(KeyFace f, string style, Image? logo, float p)
+    private static Bitmap DrawFace(KeyFace f, string style, Image? logo, float p, string back = OwnColorDefault)
     {
         float ease = 1 - (1 - p) * (1 - p), on = f.On ? ease : 1 - ease;
         var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
@@ -105,10 +106,10 @@ internal static partial class Program
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        g.Clear(Color.Black);
-        bool rim = style == "rim", mutes = f.Icon is "mic" or "headphones", lights = f.Icon is "share" or "camera";
+        bool rim = style == "rim", own = style == "color", mutes = f.Icon is "mic" or "headphones", lights = f.Icon is "share" or "camera";
         // How bright the rim is: a mute key always, the others while on.
         float light = mutes ? (f.Dim ? 0 : 1) : on;
+        if (rim) g.Clear(Color.Black);
         if (f.Icon == "call") { DrawCallFace(g, f, logo, on); DrawRim(g, light); return bmp; }
         if (rim)
         {
@@ -119,12 +120,22 @@ internal static partial class Program
             using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb((int)(28 + 50 * light), Rim), SurroundColors = [Color.FromArgb(0, Rim)] };
             g.FillPath(soft, path);
         }
+        var tile = ColorTranslator.FromHtml(back);
+        if (own)
+        {
+            using (var path = RoundRect(0, 0, 144, 144, 20)) using (var b = new SolidBrush(tile)) g.FillPath(b, path);
+            // On is a ring, which shows on every color.
+            using var pen = new Pen(Color.FromArgb((int)(255 * on), Ink(tile)), 8);
+            using var ring = RoundRect(7, 7, 130, 130, 15);
+            if (on > 0.02f) g.DrawPath(pen, ring);
+        }
         // The icon dips and springs back a little, as in Discord.
         float dip = p >= 1 ? 1 : p < 0.4f ? 1 - 0.14f * (p / 0.4f) : p < 0.75f ? 0.86f + 0.19f * ((p - 0.4f) / 0.35f) : 1.05f - 0.05f * ((p - 0.75f) / 0.25f);
         var grey = Color.FromArgb(0x87, 0x88, 0x8C);
         var color = lights ? Blend(grey, Going, on) : f.Dim ? grey : Blend(Color.White, Red, on);
+        if (own) color = f.Dim ? Blend(tile, Ink(tile), 0.6f) : Ink(tile);
         bool name = style is "name" or "full", value = style == "full" && f.Value.Length > 0;
-        float size = rim ? 72 : style == "icon" ? 92 : value ? 62 : 80, cy = rim || style == "icon" ? 72 : value ? 69 : 84;
+        float size = rim || own ? 72 : style == "icon" ? 92 : value ? 62 : 80, cy = rim || own || style == "icon" ? 72 : value ? 69 : 84;
         using (var icon = IconLayer(f.Icon, color, mutes ? on : 0, lights ? on : 0))
         {
             float d = size * 1.25f * dip; // the layer has room around the icon for the stroke
