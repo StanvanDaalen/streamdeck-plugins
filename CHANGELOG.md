@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Calendar**: a new plugin that shows your next appointment on a key or a dial and counts down to it. It turns orange and then red when it is almost time, and green with the minutes left during the appointment. Click to open the video call or your calendar, hold for the rest of your day. Works with Google Calendar and Outlook through their iCal links, without logging in.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.

@@ -29,6 +29,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and a dial |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
 | [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
+| [Calendar](#calendar) | `Calendar.streamDeckPlugin` | Your next appointment from Google Calendar or Outlook, counting down on a key or a dial |
 | [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -368,6 +369,21 @@ How your PC is doing, on a key or a Stream Deck + dial.
 - Graphics card stats need an NVIDIA card.
 
 Nothing is measured while no key or dial of the plugin is in sight.
+
+## Calendar
+
+Your next appointment on a key or a Stream Deck + dial, counting down in minutes. Works with Google Calendar, Outlook and every other calendar with an iCal link, without logging in.
+
+- **Colors**: the color of the calendar while there is time, orange from 15 minutes before, red from 5 minutes before, and green during the appointment, with the minutes that are left. You choose both moments.
+- **Click**: opens the video call of the appointment (Google Meet, Teams, Zoom or Webex), otherwise that day in Google Calendar or Outlook. **Double-click** (key) or **turn** (dial): the appointments after it. **Hold**: the rest of your day, or the next day when today is done. Each can be changed.
+- **Calendar Key**: **Countdown**, **Ring** or **Card**.
+- **Several calendars**, each with its own color. An appointment that is in two of them shows once. A key can also show one calendar only.
+- **At the same time**: a short task inside a long appointment goes first, and **+1** says there is another one.
+- **All-day events** are hidden, and tasks marked as free are shown; both can be changed.
+
+**Adding a calendar**: paste its iCal link under **Calendars** in the settings, which also show where to find it. For Google that is the *Secret address in iCal format*, for Outlook the *ICS* link under *Publish a calendar*. Whoever has that link can read your calendar, so it is kept in Windows Credential Manager on your PC and nowhere else. For a work calendar, check first that your employer allows it.
+
+The plugin reads your calendars every five minutes while a key or dial is in sight. How soon a change is in the link is up to Google or Microsoft. Without internet it goes on with what it knew; a yellow triangle appears when that is over an hour old.
 
 ## Camera Control
 
