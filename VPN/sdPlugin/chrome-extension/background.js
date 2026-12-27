@@ -22,8 +22,7 @@ async function apply(vpn) {
   if (vpn) await chrome.proxy.settings.set({ scope: 'regular', value: { mode: 'pac_script', pacScript: { data: pac((await get()).direct), mandatory: true } } });
   else await chrome.proxy.settings.clear({ scope: 'regular' });
   await chrome.storage.local.set({ vpn });
-  await chrome.action.setBadgeBackgroundColor({ color: '#2FA866' });
-  await chrome.action.setBadgeText({ text: vpn?.country || '' });
+  await badge();
 }
 
 async function status() {
@@ -34,6 +33,15 @@ async function status() {
     blocked: control === 'controlled_by_other_extensions' || control === 'not_controllable', version: chrome.runtime.getManifest().version,
   };
 }
+
+// The country on the icon, always from the real state: Chrome keeps the connection when it closes, but not this text.
+// One after the other, so that an older state never comes last.
+let drawing = Promise.resolve();
+const badge = () => (drawing = drawing.then(async () => {
+  const s = await status();
+  await chrome.action.setBadgeBackgroundColor({ color: '#2FA866' });
+  await chrome.action.setBadgeText({ text: s.on ? s.country : '' });
+}).catch(() => {}));
 
 async function command(m) {
   if (m.cmd === 'off') return apply(null);
@@ -47,7 +55,7 @@ async function command(m) {
 
 let ws = null, ping = null, retry = null, looking = false, lost = Date.now();
 const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-const tell = async () => { const s = await status(); send({ status: s }); toMenus({ status: { ...s, plugin: ws?.readyState === WebSocket.OPEN } }); };
+const tell = async () => { badge(); const s = await status(); send({ status: s }); toMenus({ status: { ...s, plugin: ws?.readyState === WebSocket.OPEN } }); };
 
 // The menu: what it asks goes to the plugin, and what the plugin shows comes back.
 const menus = new Set();
@@ -91,9 +99,10 @@ async function link() {
 
 chrome.alarms.create('link', { periodInMinutes: 0.5 }); // wakes this worker when Chrome put it to sleep
 chrome.alarms.onAlarm.addListener(link);
-chrome.runtime.onStartup.addListener(link);
+chrome.runtime.onStartup.addListener(() => { badge(); link(); });
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.remove(['user', 'pass']); // version 1 kept the login here
+  badge();
   link();
 });
 chrome.proxy.settings.onChange.addListener(tell);
@@ -110,4 +119,5 @@ chrome.runtime.onConnect.addListener(p => {
   tell();
   if (ws?.readyState === WebSocket.OPEN) send({ ask: { cmd: 'open' } }); else link();
 });
+badge();
 link();
