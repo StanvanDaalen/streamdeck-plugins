@@ -112,7 +112,7 @@ public sealed class MvState
 public static class MultiViewer
 {
     public const string Process = "MultiViewer";
-    private const string Url = "http://127.0.0.1:10101/api/graphql";
+    private static readonly string Url = Store.TestDir == null ? "http://127.0.0.1:10101/api/graphql" : "http://127.0.0.1:10102/api/graphql";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
 
     private const string StateQuery =

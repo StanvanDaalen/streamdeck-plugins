@@ -3,7 +3,7 @@
     "Name": "F1 Party Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.33.0.0",
+    "Version": "1.35.0.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Party Control",
@@ -30,14 +30,14 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-mode",
+                    "Image": "images/old-mode",
                     "ShowTitle": false
                 }
             ],
             "VisibleInActionsList": false
         },
         {
-            "UUID": "com.stan.f1.session",
+            "UUID": "com.stan.f1.new.session",
             "Name": "Session",
             "Tooltip": "Time or laps remaining, or the weather. Press: next page, or open the session on track.",
             "Icon": "images/action-session",
@@ -53,8 +53,56 @@
             ]
         },
         {
+            "UUID": "com.stan.f1.gp",
+            "Name": "Grand Prix",
+            "Tooltip": "The race weekend that is on or comes next. Press: one weekend further, back after 15 seconds.",
+            "Icon": "images/action-gp",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-gp",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.weekend",
+            "Name": "Weekend session",
+            "Tooltip": "Put up to five side by side: every session with day and time. Press: open it live, or its replay.",
+            "Icon": "images/action-weekend",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-weekend",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.flags",
+            "Name": "Track status",
+            "Tooltip": "The light panel beside the track: green, yellow, SC, VSC, red, finish. Press: your Hue lights join in or not.",
+            "Icon": "images/action-flags",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-flags",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
             "UUID": "com.stan.f1.flags",
-            "Name": "Flags",
+            "Name": "Flags on Hue",
             "Tooltip": "Track status on your Hue lights. Press: flags on/off. Turn: brightness. Push: on/off. Touch: test.",
             "Icon": "images/action-flags",
             "Controllers": [
@@ -64,7 +112,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-flags",
+                    "Image": "images/old-flags",
                     "ShowTitle": false
                 }
             ],
@@ -77,6 +125,54 @@
                     "Touch": "Test"
                 }
             }
+        },
+        {
+            "UUID": "com.stan.f1.weather",
+            "Name": "Weather",
+            "Tooltip": "Air, track and rain at the circuit; before a weekend the forecast. Press: look again.",
+            "Icon": "images/action-weather",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-weather",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.top3",
+            "Name": "Top 3",
+            "Tooltip": "The first three of the session you watch with their gaps, at your own delay, so no spoilers.",
+            "Icon": "images/action-top3",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-top3",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.standings",
+            "Name": "Standings",
+            "Tooltip": "The top 3 of the championship. Press: drivers or teams. During a race: as it stands now.",
+            "Icon": "images/action-standings",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-standings",
+                    "ShowTitle": false
+                }
+            ]
         },
         {
             "UUID": "com.stan.f1.zone",
@@ -159,14 +255,14 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-live",
+                    "Image": "images/old-live",
                     "ShowTitle": false
                 }
             ],
             "VisibleInActionsList": false
         },
         {
-            "UUID": "com.stan.f1.sync",
+            "UUID": "com.stan.f1.new.sync",
             "Name": "Party",
             "Tooltip": "F1 Party. Press: start or sync. 2x: copy the code. 3x: Discord invite. Hold 1 s: leave.",
             "Icon": "images/action-sync",
@@ -191,7 +287,214 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-pause",
+                    "Image": "images/old-pause",
+                    "ShowTitle": false
+                }
+            ],
+            "VisibleInActionsList": false
+        },
+        {
+            "UUID": "com.stan.f1.new.fullscreen",
+            "Name": "Fullscreen",
+            "Tooltip": "Press: main MultiViewer screen fullscreen on/off.",
+            "Icon": "images/action-fullscreen",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-fullscreen",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.race",
+            "Name": "Race",
+            "Tooltip": "Press: open your Race setup in MultiViewer and Ultimate F1 Viewer. Hold 1 s: close everything.",
+            "Icon": "images/action-race",
+            "Controllers": [
+                "Keypad"
+            ],
+            "States": [
+                {
+                    "Image": "images/key-race",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.quali",
+            "Name": "Quali",
+            "Tooltip": "Press: open your Quali setup in MultiViewer and Ultimate F1 Viewer. Hold 1 s: close everything.",
+            "Icon": "images/action-quali",
+            "Controllers": [
+                "Keypad"
+            ],
+            "States": [
+                {
+                    "Image": "images/key-quali",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.start",
+            "Name": "Start together",
+            "Tooltip": "F1 Party: five start lights, then everyone plays at the same moment.",
+            "Icon": "images/action-start",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-start",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.replay",
+            "Name": "Replay",
+            "Tooltip": "Press: the stream 10 seconds back; the onboards (and as host, the party) follow.",
+            "Icon": "images/action-replay",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-replay",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.hide",
+            "Name": "Hide",
+            "Tooltip": "Press: hide F1 and mute it, press again to bring it back. Hold 1 s: refresh stuck or missing streams.",
+            "Icon": "images/action-hide",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-hide",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.refresh",
+            "Name": "Refresh",
+            "Tooltip": "Reload stuck streams and start missing ones again (same as holding Hide).",
+            "Icon": "images/action-refresh",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-refresh",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.invite",
+            "Name": "Invite",
+            "Tooltip": "F1 Party: send the Discord invite (starts a party first when you are not in one).",
+            "Icon": "images/action-invite",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-invite",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.close",
+            "Name": "Start / end session",
+            "Tooltip": "No session open: pick one in F1 Party. Session open: end it (streams, apps, lights and taskbar back).",
+            "Icon": "images/action-close",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-close",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.back",
+            "Name": "Back",
+            "Tooltip": "Press: back to the profile you came from.",
+            "Icon": "images/action-back",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-back",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.new.profile",
+            "Name": "F1 profile",
+            "Tooltip": "Press: opens the F1 profile on this Stream Deck (put this key on your own main page).",
+            "Icon": "images/action-profile",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/key-profile",
+                    "ShowTitle": false
+                }
+            ]
+        },
+        {
+            "UUID": "com.stan.f1.session",
+            "Name": "Session",
+            "Tooltip": "Time or laps remaining, or the weather. Press: next page, or open the session on track.",
+            "Icon": "images/action-session",
+            "Controllers": [
+                "Keypad"
+            ],
+            "DisableAutomaticStates": true,
+            "States": [
+                {
+                    "Image": "images/old-session",
+                    "ShowTitle": false
+                }
+            ],
+            "VisibleInActionsList": false
+        },
+        {
+            "UUID": "com.stan.f1.sync",
+            "Name": "Party",
+            "Tooltip": "F1 Party. Press: start or sync. 2x: copy the code. 3x: Discord invite. Hold 1 s: leave.",
+            "Icon": "images/action-sync",
+            "Controllers": [
+                "Keypad"
+            ],
+            "States": [
+                {
+                    "Image": "images/old-sync",
                     "ShowTitle": false
                 }
             ],
@@ -208,10 +511,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-fullscreen",
+                    "Image": "images/old-fullscreen",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.race",
@@ -223,10 +527,11 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-race",
+                    "Image": "images/old-race",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.quali",
@@ -238,10 +543,11 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-quali",
+                    "Image": "images/old-quali",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.start",
@@ -254,10 +560,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-start",
+                    "Image": "images/old-start",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.replay",
@@ -270,10 +577,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-replay",
+                    "Image": "images/old-replay",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.hide",
@@ -286,10 +594,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-hide",
+                    "Image": "images/old-hide",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.refresh",
@@ -302,10 +611,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-refresh",
+                    "Image": "images/old-refresh",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.invite",
@@ -318,10 +628,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-invite",
+                    "Image": "images/old-invite",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.close",
@@ -334,10 +645,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-close",
+                    "Image": "images/old-close",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.back",
@@ -350,10 +662,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-back",
+                    "Image": "images/old-back",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         },
         {
             "UUID": "com.stan.f1.profile",
@@ -366,10 +679,11 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-profile",
+                    "Image": "images/old-profile",
                     "ShowTitle": false
                 }
-            ]
+            ],
+            "VisibleInActionsList": false
         }
     ],
     "Profiles": [

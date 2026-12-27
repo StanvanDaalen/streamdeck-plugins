@@ -64,9 +64,10 @@ public sealed class F1Settings
     public bool VscPulse { get; set; } = true;
 
     // ---- Look of the keys
-    /// <summary>"f1" = the formula1.com card (red corner); "main" = dark key with a red glow and a red ring at the edge.</summary>
+    /// <summary>The style of keys without a choice of their own that were made before 1.34 ("f1" or "main"; one choice for
+    /// all F1 keys then). "border" on a new install, where the plugin's own profile starts in the new look.</summary>
     public string KeyStyle { get; set; } = "f1";
-    /// <summary>Text under the icon in the Main menu style (the F1 style always shows it).</summary>
+    /// <summary>Text under the icon of those keys in the main menu style.</summary>
     public bool KeyLabels { get; set; } = true;
 
     // ---- Volume, latency, pause, live
@@ -127,7 +128,9 @@ public sealed class ZoneDef
 
 public static class Store
 {
-    public static readonly string Dir = Path.Combine(
+    /// <summary>A test run beside the real plugin: its own settings folder, no Hue key, no other apps (F1_TEST_DIR).</summary>
+    public static readonly string? TestDir = Environment.GetEnvironmentVariable("F1_TEST_DIR") is { Length: > 0 } t ? t : null;
+    public static readonly string Dir = TestDir ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanF1");
     private static readonly string FilePath = Path.Combine(Dir, "settings.json");
     private static readonly string LogPath = Path.Combine(Dir, "plugin.log");
@@ -144,6 +147,7 @@ public static class Store
         {
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize<F1Settings>(File.ReadAllText(FilePath)) ?? new();
+            else Current.KeyStyle = "border"; // a new install
             // Zone names on the device are English now; older settings used Dutch display names.
             var renamed = new Dictionary<string, string>
             {

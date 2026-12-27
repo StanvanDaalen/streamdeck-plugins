@@ -86,6 +86,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### Improved
 - **PC Stats**: measuring takes far less work, about 0.4 instead of 14 milliseconds per second.
 - **PC Stats**: programs are listed under their own name with the memory Task Manager counts, and parts of a program count with that program.
+- **F1 Party Control**: the race weekend on your keys. **Grand Prix** shows the flag, the name and the round; press it to look one weekend further. Up to five **Weekend session** keys show every session with its time and day, sprint weekends too. The next one is lit and counts down. Press a session to open it live, or its replay when it is over. Beside each other they can share one border, with **One block** in their settings.
+- **F1 Party Control**: **Top 3** shows the first three of the session you watch with their gaps, at your own delay, so without spoilers.
+- **F1 Party Control**: **Standings** shows the top 3 of the championship. Press for drivers or teams. While you watch a race you see how it would stand now.
+- **F1 Party Control**: **Weather** shows air, track and rain at the circuit, and the forecast before a session.
+
+### Improved
+- **F1 Party Control**: a new look for new keys: dark with a bright red border, white icons and the F1 style of text. Icons move for a moment when you press them. Keys you have keep the look they had.
+- **F1 Party Control**: choose the look of each key: **Border** (the new look), **Icon** (only the icon), **Color** (your own background), or one of the two styles there were, **F1** and **Main menu**. The text under the icon is a choice per key too.
+- **F1 Party Control**: a new **Track status** key is the light panel beside the track: green, yellow, double yellow, red, the finish, and the SC and VSC board. It also works without Philips Hue. A press still sets whether your lights join in. The key as it was is now called **Flags on Hue**.
+- **F1 Party Control**: a new **Party** key keeps its drawing in the new look, without the party code under it. A double-press still copies the code.
 
 ### Fixed
 - **PC Stats**: CPU load is counted the way Task Manager does since the Windows 11 update of May 2025. It used to show a few percent more.

@@ -17,8 +17,7 @@ internal static class Program
         // Build step: write the static SVG images into the plugin folder.
         if (Arg("--assets") is { } dir)
         {
-            Directory.CreateDirectory(dir);
-            foreach (var (name, svg) in Art.Assets()) File.WriteAllText(Path.Combine(dir, name + ".svg"), svg);
+            Art.WriteAssets(dir);
             return 0;
         }
 
@@ -37,38 +36,8 @@ internal static class Program
         // Build check: the dial icons as the touch strip gets them (PNG).
         if (Arg("--png-test") is { } pngDir)
         {
-            // Optional: --key-style main [--no-labels] to look at the Main menu style.
-            if (Arg("--key-style") is { } keyStyle) Store.Current.KeyStyle = keyStyle;
             if (args.Contains("--no-labels")) Store.Current.KeyLabels = false;
-            Directory.CreateDirectory(pngDir);
-            foreach (var (name, glyph) in new[] { ("flag", Art.Flag(Art.Green)), ("bulb", Art.Bulb()), ("speaker", Art.Speaker()), ("clock", Art.Clock(Art.Red)) })
-            {
-                var url = Art.Png(Art.Icon(glyph), 72);
-                File.WriteAllBytes(Path.Combine(pngDir, name + ".png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
-            }
-            // every key as the Stream Deck shows it (144 px), to look at, and Page 1 for the profile
-            foreach (var (name, svg) in Art.Assets().Where(a => a.Name.StartsWith("key-")))
-            {
-                var key = Art.Png(svg, 144);
-                File.WriteAllBytes(Path.Combine(pngDir, name + ".png"), Convert.FromBase64String(key[(key.IndexOf(',') + 1)..]));
-            }
-            foreach (var (name, svg) in new[]
-            {
-                ("party-on", Art.Key(Art.Party(count: "4"), "Party", caption: "ZGGCW · HOST", captionColor: Art.Grey)),
-                ("party-off", Art.Key(Art.Party(on: false), "Party", labelColor: Art.Grey)),
-                ("start-count", Art.Key(Art.Lights(3), "Start", caption: "lights out soon", captionColor: Art.Red)),
-                ("flags-on", Art.Key(Art.Flag(), "Flags", "ON")),
-                ("full-on", Art.Key(Art.Collapse(), "Exit full")),
-                ("party-1", Art.Key(Art.Party(count: "1"), "Party", caption: "ABCDE · HOST", captionColor: Art.Grey)),
-                ("party-2", Art.Key(Art.Party(count: "2"), "Party", caption: "ABCDE · HOST", captionColor: Art.Grey)),
-                ("party-3", Art.Key(Art.Party(count: "3"), "Party", caption: "ABCDE · HOST", captionColor: Art.Grey)),
-                ("party-12", Art.Key(Art.Party(count: "12", countColor: Art.Amber), "Party", caption: "3MD24 · HOST", captionColor: Art.Grey)),
-                ("hide-on", Art.Key(Art.Screen(hidden: true), "Show", labelColor: Art.Grey)),
-            })
-            {
-                var key = Art.Png(svg, 144);
-                File.WriteAllBytes(Path.Combine(pngDir, name + ".png"), Convert.FromBase64String(key[(key.IndexOf(',') + 1)..]));
-            }
+            KeySheet.Write(pngDir);
             if (Art.KeyWithLogo("F1 Mode") is { } logo)
                 File.WriteAllBytes(Path.Combine(pngDir, "key-mode-logo.png"), Convert.FromBase64String(logo[(logo.IndexOf(',') + 1)..]));
             return 0;
@@ -113,6 +82,11 @@ internal static class Program
             var (ids, cur) = Desktops.Info();
             var empty = ids.Select((id, i) => $"{i + 1}:{(Desktops.IsEmpty(id, ignoreF1Apps: true) ? "leeg" : "bezet")}");
             var (live, type) = await Uf1.LiveSessionAsync();
+            // what the weekend keys would open: every session of the last weekend that is over
+            await Schedule.RefreshAsync();
+            var weekend = new List<string>();
+            foreach (var x in Schedule.LastWeekends(3).SelectMany(w => w.Sessions))
+                weekend.Add($"{x.Location} {x.Name}={(await Replays.FindOnF1TvAsync(x.Meeting, x.Key, x.Name))?.ToString() ?? "-"}");
             File.WriteAllLines(report, new[]
             {
                 $"hue: paired={Hue.Paired} group='{Store.Current.Group}' lights={lights.Count} zones: {string.Join(", ", perZone)}",
@@ -122,6 +96,7 @@ internal static class Program
                 $"mv setups: {string.Join(", ", MvSetups.List().Select(s => $"{s.Name} ({s.Players} players)"))} · race={MvSetups.Find("race") ?? "-"} quali={MvSetups.Find("quali") ?? "-"} · connection={await MvSetups.ReadyAsync()}",
                 $"best of the rest: {string.Join(", ", await MvSetups.BestOfRestAsync())}",
                 $"laatste race: {await Replays.LatestAsync("race")} · laatste quali: {await Replays.LatestAsync("quali")}",
+                $"weekendknoppen: {string.Join(" | ", weekend)}",
                 $"vooraf (weekend {Replays.LastMeetingKey}): race {string.Join(",", await Replays.ExpectedRestAsync("race", Replays.LastMeetingKey ?? 0))} · quali {string.Join(",", await Replays.ExpectedRestAsync("quali", Replays.LastMeetingKey ?? 0))}",
             });
             return 0;

@@ -45,7 +45,7 @@ public static class SessionPages
     };
 
     /// <summary>A session that is on now (or was a few hours ago): only then the forecast means something.</summary>
-    private static bool IsLiveish(MvState mv)
+    public static bool IsLiveish(MvState mv)
     {
         var info = mv.Timing?["SessionInfo"];
         if (!DateTime.TryParse((string?)info?["StartDate"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var local)
@@ -94,7 +94,7 @@ public static class SessionPages
     }
 
     /// <summary>"1:34.876" → 94.876.</summary>
-    private static double? LapSeconds(string? t)
+    public static double? LapSeconds(string? t)
     {
         if (string.IsNullOrEmpty(t)) return null;
         var parts = t.Split(':');
@@ -197,19 +197,49 @@ public static class SessionPages
 public static class Forecast
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
-    private static readonly Dictionary<string, (double Lat, double Lon)> Places = new();
+    /// <summary>Places looked up before, and the circuits whose name the place search does not know or puts elsewhere.</summary>
+    private static readonly Dictionary<string, (double Lat, double Lon)> Places = new()
+    {
+        ["Monte Carlo"] = (43.735, 7.421), ["Spielberg"] = (47.220, 14.765), ["Spa-Francorchamps"] = (50.437, 5.971), ["Yas Marina"] = (24.467, 54.603),
+        ["Yas Island"] = (24.467, 54.603), ["Montréal"] = (45.500, -73.523), ["Portimão"] = (37.227, -8.627), ["São Paulo"] = (-23.704, -46.700),
+    };
+
+    private static async Task<(double Lat, double Lon)?> PlaceAsync(string place)
+    {
+        lock (Places) if (Places.TryGetValue(place, out var known)) return known;
+        var g = JsonNode.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(place)}&count=1"));
+        if (g?["results"]?[0] is not { } r) return null;
+        var at = ((double)r["latitude"]!, (double)r["longitude"]!);
+        lock (Places) Places[place] = at;
+        return at;
+    }
+
+    /// <summary>The weather expected at one hour: air temperature, chance of rain and the WMO weather code.</summary>
+    public sealed record Hour(double Temp, int Chance, int Code);
+
+    /// <summary>The forecast reaches this far ahead.</summary>
+    public static readonly TimeSpan Reach = TimeSpan.FromDays(15);
+
+    /// <summary>The forecast for a place at a moment, or null when it is too far ahead or not to be had.</summary>
+    public static async Task<Hour?> AtAsync(string place, DateTimeOffset when)
+    {
+        try
+        {
+            if (when - DateTimeOffset.UtcNow > Reach || await PlaceAsync(place) is not { } at) return null;
+            var url = string.Create(CultureInfo.InvariantCulture,
+                $"https://api.open-meteo.com/v1/forecast?latitude={at.Lat:0.###}&longitude={at.Lon:0.###}&hourly=temperature_2m,precipitation_probability,weather_code&timezone=UTC&start_date={when.UtcDateTime:yyyy-MM-dd}&end_date={when.UtcDateTime:yyyy-MM-dd}");
+            var h = JsonNode.Parse(await Http.GetStringAsync(url))?["hourly"];
+            int i = when.UtcDateTime.Hour;
+            return (double?)h?["temperature_2m"]?[i] is { } temp ? new Hour(temp, (int?)h["precipitation_probability"]?[i] ?? 0, (int?)h["weather_code"]?[i] ?? 0) : null;
+        }
+        catch (Exception e) { Store.Log("weersverwachting: " + e.Message); return null; }
+    }
 
     public static async Task<int?> RainChanceAsync(string place)
     {
         try
         {
-            if (!Places.TryGetValue(place, out var at))
-            {
-                var g = JsonNode.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(place)}&count=1"));
-                if (g?["results"]?[0] is not { } r) return null;
-                at = ((double)r["latitude"]!, (double)r["longitude"]!);
-                Places[place] = at;
-            }
+            if (await PlaceAsync(place) is not { } at) return null;
             var url = string.Create(CultureInfo.InvariantCulture,
                 $"https://api.open-meteo.com/v1/forecast?latitude={at.Lat:0.###}&longitude={at.Lon:0.###}&hourly=precipitation_probability&forecast_hours=2&timezone=UTC");
             var f = JsonNode.Parse(await Http.GetStringAsync(url));

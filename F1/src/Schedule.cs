@@ -6,6 +6,9 @@ namespace F1;
 /// <summary>One F1 session from the calendar.</summary>
 public sealed record CalSession(string Name, string Type, string Location, DateTimeOffset Start, DateTimeOffset End, int Meeting, int Key = 0);
 
+/// <summary>One Grand Prix from the calendar: its name without "Grand Prix", the country (three letters) and the round of the season.</summary>
+public sealed record CalMeeting(int Key, string Name, string Country, int Round, DateTimeOffset Start);
+
 /// <summary>
 /// The F1 calendar from OpenF1 (public): the next session for the Session key and, for the Race and Quali
 /// keys, which race or qualifying they would open (and which replay to look for on F1 TV). Refreshed every 6
@@ -16,9 +19,10 @@ public static class Schedule
 {
     private static readonly HttpClient Http = CreateClient();
     private static List<CalSession> _sessions = new();
+    private static List<CalMeeting> _meetings = new();
     private static DateTime _loaded = DateTime.MinValue;
     private static readonly SemaphoreSlim Lock = new(1, 1);
-    private static readonly string CachePath = Path.Combine(Store.Dir, "schedule.json");
+    private static readonly string CachePath = Path.Combine(Store.Dir, "schedule.json"), MeetingsPath = Path.Combine(Store.Dir, "meetings.json");
     private static readonly TimeSpan Every = TimeSpan.FromHours(6), RetryAfter = TimeSpan.FromMinutes(10);
     private static bool _cacheRead;
 
@@ -37,6 +41,9 @@ public static class Schedule
                 // a copy from less than 6 hours ago needs no update now
                 _loaded = File.GetLastWriteTimeUtc(CachePath);
             }
+            // The Grands Prix are kept beside it (since 1.34); without that file the calendar loads again.
+            if (File.Exists(MeetingsPath) && System.Text.Json.JsonSerializer.Deserialize<List<CalMeeting>>(File.ReadAllText(MeetingsPath)) is { Count: > 0 } gps) _meetings = gps;
+            else _loaded = DateTime.MinValue;
         }
         catch (Exception e) { Store.Log("kalender (opgeslagen): " + e.Message); }
     }
@@ -57,10 +64,19 @@ public static class Schedule
         try
         {
             var list = new List<CalSession>();
+            var gps = new List<CalMeeting>();
             int year = DateTime.UtcNow.Year;
+            bool complete = true;
+            // OpenF1 takes three questions a second from everyone: a moment between them.
+            static async Task<JsonArray?> Get(string what)
+            {
+                var answer = JsonNode.Parse(await Http.GetStringAsync("https://api.openf1.org/v1/" + what))?.AsArray();
+                await Task.Delay(500);
+                return answer;
+            }
             foreach (var y in new[] { year - 1, year, year + 1 })
             {
-                var arr = JsonNode.Parse(await Http.GetStringAsync($"https://api.openf1.org/v1/sessions?year={y}"))?.AsArray();
+                var arr = await Get($"sessions?year={y}");
                 foreach (var s in arr?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
                 {
                     if ((bool?)s["is_cancelled"] == true) continue;
@@ -70,12 +86,21 @@ public static class Schedule
                         (string?)s["location"] ?? (string?)s["circuit_short_name"] ?? "", start, end, (int?)s["meeting_key"] ?? 0,
                         (int?)s["session_key"] ?? 0));
                 }
-                if (y == year + 1 && list.Count == 0) break;
+                if (y < year) continue; // the Grands Prix only from this year on
+                // The Race and Quali keys do without the Grands Prix, so those failing does not cost the sessions.
+                try { gps.AddRange(ReadMeetings(await Get($"meetings?year={y}"))); }
+                catch (Exception e) { complete = false; Store.Log("kalender, Grands Prix: " + e.Message); }
             }
             if (list.Count > 0)
             {
-                _sessions = list.OrderBy(s => s.Start).ToList(); _loaded = DateTime.UtcNow;
-                try { File.WriteAllText(CachePath, System.Text.Json.JsonSerializer.Serialize(_sessions)); } catch { }
+                _sessions = list.OrderBy(s => s.Start).ToList(); _loaded = complete ? DateTime.UtcNow : DateTime.UtcNow - Every + RetryAfter;
+                if (complete && gps.Count > 0) _meetings = gps.OrderBy(m => m.Start).ToList();
+                try
+                {
+                    File.WriteAllText(CachePath, System.Text.Json.JsonSerializer.Serialize(_sessions));
+                    if (_meetings.Count > 0) File.WriteAllText(MeetingsPath, System.Text.Json.JsonSerializer.Serialize(_meetings));
+                }
+                catch { }
             }
         }
         catch (Exception e)
@@ -86,6 +111,53 @@ public static class Schedule
         }
         finally { Lock.Release(); }
     }
+
+    /// <summary>The Grands Prix of one season with their round; tests and cancelled weekends do not count.</summary>
+    public static List<CalMeeting> ReadMeetings(JsonArray? weekends)
+    {
+        var list = new List<CalMeeting>();
+        foreach (var m in weekends?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+        {
+            var name = (string?)m["meeting_name"] ?? "";
+            if (!name.EndsWith("Grand Prix", StringComparison.OrdinalIgnoreCase) || (bool?)m["is_cancelled"] == true) continue;
+            if (!DateTimeOffset.TryParse((string?)m["date_start"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)) continue;
+            list.Add(new CalMeeting((int?)m["meeting_key"] ?? 0, name[..^"Grand Prix".Length].Trim(), (string?)m["country_code"] ?? "", 0, start));
+        }
+        return list.OrderBy(m => m.Start).Select((m, i) => m with { Round = i + 1 }).ToList();
+    }
+
+    /// <summary>A session counts as running a while after its planned end: races run late.</summary>
+    public static DateTimeOffset OverAt(CalSession s) => s.End.AddMinutes(KindOf(s.Type, s.Name) == "race" ? 30 : 5);
+
+    /// <summary>
+    /// The race weekend that is on or comes next, or <paramref name="ahead"/> weekends later (round and round
+    /// through what the calendar still has). Null without a calendar. After the last race: that last weekend.
+    /// </summary>
+    public static (CalMeeting Meeting, List<CalSession> Sessions)? Weekend(int ahead, DateTimeOffset now) => Weekend(_meetings, _sessions, ahead, now);
+
+    public static (CalMeeting Meeting, List<CalSession> Sessions)? Weekend(List<CalMeeting> meetings, List<CalSession> sessions, int ahead, DateTimeOffset now)
+    {
+        var all = meetings.Select(m => (Meeting: m, Sessions: sessions.Where(s => s.Meeting == m.Key).OrderBy(s => s.Start).ToList()))
+            .Where(w => w.Sessions.Count > 0).ToList();
+        if (all.Count == 0) return null;
+        var left = all.Where(w => OverAt(w.Sessions[^1]) > now).ToList();
+        return left.Count == 0 ? all[^1] : left[ahead % left.Count];
+    }
+
+    /// <summary>The last weekends that are over (diagnostics).</summary>
+    public static List<(CalMeeting Meeting, List<CalSession> Sessions)> LastWeekends(int count) =>
+        _meetings.Select(m => (Meeting: m, Sessions: _sessions.Where(s => s.Meeting == m.Key).OrderBy(s => s.Start).ToList()))
+            .Where(w => w.Sessions.Count > 0 && OverAt(w.Sessions[^1]) < DateTimeOffset.UtcNow).TakeLast(count).ToList();
+
+    /// <summary>Two letters for a country as F1 writes it (for the flag), or null when unknown.</summary>
+    public static string? Iso(string country) => country switch
+    {
+        "BRN" => "bh", "KSA" => "sa", "AUS" => "au", "JPN" => "jp", "CHN" => "cn", "USA" => "us", "CAN" => "ca", "MON" => "mc", "POR" => "pt",
+        "GBR" => "gb", "AUT" => "at", "BEL" => "be", "HUN" => "hu", "ITA" => "it", "ESP" => "es", "AZE" => "az", "TUR" => "tr", "SGP" => "sg",
+        "MEX" => "mx", "BRA" => "br", "QAT" => "qa", "UAE" => "ae", "NED" => "nl", "FRA" => "fr", "GER" => "de", "RSA" => "za", "KOR" => "kr",
+        "THA" => "th", "VIE" => "vn", "MAS" => "my", "IND" => "in", "ARG" => "ar", "SUI" => "ch",
+        _ => null,
+    };
 
     private static bool IsKind(CalSession s, string kind) => kind == "quali" ? s.Name == "Qualifying" : s.Name == "Race";
 
@@ -129,6 +201,17 @@ public static class Schedule
         "Sprint Qualifying" or "Sprint Shootout" => "Sprint Q",
         _ => name,
     };
+
+    /// <summary>The name on a weekend key: "Practice 1", "Sprint quali", "Qualifying".</summary>
+    public static string Medium(string name) => name is "Sprint Qualifying" or "Sprint Shootout" ? "Sprint quali" : name;
+
+    /// <summary>How long until a session, in words for a weekend key: "in 75 days", "in 5 hours", "in 12 min".</summary>
+    public static string InWords(TimeSpan left)
+    {
+        if (left.TotalHours >= 48) return $"in {(int)left.TotalDays} days";
+        if (left.TotalMinutes >= 120) return $"in {(int)left.TotalHours} hours";
+        return left.TotalMinutes > 1 ? $"in {(int)Math.Ceiling(left.TotalMinutes)} min" : "starting";
+    }
 
     /// <summary>Time until a session starts: "6d 21h", "3h 25m", "12m" or "now".</summary>
     public static string Countdown(DateTimeOffset start)
