@@ -7,12 +7,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
-- **Camera Control**: press the setup you are in once more and the camera looks away; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key does the same and follows you again afterwards. No separate Look Away Key needed, though it still works. Switch it off with **Press again** in the settings of the key.
+- **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards. Keys you already have work as before.
 - **Camera Control**: the **Setup** plugin can make the camera look away and go back.
 
 ### Improved
-- **Camera Control**: the keys have a new look: pink, filled when chosen, and with simpler icons. **Name** hides the name under the icon.
-- **Camera Control**: the Camera Dial is easier to read: one large number with the direction below it. The zoom only shows on the dial that zooms, and while the camera follows you or looks away an icon says so.
+- **Camera Control**: choose a **Style** for each key: the look you know (**Classic**), a pink **Border**, only the **Icon**, or a background **Color** of your own. **Name** hides the name under the icon. Keys you already have keep their look.
+- **Camera Control**: the Camera Dial can be easier to read. Set **Text** to **Simple** for one large number with the direction below it, and an icon while the camera follows you or looks away.
 
 ### Fixed
 

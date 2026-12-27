@@ -7,6 +7,18 @@ using Svg;
 
 namespace CameraControl;
 
+/// <summary>
+/// How a key looks, each key by itself. Keep in step with DEFAULTS in pi.html. A key without a choice, or with one we do
+/// not know, keeps the look of 1.0.1: such a key can have been made by that version.
+/// </summary>
+internal sealed record Look(string Style, string Color)
+{
+    public const string StandardColor = "#a8336b";
+
+    public static Look Of(string style, string color) => new(style is "border" or "icon" or "color" ? style : "classic",
+        System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$") ? color : StandardColor);
+}
+
 internal static class Art
 {
     public static readonly Color Accent = ColorTranslator.FromHtml("#1FB4CC"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
@@ -80,11 +92,110 @@ internal static class Art
         g.DrawPath(pen, path);
     }
 
+    /// <summary>One key in the look that was chosen for it. A state shows in every look: chosen, looking away, or no camera.</summary>
+    public static string LookKey(Look look, string? name, string icon, string? photo, bool active, bool away, bool connected) => look.Style switch
+    {
+        "border" => Bordered(name, icon, photo, active, away, connected),
+        "icon" => Bare(name, icon, active, away, connected),
+        "color" => Colored(look.Color, name, icon, photo, active, away, connected),
+        // Tracking and looking away had their own colors in 1.0.1.
+        _ => icon switch
+        {
+            "tracking" when !away => Key(icon, On, active, connected),
+            "away" => Key(icon, Away, active, connected),
+            _ => ClassicSetup(name, icon, photo, active, away, connected),
+        },
+    };
+
+    /// <summary>The simpler drawings of the newer looks.</summary>
+    private static string Plain(string icon) => icon switch { "person" => "face", "keyboard" => "keys", _ => icon };
+
+    private static void Mark(Graphics g, string? name, string icon, Color c, Color text, bool slash)
+    {
+        icon = Plain(icon);
+        float size = (icon is "face" or "camera" or "away" ? 79 : 70) * (name == null ? 1.1f : .92f);
+        Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, c, slash);
+        if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), text, 23, StringAlignment.Center, 13);
+    }
+
+    /// <summary>Only the icon: pink when chosen, red with a line through it while the camera looks away.</summary>
+    private static string Bare(string? name, string icon, bool active, bool away, bool connected)
+    {
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : Ink, !connected ? Dim : active && !away ? Pink : Ink, away && connected);
+        return Url(b);
+    }
+
+    /// <summary>Your own background. Chosen is a ring; looking away is dark with a rim, as red does not show on every color.</summary>
+    private static string Colored(string color, string? name, string icon, string? photo, bool active, bool away, bool connected)
+    {
+        var c = ColorTranslator.FromHtml(color);
+        away &= connected;
+        active &= connected;
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        bool light = .299 * c.R + .587 * c.G + .114 * c.B > 150;
+        var ink = light && connected && !away ? Color.FromArgb(17, 17, 17) : Ink;
+        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
+        {
+            using (var fill = new SolidBrush(away ? Back : c)) g.FillPath(fill, tile);
+            if (!connected) using (var dark = new SolidBrush(Color.FromArgb(190, Back))) g.FillPath(dark, tile);
+        }
+        if (Photo(photo) is { } picture)
+        {
+            using (var clip = PanelArt.Rounded(new RectangleF(8, 8, K - 16, K - 16), 13)) g.SetClip(clip);
+            Fill(g, picture, new RectangleF(8, 8, K - 16, K - 16));
+            using (var shade = new LinearGradientBrush(new PointF(0, 75), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0))) g.FillRectangle(shade, 0, 76, K, K - 76);
+            if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
+            g.ResetClip();
+            if (away) Mark(g, name, icon, Red, Ink, true);
+            else if (name != null) Text(g, name, new RectangleF(14, 102, K - 28, 32), connected ? Color.White : Dim, 23, StringAlignment.Center, 13);
+        }
+        else Mark(g, name, icon, !connected ? Dim : away ? Red : ink, !connected ? Dim : ink, away);
+        // A very dark color would hide the rim.
+        if (away) Border(g, .299 * c.R + .587 * c.G + .114 * c.B < 45 ? Track : c);
+        else if (active)
+        {
+            using var path = PanelArt.Rounded(new RectangleF(5, 5, K - 10, K - 10), 16);
+            using var ring = new Pen(ink, 6);
+            g.DrawPath(ring, path);
+        }
+        return Url(b);
+    }
+
+    /// <summary>The look of 1.0.1, pixel for pixel: a rim and a soft glow, and filled where the camera is now.</summary>
+    private static string ClassicSetup(string? name, string icon, string? photo, bool active, bool away, bool connected)
+    {
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        away &= connected;
+        Tile(g, Accent, active);
+        if (!active && connected)
+        {
+            using (var glow = new GraphicsPath()) { glow.AddEllipse(-10, -20, K + 20, K + 20); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(70, Accent), SurroundColors = new[] { Color.FromArgb(0, Accent) } }; g.FillPath(soft, glow); }
+            Border(g, Color.FromArgb(150, Accent));
+        }
+        if (Photo(photo) is { } p)
+        {
+            using (var clip = PanelArt.Rounded(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
+            Fill(g, p, new RectangleF(4, 4, K - 8, K - 8));
+            using (var shade = new LinearGradientBrush(new PointF(0, 75), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0))) g.FillRectangle(shade, 0, 76, K, K - 76);
+            if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
+            g.ResetClip();
+            Border(g, active ? Accent : Track);
+        }
+        else if (!away) Drawn(g, icon, name == null ? new RectangleF(34, 34, 76, 76) : new RectangleF(39, 24, 66, 66), connected ? Ink : Off);
+        if (away) Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), name == null ? 76 : 66, Red, true);
+        if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
+        return Url(b);
+    }
+
     /// <summary>
     /// A setup, or tracking: a rim and a soft glow, and filled when it is chosen. While the camera looks away from it
     /// the icon is red with a line through it.
     /// </summary>
-    public static string SetupKey(string? name, string icon, string? photo, bool active, bool away, bool connected)
+    private static string Bordered(string? name, string icon, string? photo, bool active, bool away, bool connected)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
@@ -108,10 +219,11 @@ internal static class Art
             g.ResetClip();
         }
         Border(g, !connected || picture != null && !active ? Track : Pink);
+        icon = Plain(icon);
         if (picture == null || away)
         {
             // Without a name the icon is in the middle and a little larger.
-            float size = (icon is "person" or "camera" ? 79 : 70) * (name == null ? 1 : .88f);
+            float size = (icon is "face" or "camera" or "away" ? 79 : 70) * (name == null ? 1 : .88f);
             Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, away ? Red : connected ? Ink : Off, away);
         }
         if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
@@ -141,14 +253,14 @@ internal static class Art
         g.DrawImage(b, new Rectangle(0, 0, w, h));
     }
 
-    /// <summary>On is bright, off is dark.</summary>
+    /// <summary>On is bright, off is dark with a line through it.</summary>
     public static string Key(string icon, Color c, bool on, bool connected)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
         on &= connected;
         Tile(g, c, on);
-        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off);
+        Icon(g, icon, new RectangleF(32, 32, 80, 80), on ? Ink : Off, !on && icon == "tracking");
         return Url(b);
     }
 
@@ -167,7 +279,7 @@ internal static class Art
     /// Left a map of everywhere the camera can look, with the piece it sees now; right how far it is turned.
     /// The arrows on the map are what turning does.
     /// </summary>
-    public static string Dial(Pose p, string axis, bool away, bool connected, bool panel)
+    public static string Dial(Pose p, string axis, bool away, bool connected, bool panel, bool simple)
     {
         using var b = Canvas(panel, out var g);
         using var _ = g;
@@ -189,6 +301,25 @@ internal static class Art
         float cx = map.X + map.Width / 2, cy = map.Y + map.Height / 2;
         Arrow(map.X - 6, cy, -1, 0, axis == "pan"); Arrow(map.Right + 6, cy, 1, 0, axis == "pan");
         Arrow(cx, map.Y - 6, 0, -1, axis == "tilt"); Arrow(cx, map.Bottom + 6, 0, 1, axis == "tilt");
+
+        if (!simple)
+        {
+            var column = new RectangleF(114, 0, 74, 0);
+            string title = away ? "Looking away" : tracking ? "AI tracking" : axis switch { "pan" => "Left / right", "tilt" => "Up / down", _ => "Zoom" };
+            Text(g, title, column with { Y = 20, Height = 16 }, away || tracking ? c : Dim, 12.5f, StringAlignment.Center);
+            string value = axis switch { "pan" => Degrees(p.Pan), "tilt" => Degrees(p.Tilt), _ => Times(p.Zoom) };
+            Text(g, value, column with { Y = 36, Height = 28 }, Ink, 25, StringAlignment.Center);
+            string side = axis switch
+            {
+                "pan" => Math.Round(p.Pan) == 0 ? "center" : p.Pan > 0 ? "left" : "right",
+                "tilt" => Math.Round(p.Tilt) == 0 ? "level" : p.Tilt > 0 ? "up" : "down",
+                _ => "zoom",
+            };
+            // Zoomed in shows beside the direction; without zoom that would be one number too many.
+            if (axis != "zoom" && p.Zoom > 105) side += " · " + Times(p.Zoom);
+            if (axis != "zoom") Text(g, side, column with { Y = 64, Height = 16 }, Dim, 12.5f, StringAlignment.Center);
+            return Url(b);
+        }
 
         // One thing to read: how far, and below it which way. While the camera follows you or looks away the direction
         // says nothing, so then an icon tells what it does. The zoom only shows where you turn the zoom.
@@ -280,9 +411,11 @@ internal static class Art
 
     private static readonly Dictionary<string, string> Lucide = new()
     {
-        ["person"] = "<circle cx='12' cy='8' r='4'/><path d='M4.5 20a7.5 7.5 0 0 1 15 0'/>",
+        ["person"] = "<path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>",
+        ["face"] = "<circle cx='12' cy='8' r='4'/><path d='M4.5 20a7.5 7.5 0 0 1 15 0'/>",
         ["car"] = "<path d='m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8M7 14h.01M17 14h.01M5 18v2M19 18v2'/><rect width='18' height='8' x='3' y='10' rx='2'/>",
-        ["keyboard"] = "<rect x='1.5' y='6' width='21' height='12.5' rx='2'/><path d='M5 9.5h.01M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01M19 9.5h.01M5 12.3h.01M8.5 12.3h.01M12 12.3h.01M15.5 12.3h.01M19 12.3h.01M8 15.3h8'/>",
+        ["keyboard"] = "<path d='M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10'/><rect width='20' height='16' x='2' y='4' rx='2'/>",
+        ["keys"] = "<rect x='1.5' y='6' width='21' height='12.5' rx='2'/><path d='M5 9.5h.01M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01M19 9.5h.01M5 12.3h.01M8.5 12.3h.01M12 12.3h.01M15.5 12.3h.01M19 12.3h.01M8 15.3h8'/>",
         ["tracking"] = "<path d='M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3'/><circle cx='12' cy='10' r='2.5'/><path d='M7.5 17a4.5 4.5 0 0 1 9 0'/>",
         ["bed"] = "<path d='M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20'/>",
         ["wrench"] = "<path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/>",
@@ -302,7 +435,7 @@ internal static class Art
 
     private static void Drawn(Graphics g, string icon, RectangleF r, Color c, float width = 2)
     {
-        if (!Lucide.TryGetValue(icon, out var shape)) { Icon(g, "camera", r, c); return; }
+        if (!Lucide.TryGetValue(icon, out var shape)) { Icon(g, icon == "away" ? "away" : "camera", r, c); return; }
         var svg = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' stroke-width='{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>");
         using var image = svg.Draw(192, 192);
         g.DrawImage(image, r);
@@ -393,7 +526,7 @@ internal static class Art
         foreach (var (file, icon) in new[] { ("action", "camera"), ("setups", "setups"), ("tracking", "tracking"), ("away", "away") })
             Save(file, 20, g => Icon(g, icon, new RectangleF(0, 0, 20, 20), Color.White));
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
-        foreach (var (file, icon, c) in new[] { ("key", "setups", Pink), ("trackingkey", "tracking", Pink), ("awaykey", "away", Away) })
+        foreach (var (file, icon, c) in new[] { ("key", "setups", Accent), ("trackingkey", "tracking", On), ("awaykey", "away", Away) })
             Save(file, 72, g => { g.ScaleTransform(.5f, .5f); Tile(g, c, true); Icon(g, icon, new RectangleF(32, 32, 80, 80), Ink); });
     }
 }

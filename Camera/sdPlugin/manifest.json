@@ -42,7 +42,7 @@
     {
       "UUID": "com.stan.camera.setup",
       "Name": "Camera Setup Key",
-      "Tooltip": "Goes to one setup you saved in Insta360 Link Controller, or to the next one. Press again to look away, and once more to go back.",
+      "Tooltip": "Goes to one setup you saved in Insta360 Link Controller, or to the next one. A second press can look away, and a third goes back.",
       "Icon": "images/setups",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/key", "ShowTitle": false }],
@@ -51,7 +51,7 @@
     {
       "UUID": "com.stan.camera.tracking",
       "Name": "AI Tracking Key",
-      "Tooltip": "The camera follows you. Press again to look away, and once more to follow you again.",
+      "Tooltip": "Switches AI tracking on and off. The camera stays where it is when you switch it off. A second press can also look away.",
       "Icon": "images/tracking",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/trackingkey", "ShowTitle": false }],

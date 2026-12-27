@@ -252,7 +252,8 @@ internal sealed class Plugin
         else await Do(c, c.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(c.Settings, "setup", "") });
     }
 
-    private static bool LooksAway(Ctx c) => c.Kind is "tracking" or "setup" && Str(c.Settings, "again", "away") == "away" && Str(c.Settings, "setup", "") != "next";
+    // Off unless chosen: a key without this setting can be from 1.0.1, where a second press did not look away.
+    private static bool LooksAway(Ctx c) => c.Kind is "tracking" or "setup" && Str(c.Settings, "again", "off") == "away" && Str(c.Settings, "setup", "") != "next";
 
     /// <summary>
     /// Whether this key is what was chosen. A setup can track too: then the key of that setup lights up and the
@@ -351,6 +352,7 @@ internal sealed class Plugin
             string image;
             var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
             bool slash = chosen && turned;
+            var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
             if (c.Kind == "setup")
             {
                 var id = Str(c.Settings, "setup", "");
@@ -359,9 +361,10 @@ internal sealed class Plugin
                 var s = id == "next" ? active : Find(id);
                 bool lit = LooksAway(c) ? chosen && !turned : s != null && s == active;
                 string? name = Str(c.Settings, "name", "on") == "off" && s != null ? null : id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed";
-                image = Art.SetupKey(name, Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, lit, slash, connected);
+                image = Art.LookKey(look, name, Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, lit, slash, connected);
             }
-            else image = c.Kind == "tracking" ? Art.SetupKey(null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected) : Art.Key("away", Art.Away, away, connected);
+            else image = c.Kind == "tracking" ? Art.LookKey(look, null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected)
+                : Art.LookKey(look, null, "away", null, away, false, connected);
             if (c.Sent.GetValueOrDefault("key") == image) return;
             c.Sent["key"] = image;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -381,7 +384,7 @@ internal sealed class Plugin
             string? note = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0") + "×" : away ? "Looking away" : tracking ? "AI tracking" : null;
             canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, Str(c.Settings, "photo", "off") == "on", note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel);
         }
-        else canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel);
+        else canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel, Str(c.Settings, "info", "full") == "simple");
         // The ring says what the camera does; on the Setups dial it is dark until the camera is at the setup you see.
         var color = !connected ? (Color?)null : away ? Art.Away : c.Kind == "setups" && (active == null || Shown(c) != active) ? null : tracking ? Art.On : Art.Accent;
         var payload = new JsonObject();

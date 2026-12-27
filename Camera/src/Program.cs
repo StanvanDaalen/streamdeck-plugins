@@ -31,29 +31,27 @@ internal static class Program
     {
         void Save(string name, string url) => File.WriteAllBytes(Path.Combine(dir, name + ".png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
         var l = Setups.Load(null);
-        Save("dial-pan", Art.Dial(new(-50, -13, 140, 0), "pan", false, true, false));
-        Save("dial-tilt", Art.Dial(new(12, 20, 100, 0), "tilt", false, true, false));
-        Save("dial-tracking", Art.Dial(new(-8, -9, 100, 1), "pan", false, true, true));
-        Save("dial-away", Art.Dial(new(145, 0, 100, 0), "pan", true, true, false));
-        Save("dial-zoom", Art.Dial(new(-140, -80, 400, 0), "zoom", false, true, false));
-        Save("dial-center", Art.Dial(new(0, 0, 100, 0), "pan", false, true, false));
-        Save("dial-far", Art.Dial(new(-145, 100, 100, 0), "pan", false, true, false));
-        Save("dial-zoom-tracking", Art.Dial(new(-8, -9, 140, 1), "zoom", false, true, true));
-        Save("dial-none", Art.Dial(default, "pan", false, false, false));
+        Save("dial-pan", Art.Dial(new(-50, -13, 140, 0), "pan", false, true, false, true));
+        Save("dial-tilt", Art.Dial(new(12, 20, 100, 0), "tilt", false, true, false, true));
+        Save("dial-tracking", Art.Dial(new(-8, -9, 100, 1), "pan", false, true, true, true));
+        Save("dial-away", Art.Dial(new(145, 0, 100, 0), "pan", true, true, false, true));
+        Save("dial-zoom", Art.Dial(new(-140, -80, 400, 0), "zoom", false, true, false, true));
+        Save("dial-center", Art.Dial(new(0, 0, 100, 0), "pan", false, true, false, true));
+        Save("dial-far", Art.Dial(new(-145, 100, 100, 0), "pan", false, true, false, true));
+        Save("dial-zoom-tracking", Art.Dial(new(-8, -9, 140, 1), "zoom", false, true, true, true));
+        Save("dial-none", Art.Dial(default, "pan", false, false, false, true));
         Save("dial-asleep", Art.Asleep(false));
         Save("setups-empty", Art.SetupsDial(new List<Setup>(), 0, false, true, null, Color.White, true, false));
         for (int i = 0; i < l.Count; i++)
         {
             Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i == 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
-            Save("key-setup-" + i, Art.SetupKey(l[i].Name, Art.IconOf(l[i].Name, null), i == 5 ? l[i].Photo : null, i == 3, i is 2 or 5, i != 4));
+            Save("key-setup-" + i, Art.LookKey(Look.Of("", ""), l[i].Name, Art.IconOf(l[i].Name, null), i == 5 ? l[i].Photo : null, i == 3, i is 2 or 5, i != 4));
         }
-        foreach (var icon in new[] { "person", "keyboard", "tracking" })
-        {
-            Save($"key-{icon}-normal", Art.SetupKey(null, icon, null, false, false, true));
-            Save($"key-{icon}-chosen", Art.SetupKey(null, icon, null, true, false, true));
-            Save($"key-{icon}-looksaway", Art.SetupKey(null, icon, null, false, true, true));
-        }
-        foreach (var on in new[] { true, false }) { Save("key-away-" + on, Art.Key("away", Art.Away, on, true)); }
+        foreach (var (look, color) in new[] { ("classic", ""), ("border", ""), ("icon", ""), ("color", ""), ("color", "#f2c230") })
+            foreach (var icon in new[] { "person", "keyboard", "tracking", "away" })
+                foreach (var state in new[] { "normal", "chosen", "looksaway", "nocamera" })
+                    foreach (var name in new[] { null, "Name" })
+                        Save($"look-{look}{color.TrimStart('#')}-{icon}-{state}{(name == null ? "" : "-name")}", Art.LookKey(Look.Of(look, color), name, icon, null, state == "chosen", state == "looksaway", state != "nocamera"));
     }
 
     private static async Task Try(string steps)
