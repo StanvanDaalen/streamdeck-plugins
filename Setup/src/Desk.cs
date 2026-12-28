@@ -245,7 +245,7 @@ internal static class Desk
 
     public static bool InPlace(IntPtr h, Place p) => Win.Pixels(() =>
     {
-        if (p.State == "min") return Win.IsIconic(h);
+        if (p.State == "min") return Win.IsIconic(h) && (p.Part.Length == 0 || Target(p) is not { } at || Win.MonitorAt(Win.NormalRect(h)) == at.Monitor);
         if (Win.IsIconic(h) || Target(p, h) is not { } t) return false;
         if (p.State == "max") return Win.IsZoomed(h) && Win.MonitorFromWindow(h, 2) == t.Monitor;
         return !Win.IsZoomed(h) && Win.GetWindowRect(h, out var r)
@@ -258,7 +258,7 @@ internal static class Desk
         ["max"] = (0, 0, 1, 1), ["left"] = (0, 0, .5, 1), ["right"] = (.5, 0, 1, 1), ["top"] = (0, 0, 1, .5), ["bottom"] = (0, .5, 1, 1),
         ["l3"] = (0, 0, 1 / 3.0, 1), ["c3"] = (1 / 3.0, 0, 2 / 3.0, 1), ["r3"] = (2 / 3.0, 0, 1, 1),
         ["l23"] = (0, 0, 2 / 3.0, 1), ["r23"] = (1 / 3.0, 0, 1, 1),
-        ["t3"] = (0, 0, 1, 1 / 3.0), ["b3"] = (0, 2 / 3.0, 1, 1), ["t23"] = (0, 0, 1, 2 / 3.0), ["b23"] = (0, 1 / 3.0, 1, 1),
+        ["t3"] = (0, 0, 1, 1 / 3.0), ["m3"] = (0, 1 / 3.0, 1, 2 / 3.0), ["b3"] = (0, 2 / 3.0, 1, 1), ["t23"] = (0, 0, 1, 2 / 3.0), ["b23"] = (0, 1 / 3.0, 1, 1),
         ["tl"] = (0, 0, .5, .5), ["tr"] = (.5, 0, 1, .5), ["bl"] = (0, .5, .5, 1), ["br"] = (.5, .5, 1, 1),
     };
 
@@ -279,13 +279,13 @@ internal static class Desk
     public static Rect Work(WindowPlacement.Mon m) => new() { Left = m.Work.Left, Top = m.Work.Top, Right = m.Work.Right, Bottom = m.Work.Bottom };
 
     /// <summary>A part of a connected monitor as a place; null when there is no such monitor or part.</summary>
-    public static Place? PlaceFor(string monitor, string part, double[]? area = null)
+    public static Place? PlaceFor(string monitor, string part, double[]? area = null, bool minimized = false)
     {
         if (Share(new Place { Part = part, Area = area }) is not { } share || WindowPlacement.Monitors().FirstOrDefault(m => m.Id == monitor) is not { } mon) return null;
         var p = FrameAt(mon, PartOf(Work(mon), share));
         p.Part = part;
         if (part == Free) p.Area = area;
-        p.State = part == "max" ? "max" : "normal";
+        p.State = minimized ? "min" : part == "max" ? "max" : "normal";
         return p;
     }
 
@@ -309,14 +309,20 @@ internal static class Desk
         return new[] { Math.Min(1, (double)l.MinW / Work(m).W), Math.Min(1, (double)l.MinH / Work(m).H) };
     }));
 
+    /// <summary>Its monitor is off, or not connected.</summary>
+    public static bool Away(Place p) => p.State != "min" && Win.Pixels(() => Target(p)) == null;
+
+    /// <summary>Minimized on the main monitor: where a window goes while its own monitor is off.</summary>
+    private static Place? Parked() => WindowPlacement.Monitors() is { Count: > 0 } all ? PlaceFor((all.FirstOrDefault(m => m.Primary) ?? all[0]).Id, Free, new[] { .2, .15, .8, .85 }, true) : null;
+
     /// <summary>
     /// Where each window of a setup goes, with the limits of the apps: one that needs more than its part takes that from the
     /// windows beside it. Null: it does not fit on that monitor.
     /// </summary>
     public static Dictionary<SavedWindow, Place?> Places(IEnumerable<SavedWindow> windows, IReadOnlyDictionary<SavedWindow, IntPtr> open) => Win.Pixels(() =>
     {
-        var to = windows.ToDictionary(w => w, w => (Place?)w.At);
-        foreach (var g in to.Keys.Where(w => Share(w.At) != null).GroupBy(w => Target(w.At)?.Monitor ?? 0).Where(g => g.Key != 0).ToList())
+        var to = windows.ToDictionary(w => w, w => Away(w.At) ? Parked() : (Place?)w.At);
+        foreach (var g in to.Keys.Where(w => w.At.State != "min" && Share(w.At) != null).GroupBy(w => Target(w.At)?.Monitor ?? 0).Where(g => g.Key != 0).ToList())
         {
             var mon = WindowPlacement.Monitors().First(m => m.Handle == g.Key);
             var work = Work(mon);
@@ -340,7 +346,7 @@ internal static class Desk
         var all = WindowPlacement.Monitors();
         Limit On(WindowPlacement.Mon m) => Limits.Of(Limits.Key(w), Win.DpiAt(m.Handle));
         var small = all.Where(m => On(m) is var l && (l.MinW > Work(m).W || l.MinH > Work(m).H)).Select(m => m.Id).ToList();
-        if (w.Spot is not { } spot || Share(spot) is not { } share || Target(spot) is not { } t) return ("", small); // read once: a save may be busy
+        if (w.Spot is not { State: not "min" } spot || Share(spot) is not { } share || Target(spot) is not { } t) return ("", small); // read once: a save may be busy
         var mon = all.First(m => m.Handle == t.Monitor);
         var (lim, part) = (On(mon), PartOf(Work(mon), share));
         string text = small.Contains(mon.Id) ? $"Too large for this screen: {w.Name} needs at least {lim.MinW} × {lim.MinH}. It stays where it is."
@@ -441,7 +447,14 @@ internal static class Desk
         if (!Win.IsWindow(h) || Win.IsHungAppWindow(h)) return false;
         if (InPlace(h, p)) return true;
         if (Win.Pixels(() => Protected(h))) return true;
-        if (p.State == "min") { Win.ShowWindowAsync(h, 7); await Task.Delay(60); return true; }
+        if (p.State == "min")
+        {
+            // With the place it opens at later, so its button is on the taskbar of that monitor.
+            if (p.Part.Length == 0 || Win.Pixels(() => Target(p, h)) is not { } at) Minimize(h);
+            else Win.Pixels(() => { Win.Show(h, 7, at.R, p.Part == "max"); return true; });
+            for (int i = 0; i < 10 && !InPlace(h, p); i++) await Task.Delay(50);
+            return Win.IsIconic(h);
+        }
         if (Win.Pixels(() => Target(p)) == null) return false;
 
         // One move, straight to where it belongs. Again only when it did not get there: an app that is busy, or that

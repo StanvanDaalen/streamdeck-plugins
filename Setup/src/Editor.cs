@@ -182,7 +182,7 @@ internal static class Editor
         {
             ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Kind == "folder" && w.Folder.Length > 0 ? Path.GetFileName(w.Folder.TrimEnd('\\')) is { Length: > 0 } f ? f : w.Folder : w.Name, ["title"] = w.Title, ["on"] = w.On, ["logo"] = LogoOf(w),
             ["mon"] = area?.Monitor ?? "", ["area"] = area is { } a ? Nums(a.Area) : null, ["min"] = w.At.State == "min", ["screenName"] = w.At.MonitorName,
-            ["spot"] = w.Spot is { } s ? new JsonObject { ["monitor"] = s.Monitor, ["part"] = s.Part, ["area"] = s.Area is { } r ? Nums(r) : null } : null,
+            ["spot"] = w.Spot is { } s ? new JsonObject { ["monitor"] = s.Monitor, ["part"] = s.Part, ["area"] = s.Area is { } r ? Nums(r) : null, ["min"] = s.State == "min" } : null,
             ["least"] = new JsonObject(Desk.Least(w).Select(x => KeyValuePair.Create(x.Key, (JsonNode?)Nums(x.Value)))),
             ["fit"] = fits.Text, ["tabs"] = TabList(w.Tabs), ["profile"] = w.Profile,
             ["profileName"] = w.Kind == "chrome" ? Chrome.Labels().GetValueOrDefault(w.Profile, w.Profile) : "", ["ready"] = w.Kind != "chrome" || Chrome.Connected(w.Profile),
@@ -210,7 +210,7 @@ internal static class Editor
                 return (JsonNode)new JsonObject
                 {
                     ["id"] = m.Id, ["name"] = m.Model, ["main"] = m.Primary, ["px"] = Nums(m.Bounds.Left, m.Bounds.Top, m.Bounds.Right, m.Bounds.Bottom),
-                    ["work"] = Nums(m.Work.Left, m.Work.Top, m.Work.Right, m.Work.Bottom), ["mm"] = Nums(w, h), ["x"] = own?.X, ["y"] = own?.Y, ["inch"] = own?.Inch,
+                    ["work"] = Nums(m.Work.Left, m.Work.Top, m.Work.Right, m.Work.Bottom), ["mm"] = Nums(w, h), ["x"] = own?.X, ["y"] = own?.Y, ["inch"] = own?.Inch, ["own"] = own?.Name,
                 };
             }).ToArray()),
             ["open"] = new JsonArray(open.Select(o => (JsonNode)Tile("open:" + o.H, o.S)).ToArray()),
@@ -265,7 +265,7 @@ internal static class Editor
                     lock (Pool) Pool.TryGetValue(S(o, "id"), out win);
                     if (win == null || list.Contains(win)) continue;
                     win.On = (bool?)o["on"] ?? true;
-                    if (o["spot"] is JsonObject spot) win.Spot = Desk.PlaceFor(S(spot, "monitor"), S(spot, "part"), spot["area"]?.Deserialize<double[]>()) ?? win.Spot;
+                    if (o["spot"] is JsonObject spot) win.Spot = Desk.PlaceFor(S(spot, "monitor"), S(spot, "part"), spot["area"]?.Deserialize<double[]>(), (bool?)spot["min"] ?? false) ?? win.Spot; // its monitor is off: as it was
                     else win.Spot = null;
                     if (win.Kind == "chrome" && o["tabs"].Deserialize<List<SavedTab>>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) is { } tabs)
                         win.Tabs = tabs.Where(t => t.Url.Length > 0).Select(Checked).OfType<SavedTab>().ToList();

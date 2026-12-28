@@ -41,21 +41,19 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **OBS Control**: Starting, Be right back and Ending switch your stream mic off once. You can switch it on again whenever you want, and back on another scene it is on again if it was on before.
 - **OBS Control**: choose a style for every key: a colored border, only the icon, or your own background color.
 - **Calendar**: a new plugin that shows your next appointment on a key or a dial and counts down to it. It turns orange and then red when it is almost time, and green with the minutes left during the appointment. Click to open the video call or your calendar, hold for the rest of your day. Works with Google Calendar and Outlook through their iCal links, without logging in. A new key is an icon with the time left below it; large minutes, a ring or the name first are there as well. Each key has a look of its own: with a border, plain, only the icon, or on a color you choose.
-- **Setup**: **Edit layout** opens a window with your monitors at their real size, not just their resolution. Drag apps onto them, open now or from the Start menu. Next to another window they share the space; drag an edge to choose the size, and the window beside it moves along. Halves and thirds are one click.
-- **Setup**: choose the websites of a Chrome window in the same place: from your open tabs, from your other setups or by typing an address. Drag them in order and choose the one in front.
-- **Setup**: **Arrange screens** in that window puts the monitors the way they stand on your desk. **Open this setup** tries it at once.
-- **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings.
-- **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
-- **Setup**: the theme **Orange** gives every key the same orange border, with a controller and a television in lines to match. New keys start with it; keys you already have keep the color of their setup until you choose it.
-- **Calendar**: a new plugin that shows your next appointment on a key or a dial and counts down to it. It turns orange and then red when it is almost time, and green with the minutes left during the appointment. Click to open the video call or your calendar, hold for the rest of your day. Works with Google Calendar and Outlook through their iCal links, without logging in. Each key has a look of its own: with a border, plain, only the icon, or on a color you choose.
 - **Monitor**: the **PC / Console** key. Put two next to each other: the left one puts the monitor on this PC, the right one on your console, and what is on is filled. You set up the monitor on one of them.
 - **Monitor**: an **HDR** key and a **Night Light** key, dim while off.
 - **Monitor**: the **Screen Dial**. Turn for the brightness of all displays, with the difference between them, or of one. Press and turn to choose the display, click for HDR, double-click for your fixed brightness and hold for the evening: dim, with Night light. Hold again and everything goes back.
 - **Monitor**: these keys and the dial have a **Style** each: a border, only the icon, or a background color you pick. Monitor Input stays as it is.
-- **Setup**: animations while a setup opens, chosen per key in any mix. **Border**: a light runs along the border, which fills up with every window that is ready. **Icon**: the icon moves, such as a controller that shakes and a television that goes on. **Windows**: small windows fly to their places on your monitors. A key turns red when something went wrong. New keys start with Border and Icon; keys you already have keep the dots until you choose. **Off** turns it off, and **Show on key** plays it without opening anything.
-- **Setup**: the Be Right Back key changes smoothly: **Fade**, **Pour** or **Circle**, with a dip, a line around the border or steam from the cup as you like.
+- **Hue Control**: a Hue smart plug is never switched, also not as part of a room, a scene or all lights.
+- **PC Stats**: the **PC Stats Wide Key**. Put two beside each other and they become one wide key: the number on the left and the last minute running on over both. Each key finds out by itself which half it is, and a change to one half also goes to the other.
+- **PC Stats**: the **PC Stats History Dial** shows load and temperature of the CPU or graphics card, or download and upload, over the last 1, 5 or 30 minutes. Turn to change the time. It keeps measuring while you are on another page.
+- **PC Stats**: the **Heaviest Programs Dial** lists the programs that use the most memory or CPU. Turn to choose, click to go to that program, hold to close it. It always asks first, and a program that wants to save something is left open.
+- **PC Stats**: new key style **Small**: the number with a small line in the corner.
+- **PC Stats**: choose a look for each key under **Look**: with a border, plain without a tile, or on a background color of your own. Show the number, the graph or both. Keys you already have stay as they are.
 
 ### Improved
+- **Setup**: the **Be Right Back** key now works with everything it needs: Discord Control, Better Spotify, Volume & Launcher and Camera Control in this release can all be paused and put back.
 - **Setup**: keeps looking for a while whether every window is still in its place, and puts back what an app moved by itself while it was starting. Windows you move yourself stay where you put them
 - **Setup**: waits until the monitors stay as they are after one changed its input, instead of a fixed time
 - **OBS Control**: the clip key says "Clips off" while OBS is not remembering anything
@@ -81,7 +79,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Hue Control**: a new Hue Lights key or Hue Dial shows a drawn lamp that fits the room, in the color it has now. Hold the key to give only these lights the scene you chose last. Keys and dials you already have keep their look, gestures and scenes; choose another under **Look**.
 - **Hue Control**: a new dial for a part of a zone can use the scenes of the whole zone, on its own lights only.
 - **Hue Control**: a scene also shows as on when it was set in the Hue app or with a wall switch.
-- **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
 - **Spotify**: every key has a **Style**: **Border** (green, for new keys), **Icon** (only the icon or the picture, as before) or **Color** (a background of your own). With **Movement** on, a key moves for a moment when you press it, like the buttons in Spotify. Keys and dials you already have look and work exactly as they did.
 - **Spotify**: **Play on Device** also finds the devices on your home network that Spotify does not name to plugins. Connect a **Google TV** once with the code it shows, and choosing it turns the TV on, opens Spotify and moves the music there.
 - **Spotify**: the plugin is now called **Better Spotify**, as it is much more than a dial. The dial itself is called **Player**. Your keys and dials stay as they are.
@@ -97,6 +94,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
 - **Volume & Launcher**: the **Stream Deck Now Playing** extension takes later versions by itself while nothing plays. Reload it once more in `chrome://extensions` for this version; after that it is no longer needed.
 - **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
+- **PC Stats**: measuring takes far less work, about 0.4 instead of 14 milliseconds per second.
+- **PC Stats**: programs are listed under their own name with the memory Task Manager counts, and parts of a program count with that program.
+- **F1 Party Control**: the race weekend on your keys. **Grand Prix** shows the flag, the name and the round; press it to look one weekend further. Up to five **Weekend session** keys show every session with its time and day, sprint weekends too. The next one is lit and counts down. Press a session to open it live, or its replay when it is over. Beside each other they can share one border, with **One block** in their settings.
+- **F1 Party Control**: **Top 3** shows the first three of the session you watch with their gaps, at your own delay, so without spoilers.
+- **F1 Party Control**: **Standings** shows the top 3 of the championship. Press for drivers or teams. While you watch a race you see how it would stand now.
+- **F1 Party Control**: **Weather** shows air, track and rain at the circuit, and the forecast before a session.
+- **F1 Party Control**: a new look for new keys: dark with a bright red border, white icons and the F1 style of text. Icons move for a moment when you press them. Keys you have keep the look they had.
+- **F1 Party Control**: choose the look of each key: **Border** (the new look), **Icon** (only the icon), **Color** (your own background), or one of the two styles there were, **F1** and **Main menu**. The text under the icon is a choice per key too.
+- **F1 Party Control**: a new **Track status** key is the light panel beside the track: green, yellow, double yellow, red, the finish, and the SC and VSC board. It also works without Philips Hue. A press still sets whether your lights join in. The key as it was is now called **Flags on Hue**.
+- **F1 Party Control**: a new **Party** key keeps its drawing in the new look, without the party code under it. A double-press still copies the code.
 
 ### Fixed
 - **Setup**: a window of the setup comes in front of other apps on its monitor, also when a video or game in fullscreen is hidden behind those apps. An app that comes over it by itself in the first seconds goes behind it again.
@@ -112,34 +119,32 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
 - **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
 - **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
+- **PC Stats**: CPU load is counted the way Task Manager does since the Windows 11 update of May 2025. It used to show a few percent more.
+
+## 1.1.123 (2026-12-28)
+
+### New
+- **Setup**: layout window: lines show whether your screens are centered and level, and one click puts them exactly right. Apps snap to the middle too.
+- **Setup**: layout window: minimize an app on a screen of your choice, by dragging it to the bottom of that screen. It opens there later.
+- **Setup**: apps of a screen that is off open minimized on the main screen, and go back to their own place once it is on.
+- **Setup**: layout window: screens are called Main, Top, Bottom, Left and Right, or a name you type.
+- **Setup**: layout window: right-click an app, a map of your screens for its place, tabs shown in a Chrome window, and tidier websites, setups, undo and Arrange screens. Setup is now 1.12.0.
+- **Setup**: **Edit layout** opens a window with your monitors at their real size, not just their resolution. Drag apps onto them, open now or from the Start menu. Next to another window they share the space; drag an edge to choose the size, and the window beside it moves along. Halves and thirds are one click.
+- **Setup**: choose the websites of a Chrome window in the same place: from your open tabs, from your other setups or by typing an address. Drag them in order and choose the one in front.
+- **Setup**: **Arrange screens** in that window puts the monitors the way they stand on your desk. **Open this setup** tries it at once.
+- **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings. It needs newer versions of Discord Control, Spotify, Volume & Launcher and Camera Control, which follow in a later release.
+- **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
+- **Setup**: the theme **Orange** gives every key the same orange border, with a controller and a television in lines to match. New keys start with it; keys you already have keep the color of their setup until you choose it.
+- **Setup**: animations while a setup opens, chosen per key in any mix. **Border**: a light runs along the border, which fills up with every window that is ready. **Icon**: the icon moves, such as a controller that shakes and a television that goes on. **Windows**: small windows fly to their places on your monitors. A key turns red when something went wrong. New keys start with Border and Icon; keys you already have keep the dots until you choose. **Off** turns it off, and **Show on key** plays it without opening anything.
+- **Setup**: the Be Right Back key changes smoothly: **Fade**, **Pour** or **Circle**, with a dip, a line around the border or steam from the cup as you like.
+
+### Improved
+- **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
 
 ## 1.1.122 (2026-12-27)
 
 ### New
 - **Scarlett Switch**: the key can show your own logos, such as the maker of your speakers and headphones. It shows the logo of the one in use in a red glow, and slides to the other one when you switch. Pick them under **Logo** in the settings of the key; an icon of your own still comes first.
-- **Hue Control**: a Hue smart plug is never switched, also not as part of a room, a scene or all lights.
-- **PC Stats**: the **PC Stats Wide Key**. Put two beside each other and they become one wide key: the number on the left and the last minute running on over both. Each key finds out by itself which half it is, and a change to one half also goes to the other.
-- **PC Stats**: the **PC Stats History Dial** shows load and temperature of the CPU or graphics card, or download and upload, over the last 1, 5 or 30 minutes. Turn to change the time. It keeps measuring while you are on another page.
-- **PC Stats**: the **Heaviest Programs Dial** lists the programs that use the most memory or CPU. Turn to choose, click to go to that program, hold to close it. It always asks first, and a program that wants to save something is left open.
-- **PC Stats**: new key style **Small**: the number with a small line in the corner.
-- **PC Stats**: choose a look for each key under **Look**: with a border, plain without a tile, or on a background color of your own. Show the number, the graph or both. Keys you already have stay as they are.
-
-### Improved
-- **PC Stats**: measuring takes far less work, about 0.4 instead of 14 milliseconds per second.
-- **PC Stats**: programs are listed under their own name with the memory Task Manager counts, and parts of a program count with that program.
-- **F1 Party Control**: the race weekend on your keys. **Grand Prix** shows the flag, the name and the round; press it to look one weekend further. Up to five **Weekend session** keys show every session with its time and day, sprint weekends too. The next one is lit and counts down. Press a session to open it live, or its replay when it is over. Beside each other they can share one border, with **One block** in their settings.
-- **F1 Party Control**: **Top 3** shows the first three of the session you watch with their gaps, at your own delay, so without spoilers.
-- **F1 Party Control**: **Standings** shows the top 3 of the championship. Press for drivers or teams. While you watch a race you see how it would stand now.
-- **F1 Party Control**: **Weather** shows air, track and rain at the circuit, and the forecast before a session.
-
-### Improved
-- **F1 Party Control**: a new look for new keys: dark with a bright red border, white icons and the F1 style of text. Icons move for a moment when you press them. Keys you have keep the look they had.
-- **F1 Party Control**: choose the look of each key: **Border** (the new look), **Icon** (only the icon), **Color** (your own background), or one of the two styles there were, **F1** and **Main menu**. The text under the icon is a choice per key too.
-- **F1 Party Control**: a new **Track status** key is the light panel beside the track: green, yellow, double yellow, red, the finish, and the SC and VSC board. It also works without Philips Hue. A press still sets whether your lights join in. The key as it was is now called **Flags on Hue**.
-- **F1 Party Control**: a new **Party** key keeps its drawing in the new look, without the party code under it. A double-press still copies the code.
-
-### Fixed
-- **PC Stats**: CPU load is counted the way Task Manager does since the Windows 11 update of May 2025. It used to show a few percent more.
 
 ## 1.1.121 (2026-12-26)
 

@@ -15,6 +15,8 @@ internal static class Screens
         public double? Y { get; set; }
         /// <summary>The diagonal, in inches.</summary>
         public double? Inch { get; set; }
+        /// <summary>Your name for it; without one the layout window says Main, Left, Top and so on.</summary>
+        public string? Name { get; set; }
     }
 
     private static readonly string FilePath = Path.Combine(Store.Dir, "screens.json");
@@ -32,7 +34,11 @@ internal static class Screens
     {
         lock (Mine)
         {
-            foreach (var (id, o) in own) if (o.X == null && o.Y == null && o.Inch == null) Mine.Remove(id); else Mine[id] = o;
+            foreach (var (id, o) in own)
+            {
+                o.Name = o.Name?.Trim() is { Length: > 0 } n ? n[..Math.Min(20, n.Length)] : null;
+                if (o.X == null && o.Y == null && o.Inch == null && o.Name == null) Mine.Remove(id); else Mine[id] = o;
+            }
             Directory.CreateDirectory(Store.Dir);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(Mine));
         }

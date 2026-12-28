@@ -21,8 +21,7 @@
   ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 5px; border: 2px solid var(--panel); }
 
   header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  header .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
-  #name { width: 190px; font-weight: 600; } header .space { flex: 1; } #saved { color: var(--soft); margin-right: 6px; }
+  header .space { flex: 1; } #saved { color: var(--soft); margin-right: 6px; }
 
   aside { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
   #left { border-right: 1px solid var(--line); } #right { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
@@ -45,10 +44,11 @@
   #desk { position: absolute; inset: 0; }
   .screen { position: absolute; background: var(--screen); border: 2px solid #42454d; border-radius: 7px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
   .screen.over { border-color: var(--accent); }
-  .screen .label { position: absolute; left: 0; right: 0; text-align: center; color: var(--soft); font-size: 11px; white-space: nowrap; pointer-events: none; }
-  .screen .label.in { top: 50%; transform: translateY(-50%); }
+  .screen .label { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 8px; background: var(--screen); border-radius: 6px; text-align: center; color: var(--soft); font-size: 11px; white-space: nowrap; }
   .screen .bar { position: absolute; background: #24262b; }
-  .arrange .screen { cursor: move; touch-action: none; } .arrange .screen .label { pointer-events: auto; z-index: 3; }
+  .arrange .screen { cursor: move; touch-action: none; } .arrange .screen .bar { background: none; } .arrange #lines { z-index: 2; }
+  .label.tight br, .label.tight .model, .label.slim .model, .label.tight.slim .unit { display: none; } .label.tight { padding: 0; } .label.tight .own { margin: 0 6px 0 0; width: 74px; } .label.tight .inch { width: 44px; }
+  .own { width: 104px; margin-bottom: 5px; padding: 3px 6px !important; text-align: center; font-weight: 600; font-size: 13px; color: var(--text); } .model { margin-right: 7px; }
   .arrange .tile { display: none; }
   .inch { width: 56px; text-align: center; padding: 2px 4px !important; }
 
@@ -60,10 +60,9 @@
   .tile .mid .logo { width: 34px; height: 34px; }
   .tile .mid b { max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tile .mid span { color: var(--soft); font-size: 11px; }
-  .tile .favs { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; max-width: 100%; }
   .tile .x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; line-height: 1; border-radius: 4px; display: none; z-index: 3; }
   .tile:hover .x { display: block; }
-  @container (max-height: 92px) { .mid span, .mid .favs { display: none !important; } }
+  @container (max-height: 92px) { .mid span { display: none !important; } }
   @container (max-height: 58px) { .mid { flex-direction: row !important; } .mid .logo { width: 22px !important; height: 22px !important; } }
   @container (max-width: 64px) { .mid b, .mid span { display: none; } }
   .h { position: absolute; z-index: 2; touch-action: none; }
@@ -73,32 +72,64 @@
   .h.tl { left: 0; top: 0; } .h.tr { right: 0; top: 0; } .h.bl { left: 0; bottom: 0; } .h.br { right: 0; bottom: 0; }
   #drop { position: absolute; z-index: 400; background: color-mix(in srgb, var(--accent) 38%, transparent); border: 2px solid var(--accent); border-radius: 5px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-weight: 600; text-align: center; transition: left .1s, top .1s, width .1s, height .1s; overflow: hidden; }
   #ghost { position: fixed; z-index: 500; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #33363e; border: 1px solid #5a5e69; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.5); max-width: 240px; white-space: nowrap; overflow: hidden; }
-  #shelf { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--soft); }
-  #shelf .item { background: var(--field); color: var(--text); padding: 4px 8px; max-width: 200px; } #shelf .item .logo { width: 18px; height: 18px; }
-  #tip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--soft); white-space: nowrap; pointer-events: none; }
-  #toast { position: absolute; z-index: 300; left: 50%; top: 14px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; background: #34373f; border: 1px solid #5a5e69; border-radius: 8px; white-space: pre-line; cursor: pointer; }
+  #tip { position: absolute; left: 16px; right: 16px; bottom: 16px; text-align: center; color: var(--soft); pointer-events: none; }
+  #toast { position: absolute; z-index: 300; left: 50%; top: 60px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; background: #34373f; border: 1px solid #5a5e69; border-radius: 8px; white-space: pre-line; cursor: pointer; }
 
   .win { border-radius: 8px; margin-bottom: 4px; }
   .win > .item { cursor: pointer; } .win.sel { background: #282a30; box-shadow: inset 0 0 0 1px var(--line); }
   .win.off .logo, .win.off .t { opacity: .45; }
   .more { padding: 4px 10px 12px; } .more h3 { margin: 12px 0 6px; }
-  .parts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
-  .parts button { padding: 5px; height: 32px; } .parts i { display: block; position: relative; width: 100%; height: 100%; border: 1px solid #6d717c; border-radius: 2px; }
-  .parts i::after { content: ''; position: absolute; inset: var(--in); background: #b9bcc5; } .parts button.on i { border-color: #17181b; } .parts button.on i::after { background: #17181b; }
-  .tab { display: flex; align-items: center; gap: 7px; padding: 4px 2px; border-radius: 5px; border-top: 2px solid transparent; cursor: grab; }
-  .tab.to { border-top-color: var(--accent); } .tab:hover { background: var(--field); } .tab .t { cursor: text; }
-  .tab button { border: 0; background: none; padding: 2px 5px; color: var(--soft); } .tab button:hover { color: #fff; } .tab button.front { color: #f3c14b; }
-  .tab input, #site { width: 100%; } .warn { color: #f0b34a; margin: 8px 0 0; font-size: 12px; }
+  .card.sites { padding: 5px; } .tab { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 4px 0 8px; border-radius: 6px; box-shadow: 0 0 0 0 var(--accent); cursor: grab; }
+  .tab.to { box-shadow: 0 -2px 0 0 var(--accent); } .tab:hover, .tab:focus-within { background: #2a2c32; } .tab .t { cursor: text; line-height: 1.25; }
+  .tab button { display: flex; border: 0; background: none; padding: 5px; color: var(--soft); } .tab:not(:hover, :focus-within) button { width: 0; padding: 0; overflow: hidden; } .tab button:hover:not(:disabled) { color: #fff; background: #3c3f48; } .tab button svg { width: 14px; height: 14px; }
+  .tab .front { flex: none; font-size: 11px; color: var(--accent); padding: 0 4px; } .tab input { width: 100%; }
+  .add { display: flex; align-items: center; gap: 9px; margin-top: 5px; padding: 0 8px; height: 38px; border-top: 1px solid #2d2f35; color: var(--soft); } .add input { flex: 1; border: 0; background: none; padding: 0; outline: none; } .add:focus-within { color: var(--text); }
+  .warn { color: #f0b34a; margin: 8px 2px 0; font-size: 12px; }
   .foot { display: flex; gap: 6px; margin-top: 12px; }
   @media (prefers-reduced-motion: reduce) { .tile, #drop { transition: none; } }
+
+  svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; flex: none; }
+  .ico { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+  /* setups */
+  #pick { display: flex; align-items: center; gap: 10px; min-width: 180px; height: 36px; padding: 0 10px 0 12px; font-weight: 600; font-size: 14px; background: var(--field); border-color: #474a53; border-radius: 8px; }
+  #pick:hover, #pick.on { background: #363941 !important; color: var(--text); border-color: #5d616d; } #pick span:nth-child(2) { flex: 1; text-align: left; } #pick svg { color: var(--soft); }
+  .pop { position: fixed; z-index: 600; min-width: 236px; padding: 5px; background: #282a30; border: 1px solid #474a53; border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+  .pop .row { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 6px 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+  .pop .row:hover:not(:disabled) { background: #383b43; } .pop .row .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pop .row.cur .t { font-weight: 600; }
+  .pop hr { border: 0; border-top: 1px solid #40434b; margin: 5px 4px; } .pop .row svg { color: var(--soft); }
+  .pop .pen { border: 0; background: none; padding: 7px; opacity: 0; } .pop .row:hover .pen, .pop .row.cur .pen { opacity: 1; } .pop .pen:hover svg { color: #fff; }
+  .pop input { flex: 1; min-width: 0; height: 28px; } .d { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .pop small { padding: 4px 10px; }
+  /* tools on the canvas */
+  .tools { position: absolute; z-index: 250; display: flex; } .tools button { border: 0; border-radius: 0; height: 34px; padding: 0 11px; background: none; } .tools button:hover:not(:disabled, .on) { background: #3a3d45; } .tools button.on { background: var(--text); color: #17181b; }
+  .tools { background: #25272c; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  #tu { left: 14px; top: 14px; } #ta { right: 14px; top: 14px; }
+  /* lines */
+  #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 420; overflow: visible; }
+  #lines line { stroke: #ff5fa2; stroke-width: 1.5; } #lines line.dim { stroke: #878b96; stroke-dasharray: 4 4; stroke-width: 1; opacity: .6; } #lines line.ok { stroke: #45d18a; }
+  .chip { position: absolute; z-index: 430; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px; border: 0; background: #ff5fa2; color: #22040f; pointer-events: none; }
+  .chip.ok { background: #45d18a; color: #04220f; } .chip.off { background: #3b3e47; color: #fff; box-shadow: 0 0 0 1px #5d616d; pointer-events: auto; cursor: pointer; } .chip.off:hover { background: #50545f; }
+  /* on a screen: its name, and what is minimized on its taskbar */
+  .inside { position: absolute; z-index: 210; pointer-events: none; } .inside .n { position: absolute; left: 8px; bottom: calc(var(--bar) + 5px); font-size: 10.5px; line-height: 1; color: #a4a8b2; } .inside .d { position: absolute; right: 5px; left: auto; bottom: 2px; display: flex; gap: 4px; width: auto; height: auto; border-radius: 0; }
+  .inside .m { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: #17181b; box-shadow: 0 0 0 1px #50545e; cursor: grab; touch-action: none; pointer-events: auto; } .inside .m:hover { background: #3c3f48; } .inside .m .logo { width: 14px; height: 14px; font-size: 9px; border-radius: 3px; } .inside .m.sel { box-shadow: 0 0 0 2px var(--accent); }
+  #minz { position: absolute; z-index: 410; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; pointer-events: none; color: #d4d6db; background: rgba(32,34,39,.88); border-top: 1px dashed #6d717c; border-radius: 0 0 5px 5px; } #minz.on { background: var(--accent); color: #17181b; border-color: var(--accent); }
+  .map { position: relative; margin: 0 auto; } .map button { position: absolute; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 4px; border: 0; background: #373a42; color: #a9adb7; font-size: 10px; overflow: hidden; } .map button:hover { background: #474b55 !important; color: #fff; } .map button.on { background: color-mix(in srgb, var(--accent) 24%, #2c2e34) !important; color: #fff; font-weight: 600; } .map button i { position: absolute; background: var(--accent); border-radius: 3px; } .map button span { position: relative; } .map button.on i + span { text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+  /* chrome window */
+  .strip { position: absolute; left: 1px; right: 1px; top: 1px; height: 24px; display: none; align-items: flex-end; gap: 2px; padding: 0 26px 0 6px; background: #1b1d21; border-radius: 4px 4px 0 0; overflow: hidden; pointer-events: none; }
+  .strip span.tb { flex: 0 1 130px; min-width: 22px; display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; font-size: 10.5px; color: var(--soft); border-radius: 5px 5px 0 0; overflow: hidden; white-space: nowrap; } .strip span.tb.f { background: #2c2f36; color: var(--text); } .strip .fav { width: 12px; height: 12px; }
+  .tile .strip.has { display: flex; } .tile .strip.has ~ .mid { top: 24px; }
+  @container (max-height: 78px) { .strip { display: none !important; } .strip.has ~ .mid { top: 0 !important; } }
+  /* sizes in the shape of the screen */
+  .place { margin: 2px 0 0; } .card { background: #1c1d21; border-radius: 8px; padding: 12px 10px; } .cap { display: flex; justify-content: space-between; margin: 12px 2px 6px; font-size: 12px; font-weight: 600; } .cap span { color: var(--soft); font-weight: 400; }
+  .card.sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px; } .sizes button { display: flex; align-items: center; justify-content: center; padding: 5px 0; border: 0; background: none; border-radius: 5px; } .sizes button:hover { background: #2f3239 !important; } .sizes i { position: relative; display: block; width: var(--w); height: var(--h); background: #373a42; border-radius: 3px; overflow: hidden; } .sizes i::after { content: ''; position: absolute; inset: var(--in); background: #8f939e; border-radius: 2px; } .sizes button.on { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; } .sizes button.on i::after { background: var(--accent); }
+  .foot button { flex: 1; height: 34px; padding: 0 8px; } .win.sel { background: #27292e; padding-bottom: 2px; } .win.mini .logo { opacity: .65; }
+
 </style>
 </head>
 <body>
 <header>
-  <span class="dot"></span><select id="setups" aria-label="Setup"></select><input type="text" id="name" class="hide" maxlength="30" aria-label="Name of the setup"><button id="rename">Rename</button><button id="new">+ New</button>
+  <button id="pick" aria-haspopup="true"></button>
   <span class="space"></span><span id="saved"></span>
-  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
-  <button id="arrange" title="Put the screens the way they stand on your desk">Arrange screens</button><button id="reset" class="hide">Automatic</button>
   <button class="main" id="try" title="Opens and places everything now">Open this setup</button>
 </header>
 <aside id="left">
@@ -106,7 +137,7 @@
   <input type="text" id="find" placeholder="Find an app" spellcheck="false">
   <div id="list"></div>
 </aside>
-<main><div id="desk"></div><div id="tip"></div><div id="shelf"></div><div id="toast" class="hide"></div></main>
+<main><div id="desk"></div><div class="tools" id="tu"><button class="ico" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 20 20"><path d="M7 4 3 8l4 4"/><path d="M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg></button><button class="ico" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="i" viewBox="0 0 20 20"><path d="m13 4 4 4-4 4"/><path d="M17 8H8.500a4.500 4.500 0 0 0 0 9H12"/></svg></button></div><div class="tools" id="ta"><button class="ico hide" id="reset">Automatic</button><button class="ico" id="arrange" title="Put the screens the way they stand on your desk, and name them"><svg class="i" viewBox="0 0 20 20"><rect x="2" y="3" width="10" height="7" rx="1"/><rect x="13.500" y="6" width="4.500" height="9" rx="1"/><path d="M4 15h6"/></svg><span>Arrange screens</span></button></div><div id="tip"></div><div id="toast" class="hide"></div></main>
 <aside id="right"></aside>
 <script>
 'use strict';
@@ -114,10 +145,10 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const T = 1 / 3, U = 2 / 3;
 // Keep in step with Desk.Parts.
-const PARTS = { max: ['Full screen', 0, 0, 1, 1], left: ['Left half', 0, 0, .5, 1], right: ['Right half', .5, 0, 1, 1], top: ['Top half', 0, 0, 1, .5], bottom: ['Bottom half', 0, .5, 1, 1], c3: ['Middle third', T, 0, U, 1],
+const PARTS = { max: ['Full screen', 0, 0, 1, 1], left: ['Left half', 0, 0, .5, 1], right: ['Right half', .5, 0, 1, 1], top: ['Top half', 0, 0, 1, .5], bottom: ['Bottom half', 0, .5, 1, 1], c3: ['Middle third', T, 0, U, 1], m3: ['Middle third', 0, T, 1, U],
   l3: ['Left third', 0, 0, T, 1], r3: ['Right third', U, 0, 1, 1], t3: ['Top third', 0, 0, 1, T], b3: ['Bottom third', 0, U, 1, 1], l23: ['Left two thirds', 0, 0, U, 1], r23: ['Right two thirds', T, 0, 1, 1],
   t23: ['Top two thirds', 0, 0, 1, U], b23: ['Bottom two thirds', 0, T, 1, 1], tl: ['Top left', 0, 0, .5, .5], tr: ['Top right', .5, 0, 1, .5], bl: ['Bottom left', 0, .5, .5, 1], br: ['Bottom right', .5, .5, 1, 1] };
-const GRID = [0, .25, T, .5, U, .75, 1], EPS = .006, GAP = 8, LOW = 34; // millimeters between screens; more below one, for its name
+const GRID = [0, .25, T, .5, U, .75, 1], EPS = .006, GAP = 8; // millimeters between screens
 const near = (a, b) => Math.abs(a - b) < EPS, same = (a, b) => a.every((v, i) => near(v, b[i]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hits = (a, b) => a[0] < b[2] - EPS && a[2] > b[0] + EPS && a[1] < b[3] - EPS && a[3] > b[1] + EPS;
@@ -136,7 +167,7 @@ async function post(path, body) {
   } catch { toast('The Setup plugin does not answer. Is Stream Deck running?'); return { error: true }; }
 }
 
-let polling = false, naming = false;
+let polling = false;
 async function poll() {
   if (polling) return;
   polling = true;
@@ -145,12 +176,12 @@ async function poll() {
     const st = await (await fetch('state?setup=' + encodeURIComponent(asked))).json();
     if (asked !== cur || drag || pending) return;
     const other = st.setup?.id !== cur, first = !S;
-    if (JSON.stringify(st.screens) !== JSON.stringify(screens)) { screens = st.screens; place(); }
+    if (JSON.stringify(st.screens) !== JSON.stringify(screens)) { if (st.screens.map(s => s.id).join() !== screens.map(s => s.id).join()) rev = -1; screens = st.screens; place(); }
     const changed = JSON.stringify(open) !== JSON.stringify(st.open);
     open = st.open;
     S = st;
     if (other) { cur = st.setup?.id || ''; sessionStorage.setup = cur; undo = []; redo = []; sel = null; }
-    if (other || st.rev !== rev) { rev = st.rev; wins = st.setup?.windows || []; undo = []; redo = []; }
+    if (other || st.rev !== rev) { rev = st.rev; wins = adopt(st.setup?.windows || []); undo = []; redo = []; }
     if (st.message !== message) { message = st.message; if (!first && message) toast(message); }
     head();
     if (!editing()) panel();
@@ -161,6 +192,8 @@ async function poll() {
 }
 const editing = () => /INPUT/.test(document.activeElement?.tagName) && document.activeElement.closest('#right');
 
+/** An app whose screen is off opens minimized on the main one, and shows like that. Its own place stays saved until you move it. */
+function adopt(list) { const main = screens.find(s => s.main) || screens[0]; for (const w of list) if (main && !screens.some(s => s.id === w.mon)) Object.assign(w, { mon: main.id, min: true, area: w.area || [.2, .15, .8, .85], away: w.screenName || 'Its screen' }); return list; }
 const snap = () => JSON.stringify(wins);
 /** Runs a change you can undo, and saves it. */
 function change(f) { const was = snap(); f(); if (snap() === was) { draw(); return; } undo.push(was); if (undo.length > 100) undo.shift(); redo = []; save(); show(); }
@@ -204,11 +237,11 @@ function place() {
     const { g, p, side } = best, k = (f(g) + f(p)) / 2;
     const dir = side ? (g.l >= p.r - 1 ? 1 : -1) : (g.t >= p.b - 1 ? 1 : -1);
     if (side) { g.x = dir > 0 ? p.x + p.w + GAP : p.x - g.w - GAP; g.y = p.y + p.h / 2 + ((g.t + g.b) / 2 - (p.t + p.b) / 2) * k - g.h / 2; }
-    else { g.y = dir > 0 ? p.y + p.h + LOW : p.y - g.h - LOW; g.x = p.x + p.w / 2 + ((g.l + g.r) / 2 - (p.l + p.r) / 2) * k - g.w / 2; }
+    else { g.y = dir > 0 ? p.y + p.h + GAP : p.y - g.h - GAP; g.x = p.x + p.w / 2 + ((g.l + g.r) / 2 - (p.l + p.r) / 2) * k - g.w / 2; }
     for (let n = 0; n < 20; n++) {
       const q = done.find(q => g.x < q.x + q.w + GAP - .1 && g.x + g.w > q.x - GAP + .1 && g.y < q.y + q.h + GAP - .1 && g.y + g.h > q.y - GAP + .1);
       if (!q) break;
-      if (side) g.x = dir > 0 ? q.x + q.w + GAP : q.x - g.w - GAP; else g.y = dir > 0 ? q.y + q.h + LOW : q.y - g.h - LOW;
+      if (side) g.x = dir > 0 ? q.x + q.w + GAP : q.x - g.w - GAP; else g.y = dir > 0 ? q.y + q.h + GAP : q.y - g.h - GAP;
     }
     add(g);
   }
@@ -227,7 +260,8 @@ function fit() {
 /** The space of a screen without its taskbar, in pixels of this page. */
 function work(id) {
   const g = geo[id], [l, t, r, b] = g.s.px, w = g.s.work, kx = g.w * scale / (r - l), ky = g.h * scale / (b - t);
-  return { x: left + g.x * scale + (w[0] - l) * kx, y: top0 + g.y * scale + (w[1] - t) * ky, w: (w[2] - w[0]) * kx, h: (w[3] - w[1]) * ky };
+  const o = { x: left + g.x * scale + (w[0] - l) * kx, y: top0 + g.y * scale + (w[1] - t) * ky, w: (w[2] - w[0]) * kx, h: (w[3] - w[1]) * ky };
+  return o;
 }
 const inch = s => s.inch || Math.hypot(...s.mm) / 25.4;
 
@@ -247,17 +281,18 @@ function draw() {
     e.style.cssText = `left:${x - 2}px;top:${y - 2}px;width:${g.w * scale + 4}px;height:${g.h * scale + 4}px`;
     const bar = e.firstChild, bh = g.h * scale - (w.y - y) - w.h;
     bar.style.cssText = `left:0;right:0;bottom:0;height:${Math.max(0, bh)}px`;
-    const label = e.lastChild, empty = !on(id).length;
-    label.classList.toggle('in', empty || arrange);
-    label.style.top = empty || arrange ? '' : '100%';
-    const text = `${g.s.name}${g.s.main ? ' · main' : ''} · ${inch(g.s).toFixed(1).replace('.0', '')}"`;
-    if (arrange) {
-      if (!label.querySelector('input')) {
-        const i = el('input', { type: 'text', className: 'inch', value: inch(g.s).toFixed(1), title: 'Diagonal in inches' });
-        i.onchange = async () => { const v = parseFloat(i.value.replace(',', '.')); if (v > 3 && v < 200) { await keepScreens({ [id]: v }); } };
-        label.replaceChildren(g.s.name, el('br'), i, ' inch');
-      }
-    } else if (label.textContent !== text) label.textContent = text;
+    const label = e.lastChild;
+    inside(id);
+    label.classList.toggle('hide', !arrange);
+    label.classList.toggle('tight', g.h * scale < 110); label.classList.toggle('slim', g.w * scale < 210);
+    if (arrange && !label.firstChild) {
+      const i = el('input', { type: 'text', className: 'inch', value: inch(g.s).toFixed(1), title: 'Diagonal in inches' });
+      i.onchange = async () => { const v = parseFloat(i.value.replace(',', '.')); if (v > 3 && v < 200) await keepScreens({ [id]: v }); };
+      const own = el('input', { type: 'text', className: 'own', value: nm(id), maxLength: 20, spellcheck: false, title: 'Your name for this screen; empty for the automatic one' });
+      own.onchange = () => { g.s.own = own.value.trim() || null; keepScreens(); };
+      own.onkeydown = i.onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+      label.append(own, el('br'), el('span', { className: 'model', textContent: g.s.name }), i, el('span', { className: 'unit', textContent: ' inch' }));
+    }
     e.classList.toggle('over', drag?.plan?.mon === id && !arrange);
   }
 
@@ -272,15 +307,17 @@ function draw() {
     e.classList.toggle('sel', w.id === sel);
     e.classList.toggle('drag', drag?.item?.id === w.id && !drag.size);
     e.classList.toggle('into', drag?.plan?.addTo === w.id);
-    const key = JSON.stringify([w.name, w.logo, w.tabs.map(t => t.url), partOf(a), a]);
+    const key = JSON.stringify([w.name, w.logo, w.tabs.map(t => [t.url, t.active]), partOf(a), a]);
     if (e.dataset.key !== key) {
       e.dataset.key = key;
-      const p = partOf(a);
-      e.querySelector('.mid').replaceChildren(logo(w, 'logo'), el('b', { textContent: w.name }), ...(w.tabs.length ? [ el('div', { className: 'favs' }, ...w.tabs.slice(0, 8).map(t => fav(t)))] : []),
+      const p = partOf(a), st = e.querySelector('.strip');
+      st.classList.toggle('has', w.tabs.length > 0); st.replaceChildren(...w.tabs.map(t => el('span', { className: 'tb' + (t.active ? ' f' : '') }, fav(t), t.title || host(t.url))));
+      e.querySelector('.mid').replaceChildren(logo(w, 'logo'), el('b', { textContent: w.name }),
         el('span', { textContent: p === 'free' ? size(a) : PARTS[p][0] }));
     }
   });
 
+  lines(); minimizeZone();
   let d = $('drop');
   const p = drag?.plan;
   if (p?.area) {
@@ -291,8 +328,6 @@ function draw() {
   } else d?.remove();
   $('tip').textContent = arrange ? 'Drag the screens the way they stand on your desk' : drag?.item?.id && !drag.size ? 'Hold Alt to put it anywhere' : drag?.size ? drag.stop ? `${drag.stop} cannot get smaller` : 'Hold Alt to size it freely' : S?.setup && !wins.length ? 'Drag apps and websites from the left onto your screens' : '';
 
-  const away = drag ? null : wins.filter(w => w.on && (w.min || !geo[w.mon]));
-  if (away) $('shelf').replaceChildren(...(away.length ? ['Minimized or on a screen that is off:', ...away.map(w => source(el('div', { className: 'item', title: w.title }, logo(w, 'logo'), el('span', { className: 't', textContent: w.name })), () => ({ id: w.id, name: w.name, kind: w.kind, w })))] : []));
 }
 const size = a => `${Math.round((a[2] - a[0]) * 100)}% × ${Math.round((a[3] - a[1]) * 100)}%`;
 
@@ -340,6 +375,7 @@ const label = a => { const p = partOf(a); return p === 'free' ? size(a) : PARTS[
 function planAt(x, y, item, free) {
   const mon = Object.keys(geo).find(id => { const g = geo[id], l = left + g.x * scale, t = top0 + g.y * scale; return x >= l && x <= l + g.w * scale && y >= t && y <= t + g.h * scale; });
   if (!mon) return null;
+  if (y > zone(mon)) return { mon, min: true, changes: [] };
   const m = work(mon), u = clamp((x - m.x) / m.w, 0, 1), v = clamp((y - m.y) / m.h, 0, 1);
   const self = item.w?.mon === mon && !item.w.min && item.w.area ? item.w : null;
   let others = on(mon, item.id), changes = [];
@@ -347,7 +383,7 @@ function planAt(x, y, item, free) {
     const [w, h] = [self.area[2] - self.area[0], self.area[3] - self.area[1]];
     let l = clamp(u - item.u * w, 0, 1 - w), t = clamp(v - item.v * h, 0, 1 - h);
     if (!free) {
-      const near1 = (at, len, k, px) => { let to = at, d = 12 / px; for (const g of [...GRID, ...others.flatMap(o => [o.area[k], o.area[k + 2]])]) for (const c of [g, g - len]) if (Math.abs(c - at) < d && c >= -.001 && c + len <= 1.001) { d = Math.abs(c - at); to = c; } return clamp(to, 0, 1 - len); };
+      const near1 = (at, len, k, px) => { let to = at, d = 12 / px; for (const g of [...GRID, ...others.flatMap(o => [o.area[k], o.area[k + 2]])]) for (const c of g === .5 ? [g, g - len, g - len / 2] : [g, g - len]) if (Math.abs(c - at) < d && c >= -.001 && c + len <= 1.001) { d = Math.abs(c - at); to = c; } return clamp(to, 0, 1 - len); };
       l = near1(l, w, 0, m.w); t = near1(t, h, 1, m.h);
     }
     return [l, t, l + w, t + h];
@@ -386,7 +422,7 @@ function planAt(x, y, item, free) {
 function put(w, mon, area) {
   area = area.map(v => Math.round(v * 1e5) / 1e5);
   const part = partOf(area);
-  Object.assign(w, { mon, area: part === 'free' ? area : PARTS[part].slice(1), min: false, spot: { monitor: mon, part, area: part === 'free' ? area : null } });
+  Object.assign(w, { mon, area: part === 'free' ? area : PARTS[part].slice(1), min: false, away: '', spot: { monitor: mon, part, area: part === 'free' ? area : null } });
 }
 const toFront = w => { wins = [w, ...wins.filter(x => x !== w)]; };
 
@@ -411,10 +447,11 @@ async function drop(item, plan) {
   if (!w) return;
   change(() => {
     if (!find(w.id)) wins.unshift(w);
-    const from = item.w && geo[item.w.mon] && !item.w.min && item.w.mon !== plan.mon ? release(item.w.area, on(item.w.mon, w.id)) : [];
+    const from = item.w && geo[item.w.mon] && !item.w.min && (item.w.mon !== plan.mon || plan.min) ? release(item.w.area, on(item.w.mon, w.id)) : [];
     if (plan.swap) put(find(plan.swap.id), plan.swap.mon, plan.swap.area);
     else for (const c of [...plan.changes, ...from]) { const o = find(c.id); put(o, o.mon, c.area); }
     w.on = true;
+    if (plan.min) { minimize(w, plan.mon); sel = w.id; return; }
     put(w, plan.mon, plan.area);
     toFront(w);
     sel = w.id;
@@ -453,9 +490,10 @@ function source(e, item, click) {
 }
 
 function tile(id) {
-  const e = el('div', { className: 'tile' }, el('div', { className: 'mid' }), ...['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'].map(h => { const g = el('div', { className: 'h ' + h }); g.addEventListener('pointerdown', ev => resize(ev, id, h)); return g; }),
+  const e = el('div', { className: 'tile' }, el('div', { className: 'strip' }), el('div', { className: 'mid' }), ...['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'].map(h => { const g = el('div', { className: 'h ' + h }); g.addEventListener('pointerdown', ev => resize(ev, id, h)); return g; }),
     el('button', { className: 'x', textContent: '✕', title: 'Take out of this setup', onclick: () => remove(id) }));
   source(e, ev => { const w = find(id), b = e.getBoundingClientRect(); return { id, w, name: w.name, kind: w.kind, u: (ev.clientX - b.left) / b.width, v: (ev.clientY - b.top) / b.height }; }, () => { sel = id; if (find(id).kind === 'chrome') side('sites'); show(); });
+  e.addEventListener('contextmenu', ev => context(ev, id));
   e.addEventListener('dblclick', ev => { if (!ev.target.closest('button')) change(() => put(find(id), find(id).mon, [0, 0, 1, 1])); });
   return e;
 }
@@ -526,7 +564,7 @@ function remove(id) {
 // ---------- arranging the screens ----------
 
 async function keepScreens(inches = {}) {
-  const all = Object.fromEntries(Object.entries(geo).map(([id, g]) => [id, { x: g.x, y: g.y, inch: inches[id] ?? g.s.inch ?? null }]));
+  const all = Object.fromEntries(Object.entries(geo).map(([id, g]) => [id, { x: g.x, y: g.y, inch: inches[id] ?? g.s.inch ?? null, name: g.s.own ?? null }]));
   await post('screens', { screens: all });
   for (const e of monitors.values()) e.lastChild.replaceChildren();
   await poll();
@@ -540,11 +578,11 @@ function dragScreen(ev, id) {
     g.x = was.x + (e.clientX - x0) / k; g.y = was.y + (e.clientY - y0) / k;
     if (!e.altKey) for (const [p, s] of [['x', 'w'], ['y', 'h']]) {
       let d = 10 / k, to = g[p];
-      for (const o of others) for (const c of [o[p] + o[s] + (p === 'y' ? LOW : GAP), o[p] - g[s] - (p === 'y' ? LOW : GAP), o[p], o[p] + o[s] - g[s], o[p] + (o[s] - g[s]) / 2]) if (Math.abs(c - g[p]) < d) { d = Math.abs(c - g[p]); to = c; }
+      for (const o of others) for (const c of [o[p] + o[s] + GAP, o[p] - g[s] - GAP, o[p], o[p] + o[s] - g[s], o[p] + (o[s] - g[s]) / 2]) if (Math.abs(c - g[p]) < d) { d = Math.abs(c - g[p]); to = c; }
       g[p] = to;
     }
     // The rest stays where it is while you drag.
-    monitors.get(id).style.left = left + g.x * k - 2 + 'px'; monitors.get(id).style.top = top0 + g.y * k - 2 + 'px';
+    monitors.get(id).style.left = left + g.x * k - 2 + 'px'; monitors.get(id).style.top = top0 + g.y * k - 2 + 'px'; lines(id);
   };
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); drag = null; if (g.x !== was.x || g.y !== was.y) keepScreens(); draw(); };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
@@ -609,31 +647,30 @@ async function click(item) {
 // ---------- the windows on the right ----------
 
 function panel() {
-  if (!S?.setup) { $('right').replaceChildren(el('p', { className: 'note', textContent: 'Make a setup with + New.' })); return; }
-  const rows = wins.map(w => {
-    const where = w.min ? 'Minimized' : geo[w.mon] ? `${geo[w.mon].s.name} · ${label(w.area)}` : `${w.screenName || 'Screen'} (off)`;
+  if (!S?.setup) { $('right').replaceChildren(el('p', { className: 'note', textContent: 'Make a setup first: choose New setup at the top left.' })); return; }
+  const line = w => {
+    const where = w.min ? `${geo[w.mon] ? nm(w.mon) : w.screenName} · Minimized` : geo[w.mon] ? `${nm(w.mon)} · ${label(w.area)}` : `${w.screenName || 'Screen'} (off)`;
     const row = el('div', { className: 'item', title: w.title, onclick: () => { sel = sel === w.id ? null : w.id; if (sel && w.kind === 'chrome') side('sites'); show(); } }, logo(w, 'logo'),
       el('span', { className: 't' }, w.name, el('small', { textContent: (w.on ? where : 'Not used') + (w.kind === 'chrome' ? ` · ${w.tabs.length} website${w.tabs.length === 1 ? '' : 's'}` : '') })));
-    return el('div', { className: 'win' + (w.id === sel ? ' sel' : '') + (w.on ? '' : ' off') }, row, w.id === sel ? more(w) : null);
-  });
+    return el('div', { className: 'win' + (w.id === sel ? ' sel' : '') + (w.on ? '' : ' off') + (w.min ? ' mini' : ''), oncontextmenu: e => context(e, w.id) }, row, w.id === sel ? more(w) : null);
+  };
+  const rows = wins.map(line);
   $('right').replaceChildren(el('h3', { textContent: 'In this setup' }), ...(rows.length ? rows : [el('p', { className: 'note', textContent: 'Nothing yet.' })]));
 }
 
 function more(w) {
   const box = el('div', { className: 'more' });
-  if (geo[w.mon] && w.on) box.append(el('div', { className: 'parts' }, ...Object.entries(PARTS).map(([p, [name, l, t, r, b]]) => {
-    const i = el('i');
-    i.style.setProperty('--in', `${t * 100}% ${(1 - r) * 100}% ${(1 - b) * 100}% ${l * 100}%`);
-    return el('button', { title: name, ariaLabel: name, className: !w.min && partOf(w.area) === p ? 'on' : '', onclick: () => change(() => put(w, w.mon, [l, t, r, b])) }, i);
-  })));
+  if (geo[w.mon] && w.on) box.append(placeOf(w));
+  if (w.away) box.append(el('p', { className: 'warn', textContent: `${w.away} is off, so it opens minimized here. Once that screen is on again it opens there.` }));
   if (w.fit) box.append(el('p', { className: 'warn', textContent: w.fit }));
   if (w.kind === 'chrome') {
     let from = -1;
-    box.append(el('h3', { textContent: 'Websites' }), ...w.tabs.map((t, n) => {
-      const name = el('span', { className: 't', title: t.url + '\nClick to change the address' }, t.title || host(t.url), el('small', { textContent: t.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') }));
+    const rows = w.tabs.map((t, n) => {
+      const address = t.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), title = t.title || host(t.url);
+      const name = el('span', { className: 't', title: t.url + '\nClick to change the address' }, title, title === address ? null : el('small', { textContent: address }));
       const row = el('div', { className: 'tab', draggable: true }, fav(t), name,
-        el('button', { className: t.active ? 'front' : '', textContent: t.active ? '★' : '☆', title: 'The tab in front', onclick: () => change(() => { w.tabs.forEach((x, i) => { x.active = i === n; }); }) }),
-        el('button', { textContent: '✕', title: 'Take out', onclick: () => change(() => { w.tabs = w.tabs.filter(x => x !== t); if (t.active && w.tabs.length) w.tabs[0].active = true; }) }));
+        t.active ? el('span', { className: 'front', textContent: 'In front' }) : el('button', { title: 'Put this tab in front', ariaLabel: 'Put this tab in front', onclick: () => change(() => { w.tabs.forEach((x, i) => { x.active = i === n; }); }) }, svg(FRONT)),
+        el('button', { title: 'Take out', ariaLabel: 'Take out', onclick: () => change(() => { w.tabs = w.tabs.filter(x => x !== t); if (t.active && w.tabs.length) w.tabs[0].active = true; }) }, svg(CROSS)));
       name.onclick = () => {
         const i = el('input', { type: 'text', value: t.url, spellcheck: false });
         let done = false;
@@ -647,28 +684,144 @@ function more(w) {
       row.ondragleave = () => row.classList.remove('to');
       row.ondrop = e => { e.preventDefault(); const f = from; from = -1; if (f !== n && f >= 0) change(() => { const [x] = w.tabs.splice(f, 1); w.tabs.splice(f < n ? n - 1 : n, 0, x); }); else panel(); };
       return row;
-    }));
-    const add = el('input', { type: 'text', id: 'site', placeholder: '+ Add a website, such as netflix.com', spellcheck: false });
+    });
+    const add = el('input', { type: 'text', id: 'site', placeholder: 'Add a website', spellcheck: false });
     add.onkeydown = e => { if (e.key !== 'Enter') return; const p = typed(add.value.trim()); if (!p) { toast('That is not a web address'); return; } add.blur(); addSite(w.id, p); $('site')?.focus(); };
-    box.append(add);
+    box.append(el('div', { className: 'cap' }, 'Websites'), el('div', { className: 'card sites' }, ...rows, el('label', { className: 'add' }, svg(PLUS), add)));
     if (!w.tabs.length) box.append(el('p', { className: 'warn', textContent: 'Choose at least one website, on the left or here.' }));
     if (!w.ready) box.append(el('p', { className: 'warn', textContent: `Websites open once the Chrome extension is on in ${w.profileName}: see Chrome tabs in the settings of the key.` }));
-    else box.append(el('p', { className: 'note', textContent: `Opens in Chrome profile ${w.profileName}` }));
   }
-  box.append(el('div', { className: 'foot' }, w.on ? null : el('button', { textContent: 'Use again', onclick: () => change(() => { w.on = true; }) }), el('button', { textContent: 'Take out', onclick: () => remove(w.id) })));
+  box.append(el('div', { className: 'foot' }, w.on && geo[w.mon] ? minButton(w) : null, w.on ? null : el('button', { textContent: 'Use again', onclick: () => change(() => { w.on = true; }) }), el('button', { className: 'ico', onclick: () => remove(w.id) }, svg(OUT), 'Take out')));
   return box;
 }
 
 function head() {
-  const list = S?.setups || [], s = list.find(x => x.id === cur);
-  if (document.activeElement !== $('setups')) { $('setups').replaceChildren(...list.map(x => el('option', { value: x.id, textContent: x.name }))); $('setups').value = cur; }
-  if (document.activeElement !== $('name')) $('name').value = s?.name || '';
+  const s = S?.setups.find(x => x.id === cur);
   document.documentElement.style.setProperty('--accent', s?.color || '#4C8DFF');
-  $('setups').classList.toggle('hide', !list.length || naming); $('name').classList.toggle('hide', !naming); $('rename').classList.toggle('hide', !s || naming);
+  $('pick').replaceChildren(dot(s?.color || '#888'), el('span', { textContent: s?.name || 'No setup yet' }), svg(DOWN));
   $('try').disabled = !s || !wins.length || !!S?.busy; $('try').textContent = S?.busy ? 'Opening…' : 'Open this setup';
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
-  $('arrange').textContent = arrange ? 'Done' : 'Arrange screens'; $('arrange').classList.toggle('on', arrange); $('reset').classList.toggle('hide', !arrange);
+  $('arrange').lastChild.textContent = arrange ? 'Done' : 'Arrange screens'; $('arrange').classList.toggle('on', arrange); $('reset').classList.toggle('hide', !arrange);
   document.title = 'Setup layout · ' + (s?.name || '');
+}
+
+// ---------- the setups, the names of the screens and what is minimized ----------
+const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'i'); s.innerHTML = d; return s; };
+const PEN = '<path d="m4 16 .8-3.200L13 4.500l2.500 2.500-8.300 8.200z"/>', DOWN = '<path d="m6 8 4 4 4-4"/>', FRONT = '<path d="M10 15V5M6 9l4-4 4 4"/>', CROSS = '<path d="m6 6 8 8M14 6l-8 8"/>', PLUS = '<path d="M10 4v12M4 10h12"/>';
+const dot = c => { const d = el('span', { className: 'd' }); d.style.background = c; return d; };
+let pop = null;
+const shut = () => { pop?.remove(); pop = null; $('pick').classList.remove('on'); };
+addEventListener('pointerdown', e => { if (pop && !e.target.closest('.pop, #pick')) shut(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && pop) shut(); });
+function popup(x, y, ...kids) { shut(); pop = el('div', { className: 'pop' }, ...kids); document.body.append(pop); pop.style.left = Math.min(x, innerWidth - pop.offsetWidth - 8) + 'px'; pop.style.top = Math.min(y, innerHeight - pop.offsetHeight - 8) + 'px'; }
+async function choose(id) { if (id === cur) return; await saving; cur = id; sessionStorage.setup = cur; rev = -1; undo = []; redo = []; sel = null; await fresh(); }
+/** A poll that does start now, also when one was on its way. */
+async function fresh() { while (polling) await new Promise(r => setTimeout(r, 30)); await poll(); }
+async function rename(id, name) { name = name.trim(); if (!name || name === S.setups.find(s => s.id === id)?.name) return; await saving; const r = await post('name', { setup: id, name }); if (!r.error) { S.setups.find(s => s.id === id).name = name; rev = r.rev; } head(); }
+async function create() { await saving; const r = await post('new', {}); if (r.id) { cur = r.id; sessionStorage.setup = cur; rev = -1; sel = null; await fresh(); } return r.id; }
+function field(s, done) { const i = el('input', { type: 'text', value: s.name, maxLength: 30 }); let ended = false; const end = async ok => { if (ended) return; ended = true; if (ok) await rename(s.id, i.value); done(); }; i.onclick = e => e.stopPropagation(); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; i.onblur = () => end(true); setTimeout(() => { i.focus(); i.select(); }); return i; }
+function setupMenu(edit) {
+  const b = $('pick').getBoundingClientRect();
+  popup(b.left, b.bottom + 6, ...S.setups.map(s => {
+    const row = el('div', { className: 'row' + (s.id === cur ? ' cur' : ''), onclick: () => { shut(); choose(s.id); } }, dot(s.color));
+    if (edit === s.id) row.append(field(s, () => { if (pop) setupMenu(); }));
+    else row.append(el('span', { className: 't', textContent: s.name }), el('button', { className: 'pen', title: 'Rename', onclick: e => { e.stopPropagation(); setupMenu(s.id); } }, svg(PEN)));
+    return row;
+  }), el('hr'), el('button', { className: 'row', onclick: async () => { const id = await create(); if (id) setupMenu(id); } }, svg(PLUS), el('span', { className: 't', textContent: 'New setup' })));
+  $('pick').classList.add('on');
+}
+function minimize(w, mon) { const a = w.area || [.2, .15, .8, .85], p = partOf(a); Object.assign(w, { mon, area: a, min: true, away: '', spot: { monitor: mon, part: p, area: p === 'free' ? a : null, min: true } }); }
+const setMin = (w, mon) => change(() => { if (!w.min) for (const c of release(w.area, on(w.mon, w.id))) put(find(c.id), w.mon, c.area); minimize(w, mon); });
+/** On top of a screen: its name in the corner, and what is minimized there on its taskbar, as in Windows. The apps keep their true size. */
+const insides = new Map();
+function inside(id) {
+  let e = insides.get(id);
+  if (arrange) { e?.remove(); insides.delete(id); return; }
+  if (!e) { e = el('div', { className: 'inside' }); insides.set(id, e); $('desk').append(e); }
+  const g = geo[id], w = work(id), x = left + g.x * scale, y = top0 + g.y * scale, h = g.h * scale;
+  e.style.cssText = `left:${x}px;top:${y}px;width:${g.w * scale}px;height:${h}px;--bar:${Math.max(0, y + h - w.y - w.h)}px`;
+  const list = wins.filter(w => w.on && w.min && w.mon === id), k = JSON.stringify([list.map(w => [w.id, w.id === sel]), nm(id)]);
+  if (e.dataset.k === k) return; e.dataset.k = k;
+  e.replaceChildren(el('span', { className: 'n', textContent: nm(id) }), el('div', { className: 'd' }, ...list.map(w => { const m = el('div', { className: 'm' + (w.id === sel ? ' sel' : ''), title: w.name + ' · minimized' }, logo(w, 'logo')); m.addEventListener('contextmenu', e => context(e, w.id)); return source(m, () => ({ id: w.id, name: w.name, kind: w.kind, w }), () => { sel = w.id; show(); }); })));
+}
+/** Where the strip to minimize begins, at the bottom of a screen; it is only there while you drag. */
+const zone = id => { const g = geo[id]; return top0 + (g.y + g.h) * scale - Math.min(26, g.h * scale * .28); };
+function minimizeZone() {
+  $('minz')?.remove();
+  const p = drag?.plan; if (!p?.mon || !drag.item || drag.size || arrange) return;
+  const g = geo[p.mon], y = zone(p.mon), z = el('div', { id: 'minz', className: p.min ? 'on' : '', textContent: 'Minimize' });
+  z.style.cssText = `left:${left + g.x * scale}px;top:${y}px;width:${g.w * scale}px;height:${top0 + (g.y + g.h) * scale - y}px`; $('desk').append(z);
+}
+function screenMap(w, wide, pickScreen) {
+  const G = Object.values(geo), x0 = Math.min(...G.map(g => g.x)), y0 = Math.min(...G.map(g => g.y)), k = wide / (Math.max(...G.map(g => g.x + g.w)) - x0), m = el('div', { className: 'map' });
+  m.style.width = wide + 'px'; m.style.height = (Math.max(...G.map(g => g.y + g.h)) - y0) * k + 'px';
+  for (const [id, g] of Object.entries(geo)) {
+    const mine = w.mon === id, b = el('button', { title: nm(id), ariaLabel: nm(id), className: mine ? 'on' : '', onclick: () => pickScreen(id) });
+    b.style.cssText = `left:${(g.x - x0) * k + 1.5}px;top:${(g.y - y0) * k + 1.5}px;width:${g.w * k - 3}px;height:${g.h * k - 3}px`;
+    if (mine) { const a = w.min ? [0, .86, 1, 1] : w.area, i = el('i'); i.style.cssText = `left:${a[0] * 100}%;top:${a[1] * 100}%;width:${(a[2] - a[0]) * 100}%;height:${(a[3] - a[1]) * 100}%`; b.append(i); }
+    b.append(el('span', { textContent: nm(id) })); m.append(b);
+  }
+  return m;
+}
+function moveTo(w, id) { if (w.min) setMin(w, id); else change(() => { if (id !== w.mon) for (const c of release(w.area, on(w.mon, w.id))) put(find(c.id), w.mon, c.area); put(w, id, on(id, w.id).length ? largestFree(.5, .5, on(id, w.id)) || [0, 0, 1, 1] : [0, 0, 1, 1]); toFront(w); }); }
+const MINI = '<path d="M4 12h12"/>', OPEN = '<rect x="3.500" y="4" width="13" height="12" rx="1.500"/>', OUT = '<path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/>';
+function placeOf(w) {
+  const g = geo[w.mon], tall = g.h > g.w, W = tall ? 40 * g.w / g.h : 42, H = tall ? 40 : Math.max(15, 42 * g.h / g.w);
+  const P = (tall ? ['max', 'top', 'bottom', 't23', 'b23', 't3', 'm3', 'b3'] : ['max', 'left', 'right', 'top', 'bottom', 'l3', 'c3', 'r3', 'l23', 'r23', 'tl', 'tr', 'bl', 'br']).map(p => PARTS[p]);
+  const box = el('div', { className: 'place' }, el('div', { className: 'card' }, screenMap(w, 236, id => moveTo(w, id))));
+  if (!w.min) box.append(el('div', { className: 'cap' }, 'Size', el('span', { textContent: label(w.area) })), el('div', { className: 'card sizes' }, ...P.map(([name, l, t, r, b]) => { const i = el('i'); i.style.cssText = `--w:${W}px;--h:${H}px;--in:${t * 100}% ${(1 - r) * 100}% ${(1 - b) * 100}% ${l * 100}%`; return el('button', { title: name, ariaLabel: name, className: same(w.area, [l, t, r, b]) ? 'on' : '', onclick: () => change(() => put(w, w.mon, [l, t, r, b])) }, i); })));
+  return box;
+}
+const minButton = w => el('button', { className: 'ico', onclick: () => w.min ? change(() => { put(w, w.mon, w.area); toFront(w); }) : setMin(w, w.mon) }, svg(w.min ? OPEN : MINI), w.min ? 'Show' : 'Minimize');
+/** Main, Top, Left… from where a screen stands, unless you gave it a name yourself. */
+function nm(id) {
+  if (geo[id].s.own) return geo[id].s.own;
+  const m = Object.values(geo).find(g => g.s.main) || Object.values(geo)[0], side = g => g === m ? 'Main' : g.y + g.h <= m.y + 2 ? 'Top' : g.y >= m.y + m.h - 2 ? 'Bottom' : g.x + g.w / 2 < m.x + m.w / 2 ? 'Left' : 'Right';
+  const mine = side(geo[id]), twins = Object.keys(geo).filter(i => side(geo[i]) === mine).sort((a, b) => geo[a].x - geo[b].x || geo[a].y - geo[b].y);
+  return twins.length > 1 ? `${mine} ${twins.indexOf(id) + 1}` : mine;
+}
+function context(ev, id) {
+  ev.preventDefault();
+  const w = find(id), row = (text, f, off) => el('button', { className: 'row', disabled: !!off, onclick: () => { shut(); f(); } }, el('span', { className: 't', textContent: text }));
+  sel = id; show();
+  popup(ev.clientX, ev.clientY, row('Full screen', () => change(() => put(w, w.mon, [0, 0, 1, 1])), !w.min && same(w.area, [0, 0, 1, 1])), w.min ? row('Show on screen', () => change(() => put(w, w.mon, w.area))) : row('Minimize', () => setMin(w, w.mon)), el('hr'), el('small', { textContent: 'Move to' }), screenMap(w, 216, i => { shut(); moveTo(w, i); }), el('hr'), row('Take out of this setup', () => remove(id)));
+}
+/** Lines that show what is in the middle or level, while you drag and while you arrange the screens. */
+function lines(moving) {
+  $('lines')?.remove(); document.querySelectorAll('.chip').forEach(c => c.remove());
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), desk = $('desk'); s.id = 'lines';
+  const ln = (x1, y1, x2, y2, c) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); for (const [k, v] of Object.entries({ x1, y1, x2, y2, class: c || '' })) l.setAttribute(k, v); s.append(l); };
+  const chip = (x, y, text, c, f) => { const b = el('button', { className: 'chip ' + (c || ''), textContent: text }); b.style.left = x + 'px'; b.style.top = y + 'px'; if (f) { b.title = 'Click to line it up'; b.onclick = f; } desk.append(b); };
+  const X = v => left + v * scale, Y = v => top0 + v * scale;
+  if (arrange) {
+    const m = Object.values(geo).find(g => g.s.main), mx = m.x + m.w / 2;
+    for (const [id, g] of Object.entries(geo)) {
+      if (g === m) continue;
+      const cx = g.x + g.w / 2, above = g.y + g.h <= m.y + 2, below = g.y >= m.y + m.h - 2, live = moving === id || moving === Object.keys(geo).find(i => geo[i] === m);
+      if (above || below) {
+        const off = cx - mx, ok = Math.abs(off) < .5, y1 = Math.min(g.y, m.y), y2 = Math.max(g.y + g.h, m.y + m.h), seam = above ? (g.y + g.h + m.y) / 2 : (m.y + m.h + g.y) / 2;
+        const low = g.h * scale < 110, inside = above ? low ? Y(g.y) - 14 : Y(g.y + g.h) - 20 : low ? Y(g.y + g.h) + 14 : Y(g.y) + 16; // a low screen has no room for it
+        if (ok) { ln(X(mx), Y(g.y), X(mx), Y(above ? m.y + m.h / 2 : m.y + m.h / 2), live ? '' : 'ok'); chip(X(mx), inside, 'Centered', live ? '' : 'ok'); }
+        else { ln(X(mx), Y(y1), X(mx), Y(y2), 'dim'); ln(X(cx), Y(g.y), X(cx), Y(g.y + g.h), 'dim'); chip(X(cx), inside, `${Math.abs(off) < 10 ? Math.abs(off).toFixed(1).replace('.0', '') + ' mm' : (Math.abs(off) / 10).toFixed(1) + ' cm'} too far ${off > 0 ? 'right' : 'left'} · Center it`, 'off', () => { g.x = mx - g.w / 2; keepScreens(); }); }
+      } else {
+        const L = g.x < m.x, opts = [['Tops level', g.y - m.y, m.y], ['Middles level', g.y + g.h / 2 - m.y - m.h / 2, m.y + m.h / 2], ['Bottoms level', g.y + g.h - m.y - m.h, m.y + m.h]].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1])), [name, off, y] = opts[0], ok = Math.abs(off) < .5, at = X(g.x + g.w / 2);
+        const cy = Y(name === 'Tops level' ? Math.max(y, g.y) : name === 'Bottoms level' ? Math.min(y, g.y + g.h) : y) + (name === 'Tops level' ? 20 : name === 'Bottoms level' ? -20 : -44);
+        ln(L ? X(g.x) : X(m.x), Y(y), L ? X(m.x + m.w) : X(g.x + g.w), Y(y), ok ? live ? '' : 'ok' : 'dim');
+        if (ok) chip(at, cy, name, live ? '' : 'ok'); else chip(at, cy, `${Math.abs(off) < 10 ? Math.abs(off).toFixed(1) + ' mm' : (Math.abs(off) / 10).toFixed(1) + ' cm'} too ${off > 0 ? 'low' : 'high'} · Level it`, 'off', () => { g.y -= off; keepScreens(); });
+      }
+    }
+  } else if (drag) {
+    const w = drag.size ? find(drag.item.id) : null, a = w ? w.area : drag.plan?.area, mon = w ? w.mon : drag.plan?.mon;
+    if (a && geo[mon]) {
+      const m = work(mon), N = [[.25, '¼'], [T, '⅓'], [.5, '½'], [U, '⅔'], [.75, '¾']];
+      for (const k of [0, 1]) {
+        const put1 = (v, text) => { if (k) { ln(m.x - 10, m.y + v * m.h, m.x + m.w + 10, m.y + v * m.h); chip(m.x + m.w - 18, m.y + v * m.h, text); } else { ln(m.x + v * m.w, m.y - 10, m.x + v * m.w, m.y + m.h + 10); chip(m.x + v * m.w, m.y + 12, text); } };
+        for (const [v, t] of N) if (near(a[k], v) || near(a[k + 2], v)) put1(v, t);
+        if (near(a[k] + a[k + 2], 1) && !(near(a[k], 0) && near(a[k + 2], 1))) put1(.5, 'Middle');
+      }
+    }
+  }
+  desk.append(s);
 }
 function show() { head(); panel(); draw(); if (tab === 'sites') list(); }
 
@@ -677,17 +830,11 @@ function show() { head(); panel(); draw(); if (tab === 'sites') list(); }
 $('kind').onclick = e => e.target.value && side(e.target.value);
 $('find').oninput = list;
 $('find').onkeydown = e => { if (e.key === 'Enter' && tab === 'sites' && find(sel)?.kind === 'chrome') { const p = typed($('find').value.trim()); if (p) { addSite(sel, p); $('find').value = ''; list(); } } };
-$('setups').onchange = async e => { await saving; cur = e.target.value; sessionStorage.setup = cur; rev = -1; undo = []; redo = []; sel = null; e.target.blur(); await poll(); };
-$('new').onclick = async () => { await saving; const r = await post('new', {}); if (r.id) { cur = r.id; sessionStorage.setup = cur; rev = -1; sel = null; await poll(); rename(); } };
-function rename() { naming = true; head(); $('name').focus(); $('name').select(); }
-$('rename').onclick = rename;
-$('name').onblur = () => { naming = false; setTimeout(head); };
-$('name').onchange = async e => { const name = e.target.value.trim(); if (!name) { head(); return; } await saving; const r = await post('name', { name }); if (r.rev) { rev = r.rev; S.setup.name = S.setups.find(x => x.id === cur).name = name; } head(); };
-$('name').onkeydown = e => { if (e.key === 'Escape') e.target.value = S.setup.name; if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); };
+$('pick').onclick = () => pop ? shut() : setupMenu();
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
 $('try').onclick = async () => { await saving; message = ''; const r = await post('try', {}); if (r.ok) { S.busy = true; head(); } };
 $('arrange').onclick = () => { arrange = !arrange; for (const e of monitors.values()) e.lastChild.replaceChildren(); show(); };
-$('reset').onclick = async () => { await post('screens', { screens: Object.fromEntries(Object.keys(geo).map(id => [id, {}])) }); for (const e of monitors.values()) e.lastChild.replaceChildren(); await poll(); };
+$('reset').onclick = async () => { await post('screens', { screens: Object.fromEntries(Object.entries(geo).map(([id, g]) => [id, { name: g.s.own ?? null }])) }); for (const e of monitors.values()) e.lastChild.replaceChildren(); await poll(); };
 $('desk').addEventListener('pointerdown', e => { if ((e.target.id === 'desk' || e.target.classList.contains('screen')) && !arrange) { sel = null; show(); } });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT/.test(document.activeElement?.tagName)) return;
