@@ -251,9 +251,11 @@ internal static class Runner
         var off = new Dictionary<SavedWindow, int>();
         var again = new Dictionary<SavedWindow, int>();
         var looked = DateTime.MinValue;
+        var origin = Win.Origin();
         while (_press == press && placed.Keys.Any(s => !yours.Contains(s) && Left(s)))
         {
             await Task.Delay(250);
+            if (Win.Origin() != origin) return; // another main display, such as with a console on: Monitor looks after the windows then
             var to = Desk.Places(wanted, placed);
             foreach (var (s, h) in placed.ToList())
             {

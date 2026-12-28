@@ -18,6 +18,9 @@ internal static class Win
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] private static extern int Metric(int index);
+    /// <summary>Where the desktop starts, counted from the main display: other numbers mean another main display.</summary>
+    public static (int X, int Y) Origin() => Pixels(() => (Metric(76), Metric(77)));
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
