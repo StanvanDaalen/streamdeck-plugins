@@ -80,7 +80,7 @@ for w in (a, b, c, e, f, m): w.t.destroy()
 
 # The same, but minimized meanwhile: nothing on top of what is on the other display.
 e, a, m, c, d = Win('stays', right, 200, 900), Win('under', left, 60, 200), Win('maximized', left, 150, 400), Win('fullscreen', left), Win('was minimized', left, 200, 900)
-g = Win('on top', left, 100, 250); u.ShowWindow(m.h, 3); pump(.3); big = m.rect(); c.full(left); u.ShowWindow(d.h, 7); u.SetWindowPos(g.h, 0, 0, 0, 0, 0, 0x13); pump(.4); seen = []
+g = Win('on top', left, 100, 250); u.ShowWindow(m.h, 3); pump(.3); big = m.rect(); spot = m.normal(); c.full(left); u.ShowWindow(d.h, 7); u.SetWindowPos(g.h, 0, 0, 0, 0, 0, 0x13); pump(.4); seen = []
 def order():
     names = {a.h: 'a', m.h: 'm', c.h: 'c', g.h: 'g'}; got = []; h = u.GetTopWindow(None)
     while h: got += [names[h]] if h in names else []; h = u.GetWindow(h, 2)
@@ -91,7 +91,9 @@ for _ in range(80): pump(.03); seen += [w for w in (a, m, c, d, g) if not u.IsIc
 check('minimized: all of them, and never open on the other display', not seen and near(e.rect(), e.home), len(seen)); pump(6); p.stdout.readline()
 check('they belong to the other display now', all(right[0] <= w.normal()[0] + w.normal()[2] // 2 < right[2] for w in (a, m, g)), [w.normal() for w in (a, m, g)])
 u.ShowWindow(a.h, 9); pump(.4); check('one you open meanwhile opens on the other display', a.on(right), a.rect())
-p.stdin.write(b'go\n'); p.stdin.flush(); p.stdout.readline(); pump(2.5)
+q = WP(); q.n = C.sizeof(q); u.GetWindowPlacement(m.h, C.byref(q)); q.r.right = q.r.left + 220; q.s = 7; u.SetWindowPlacement(m.h, C.byref(q)); pump(.1)
+p.stdin.write(b'go\n'); p.stdin.flush(); p.stdout.readline(); pump(5)
+check('a maximized one has its old size for when you make it smaller', near(m.normal(), spot), (m.normal(), spot))
 check('back: open again, exactly where they were', near(a.rect(), a.home) and near(g.rect(), g.home) and not u.IsIconic(g.h), (a.rect(), a.home, g.rect(), g.home, u.IsIconic(g.h)))
 check('maximized again', m.rect() == big and u.IsZoomed(m.h), (m.rect(), big)); check('fullscreen again', c.fills(left), (c.rect(), u.IsIconic(c.h))); check('what was minimized stays minimized', u.IsIconic(d.h))
 check('on each other as before', order() == stack, (order(), stack)); p.wait(15)

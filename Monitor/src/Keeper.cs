@@ -87,7 +87,7 @@ public static partial class WindowMover
     private sealed class Goal
     {
         public required IntPtr H; public required uint Pid; public required string Display; public required Box At; public required Shape Shape;
-        public bool Moved, Tucked, Open; public int Rank; public DateTime Since = DateTime.UtcNow; public int Tries; public DateTime Last; public DateTime? Wrong; public string Name = "";
+        public bool Moved, Tucked, Open; public int Rank; public DateTime? Since; public int Tries; public DateTime Last; public DateTime? Wrong; public string Name = "";
     }
     private static List<Goal> _goals = new();
     private static int _round;
@@ -275,7 +275,7 @@ public static partial class WindowMover
         });
         Physical(() => { Ahead(goals, main); return 0; });
         changed = change();
-        if (changed == false && moving is { Tuck: true, Back: false }) Physical(() => { foreach (var g in goals.Where(g => g.Tucked).OrderByDescending(g => g.Rank)) Open(g); return 0; });
+        if (changed == false && moving is { Tuck: true, Back: false }) Physical(() => { foreach (var g in goals.Where(g => g.Tucked).OrderByDescending(g => g.Rank)) Open(g, null); return 0; });
         if (changed == false) Physical(() => { var d = Displays(); foreach (var g in goals.Where(g => g.Shape == Shape.Full && !g.Moved && !IsIconic(g.H))) if (d.FirstOrDefault(x => x.D.Key == g.Display).D is { } home) Cover(g.H, home); return 0; });
         return changed == true;
     }
@@ -293,13 +293,20 @@ public static partial class WindowMover
     private static bool Opening(IntPtr h) { lock (GoalsLock) return _goals.Any(g => g.H == h && g.Open); }
 
     /// <summary>Opens a minimized window as it was, on top of the others there.</summary>
-    private static void Open(Goal g)
+    private static void Open(Goal g, Display? home)
     {
         g.Open = false;
         if (!IsIconic(g.H)) return;
         var p = Get(g.H);
         p.ShowCmd = (p.Flags & WpfRestoreToMaximized) != 0 ? SwShowMaximized : SwShowNoActivate;
         p.Flags = WpfAsync;
+        if (home != null && g.Shape != Shape.Full)
+        {
+            // What it remembers can still have the numbers or the size of the other display.
+            var b = g.At.Move(home.Bounds.L, home.Bounds.T);
+            var off = WorkspaceOffset();
+            p.Normal = new Rect { Left = b.L - off.X, Top = b.T - off.Y, Right = b.R - off.X, Bottom = b.B - off.Y };
+        }
         var focus = GetForegroundWindow();
         SetWindowPlacement(g.H, ref p);
         SetWindowPos(g.H, IntPtr.Zero, 0, 0, 0, 0, 1 | 2 | PosNoActivate | PosAsync); // no size, no move: only to the top
@@ -369,8 +376,8 @@ public static partial class WindowMover
         bool yours = GetAsyncKeyState(VkLeftButton) < 0 || GetAsyncKeyState(VkLeftWin) < 0 || GetAsyncKeyState(VkRightWin) < 0;
         // The minimized ones open together, once they are on their own display again: so they lie on each other as before.
         var closed = goals.Where(g => g.Open && IsWindow(g.H)).ToList();
-        if (closed.Count > 0 && closed.All(g => Right(g, displays, out _) || DateTime.UtcNow - g.Since > TimeSpan.FromSeconds(2.5)))
-            foreach (var g in closed.OrderByDescending(g => g.Rank)) Open(g);
+        if (closed.Count > 0 && closed.All(g => Right(g, displays, out _) || DateTime.UtcNow - (g.Since ??= DateTime.UtcNow) > TimeSpan.FromSeconds(1.5)))
+            foreach (var g in closed.OrderByDescending(g => g.Rank)) Open(g, displays.FirstOrDefault(d => d.D.Key == g.Display).D);
         foreach (var g in goals.ToList())
         {
             if (!IsWindow(g.H) || GetWindowThreadProcessId(g.H, out var pid) == 0 || pid != g.Pid) { goals.Remove(g); continue; }
@@ -411,6 +418,7 @@ public static partial class WindowMover
         var box = BoxOf(g.H, Get(g.H), WorkspaceOffset());
         if (IsIconic(g.H)) return g.Shape == Shape.Full ? !g.Tucked || home.Bounds.HasCenter(box) : home.Bounds.HasCenter(box) && (g.Tries >= 4 || Math.Abs(box.W - g.At.W) <= 3 && Math.Abs(box.H - g.At.H) <= 3);
         if (g.Shape == Shape.Full) return on && IsFull(g.H, home.Bounds);
+        if (IsZoomed(g.H) && g.Tucked && g.Tries < 4 && (Math.Abs(box.W - g.At.W) > 3 || Math.Abs(box.H - g.At.H) > 3)) return false; // the size it gets when you make it smaller
         if (IsZoomed(g.H)) return on && home.Bounds.HasCenter(box) && (g.Tries is 0 or >= 4 || GetWindowRect(g.H, out var seen) && Fills(Of(seen), home.Work));
         if (g.Shape == Shape.Maximized) return on; // you made it smaller yourself
         // Some apps have a size of their own: after a few times the right display is enough.
