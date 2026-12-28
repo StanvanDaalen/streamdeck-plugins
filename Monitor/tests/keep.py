@@ -62,11 +62,17 @@ for w in (a, c, e): w.t.destroy()
 
 # There and back: what you did not touch returns to exactly its old spot, what you moved stays.
 a, b, c, e, f = Win('comes back', left, 60, 200), Win('moved by you', left, 90, 700), Win('fullscreen', left), Win('stays', right, 200, 900), Win('stays, moved by you', right, 100, 1300)
+m = Win('maximized', left, 150, 400); u.ShowWindow(m.h, 3); pump(.3); big = m.rect(); small = []
 c.full(left); pump(.4)
-p = subprocess.Popen([EXE, '--keep', f'{os.getpid()};{left[0]},{left[1]};{right[0]},{right[1]};back'], stdout=subprocess.PIPE, stdin=subprocess.PIPE, env=os.environ | {'STAN_MONITOR_TEST': tempfile.mkdtemp()}); p.stdout.readline(); pump(8.6); p.stdout.readline()
+p = subprocess.Popen([EXE, '--keep', f'{os.getpid()};{left[0]},{left[1]};{right[0]},{right[1]};back'], stdout=subprocess.PIPE, stdin=subprocess.PIPE, env=os.environ | {'STAN_MONITOR_TEST': tempfile.mkdtemp()}); p.stdout.readline()
+for _ in range(60):
+    pump(.03)
+    if not u.IsZoomed(m.h): small.append(m.rect())
+check('a maximized window goes along and fills the other display', m.on(right) and m.rect()[2] >= right[2] - right[0], m.rect()); pump(6.8); p.stdout.readline()
 check('away: all on the other display', a.on(right) and b.on(right) and c.fills(right))
 b.put(right[0] + 300, right[1] + 1000, 500, 350); f.put(left[0] + 200, left[1] + 1200, 600, 400); pump(.3); mine = b.rect(), f.rect()
 p.stdin.write(b'go\n'); p.stdin.flush(); p.stdout.readline(); e.put(main[0] + 300, main[1] + 300, 600, 400); pump(2)
+check('a maximized window went there and back, and fills the display', m.rect() == big and not small, (m.rect(), big, small))
 check('back: exactly where it was', near(a.rect(), a.home) and near(e.rect(), e.home), (a.rect(), a.home, e.rect(), e.home)); check('a video in fullscreen too', c.fills(left), c.rect())
 check('what you moved meanwhile stays where you put it', near(b.rect(), mine[0]) and near(f.rect(), mine[1]), (b.rect(), f.rect(), mine)); p.wait(15)
 root.destroy(); print(f'{sum(results)} of {len(results)} ok'); sys.exit(0 if all(results) else 1)

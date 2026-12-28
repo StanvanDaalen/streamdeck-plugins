@@ -44,7 +44,9 @@ async def go():
                 if time.time() - t > told: told += 1; u.PostMessageW(h, 0x7E, 32, main[2] | main[3] << 16); u.PostMessageW(h, 0x1A, 0x2F, 0)
                 seen.add(rect(h)); await asyncio.sleep(.03)
             check('it never leaves its display', seen == {side}, seen)
-            u.SetWindowPos(h, 0, 0, 0, main[2], main[3], 0x14); await asyncio.sleep(1.6); check('shoved to the main display: back in fullscreen', rect(h) == side, rect(h)); k.wait(15)
+            u.SetWindowPos(h, 0, 0, 0, main[2], main[3], 0x14); t = time.time()
+            while rect(h) != side and time.time() - t < 3: await asyncio.sleep(.01)
+            took = time.time() - t; await asyncio.sleep(1); check(f'shoved to the main display: back in fullscreen, in {took:.2f} s', rect(h) == side and took < .4, (rect(h), took)); k.wait(15)
             await cmd('Browser.setWindowBounds', windowId=wid, bounds={'windowState': 'normal'}); await asyncio.sleep(1); check('leaving fullscreen works, on its own display', on(rect(h), side) and rect(h) != side, rect(h))
             await cmd('Browser.close')
     finally:
