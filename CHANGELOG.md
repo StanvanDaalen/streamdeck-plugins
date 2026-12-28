@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.130 (2026-12-28)
+
+### Improved
+- **Hold Dial Stack**: a dial of another maker that leaves its screen empty, for example because it still needs a login, now shows its name and *Check its settings*. Open it in the settings of the stack and fill in the login there: the stack can't see what you filled in outside it.
+
+### Fixed
+- **VPN Control** and **Hold Dial Stack**: the VPN Dial works in a stack. It only showed a country and did not know whether the VPN was on. Update both plugins.
+
 ## 1.1.129 (2026-12-28)
 
 ### New

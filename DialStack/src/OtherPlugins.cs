@@ -215,6 +215,10 @@ internal static class OtherPlugins
         catch (Exception e) { Log.Write($"layout {file} of {plugin}: {e.Message}"); return null; }
     }
 
+    /// <summary>Whether this plugin's copy of a layout shows nothing by itself.</summary>
+    public static bool StartsEmpty(string layout) => !layout.StartsWith('$') && Json(Path.Combine(Home, layout))?["items"] is JsonArray items
+        && items.OfType<JsonObject>().All(i => (string?)i["key"] == "stackIcon" || i["background"] == null && (i["value"] is not { } v || v.GetValueKind() == JsonValueKind.String && (string?)v == ""));
+
     /// <summary>Stream Deck's own layouts and what is in them.</summary>
     private static readonly Dictionary<string, string[]> BuiltIn = new()
     {

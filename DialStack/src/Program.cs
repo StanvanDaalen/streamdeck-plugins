@@ -86,6 +86,8 @@ internal sealed class Child
     public JsonObject? Triggers;
     /// <summary>The plugin chose the layout itself, so there is nothing to guess.</summary>
     public bool Chosen;
+    /// <summary>Of another maker, and it left its screen empty: a line about that is shown until it draws.</summary>
+    public bool Silent;
 }
 
 internal sealed class Stack
@@ -132,6 +134,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         new("com.stan.hue.color", "com.stan.hue", "Hue Color Dial", "layouts/slider.json"),
         new("com.stan.hue.white", "com.stan.hue", "Hue White Dial", "layouts/slider.json"),
         new("com.stan.sonos.dial", "com.stan.sonos", "Sonos Dial", "layouts/player.json"),
+        new("com.stan.vpn.dial", "com.stan.vpn", "VPN Dial", "layouts/vpn-flag.json"),
         new("com.stan.ps5.audio", "com.stan.ps5", "Console Volume", "layouts/ps5.json"),
         new("com.stan.f1.volume", "com.stan.f1", "F1 Volume", "layouts/f1.json", "images/action-volume.svg"),
         new("com.stan.f1.latency", "com.stan.f1", "F1 Live delay", "layouts/f1.json", "images/action-latency.svg"),
@@ -257,7 +260,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         Log.Write("gone: " + name);
         foreach (var s in _stacks.Values)
         {
-            foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) { c.Layout = null; c.Items = new(); c.Chosen = false; }
+            foreach (var c in s.Children.Where(c => c.Kind.Plugin == name)) { c.Layout = null; c.Items = new(); c.Chosen = c.Silent = false; }
             if (s.Active?.Kind.Plugin == name) await Show(s);
         }
         await SendPi();
@@ -364,7 +367,24 @@ internal sealed class Plugin(int port, string uuid, string register, string info
             if (c.Layout == null) StartLayout(c, c.Kind.Layout == "" ? "$X1" : c.Kind.Layout);
         }
         ToChild(c, "willAppear", About(s, c), s.Device);
+        WatchSilent(s, c);
         if (_piStack == s.Context && _piChild == c.Id) ToChild(c, "propertyInspectorDidAppear");
+    }
+
+    /// <summary>
+    /// A dial of another maker that waits for a login or a choice may draw nothing at all, as it doesn't get what Stream
+    /// Deck keeps for that plugin. An empty screen looks broken, so after a while it says where to look.
+    /// </summary>
+    private void WatchSilent(Stack s, Child c)
+    {
+        if (!c.Kind.Other) return;
+        _ = Task.Delay(TimeSpan.FromSeconds(6)).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Silent || c.Items.Count > 0 || c.Layout == null || !_stacks.ContainsValue(s) || !s.Children.Contains(c) || !OtherPlugins.StartsEmpty(c.Layout)) return;
+            c.Silent = true;
+            Log.Write($"{c.Kind.Action}: draws nothing");
+            if (s.Active == c) await Show(s);
+        }));
     }
 
     /// <summary>What a stacked dial sends "to Stream Deck": drawn when it is the one shown, kept for later otherwise.</summary>
@@ -382,6 +402,8 @@ internal sealed class Plugin(int port, string uuid, string register, string info
                 // Own layouts come from this plugin's copy of that plugin's files; "$A1" and the like are Stream Deck's.
                 child.Chosen = true;
                 StartLayout(child, layout);
+                child.Silent = false;
+                WatchSilent(s, child);
                 if (!shown) return;
                 await SetLayout(s, child.Layout!);
                 await SendAsync("setFeedback", s.Context, Drawn(s, child));
@@ -403,6 +425,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
                 // Without a layout of its own choice a dial has the one from its manifest.
                 bool first = child.Layout == null;
                 if (first) StartLayout(child, child.Kind.Layout);
+                if (child.Silent) (child.Silent, first) = (false, true); // the line about it goes
                 foreach (var (key, value) in payload) Merge(child.Items, key, value);
                 if (child.Kind is { Other: true, Layout: "" } && !child.Chosen
                     && OtherPlugins.Layout(child.Kind.Plugin, OtherPlugins.Guess(child.Kind.Plugin, child.Kind.Action, child.Items.Select(i => i.Key).ToList()))?.Path is { } fits && fits != child.Layout)
@@ -610,7 +633,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
 
     private async Task Show(Stack s)
     {
-        if (s.Active is { Layout: { } layout } c)
+        if (s.Active is { Layout: { } layout, Silent: false } c)
         {
             await SetLayout(s, layout);
             await SendAsync("setFeedback", s.Context, Drawn(s, c));
@@ -620,7 +643,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         await SendAsync("setFeedback", s.Context, new JsonObject
         {
             ["title"] = s.Active?.Kind.Name ?? "Dial Stack",
-            ["second"] = s.Active == null ? "Add dials in the settings" : _plugins.ContainsKey(s.Active.Kind.Plugin) ? ""
+            ["second"] = s.Active?.Silent == true ? "Check its settings" : s.Active == null ? "Add dials in the settings" : _plugins.ContainsKey(s.Active.Kind.Plugin) ? ""
                 : s.Active.Kind.Other && Installed(s.Active.Kind) ? "Starting…" : "Plugin not running",
             ["stackIcon"] = StackIcon(s),
         });

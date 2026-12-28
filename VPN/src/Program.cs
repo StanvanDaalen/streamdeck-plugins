@@ -45,6 +45,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
     private readonly Dictionary<string, Ctx> _all = new();
+    private DialStack.StackLink? _stack;
     private string? _pi, _busy, _error, _errorAt;
     private DateTime _errorUntil, _resumeAt;
     private int _resumeTries;
@@ -69,6 +70,9 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         _ = Nord.LoadCountries().ContinueWith(_ => WithGate(async () => { await RenderAll(); await SendPi(); }));
         _host = new("com.stan.vpn", SendAsync, Store.Log);
         _ = _host.RunAsync();
+        // As a dial in a Hold Dial Stack. Without this the stack starts a second copy, which Chrome can't connect to.
+        _stack = new("com.stan.vpn", m => WithGate(() => HandleAsync(m)), Store.Log);
+        _ = _stack.RunAsync();
         _ = Tick();
 
         var buffer = new byte[1 << 16];
@@ -101,7 +105,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (_host?.Holds(msg) == true) return;
+        if (_stack?.Route(msg) == true || _host?.Holds(msg) == true) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -164,6 +168,10 @@ internal sealed partial class Plugin(int port, string uuid, string register)
                 c.Hold?.Cancel();
                 if (c.Down) { c.Down = false; await Do(c, Picks(c) ? "pick" : Str(c, "click")); }
                 break;
+            case "stackCancel": // in a Hold Dial Stack: this press became the hold that goes to the next dial
+                c.Hold?.Cancel();
+                c.Down = false;
+                break;
             case "touchTap":
                 if ((bool?)payload?["hold"] == true) { c.Taps.Cancel(); await Do(c, Str(c, "hold")); }
                 else await c.Taps.Tap(() => Do(c, Str(c, "tap")), Str(c, "tap2") == "none" ? null : () => Do(c, Str(c, "tap2")), WithGate);
@@ -193,6 +201,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     {
         c.Down = true;
         c.Hold?.Cancel();
+        if (DialStack.StackLink.Stacked(c.Id)) return; // there a hold goes to the next dial
         var timer = c.Hold = new CancellationTokenSource();
         _ = Task.Delay(600, timer.Token).ContinueWith(t => t.IsCanceled ? Task.CompletedTask : WithGate(async () =>
         {

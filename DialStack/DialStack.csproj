@@ -26,6 +26,7 @@
     <None Include="..\Scarlett\sdPlugin\**\*" Link="children\com.stan.scarlett\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Hue\sdPlugin\**\*" Link="children\com.stan.hue\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Sonos\sdPlugin\**\*" Link="children\com.stan.sonos\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\VPN\sdPlugin\**\*" Exclude="..\VPN\sdPlugin\chrome-extension\**" Link="children\com.stan.vpn\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Pictures those layouts name themselves are looked up from the top of this plugin's folder. -->
     <LayoutPicture Include="..\Spotify\sdPlugin\imgs\**\*.svg" To="imgs" />
     <LayoutPicture Include="..\VolumeLauncher\sdPlugin\images\black.svg" To="images" />
