@@ -572,7 +572,7 @@ On Linux the plugin finds MultiViewer as .deb/.rpm (`multiviewer`), as Flatpak o
 
 A Chrome extension for Windows that snaps a video to one side of the screen, without black bars, and leaves the rest free for another app or a second video. On a wide monitor the video goes left or right, on a vertical one to the top or bottom, with up to three videos above each other. It adds its own button to the video player, and works on its own or from the **Video Snap on / off** gesture of App Volume and App Key in Volume & Launcher. Its own texts are in Dutch.
 
-**[Download Video Snap for Windows](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/videosnap-1.15.0/VideoSnap-installeren-1.15.0.exe)** (64-bit; no PowerShell or .NET needed)
+**[Download Video Snap for Windows](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/videosnap-1.15.6/VideoSnap-installeren-1.15.6.exe)** (64-bit; no PowerShell or .NET needed)
 
 1. Double-click the file and choose **OK**. It installs the extension and the small Windows helper that places the windows, for your account only. The file is not signed, so Windows can warn about an unknown publisher.
 2. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `%LOCALAPPDATA%\VideoSnap\extension` (the installer copies this path).

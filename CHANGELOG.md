@@ -9,8 +9,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **Video Snap extension 1.15.6**: the button grows under the mouse like the site's own buttons, and in Netflix all icons on the right are the same distance apart
 
 ### Fixed
+- **Video Snap extension 1.15.6**: in Netflix the button stood against the fullscreen button, was a little too small and went away in fullscreen
 
 ## 1.1.125 (2026-12-28)
 

@@ -1,7 +1,7 @@
 // Reports when a video goes fullscreen, and puts the page's video in fullscreen for the extension's button.
 if (!self.sideVideoStart) {
   const SELECTORS = [
-    '.ytp-fullscreen-button', '[data-uia="control-fullscreen-enter"]', '.atvwebplayersdk-fullscreen-button', // YouTube, Netflix, Prime Video
+    '.ytp-fullscreen-button', '[data-uia="control-fullscreen-enter"]', '[data-uia="control-fullscreen-exit"]', '.atvwebplayersdk-fullscreen-button', // YouTube, Netflix, Prime Video
     '[data-testid="player-ux-fullscreen-button"]', 'toggle-fullscreen >>> button', '.fullscreen-icon',       // HBO Max, Disney+
     '.controls-fullscreen-btn', '.btn-fullscreen', '.vjs-fullscreen-control', '.bmpui-ui-fullscreentogglebutton', // Paramount+, Video.js, F1 TV and Viaplay
   ];
@@ -62,6 +62,8 @@ if (!self.sideVideoStart) {
   // A screen with the video on the left part; lines, like the icons of most players.
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" style="display:block;margin:auto;flex:none;pointer-events:none">'
     + '<rect x="2" y="4.5" width="20" height="15" rx="1.5"/><path d="M16 4.5v15"/><path d="M7.2 9v6l4.6-3z" fill="currentColor" stroke-width="1"/></svg>';
+  // The icons of Netflix are 18 of 24 high, with lines of 2.
+  const NETFLIX_ICON = ICON.replace('stroke-width="1.6"', 'stroke-width="2"').replace('y="4.5" width="20" height="15" rx="1.5"', 'y="4" width="20" height="16" rx="1"').replace('M16 4.5v15', 'M16 4v16');
   const trusted = self.trustedTypes?.createPolicy?.('side-video', { createHTML: s => s }); // some sites allow HTML from a policy only
   let mine = null, beside = null, lastSite = null;
 
@@ -72,19 +74,38 @@ if (!self.sideVideoStart) {
   };
   // As large as the icon of the site's own button, and as far from its neighbours: players change both with their size.
   function fit() {
+    // Netflix puts another button in the same box when the video goes fullscreen or back.
+    if (beside && !lastSite?.isConnected) lastSite = beside.querySelector('button') || lastSite;
     const site = beside && (beside === lastSite || beside.contains(lastSite)) ? lastSite : null;
     if (!site || !mine.isConnected || site.classList.contains('ytp-button')) return;
     const size = still(site);
     if (size.width < 10 || size.height < 10) return; // hidden now
     const w = Math.max(size.width, 32), h = Math.max(size.height, 32);
     const own = Math.max(0, ...[...site.querySelectorAll('svg, img')].map(e => { const c = getComputedStyle(e); return Math.min(parseFloat(c.width), parseFloat(c.height)) || 0; }));
-    const icon = Math.round(Math.min(Math.max(own || Math.min(w, h) * .7, 20), w, h));
+    const icon = Math.round(Math.min(Math.max(own || Math.min(w, h) * (/netflix/.test(location.host) ? 1 : .7), 20), w, h));
     const set = (el, name, value) => { if (el.style[name] !== value) el.style[name] = value; };
     set(mine, 'width', w + 'px'); set(mine, 'height', h + 'px');
     for (const name of ['width', 'height']) set(mine.firstElementChild, name, icon + 'px');
     // At the height of the site's own button: that one can have a margin that ours does not have (HBO Max).
     const mid = still(mine), off = size.top + size.height / 2 - mid.top - mid.height / 2;
     if (Math.abs(off) > .5 && Math.abs(off) <= h / 2) Object.assign(mine.style, { position: 'relative', top: (parseFloat(mine.style.top) || 0) + off + 'px' });
+    // Netflix has an empty box between every two buttons, and none around ours: the same room on both sides of it. Zoom to
+    // Fill stands before or after such a box, with extra room of its own.
+    const row = [...mine.parentElement.children], gap = /netflix/.test(location.host) && row.find(el => !el.childElementCount && el.offsetWidth);
+    if (gap) {
+      // All buttons as far apart: Netflix has two such boxes after each other between its groups, Zoom to Fill a margin.
+      for (const el of row) {
+        if (el === mine || el === beside) continue;
+        const before = el.previousElementSibling;
+        if (!el.childElementCount) { if (before && !before.childElementCount) el.style.setProperty('display', 'none', 'important'); }
+        else if (parseFloat(getComputedStyle(el).marginRight) > 0) el.style.setProperty('margin-right', '0', 'important');
+      }
+      const room = gap.offsetWidth, prev = row.slice(0, row.indexOf(mine)).reverse().find(el => el.childElementCount && el.offsetWidth);
+      const left = prev ? still(mine).left - (parseFloat(mine.style.marginLeft) || 0) - still(prev).right : room;
+      set(mine, 'marginRight', Math.round(room + Math.max(0, beside.offsetWidth - size.width)) + 'px');
+      set(mine, 'marginLeft', (Math.abs(left - room) <= 80 ? Math.round(room - left) : 0) + 'px');
+      return;
+    }
     // Some buttons bring room of their own along, which then counts twice before ours.
     const before = mine.previousElementSibling, r = still(mine), p = before && still(before);
     if (!p?.width || Math.abs(p.y + p.height / 2 - r.y - r.height / 2) > 8) return;
@@ -123,6 +144,30 @@ if (!self.sideVideoStart) {
   const ask = async m => { try { return chrome.runtime?.id ? await chrome.runtime.sendMessage(m) : null; } catch { return null; } };
   const tell = m => { ask(m); };
 
+  // Under the mouse ours grows as much as the buttons of the site do: known for Netflix, elsewhere seen from a button next to
+  // ours the first time the mouse is on it. YouTube and HBO Max do it with their own classes.
+  const ownHover = el => el.classList.contains('ytp-button') || /hbomax/.test(location.host);
+  let grow = /netflix/.test(location.host) ? 1.3 : 1.15;
+  const rows = new WeakSet();
+  const learned = 'grow:' + location.host;
+  function watchHover(row) {
+    if (/netflix/.test(location.host) || rows.has(row)) return;
+    rows.add(row);
+    try { chrome.storage.local.get(learned).then(o => { if (o[learned]) grow = o[learned]; }, () => {}); } catch { }
+    row.addEventListener('pointerover', e => {
+      const el = e.target.closest?.('button, [role="button"]'), icon = el?.querySelector('svg, img');
+      if (!icon || el === mine || el.contains(e.relatedTarget) || /ztf/.test(el.className)) return;
+      const from = icon.getBoundingClientRect().width;
+      setTimeout(() => {
+        if (!chrome.runtime?.id || !from || !el.isConnected || !el.matches(':hover')) return;
+        const seen = Math.round(icon.getBoundingClientRect().width / from * 100) / 100;
+        if (seen < 1 || seen > 1.6 || seen === grow) return;
+        grow = seen;
+        try { chrome.storage.local.set({ [learned]: seen }).catch(() => {}); } catch { }
+      }, 450);
+    });
+  }
+
   function addButton() {
     if (!chrome.runtime?.id) { mine?.remove(); return; } // the extension was updated: the new one brings its own button
     if (mine?.isConnected && beside?.isConnected) { fit(); layGhosts(); return; }
@@ -144,7 +189,8 @@ if (!self.sideVideoStart) {
     if (/hbomax/.test(location.host)) mine.classList.add(...site.classList);
     mine.title = 'Video naast een ander venster (Video Snap)';
     mine.setAttribute('aria-label', 'Video Snap');
-    mine.innerHTML = trusted ? trusted.createHTML(ICON) : ICON;
+    const icon = /netflix/.test(location.host) ? NETFLIX_ICON : ICON;
+    mine.innerHTML = trusted ? trusted.createHTML(icon) : icon;
     Object.assign(mine.style, youtube ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center' } : {
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', padding: '0', margin: '0', border: '0', background: 'none',
       color: 'inherit', cursor: 'pointer', width: Math.max(size.width, 32) + 'px', height: Math.max(size.height, 32) + 'px', pointerEvents: 'auto',
@@ -152,6 +198,13 @@ if (!self.sideVideoStart) {
     if (!youtube) mine.style.color = '#fff';
     // The player itself reacts to clicks (pause) and double clicks (fullscreen): these are only for the button.
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick']) mine.addEventListener(type, e => e.stopPropagation());
+    if (!ownHover(mine)) {
+      const picture = mine.firstElementChild;
+      picture.style.transition = 'transform .15s';
+      mine.addEventListener('pointerenter', () => { picture.style.transform = `scale(${grow})`; });
+      mine.addEventListener('pointerleave', () => { picture.style.transform = ''; });
+      watchHover(at.parentNode);
+    }
     mine.addEventListener('pointerenter', () => { if (!document.fullscreenElement) tell({ warm: true }); });
     mine.addEventListener('click', async e => {
       e.preventDefault();
