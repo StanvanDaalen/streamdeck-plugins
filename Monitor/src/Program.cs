@@ -80,6 +80,16 @@ internal static partial class Program
             await WindowMover.FollowOnly((IntPtr)n[0], (int)n[1], (int)n[2], (int)n[3]);
             return 0;
         }
+        if (Arg("--keep") is { } keep)   // test: keeps only the windows of these processes in place; pid,pid;x,y of a display;x,y of the one its windows go to. Says "ready" once it knows them
+        {
+            var part = keep.Split(';');
+            var pids = part[0].Split(',').Select(uint.Parse).ToHashSet();
+            WindowMover.Moving? moving = null;
+            if (part.Length > 1) { string from = WindowMover.KeyAt(part[1]), to = WindowMover.KeyAt(part[2]); moving = new(WindowMover.Capture(from), from, to, false); }
+            WindowMover.Keeping(() => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, pids, wait: false);
+            await WindowMover.Settled;
+            return 0;
+        }
         if (Arg("--screens-info") is { } sinfo)   // read-only: the displays, their brightness and HDR, and Night light
         {
             Ddc.LoadCache();
@@ -292,38 +302,19 @@ internal static partial class Program
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (WindowMover.Keeping(() => Primary.MakeMain(want)))                                // on failure Applied stays set, so PC still restores
-            {
+            if (WindowMover.Keeping(() => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false) : null)) // on failure Applied stays set, so PC still restores
                 RestoreIconsSoon(s.Icons);
-                if (first) MoveWindowsSoon(s.Windows, s.Source, want, back: false);
-            }
         }
         else if (backOnPc && s.Applied.Length > 0)
         {
             if (s.Original.Length > 0 && !Primary.IsActive(s.Original)) return;   // original screen off: keep state, retry
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original))) return;
+            // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
+            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null)) return;
             var icons = s.Icons;
-            var (windows, source, applied) = (s.Windows, s.Source, s.Applied);
             s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
-            if (Primary.Save(s))
-            {
-                RestoreIconsSoon(icons);
-                // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
-                if (source.Length > 0) MoveWindowsSoon(windows, applied, source, back: true);
-            }
+            if (Primary.Save(s)) RestoreIconsSoon(icons);
         }
-    }
-
-    // A moment after the main display changes, once Windows has settled the new layout.
-    private static void MoveWindowsSoon(List<WindowMover.Saved> windows, string from, string to, bool back)
-    {
-        if (windows.Count == 0 || from.Length == 0 || to.Length == 0) return;
-        _ = Task.Run(async () =>
-        {
-            await Task.WhenAll(Task.Delay(1200), WindowMover.Settled);
-            try { WindowMover.Move(windows, from, to, back); } catch (Exception e) { Log.Write("windows: " + e.Message); }
-        });
     }
 
     // Explorer re-lays the desktop a moment after the main display changes; put the icons back twice.

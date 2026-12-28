@@ -3,7 +3,7 @@
   "Name": "Monitor",
   "Author": "Stan",
   "Description": "Switch between the inputs of a monitor, and set brightness, HDR and Night light of your displays.",
-  "Version": "1.6.0.0",
+  "Version": "1.6.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Monitor",
