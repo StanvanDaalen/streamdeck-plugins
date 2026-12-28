@@ -217,7 +217,7 @@ async def music(d):
 async def dial(d):
     h = d.h; h.play('KAST'); h.groups = [['KAST', 'DESK'], ['TV']]; h.rooms['DESK'].update(state='PLAYING', vol=30)
     await d.add('d', D); await d.add('desk', D, room='DESK', volumeOf='room', step=5); await asyncio.sleep(2.5)
-    check('shows what plays', d.text('d', 'title') == 'Bedroom + 1' and d.text('d', 'song') == 'Old song · Simple Minds', (d.text('d', 'title'), d.text('d', 'song'))); check('group volume', d.text('d', 'level') == '45%', d.text('d', 'level')); check('room volume', d.text('desk', 'title') == 'Desk' and d.text('desk', 'level') == '30%')
+    check('shows what plays', d.text('d', 'name') == 'Bedroom + 1' and d.text('d', 'song') == 'Old song · Simple Minds', (d.text('d', 'name'), d.text('d', 'song'))); check('group volume', d.text('d', 'level') == '45%', d.text('d', 'level')); check('room volume', d.text('desk', 'name') == 'Desk' and d.text('desk', 'level') == '30%')
     cover = d.text('d', 'cover'); d.dial('d', 'dial-plays'); (SHOTS / 'dial-cover.png').write_bytes(base64.b64decode(cover.split(',')[1]))
     h.calls.clear(); t = time.time()
     for _ in range(10): await d.tell('dialRotate', 'd', ticks=-1, pressed=False); await asyncio.sleep(.03)
@@ -250,7 +250,7 @@ async def six(d):
     for i in range(6): await d.add(f'd{i}', D, i)
     await d.add('o', O, logo=str(logo)); await d.add('own', O); await d.tell('propertyInspectorDidAppear', 'o'); await asyncio.sleep(1.5)
     await d.tell('sendToPlugin', 'o'); await d.ws.send(json.dumps({'event': 'sendToPlugin', 'action': O, 'context': 'o', 'payload': {'cmd': 'name', 'room': 'KAST', 'name': 'Cabinet'}})); await asyncio.sleep(.5)
-    check('a name of your own', d.text('d0', 'title') == 'Cabinet', d.text('d0', 'title')); off = d.keys['o']; d.shot('open-off'); before = {c: dict(v) for c, v in d.dials.items()}
+    check('a name of your own', d.text('d0', 'name') == 'Cabinet', d.text('d0', 'name')); off = d.keys['o']; d.shot('open-off'); before = {c: dict(v) for c, v in d.dials.items()}
     await d.press('o', 2); check('all six dials taken', all(d.layout[f'd{i}'] == '$A0' for i in range(6)), d.layout); check('the key gets a white rim', d.keys['o'] != off); d.shot('open-on'); d.strip('six', 6); check('nothing changes by opening', not h.calls, h.calls)
     await d.turn(0, 3); await asyncio.sleep(1.5); check('All: volume of what takes part', (h.rooms['KAST']['vol'], h.rooms['DESK']['vol'], h.rooms['TV']['vol']) == (31, 20, 35))
     await d.tap(3); check('press a room: it joins', h.group('DESK') == ['KAST', 'DESK'], h.groups); await d.tap(1); check('and the TV too', h.group('TV') == ['KAST', 'DESK', 'TV'] or h.sets() == [ALL], h.groups); check('the music goes on', h.rooms['KAST']['state'] == 'PLAYING'); await asyncio.sleep(1); d.strip('six-all', 6)
@@ -269,7 +269,7 @@ async def six(d):
         check(f'Setup {want}', h.sets() == want, h.sets())
     t = time.time(); await asyncio.sleep(2); await d.tap(1, 2); await d.tap(3, 2); await d.tap(2, 2); check('the last room pauses instead of leaving', len(h.groups) == 3 and all(h.rooms[r]['state'] != 'PLAYING' for r in ALL), (h.groups, [h.rooms[r]['state'] for r in ALL])); d.strip('six-last', 6)
     t = time.time(); await asyncio.sleep(3.2); check('still = nothing sent', not [m for m in d.sent if m['t'] > t and m['event'] in ('setFeedback', 'setImage')])
-    await asyncio.sleep(6); check('stays open while its key is in view', d.layout['d0'] == '$A0'); await d.press('o', 1.5); check('press again: your own dials', all(d.layout[f'd{i}'] == 'layouts/player.json' for i in range(6)) and d.text('d0', 'title') and d.keys['o'] == off, d.layout)
+    await asyncio.sleep(6); check('stays open while its key is in view', d.layout['d0'] == '$A0'); await d.press('o', 1.5); check('press again: your own dials', all(d.layout[f'd{i}'] == 'layouts/player.json' for i in range(6)) and d.text('d0', 'name') and d.keys['o'] == off, d.layout)
 
 
 async def four(d):
