@@ -4,6 +4,7 @@
     { "key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "value": "images/black.svg", "opacity": 0, "zOrder": 0 },
     { "key": "cover", "type": "pixmap", "rect": [15, 14, 50, 56], "zOrder": 10 },
     { "key": "title", "type": "text", "rect": [73, 18, 112, 22], "font": { "size": 17, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 11 },
+    { "key": "titleLong", "type": "text", "rect": [73, 18, 114, 22], "font": { "size": 12, "weight": 600 }, "text-overflow": "fade", "alignment": "left", "zOrder": 13 },
     { "key": "song", "type": "text", "rect": [73, 42, 112, 20], "font": { "size": 14, "weight": 400 }, "text-overflow": "fade", "alignment": "left", "opacity": 0.7, "zOrder": 12 },
     { "key": "volumeIcon", "type": "pixmap", "rect": [165, 69, 18, 18], "opacity": 0, "zOrder": 20 },
     { "key": "level", "type": "text", "rect": [143, 69, 41, 19], "font": { "size": 15, "weight": 600 }, "alignment": "right", "zOrder": 23 },
