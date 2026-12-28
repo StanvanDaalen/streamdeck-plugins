@@ -128,6 +128,9 @@ internal static class Art
         return Url(b);
     }
 
+    /// <summary>What you want to see on the dial.</summary>
+    public sealed record Show(bool Number, bool Ticket, bool Title, bool Reviews, bool Owner, bool Repository, bool Count);
+
     /// <summary>A line of the list: a pull request, or the name of the next repository.</summary>
     private sealed record Line(Pull? Pull, string? Head, Group Group);
 
@@ -135,7 +138,7 @@ internal static class Art
     /// The list, four lines at a time. The name of the repository of the chosen one stays on top, and only what comes after
     /// that repository can be below it: nothing is ever under the wrong name.
     /// </summary>
-    public static string Dial(IReadOnlyList<Group> groups, string chosen, bool stale, bool panel, bool stacked) => Screen(panel, g =>
+    public static string Dial(IReadOnlyList<Group> groups, string chosen, bool stale, bool panel, bool stacked, Show show) => Screen(panel, g =>
     {
         var all = groups.SelectMany(x => x.Pulls).ToList();
         int at = Math.Max(0, all.FindIndex(p => p.Key == chosen));
@@ -149,11 +152,14 @@ internal static class Art
         var count = $"{at + 1}/{all.Count}";
         // In a Hold Dial Stack its icon is in the corner.
         float corner = stacked ? 161 : right;
-        Text(g, count, corner, top - 5, size - 1, Dim, false, StringAlignment.Far);
-        float end = corner - Width(g, count, size - 1) - 6;
+        float end = corner;
+        if (show.Count) { Text(g, count, corner, top - 5, size - 1, Dim, false, StringAlignment.Far); end -= Width(g, count, size - 1) + 6; }
         if (stale) { Warning(g, end - 11, top - 15.5f, 11); end -= 16; }
-        Logo(g, left - 1.5f, top - 16, 13, Color.White);
-        Text(g, Fit(g, group.Label, end - left - 14, size), left + 14, top - 5, size, Color.White, true);
+        // Its short name, then whose it is and what it is called on GitHub.
+        var name = Fit(g, group.Label, end - left - 4, size);
+        Text(g, name, left, top - 5, size, Color.White, true);
+        float owner = left + Width(g, name, size, true) + 6;
+        if (end - owner > 24) Text(g, From(g, group, show, end - owner, size - 1), owner, top - 5, size - 1, Dim);
 
         for (int i = 0; i < Rows && first + i < lines.Count; i++)
         {
@@ -173,7 +179,8 @@ internal static class Art
                 g.FillPath(light, mark);
             }
             float x = right;
-            if (!p.Teams) { Mark(g, p.Overall, x - 6, middle); x -= 17; }
+            if (!show.Reviews) { }
+            else if (!p.Teams) { Mark(g, p.Overall, x - 6, middle); x -= 17; }
             else
             {
                 // The place of each team is the same on every line, so that a glance is enough.
@@ -182,12 +189,33 @@ internal static class Art
                 x -= p.Test != null ? 61 : 30;
             }
             var number = "#" + p.Number;
-            Text(g, number, left, baseline, size, Color.White, true);
-            float after = left + Width(g, number, size, true) + 5;
-            // The ticket when there is one, otherwise the title.
-            if (x - after > 18) Text(g, Fit(g, p.Ticket ?? p.Title, x - after, size - 1.5f), after, baseline, size - 1.5f, p == all[at] ? Color.White : Dim);
+            float after = left;
+            // A title only stands in for tickets in a repository that has none at all.
+            bool titles = show.Title || show.Ticket && l.Group.Pulls.All(o => o.Ticket == null);
+            // A line is never without a name.
+            if (show.Number || !titles && !(show.Ticket && p.Ticket != null)) { Text(g, number, left, baseline, size, Color.White, true); after += Width(g, number, size, true) + 5; }
+            if (show.Ticket && p.Ticket is { } ticket)
+            {
+                bool lead = after == left;
+                var fits = Fit(g, ticket, x - after, size - (lead ? 0 : 1));
+                Text(g, fits, after, baseline, size - (lead ? 0 : 1), lead || p == all[at] ? Color.White : Dim, lead);
+                after += Width(g, fits, size - (lead ? 0 : 1), lead) + 5;
+            }
+            if (titles && x - after > 18) Text(g, Fit(g, p.Rest, x - after, size - 1.5f), after, baseline, size - 1.5f, p == all[at] ? Color.White : Dim);
         }
     });
+
+    /// <summary>owner/repository. When that is too long the owner gives way: the repository is what tells them apart.</summary>
+    private static string From(Graphics g, Group group, Show show, float width, float size)
+    {
+        var parts = group.Pulls[0].Repo.Split('/');
+        // Already there as the short name.
+        bool repo = show.Repository && !parts[1].Equals(group.Label, StringComparison.OrdinalIgnoreCase);
+        if (!repo) return show.Owner ? Fit(g, parts[0], width, size) : "";
+        var rest = "/" + parts[1];
+        float left = width - Width(g, rest, size);
+        return show.Owner && left > Width(g, "MM…", size) ? Fit(g, parts[0], left, size) + rest : Fit(g, parts[1], width, size);
+    }
 
     public static string DialMessage(string first, string second, bool panel) => Screen(panel, g =>
     {

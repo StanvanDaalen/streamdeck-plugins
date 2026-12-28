@@ -60,6 +60,9 @@
   .wrong { color: #ff7a7a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   ol { margin: 6px 0 4px; padding-left: 18px; color: #b8b8b8; font-size: 11px; line-height: 1.5; } ol b { color: #fff; font-weight: 600; }
   .how { margin: 4px 0; } .how summary { font-size: 11px; }
+  .checks { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px 8px; }
+  .check { display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
 </style>
 </head>
 <body>
@@ -83,6 +86,7 @@
   <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Icon</span><span>The icon with the number below it</span></div><div><span>Count</span><span>The number as large as possible</span></div></span></span></span><div class="seg" id="style"><button value="icon">Icon</button><button value="count">Count</button></div></div>
   <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim: green when something is open</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim</span></div><div><span>Color</span><span>A background of your own</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row notDial" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
+  <div class="row notKey"><span class="lbl">Show<span class="info" tabindex="0">i<span class="tip"><div><span>Number</span><span>#42</span></div><div><span>Ticket</span><span>ABC-123, always written like this. A repository without tickets shows the titles</span></div><div><span>Title</span><span>What the pull request is called</span></div><div><span>Reviews</span><span>The marks at the right</span></div><div><span>Owner</span><span>Who the repository belongs to, on the top line</span></div><div><span>Repository</span><span>Its name on GitHub, on the top line</span></div><div><span>Counter</span><span>Which one you are at, such as 2/7</span></div></span></span></span><div class="checks"><label class="check"><input type="checkbox" id="showNumber" class="show">Number</label><label class="check"><input type="checkbox" id="showTicket" class="show">Ticket</label><label class="check"><input type="checkbox" id="showTitle" class="show">Title</label><label class="check"><input type="checkbox" id="showReviews" class="show">Reviews</label><label class="check"><input type="checkbox" id="showOwner" class="show">Owner</label><label class="check"><input type="checkbox" id="showRepository" class="show">Repository</label><label class="check"><input type="checkbox" id="showCount" class="show">Counter</label></div></div>
   <div class="row notKey"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial: green when something is open, gray when nothing is, yellow when something is wrong.</span></span></span><div class="seg" id="ring"><button value="off">Off</button><button value="app">On</button></div></div>
   <div class="row notKey"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
   </details>
@@ -90,7 +94,7 @@
   <details class="section" id="secRepos" open><summary><span class="sumTitle">Repositories<span class="info" tabindex="0">i<span class="tip">The same for every key and dial. One on each line:<div><span>owner/repo</span><span>As in the address on GitHub</span></div><div><span>| LABEL</span><span>The name on the dial</span></div><div><span>| dev, test</span><span>The teams that have to approve. Without it: test</span></div></span></span></span></summary>
   <textarea id="repos" class="data" rows="4" spellcheck="false" placeholder="owner/repo | LABEL | dev, test" aria-label="Repositories"></textarea>
   <div class="wrong hide" id="wrong"></div>
-  <div class="row"><label for="ticket">Ticket prefix<span class="info" tabindex="0">i<span class="tip">For Jira and the like. With ABC, the dial shows ABC123 when ABC-123 is in the title, the branch or the description. Without a ticket it shows the title.</span></span></label><input type="text" id="ticket" class="data" placeholder="ABC" maxlength="20" spellcheck="false"></div>
+  <div class="row"><label for="ticket">Ticket prefix<span class="info" tabindex="0">i<span class="tip">For Jira and the like. The letters in front of the number. Empty: found by itself when titles start with something like ABC-123. With ABC, the dial finds ABC-123, abc 123 and Abc_123 in the title, the branch or the description, and shows ABC-123.</span></span></label><input type="text" id="ticket" class="data" placeholder="Automatic" maxlength="20" spellcheck="false"></div>
   <div class="row"><span class="lbl">Drafts</span><div class="seg" id="drafts"><button value="off">Hide</button><button value="on">Show</button></div></div>
   <div class="row"><label for="seconds">Refresh</label><select id="seconds"><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option><option value="900">Every 15 minutes</option></select></div>
   <div class="row"><label for="listUrl">List opens<span class="info left up" tabindex="0">i<span class="tip">The page for Open the list. Empty: the open pull requests of your organization, or of the repositories above.</span></span></label><input type="text" id="listUrl" class="data" placeholder="https://github.com/pulls" spellcheck="false"></div>
@@ -124,9 +128,11 @@ let ACTION_UUID = 'com.stan.pullrequests.dial', kind = 'dial';
 const ACTIONS = { none: 'Nothing', open: 'Open the pull request', list: 'Open the list', refresh: 'Refresh now' };
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture and RenderAsync in Plugin.cs.
-const DEFAULTS = { press1: 'open', press2: 'none', hold: 'list', tap: 'refresh', touchHold: 'list', style: 'icon', look: 'border', color: '#2b4a7a', ring: 'app' };
+const DEFAULTS = { press1: 'open', press2: 'none', hold: 'list', tap: 'refresh', touchHold: 'list', style: 'icon', look: 'border', color: '#2b4a7a', ring: 'app',
+  showNumber: 'on', showTicket: 'on', showTitle: 'off', showReviews: 'on', showOwner: 'on', showRepository: 'on', showCount: 'on' };
 const KEY = { press1: 'list', hold: 'refresh' };
-const PARTS = { controls: GESTURES, look: ['style', 'look', 'color', 'ring', 'size', 'sizeAt'] };
+const SHOW = ['showNumber', 'showTicket', 'showTitle', 'showReviews', 'showOwner', 'showRepository', 'showCount'];
+const PARTS = { controls: GESTURES, look: ['style', 'look', 'color', 'ring', 'size', 'sizeAt', ...SHOW] };
 const SEGMENTS = ['style', 'look', 'ring'];
 let ws, uuid, settings = {}, dialSize = 'panel', onYes = null, first = true;
 let state = { data: null, token: null, wrong: null, ok: false, stacked: false };
@@ -137,6 +143,7 @@ for (const k of SEGMENTS) $(k).querySelectorAll('button').forEach(b => b.addEven
 $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
 }));
+for (const k of SHOW) $(k).addEventListener('change', () => { settings[k] = $(k).checked ? 'on' : 'off'; save(); });
 $('color').addEventListener('change', () => { settings.color = $('color').value; save(); });
 
 // The same for every key and dial: the plugin keeps these.
@@ -163,6 +170,7 @@ function render() {
   for (const [id, v] of [...SEGMENTS.map(k => [k, value(k)]), ['size', dialSize], ['drafts', state.data?.drafts ?? 'off']])
     $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
   $('color').value = value('color');
+  for (const k of SHOW) $(k).checked = value(k) === 'on';
   $('colorRow').classList.toggle('hide', value('look') !== 'color');
   document.body.classList.toggle('stacked', !!state.stacked);
   // Not while you type in it: the box would lose what you typed.

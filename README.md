@@ -492,7 +492,8 @@ The open pull requests of your GitHub repositories, on a key or a Stream Deck + 
 - **Pull Requests Key**: how many are open. **Click** opens the list on GitHub, **hold** refreshes. As **Icon** or **Count**, with a **Border**, **Plain**, as **Icon** only or on a **Color** of your own.
 - **Pull Requests Dial**: a list for each repository, the newest on top. **Turn** to choose one, **click** to open it, **tap** to refresh. Each gesture can be changed.
 - **Reviews**: a check is approved, a cross is changes requested and three dots is still waiting. With teams, **T** (test) and **D** (dev) each have their own verdict: one person who asks for changes is enough for a cross.
-- **Ticket**: with a prefix such as ABC, the dial shows the ticket from the title, the branch or the description. Without one it shows the title.
+- **Ticket**: when titles start with something like ABC-123 the dial finds the tickets by itself, also in the branch or the description. Or fill in the letters under **Ticket prefix**. However it was written (*abc 123*, *Abc_123*), you see ABC-123. A repository without any tickets shows the titles.
+- **Show**: choose what is on the dial: number, ticket, title, reviews, the owner and name of the repository, and the counter.
 
 **Setting it up**: paste a fine-grained GitHub token under **GitHub login** in the settings, with read-only access to *Pull requests*, and to *Members* of the organization when you use teams. Then add your repositories, one on each line: `owner/repo | LABEL | dev, test`. Label and teams can be left out. The token is kept in Windows Credential Manager and only sent to GitHub.
 

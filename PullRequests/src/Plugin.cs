@@ -271,11 +271,13 @@ internal sealed class Plugin
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/canvas.json" } });
         }
         bool panel = DialSize.IsPanel(c.Settings);
+        bool On(string key, bool usual = true) => Str(c.Settings, key, usual ? "on" : "off") == "on";
+        var show = new Art.Show(On("showNumber"), On("showTicket"), On("showTitle", false), On("showReviews"), On("showOwner"), On("showRepository"), On("showCount"));
         var pull = Chosen(c);
         var (first, second) = now.Message is { } wrong ? (wrong, now.Setup ? "in the settings" : "Tap to try again") : now.Groups == null ? ("Loading", "") : ("All clear", now.Stale ? "No connection" : "Nothing open");
-        var signed = pull == null ? $"{panel}|{first}|{second}" : $"{panel}|{now.Stale}|{pull.Key}|" + string.Join('|', now.Groups!.Select(x => x.Label + ":" + string.Join(',', x.Pulls)));
+        var signed = pull == null ? $"{panel}|{first}|{second}" : $"{panel}|{now.Stale}|{show}|{pull.Key}|" + string.Join('|', now.Groups!.Select(x => x.Label + ":" + string.Join(',', x.Pulls)));
         var payload = new JsonObject();
-        if (c.Drawn != signed) { c.Drawn = signed; payload["canvas"] = new JsonObject { ["value"] = pull == null ? Art.DialMessage(first, second, panel) : Art.Dial(now.Groups!, pull.Key, now.Stale, panel, DialStack.StackLink.Stacked(c.Id)) }; }
+        if (c.Drawn != signed) { c.Drawn = signed; payload["canvas"] = new JsonObject { ["value"] = pull == null ? Art.DialMessage(first, second, panel) : Art.Dial(now.Groups!, pull.Key, now.Stale, panel, DialStack.StackLink.Stacked(c.Id), show) }; }
         var line = PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" ? null : now.Message != null ? Art.Amber : pull != null ? Art.Green : Art.Gray, panel);
         if (c.Ring != line) { c.Ring = line; payload["ring"] = new JsonObject { ["value"] = line }; }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });

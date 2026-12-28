@@ -132,6 +132,17 @@ async def run(ws):
     await d.send('touchTap', 'dial', D, hold=False); await asyncio.sleep(1)
     for look in ('plain', 'icon', 'color'): await d.appear('key' + look, K, look=look, color='#f2d15c')
     await asyncio.sleep(.5); d.shot('look', 'keyplain', 'keyicon', 'keycolor')
+    Hub.web = [pull(78, 'Clean up the kitchen'), pull(77, 'Xyz 11 water the plants'), pull(76, 'XYZ-12 Feed the cat'), pull(75, 'XYZ-13 - Paint the fence'),
+               pull(74, 'XYZ 14 Wash the car'), pull(73, 'XYZ-15: Bake bread'), pull(72, '[xyz - 16] Sweep the floor'), pull(71, 'xyz#7'), pull(70, 'AXYZ-5 not a ticket')]
+    Hub.reviews = {}; Hub.tests = []; Hub.teams = True; await d.pi_says(cmd='save', ticket='', repos='acme/web | WEB | dev, test')
+    await d.turn(-50); d.shot('tickets', 'dial', 'full'); await d.turn(5)
+    off = dict.fromkeys(('showNumber', 'showTicket', 'showReviews', 'showOwner', 'showRepository', 'showCount'), 'off')
+    for name, s in {'title too': {'showTitle': 'on'}, 'no number': {'showNumber': 'off'}, 'title only': {**off, 'showTitle': 'on'}, 'all off': off, 'only repository': {'showOwner': 'off'}}.items():
+        await d.appear('see ' + name, D, **s); await asyncio.sleep(.3); d.shot('', 'see ' + name)
+    check('each choice looks different', len({d.images[c] for c in d.images if c.startswith('see ')}) == 5)
+    for c in [c for c in d.images if c.startswith('see ')]: await d.send('willDisappear', c)
+    seen = subprocess.run([str(ROOT / 'out/StanPullRequests.exe'), '--check', 'acme/web'], capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'STAN_PULLREQUESTS_DIR': str(DATA), 'STAN_PULLREQUESTS_API': f'http://127.0.0.1:{PORT}'}).stdout
+    check('every way to write a ticket', [l.split()[3] for l in seen.splitlines()[1:8]] == ['XYZ-11', 'XYZ-12', 'XYZ-13', 'XYZ-14', 'XYZ-15', 'XYZ-16', 'XYZ-7'] and 'Waiting  AXYZ' in seen, seen)
     await d.appear('odd', K, look=5, style=None, hold=[]); await asyncio.sleep(.4); check('odd settings do no harm', 'odd' in d.images)
     for c in ('dial', 'full', 'key', 'key2', 'keyplain', 'keyicon', 'keycolor', 'odd'): await d.send('willDisappear', c)
     await asyncio.sleep(.3); n = len(Hub.asked); await d.pi_says(cmd='x'); await asyncio.sleep(1.5); check('out of sight nothing is asked', len(Hub.asked) == n)

@@ -8,7 +8,7 @@ namespace StanPullRequests;
 internal enum Review { Waiting, Approved, Rejected }
 
 /// <summary>An open pull request. Test and Dev are null when that team does not count here; Overall is used when the teams are not known.</summary>
-internal sealed record Pull(string Repo, string Label, int Number, string Title, string Url, string? Ticket, bool Teams, Review? Test, Review? Dev, Review Overall)
+internal sealed record Pull(string Repo, string Label, int Number, string Title, string Url, string? Ticket, string Rest, bool Teams, Review? Test, Review? Dev, Review Overall)
 {
     public string Key => Repo + "#" + Number;
 }
@@ -48,8 +48,10 @@ internal sealed class GitHub(string? token) : IDisposable
             foreach (var t in repo.Teams)
                 if (await MembersAsync(org, t == "dev" ? c.DevTeam : c.TestTeam) is { } members) teams[t] = members;
             var known = teams.Count == repo.Teams.Count ? teams : null;
-            var open = (await AllAsync($"/repos/{repo.Full}/pulls?state=open")).OfType<JsonObject>().Where(p => c.Drafts || (bool?)p["draft"] != true);
-            var pulls = await Task.WhenAll(open.Select(async p => Verdict.Of(repo, p, await AllAsync($"/repos/{repo.Full}/pulls/{(int)p["number"]!}/reviews"), known, c.Ticket)));
+            var all = (await AllAsync($"/repos/{repo.Full}/pulls?state=open")).OfType<JsonObject>().ToList();
+            var open = all.Where(p => c.Drafts || (bool?)p["draft"] != true);
+            var ticket = c.Ticket != "" ? c.Ticket : Verdict.Prefix(all.Select(p => (string?)p["title"] ?? ""));
+            var pulls = await Task.WhenAll(open.Select(async p => Verdict.Of(repo, p, await AllAsync($"/repos/{repo.Full}/pulls/{(int)p["number"]!}/reviews"), known, ticket)));
             return new Group(repo.Label, pulls.OrderByDescending(p => p.Number).ToList());
         }));
         lock (_pages) _pages = _used; // forgets the pages of what is closed
@@ -161,16 +163,30 @@ internal static class Verdict
         var title = (string?)p["title"] ?? "";
         var url = (string?)p["html_url"] ?? "";
         if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) url = $"https://github.com/{repo.Full}/pull/{number}";
-        return new(repo.Full, repo.Label, number, title, url, Ticket(ticket, title, (string?)p["head"]?["ref"], (string?)p["body"]), teams != null, Team("test"), Team("dev"), Among(_ => true));
+        return new(repo.Full, repo.Label, number, title, url, Ticket(ticket, title, (string?)p["head"]?["ref"], (string?)p["body"]), Rest(ticket, title), teams != null, Team("test"), Team("dev"), Among(_ => true));
     }
 
-    /// <summary>With the prefix ABC: ABC-123 in the title, else in the name of the branch, else in the description. Comes back as ABC123.</summary>
+    /// <summary>With the prefix ABC: ABC-123 in the title, else in the name of the branch, else in the description. Also "abc 123", "Abc_123" and "ABC - 123": always comes back as ABC-123.</summary>
     public static string? Ticket(string prefix, params string?[] texts)
     {
-        if (prefix == "") return null;
+        if (Pattern(prefix) is not { } pattern) return null;
         foreach (var t in texts)
-            if (t != null && Regex.Match(t, "(?:^|[^A-Za-z0-9])" + Regex.Escape(prefix) + "[-_ ]?([0-9]+)(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) is { Success: true } m)
-                return prefix.ToUpperInvariant() + m.Groups[1].Value;
+            if (t != null && Regex.Match(t, "(?<![A-Za-z0-9])" + pattern, Loose) is { Success: true } m)
+                return Bare(prefix).ToUpperInvariant() + "-" + m.Groups[1].Value;
         return null;
     }
+
+    /// <summary>Nothing filled in: the letters most titles start with, written like ABC-123. Then "abc 123" is found as well.</summary>
+    public static string Prefix(IEnumerable<string> titles) =>
+        titles.Select(t => Regex.Match(t, @"^[\s\[(]*([A-Z][A-Z0-9]{1,9})-[0-9]+(?![0-9A-Za-z])")).Where(m => m.Success).GroupBy(m => m.Groups[1].Value)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault()?.Key ?? "";
+
+    /// <summary>The title without the ticket it starts with.</summary>
+    public static string Rest(string prefix, string title) =>
+        Pattern(prefix) is { } pattern && Regex.Replace(title, @"^[\s\[(]*" + pattern + @"[\s\])\-\u2013\u2014_:.|/]*", "", Loose) is { Length: > 0 } rest ? rest : title;
+
+    private const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    /// <summary>Someone may fill in "ABC-".</summary>
+    private static string Bare(string prefix) => prefix.Trim().TrimEnd('-', '_', ' ', '#', ':');
+    private static string? Pattern(string prefix) => Bare(prefix) is { Length: > 0 } p ? Regex.Escape(p) + @"[-\u2013\u2014_ :#./]{0,3}([0-9]+)(?![0-9])" : null;
 }

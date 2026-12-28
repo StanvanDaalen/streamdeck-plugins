@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.133 (2026-12-28)
+
+### Improved
+- **Pull Requests**: choose what the dial shows: number, ticket, title, reviews, owner, repository and counter
+- **Pull Requests**: tickets are found without filling in the letters, and only the ticket is shown, not the title. It always looks the same, such as ABC-123, also when someone wrote *abc 123*, *Abc_123* or *ABC - 123*.
+- **Pull Requests**: the top line of the dial shows whose repository it is and its name on GitHub. The small icon there is gone, it touched the edge.
+- **Hold Dial Stack**: has these settings of the Pull Requests Dial too. Update both plugins.
+
 ## 1.1.132 (2026-12-28)
 
 ### New
