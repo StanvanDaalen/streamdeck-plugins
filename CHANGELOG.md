@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.131 (2026-12-28)
+
+### Fixed
+- **Better Spotify**: the Player dial has a white icon in the list of actions, like all the others. It was still green.
+
 ## 1.1.130 (2026-12-28)
 
 ### Improved
