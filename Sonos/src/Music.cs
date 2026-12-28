@@ -68,18 +68,26 @@ internal static partial class Music
         await starting();
         await Av(lead, "Play", 15, ("Speed", 1));
         if (!there) try { await To(); } catch (Exception e) when (Soap.Expected(e)) { Log.Write("take: from the start of the song: " + e.Message); }
+        // One lost connection must not cost the songs that come next: then it would be quiet after this one.
+        static async Task Sure(Func<Task> step)
+        {
+            for (int i = 0; ; i++)
+                try { await step(); return; }
+                catch (Exception e) when (Soap.Expected(e) && i < 3) { await Task.Delay(400 << i); }
+        }
         // The rest while it plays already.
         _ = Task.Run(async () =>
         {
             try
             {
-                if (first > 1) await Av(lead, "RemoveTrackRangeFromQueue", 20, ("UpdateID", 0), ("StartingIndex", 1), ("NumberOfTracks", first - 1));
-                foreach (var s in songs.Skip(1).Where(IsSpotify)) await Add(s);
+                if (first > 1) try { await Av(lead, "RemoveTrackRangeFromQueue", 20, ("UpdateID", 0), ("StartingIndex", 1), ("NumberOfTracks", first - 1)); } catch (Exception e) when (Soap.Expected(e)) { Log.Write("take, the old queue: " + e.Message); }
+                foreach (var s in songs.Skip(1).Where(IsSpotify)) await Sure(() => Add(s));
                 if (from == null || !IsSpotify(from)) return;
                 // A long list keeps the speaker busy for seconds, just when you turn the volume. The songs above last for more than an hour.
                 await Task.Delay(Finder.Testing ? 500 : 60_000);
-                var now = (await Av(lead, "GetPositionInfo", 5)).GetValueOrDefault("TrackURI") ?? "";
-                if (songs.Any(s => now.Contains(s.Replace(":", "%3a"), StringComparison.OrdinalIgnoreCase)) || Finder.Testing) await Add(from);
+                string now = "";
+                await Sure(async () => now = (await Av(lead, "GetPositionInfo", 5)).GetValueOrDefault("TrackURI") ?? "");
+                if (songs.Any(s => now.Contains(s.Replace(":", "%3a"), StringComparison.OrdinalIgnoreCase)) || Finder.Testing) await Sure(() => Add(from));
             }
             catch (Exception e) when (Soap.Expected(e)) { Log.Write("take, what comes next: " + e.Message); }
         });

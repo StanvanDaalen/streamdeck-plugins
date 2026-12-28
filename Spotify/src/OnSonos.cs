@@ -32,10 +32,25 @@ internal sealed partial class Plugin
     private int? VolumeNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Level : UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume();
     private bool MutedNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Muted : UsesAppVolume(c) ? _appVolume == 0 : SpotifyAudio.Muted();
 
+    /// <summary>
+    /// Looks in the list of pipes: File.Exists would open it, and take the turn of a real question. Between two questions it is
+    /// gone for a moment.
+    /// </summary>
+    private static async Task<bool> SonosThere()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            try { if (Directory.EnumerateFiles(@"\\.\pipe\").Any(p => p.EndsWith("StanRemote." + SonosPlugin, StringComparison.OrdinalIgnoreCase))) return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return true; } // the question itself will tell
+            await Task.Delay(60);
+        }
+        return false;
+    }
+
     /// <summary>Asks Sonos Control, which may not be installed: then its pipe is not there and this costs nothing.</summary>
     private async Task<bool> AskSonos(JsonObject question)
     {
-        if (!File.Exists(@"\\.\pipe\StanRemote." + SonosPlugin)) { _sonos = null; return false; }
+        if (!await SonosThere()) { _sonos = null; return false; }
         await _sonosAsk.WaitAsync();
         try
         {
