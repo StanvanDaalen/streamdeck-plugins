@@ -25,25 +25,24 @@ internal static class Follow
         Plugin != null && await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "playing" }, 5) is { } r && (bool?)r["playing"] == true
         && (!music || (bool?)r["speaker"] == false);
 
-    /// <summary>Brings it to the group of this speaker. A message when that did not work.</summary>
+    /// <summary>
+    /// Brings it to the group of this speaker. When Spotify can choose the speakers it moves there; when it cannot (it does not see
+    /// them, for example with a VPN on) the speakers take over the same song at the same place. A message when that did not work.
+    /// </summary>
     public static async Task<string?> Bring(Room lead)
     {
         if (Plugin == null) return "no Spotify";
-        for (int i = 0; ; i++)
-        {
-            // The number Spotify knows the group by; only the speaker that leads it answers.
-            string? id = null, name = null;
-            try { if (await Soap.Picture($"http://{lead.Host}/spotifyzc?action=getInfo") is { } json) { var info = JsonNode.Parse(json); id = (string?)info?["deviceID"]; name = (string?)info?["remoteName"]; } }
-            catch (Exception e) when (Soap.Expected(e) || e is JsonException or InvalidOperationException) { }
-            string? wrong = "the speaker has no number for Spotify";
-            if (id is { Length: > 0 })
-            {
-                var reply = await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "moveTo", ["device"] = id, ["name"] = name }, 15);
-                if ((bool?)reply?["ok"] == true) return null;
-                wrong = (string?)reply?["error"] ?? "Better Spotify did not answer";
-            }
-            if (i == 2) return wrong;
-            await Task.Delay(400 + 400 * i); // just grouped: Spotify's servers hear of it a moment later
-        }
+        // The number and name Spotify knows the group by; only the speaker that leads it answers.
+        string? id = null, name = null;
+        try { if (await Soap.Picture($"http://{lead.Host}/spotifyzc?action=getInfo") is { } json) { var info = JsonNode.Parse(json); id = (string?)info?["deviceID"]; name = (string?)info?["remoteName"]; } }
+        catch (Exception e) when (Soap.Expected(e) || e is JsonException or InvalidOperationException) { }
+        if (id is { Length: > 0 } && (bool?)(await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "moveTo", ["device"] = id, ["name"] = name }, 15))?["ok"] == true) return null;
+
+        var song = await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "song" }, 10);
+        var songs = (song?["songs"] as JsonArray)?.Select(x => (string?)x).OfType<string>().ToList() ?? [];
+        if (songs.Count == 0) return (string?)song?["error"] ?? "Better Spotify did not answer";
+        if (!Music.IsSpotify(songs[0])) return "this is a file of your own, not a Spotify song";
+        await Music.Take(lead, songs, (int?)song!["ms"] ?? 0, (string?)song["from"], () => Remote.Ask(Plugin, new JsonObject { ["cmd"] = "pause" }, 6));
+        return null;
     }
 }

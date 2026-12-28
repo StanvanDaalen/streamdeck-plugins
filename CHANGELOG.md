@@ -8,7 +8,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 - **Sonos Control**: a balance between your speakers: say how far each one is from where you sit, and the ones close by play softer, so the sound comes from everywhere. Turning the group keeps it
-- **Sonos Control**: putting rooms together brings the song along that you are playing in Spotify on your PC or headset, also when the speakers still had an old queue of their own (needs Better Spotify, and the Spotify window open)
+- **Sonos Control**: putting rooms together brings the song along that you are playing in Spotify on your PC or headset, also when the speakers still had an old queue of their own (needs Better Spotify). When Spotify does not see the speakers, for example with a VPN on, they take over the same song at the same place and your PC pauses
 - **Better Spotify**: while Spotify plays on Sonos, the volume dials and keys change the volume of those speakers, with a step of its own (2% unless you choose another)
 - **OBS Control**: choose what holding the clip key does: clips on / off, or nothing
 - **Hue Control**: **Sleep** key: dims the lights to off in 30 minutes, or another time. Press again to stop. The Hue bridge does the dimming, so it goes on when the PC is off.

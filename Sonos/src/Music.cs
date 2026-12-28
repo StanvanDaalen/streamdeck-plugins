@@ -44,9 +44,51 @@ internal static partial class Music
 
     private static Task<Dictionary<string, string>> Av(Room lead, string action, int seconds, params (string, object)[] args) => Soap.Call(lead.Host, "AVTransport", action, seconds, [("InstanceID", 0), .. args]);
 
+    /// <summary>
+    /// Goes on with what plays in Spotify somewhere else: the same song at the same place, then the songs that would come next.
+    /// </summary>
+    /// <param name="starting">Right before it starts: the other device has to be quiet then.</param>
+    public static async Task Take(Room lead, List<string> songs, int ms, string? from, Func<Task> starting)
+    {
+        int service = await Service(lead);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        async Task<int> Add(string link)
+        {
+            var item = Spotify(link) ?? throw new FormatException("not a Spotify song");
+            var added = await Av(lead, "AddURIToQueue", 90, ("EnqueuedURI", item.Uri), ("EnqueuedURIMetaData", Didl(item, service)), ("DesiredFirstTrackNumberEnqueued", 0), ("EnqueueAsNext", 0));
+            return int.TryParse(added.GetValueOrDefault("FirstTrackNumberEnqueued"), out var f) ? f : 1;
+        }
+        int first = await Add(songs[0]);
+        await Av(lead, "SetAVTransportURI", 10, ("CurrentURI", $"x-rincon-queue:{lead.Id}#0"), ("CurrentURIMetaData", ""));
+        await Av(lead, "SetPlayMode", 5, ("NewPlayMode", "NORMAL"));
+        await Av(lead, "Seek", 10, ("Unit", "TRACK_NR"), ("Target", first));
+        Task To() => Av(lead, "Seek", 10, ("Unit", "REL_TIME"), ("Target", TimeSpan.FromMilliseconds(ms + clock.ElapsedMilliseconds).ToString(@"h\:mm\:ss")));
+        bool there = true;
+        try { await To(); } catch (Exception e) when (Soap.Expected(e)) { there = false; }
+        await starting();
+        await Av(lead, "Play", 15, ("Speed", 1));
+        if (!there) try { await To(); } catch (Exception e) when (Soap.Expected(e)) { Log.Write("take: from the start of the song: " + e.Message); }
+        // The rest while it plays already.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (first > 1) await Av(lead, "RemoveTrackRangeFromQueue", 20, ("UpdateID", 0), ("StartingIndex", 1), ("NumberOfTracks", first - 1));
+                foreach (var s in songs.Skip(1).Where(IsSpotify)) await Add(s);
+                if (from != null && IsSpotify(from)) await Add(from);
+            }
+            catch (Exception e) when (Soap.Expected(e)) { Log.Write("take, what comes next: " + e.Message); }
+        });
+    }
+
     public static async Task PlaySpotify(Room lead, string link, bool shuffle)
     {
         var item = Spotify(link) ?? throw new FormatException("not a Spotify link");
+        await Queue(lead, item.Uri, Didl(item, await Service(lead)), shuffle);
+    }
+
+    private static async Task<int> Service(Room lead)
+    {
         // The number Sonos has for Spotify differs per region.
         int service = 2311;
         try
@@ -55,7 +97,7 @@ internal static partial class Music
             if (Home.Didl(list)?.Descendants("Service").FirstOrDefault(s => (string?)s.Attribute("Name") == "Spotify")?.Attribute("Id") is { } id && int.TryParse(id.Value, out var n)) service = n * 256 + 7;
         }
         catch (Exception e) when (Soap.Expected(e)) { Log.Write("services: " + e.Message); }
-        await Queue(lead, item.Uri, Didl(item, service), shuffle);
+        return service;
     }
 
     public static async Task PlayFavorite(Room lead, Favorite f, bool shuffle)

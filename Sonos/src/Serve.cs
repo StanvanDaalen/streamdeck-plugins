@@ -15,7 +15,7 @@ internal sealed partial class Plugin
         // Without a key or dial of this plugin in view nobody keeps up with the speakers.
         if ((_contexts.Count == 0 && _panel == null || !_home.Online) && DateTime.UtcNow - _served > TimeSpan.FromSeconds(2)) { _served = DateTime.UtcNow; await _home.Refresh(true); }
         var now = _home.Now;
-        if (!_home.Online || now.Groups.Where(g => now.PlayOf(g) is { State: not "STOPPED" } p && p.Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) && p.Uri.Contains("spotify", StringComparison.Ordinal))
+        if (!_home.Online || now.Groups.Where(g => now.PlayOf(g) is { State: not "STOPPED", OnTv: false } p && (p.Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) ? p.Uri.Contains("spotify", StringComparison.Ordinal) : p.Now && p.Uri.StartsWith("x-rincon-queue:", StringComparison.Ordinal)))
             .OrderByDescending(g => now.PlayOf(g).Now).FirstOrDefault() is not { } g) return new JsonObject { ["volume"] = null };
         var level = LevelOf(g, null);
         bool muted = level?.Muted == true;
@@ -33,6 +33,6 @@ internal sealed partial class Plugin
             muted = !muted;
             Wake();
         }
-        return new JsonObject { ["volume"] = VolumeOf(g, null), ["muted"] = muted };
+        return new JsonObject { ["volume"] = VolumeOf(g, null), ["muted"] = muted, ["connect"] = now.PlayOf(g).Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) };
     }
 }

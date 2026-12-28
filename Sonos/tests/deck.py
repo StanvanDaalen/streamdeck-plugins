@@ -26,12 +26,13 @@ def check(name, ok, more=''):
 class House:
     """Three rooms; the first is a soundbar with a Sub and two surrounds that must never be touched by themselves."""
     def __init__(self):
+        self.unlisted = False  # Spotify does not see the speakers
         self.lock, self.calls, self.down, self.slow, self.refuse, self.hang, self.app, self.asked = threading.RLock(), [], False, 0, False, {}, None, []
         self.rooms = {k: {'name': n, 'tv': k == 'TV'} for k, n in (('TV', 'Living room'), ('KAST', 'Bedroom'), ('DESK', 'Desk'), ('SUB', 'Living room'))}
         self.reset()
     def reset(self):
         with self.lock:
-            self.groups = [['TV'], ['KAST'], ['DESK']]; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False; self.hang, self.app = {}, None; self.asked.clear()
+            self.groups = [['TV'], ['KAST'], ['DESK']]; self.unlisted = False; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False; self.hang, self.app = {}, None; self.asked.clear()
             for r, v in (('TV', 38), ('KAST', 61), ('DESK', 60)): self.rooms[r].update(vol=v, mute=0, state='STOPPED', uri='', meta='', queue=[], track=0, mode='NORMAL')
     def group(self, r): return next(g for g in self.groups if r in g)
     def leave(self, r):
@@ -88,6 +89,7 @@ class House:
             n = len(me['queue']); me['queue'] += [f'New song {i}' for i in range(1, 6)]; return {'FirstTrackNumberEnqueued': n + 1, 'NumTracksAdded': 5, 'NewQueueLength': n + 5}
         if action == 'RemoveTrackRangeFromQueue':
             i, n = int(a['StartingIndex']), int(a['NumberOfTracks']); del me['queue'][i - 1:i - 1 + n]; me['track'] -= n if me['track'] > i else 0; return {}
+        if action == 'Seek' and a['Unit'] == 'REL_TIME': me['at'] = a['Target']; return {}
         if action == 'Seek': me['track'] = int(a['Target']); return {}
         if action == 'SetPlayMode': me['mode'] = a['NewPlayMode']; return {}
         if action in ('Play', 'Pause', 'Stop'):
@@ -183,7 +185,9 @@ class App(asyncio.Protocol):
         if not self.b.endswith(b'\n'): return
         m = json.loads(self.b); self.h.asked.append(m)
         if m['cmd'] == 'playing': r = {'playing': self.h.app is not None, 'speaker': (self.h.app or '').startswith('dev')}
-        elif self.h.refuse: r = {'error': 'no'}
+        elif m['cmd'] == 'song': r = {'songs': [f'spotify:track:{c * 22}' for c in 'abc'], 'ms': 83000, 'from': 'spotify:playlist:' + 'p' * 22}
+        elif m['cmd'] == 'pause': self.h.app = None; r = {'ok': True}
+        elif self.h.refuse or self.h.unlisted: r = {'error': 'no'}
         else:
             self.h.app = m['device']; room = m['device'][3:]; r = {'ok': True}
             with self.h.lock:
@@ -223,6 +227,9 @@ async def follow(d):
     # Together already, the music still elsewhere: this press brings it instead of separating.
     await d.clear(); h.groups = [['DESK', 'KAST', 'TV']]; h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1.5); await d.press('all', 2.5); check('together already: the music comes', h.sets() == [ALL] and h.app == 'devDESK', (h.groups, h.app))
     await d.clear(); h.play('KAST'); h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); lead = h.groups[0][0]; check('what you play on Spotify wins from an old queue on the speakers', h.app == 'dev' + lead and h.rooms[lead]['queue'] == ['Headphone song'] and h.sets() == [ALL], (h.app, h.rooms[lead]['queue']))
+    await d.clear(); h.play('KAST'); h.app = 'pc'; h.unlisted = True; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 3); me = h.rooms[h.groups[0][0]]; await asyncio.sleep(1)
+    check('Spotify does not see the speakers: they take over the same song at the same place', h.sets() == [ALL] and h.app is None and me['state'] == 'PLAYING' and me['track'] == 1 and 'Old song' not in me['queue'] and me.get('at') in ('0:01:23', '0:01:24', '0:01:25'), (h.app, me))
+    check('and what comes next is in the queue', len(h.did('AddURIToQueue')) == 4, len(h.did('AddURIToQueue')))
     await d.clear(); h.play('KAST'); h.app = None; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('without Spotify playing the speakers keep their own music', h.rooms['KAST']['queue'][0] == 'Old song' and h.groups[0][0] == 'KAST' and h.sets() == [ALL])
     await d.clear(); h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', state='PLAYING', queue=['Same song'], track=1); h.app = 'devKAST'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('Spotify that is on one of the speakers just goes on there', h.app == 'devKAST' and h.groups[0][0] == 'KAST' and h.sets() == [ALL], (h.app, h.groups))
     await d.clear(); h.play('KAST'); h.rooms['KAST']['state'] = 'PAUSED_PLAYBACK'; h.app = 'pc'; await d.add('d', D); await asyncio.sleep(2); await d.click('d'); check('play on a dial with an old queue: Spotify comes', h.app.startswith('dev'), h.app)
@@ -240,9 +247,9 @@ def ask(part, **q):
 
 async def spotify(d):
     h = d.h; q = lambda **k: asyncio.to_thread(ask, 'spotify', **k); await asyncio.sleep(1)
-    check('no Spotify on the speakers: no volume', await q(cmd='volume') == {'volume': None}); h.play('KAST'); await d.add('d', D); await asyncio.sleep(2); check('music of its own neither', await q(cmd='volume') == {'volume': None})
+    check('no Spotify on the speakers: no volume', await q(cmd='volume') == {'volume': None}); h.play('KAST'); await d.add('d', D); await asyncio.sleep(2); check('from the queue of Sonos: told apart from Spotify Connect', await q(cmd='volume') == {'volume': 61, 'muted': False, 'connect': False}, await q(cmd='volume'))
     h.groups = [['KAST', 'DESK'], ['TV']]; h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', vol=40); h.rooms['DESK'].update(vol=20, state='PLAYING'); await asyncio.sleep(2)
-    check('Spotify Connect: the volume of the group', await q(cmd='volume') == {'volume': 30, 'muted': False}); r = [await q(cmd='turn', by=2) for _ in range(5)][-1]; await asyncio.sleep(1); check('turning', r['volume'] == 40 and (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (53, 27), (r, h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
+    check('Spotify Connect: the volume of the group', await q(cmd='volume') == {'volume': 30, 'muted': False, 'connect': True}); r = [await q(cmd='turn', by=2) for _ in range(5)][-1]; await asyncio.sleep(1); check('turning', r['volume'] == 40 and (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (53, 27), (r, h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
     check('mute', (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 1); await asyncio.sleep(2); check('and back', not (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 0); await q(cmd='turn', by='x'); await q(cmd=5); await q(cmd='turn', by=-4); await asyncio.sleep(.3); check('the dial shows it too', d.text('d', 'level') == '36%', d.dials['d'])
 
 

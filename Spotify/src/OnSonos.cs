@@ -42,7 +42,8 @@ internal sealed partial class Plugin
             var r = await Remote.Ask(SonosPlugin, question, 4);
             _sonosAt = DateTime.UtcNow;
             if (r == null) return false; // busy: as it was
-            _sonos = (int?)r["volume"] is { } level ? new(level, (bool?)r["muted"] == true) : null;
+            // From the queue of the speakers: only while Spotify itself is quiet, or the dial means the one you hear here.
+            _sonos = (int?)r["volume"] is { } level && ((bool?)r["connect"] != false || !_media.State.Playing) ? new(level, (bool?)r["muted"] == true) : null;
             return _sonos != null;
         }
         finally { _sonosAsk.Release(); }

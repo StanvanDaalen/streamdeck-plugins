@@ -95,6 +95,30 @@ internal sealed partial class SpotifyApi
         return ((bool?)n?["is_playing"] == true, Restricted);
     }
 
+    /// <summary>
+    /// The song that plays, where it is, and what comes after it: for speakers that Spotify does not let other programs choose, so
+    /// that they can go on with the same.
+    /// </summary>
+    public async Task<JsonObject?> PlayingSong()
+    {
+        var asked = DateTime.UtcNow;
+        var (player, queue) = (Get("/me/player"), Get("/me/player/queue"));
+        var n = await player;
+        if ((string?)n?["item"]?["uri"] is not { } now) return null;
+        var songs = new List<string> { now };
+        if ((await queue)?["queue"] is JsonArray next) songs.AddRange(next.Select(x => (string?)x?["uri"]).OfType<string>().Take(20));
+        return new JsonObject
+        {
+            ["songs"] = new JsonArray(songs.Select(s => (JsonNode?)s).ToArray()), ["ms"] = ((int?)n["progress_ms"] ?? 0) + (int)(DateTime.UtcNow - asked).TotalMilliseconds / 2,
+            ["from"] = (string?)n["context"]?["uri"],
+        };
+    }
+
+    public async Task<bool> PausePlaying() => await Send(HttpMethod.Put, "/me/player/pause") != null;
+
+    /// <summary>Spotify has this device in its list now. A speaker that was quiet for a while is not in there.</summary>
+    public async Task<bool> Knows(string id) => (await Devices())?.Any(d => d.Id == id) == true;
+
     /// <summary>Plays these songs one after the other.</summary>
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>
         PlayBody(new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()) });
