@@ -88,6 +88,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Spotify**: the **Lyrics** and **Volume** dials have **Double tap** in their settings too, as the player dial already had.
 - **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
 - **Volume & Launcher**: the **Stream Deck Now Playing** extension takes later versions by itself while nothing plays. Reload it once more in `chrome://extensions` for this version; after that it is no longer needed.
+- **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
 
 ### Fixed
 - **Spotify**: a long touch right after a tap no longer does the tap as well.

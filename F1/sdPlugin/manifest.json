@@ -3,7 +3,7 @@
     "Name": "F1 Party Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.35.0.0",
+    "Version": "1.35.1.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Party Control",
@@ -118,7 +118,7 @@
             ],
             "Encoder": {
                 "layout": "layouts/f1.json",
-                "Icon": "images/action-flags",
+                "Icon": "images/dial/flags",
                 "TriggerDescription": {
                     "Rotate": "Brightness",
                     "Push": "Flags on/off",
@@ -184,13 +184,13 @@
             ],
             "States": [
                 {
-                    "Image": "images/action-zone",
+                    "Image": "images/dial/zone",
                     "ShowTitle": false
                 }
             ],
             "Encoder": {
                 "layout": "layouts/f1.json",
-                "Icon": "images/action-zone",
+                "Icon": "images/dial/zone",
                 "TriggerDescription": {
                     "Rotate": "Choose room / zone"
                 }
@@ -206,13 +206,13 @@
             ],
             "States": [
                 {
-                    "Image": "images/action-volume",
+                    "Image": "images/dial/volume",
                     "ShowTitle": false
                 }
             ],
             "Encoder": {
                 "layout": "layouts/f1.json",
-                "Icon": "images/action-volume",
+                "Icon": "images/dial/volume",
                 "TriggerDescription": {
                     "Rotate": "Volume",
                     "Push": "Mute",
@@ -230,13 +230,13 @@
             ],
             "States": [
                 {
-                    "Image": "images/action-latency",
+                    "Image": "images/dial/latency",
                     "ShowTitle": false
                 }
             ],
             "Encoder": {
                 "layout": "layouts/f1.json",
-                "Icon": "images/action-latency",
+                "Icon": "images/dial/latency",
                 "TriggerDescription": {
                     "Rotate": "1 s per click",
                     "Push": "Go live",

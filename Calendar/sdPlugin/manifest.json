@@ -3,7 +3,7 @@
   "Name": "Calendar",
   "Author": "Stan",
   "Description": "Your next appointment on a Stream Deck key or a Stream Deck + dial, counting down and changing color when it is almost time. Works with Google Calendar, Outlook and every other calendar with an iCal link, without logging in.",
-  "Version": "1.2.0.0",
+  "Version": "1.2.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Calendar",
@@ -19,10 +19,10 @@
       "Tooltip": "Your next appointment with a countdown. Turn: the ones after it. Click: open the video call or your calendar. Hold: the rest of your day. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/action" }],
+      "States": [{ "Image": "images/dial/dial" }],
       "Encoder": {
         "layout": "layouts/canvas.json",
-        "Icon": "images/action",
+        "Icon": "images/dial/dial",
         "TriggerDescription": { "Rotate": "Next appointments", "Push": "Open", "Touch": "Open", "LongTouch": "Rest of the day" }
       }
     },

@@ -1606,7 +1606,7 @@ internal sealed partial class Plugin
                 await SendAsync(new JsonObject
                 {
                     ["event"] = "setImage", ["context"] = c.Id,
-                    ["payload"] = new JsonObject { ["image"] = Art.DataUrl(Art.Icon(Art.Flag(Art.White), 40)), ["target"] = 0 },
+                    ["payload"] = new JsonObject { ["image"] = "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "..", "images", "dial", "flags@2x.png"))), ["target"] = 0 },
                 });
             }
             await RenderDial(c);

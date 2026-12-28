@@ -3,7 +3,7 @@
   "Name": "Better Spotify",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
-  "Version": "2.3.0.0",
+  "Version": "2.3.1.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify",
@@ -35,12 +35,12 @@
       ],
       "States": [
         {
-          "Image": "imgs/action"
+          "Image": "imgs/dial/player"
         }
       ],
       "Encoder": {
         "layout": "layouts/player.json",
-        "Icon": "imgs/action",
+        "Icon": "imgs/dial/player",
         "TriggerDescription": {
           "Rotate": "Volume / Skip",
           "Push": "Click, double, triple, hold",
@@ -68,7 +68,7 @@
       ],
       "Encoder": {
         "layout": "layouts/lyrics.json",
-        "Icon": "imgs/glyphs/lyrics",
+        "Icon": "imgs/dial/lyrics",
         "TriggerDescription": {
           "Rotate": "Scroll the lyrics, or go through the song",
           "Push": "Play / pause, or go to the line",
@@ -96,7 +96,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/queue",
+        "Icon": "imgs/dial/queue",
         "TriggerDescription": {
           "Rotate": "Scroll the queue",
           "Push": "Play from here",
@@ -218,12 +218,12 @@
       ],
       "States": [
         {
-          "Image": "imgs/glyphs/playlist"
+          "Image": "imgs/dial/playlists"
         }
       ],
       "Encoder": {
         "layout": "layouts/playlists.json",
-        "Icon": "imgs/glyphs/playlist",
+        "Icon": "imgs/dial/playlists",
         "TriggerDescription": {
           "Rotate": "Choose a playlist",
           "Push": "Play",
@@ -251,7 +251,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/playlist",
+        "Icon": "imgs/dial/collection",
         "TriggerDescription": {
           "Rotate": "Scroll the songs",
           "Push": "Play",
@@ -279,7 +279,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/search",
+        "Icon": "imgs/dial/search",
         "TriggerDescription": {
           "Rotate": "Scroll the results",
           "Push": "Play",
@@ -341,7 +341,7 @@
       ],
       "Encoder": {
         "layout": "layouts/volume.json",
-        "Icon": "imgs/glyphs/volumeUp",
+        "Icon": "imgs/dial/volume",
         "TriggerDescription": {
           "Rotate": "Spotify volume",
           "Push": "Mute; press and turn: next songs",
@@ -385,7 +385,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/device",
+        "Icon": "imgs/dial/device",
         "TriggerDescription": {
           "Rotate": "Choose a device",
           "Push": "Play there",

@@ -13,6 +13,14 @@ internal sealed partial class Plugin
     private Task SendImageAsync(Ctx c, string image) =>
         SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
 
+    /// <summary>What is a key too has a key's picture as its own; in the round under a dial the plain white icon belongs. Sent before the
+    /// dial is drawn. In a Hold Dial Stack the image would land on the screen of the dial, and the round is the stack's.</summary>
+    private async Task SendDialIcon(Ctx c)
+    {
+        var file = Path.Combine(PluginDir, "imgs", "dial", c.Action[Prefix.Length..] + "@2x.png");
+        if (!c.IsKey && !DialStack.StackLink.Stacked(c.Id) && File.Exists(file)) await SendImageAsync(c, "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file)));
+    }
+
     // ---------- which key shows what ----------
 
     /// <summary>2, 3 (the default) or 4 keys wide and high.</summary>

@@ -888,6 +888,7 @@ internal sealed partial class Plugin
                 if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
                 if (Prepare(c) | (!key && TakeLook(c)))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
+                await SendDialIcon(c);
                 if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
                 await _media.RefreshAsync();
                 await RenderAsync(c);

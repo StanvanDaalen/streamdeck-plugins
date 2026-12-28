@@ -257,6 +257,8 @@ internal sealed partial class Plugin
             if (Upgrade(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c))) await SaveSettings(c);
             EnsureStarted();
             if (c.Encoder && !_masterBound) { _masterVolume.Bind(); _masterBound = true; }
+            // The action's own picture is a key's; in the round under a dial the plain white icon belongs. Not in a stack: there it would land on the screen.
+            if (c.Encoder && !DialStack.StackLink.Stacked(id)) await SendImage(c, "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(Path.Combine(PluginDir, "images", "dial", "dial@2x.png"))));
             await RenderAsync(c);
             return;
         }

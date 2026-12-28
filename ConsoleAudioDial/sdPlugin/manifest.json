@@ -3,7 +3,7 @@
   "Name": "Console Audio Dial",
   "Author": "Stan",
   "Description": "Hear your console (PlayStation, Xbox, Switch or another one) through OBS and a capture card: control the volume from a dial and see whether the console is on.",
-  "Version": "1.6.0.0",
+  "Version": "1.6.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Console Audio Dial",
@@ -20,10 +20,10 @@
       "Icon": "images/action",
       "Controllers": ["Encoder"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key" }],
+      "States": [{ "Image": "images/dial/dial" }],
       "Encoder": {
         "layout": "layouts/ps5.json",
-        "Icon": "images/action",
+        "Icon": "images/dial/dial",
         "TriggerDescription": { "Rotate": "Volume (pressed: Discord)", "Push": "Mute / start OBS", "Touch": "Mute / start OBS", "LongTouch": "Default volume" }
       }
     }
