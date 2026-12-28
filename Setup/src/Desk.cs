@@ -518,16 +518,54 @@ internal static class Desk
         return false;
     });
 
-    /// <summary>The monitors with a game or video in fullscreen.</summary>
+    /// <summary>Every window that hides what is behind it, front to back.</summary>
+    private static List<(IntPtr H, Rect R)> Solid()
+    {
+        var all = new List<(IntPtr, Rect)>();
+        Win.EnumWindows((h, _) =>
+        {
+            if (Win.IsWindowVisible(h) && !Win.IsIconic(h) && !Win.Cloaked(h) && !ShellClasses.Contains(Win.ClassOf(h)) && (Win.ExStyle(h) & 0x20) == 0
+                && Win.TitleOf(h).Length > 0 && (Win.FrameOf(h) ?? (Win.GetWindowRect(h, out var o) ? o : null)) is { } r) all.Add((h, r));
+            return true;
+        }, IntPtr.Zero);
+        return all;
+    }
+
+    /// <summary>The windows of these that are completely behind one of another app. Not behind one that is always on top, or a video in fullscreen: those stay.</summary>
+    public static List<IntPtr> Behind(ICollection<IntPtr> windows) => Win.Pixels(() =>
+    {
+        var front = new List<Rect>();
+        var behind = new List<IntPtr>();
+        var busy = Busy();
+        foreach (var (h, r) in Solid())
+            if (windows.Contains(h)) { if (!busy.Contains(Win.MonitorFromWindow(h, 2)) && front.Any(f => Room.Covers(f, r))) behind.Add(h); }
+            else if ((Win.ExStyle(h) & 8) == 0) front.Add(r);
+        return behind;
+    });
+
+    /// <summary>The monitors with a game or video in fullscreen that you can see: one behind other windows does not count.</summary>
     public static HashSet<IntPtr> Busy() => Win.Pixels(() =>
     {
         var busy = new HashSet<IntPtr>();
-        Win.EnumWindows((h, _) =>
+        var front = new List<Rect>();
+        foreach (var (h, r) in Solid())
         {
-            if (Win.IsWindowVisible(h) && !Win.Cloaked(h) && !ShellClasses.Contains(Win.ClassOf(h)) && (Win.ExStyle(h) & 0x20) == 0
-                && Win.TitleOf(h).Length > 0 && Protected(h)) busy.Add(Win.MonitorFromWindow(h, 2));
-            return true;
-        }, IntPtr.Zero);
+            if (Protected(h) && InSight(r, front)) busy.Add(Win.MonitorFromWindow(h, 2));
+            front.Add(r);
+        }
         return busy;
     });
+
+    /// <summary>At least half of it is not behind these windows.</summary>
+    private static bool InSight(Rect r, List<Rect> front)
+    {
+        const int n = 16;
+        int seen = 0;
+        for (int i = 0; i < n * n; i++)
+        {
+            int x = r.Left + r.W * (2 * (i % n) + 1) / (2 * n), y = r.Top + r.H * (2 * (i / n) + 1) / (2 * n);
+            if (!front.Any(f => x >= f.Left && x < f.Right && y >= f.Top && y < f.Bottom)) seen++;
+        }
+        return seen * 2 >= n * n;
+    }
 }

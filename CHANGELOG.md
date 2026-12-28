@@ -99,6 +99,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
 
 ### Fixed
+- **Setup**: a window of the setup comes in front of other apps on its monitor, also when a video or game in fullscreen is hidden behind those apps. An app that comes over it by itself in the first seconds goes behind it again.
 - **Sonos Control**: the key of a single room was lit while nothing played in that room
 - **Sonos Control**: "Failed" although the rooms did go together, when a speaker answered late
 - **Better Spotify**: the volume did nothing while Spotify played on Sonos

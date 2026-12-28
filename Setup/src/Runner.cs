@@ -252,10 +252,24 @@ internal static class Runner
         var again = new Dictionary<SavedWindow, int>();
         var looked = DateTime.MinValue;
         var origin = Win.Origin();
+        // An app that comes in front by itself just after the press: the setup goes over it again. Not when you did that.
+        int raised = 0;
+        Win.Clicked();
+        bool mayRaise = true;
         while (_press == press && placed.Keys.Any(s => !yours.Contains(s) && Left(s)))
         {
             await Task.Delay(250);
             if (Win.Origin() != origin) return; // another main display, such as with a console on: Monitor looks after the windows then
+            if (mayRaise &= !Win.Clicked() && raised < 3 && DateTime.UtcNow - from < TimeSpan.FromSeconds(3))
+            {
+                var mine = setup.Windows.Where(s => placed.ContainsKey(s) && !yours.Contains(s)).Select(s => placed[s]).ToList();
+                if (Desk.Behind(mine).Count > 0)
+                {
+                    Desk.Stack(mine);
+                    raised++;
+                    Log.Write("watch: another app came in front, the setup is over it again");
+                }
+            }
             var to = Desk.Places(wanted, placed);
             foreach (var (s, h) in placed.ToList())
             {

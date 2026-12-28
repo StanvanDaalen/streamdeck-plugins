@@ -196,6 +196,9 @@ internal static class Win
         return GetForegroundWindow() == h && (GetAsyncKeyState(1) != 0 || GetAsyncKeyState(0x5B) != 0 || GetAsyncKeyState(0x5C) != 0);
     }
 
+    /// <summary>You clicked, or used Alt or the Windows key, since the last time this was asked.</summary>
+    public static bool Clicked() => new[] { 1, 0x12, 0x5B, 0x5C }.Count(k => GetAsyncKeyState(k) != 0) > 0; // every key is asked, also after a hit
+
     public static IntPtr MonitorAt(Rect r) => MonitorFromRect(ref r, 2);
 
     /// <summary>A window over the whole monitor without a title bar: a game, a video or a presentation in fullscreen.</summary>
