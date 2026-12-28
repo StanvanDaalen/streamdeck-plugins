@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.129 (2026-12-28)
+
+### New
+- **Console Audio Dial**: works without OBS too. Under **Sound**, set **Hear it through** to **Windows** and choose your capture card; the dial then sets and mutes the card itself and sees from the sound whether the console is on. Dials you already have stay on OBS.
+
 ## 1.1.128 (2026-12-28)
 
 ### New

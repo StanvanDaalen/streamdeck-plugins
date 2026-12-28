@@ -105,12 +105,18 @@
   <div id="libPanel" class="hide"></div>
   </details>
 
-  <details class="section" id="secObs"><summary><span class="sumTitle">OBS<span class="info up" tabindex="0">i<span class="tip"><div><span>On or off</span><span>Read from the picture and sound of these sources; without the OBS WebSocket only the sound counts</span></div><div><span>What you hear</span><span>The dial changes OBS and Discord in the Windows volume mixer, not your stream or recording</span></div></span></span></span><span class="sumState" id="obsSummary">· …</span></summary>
-  <div class="row"><span class="lbl">OBS</span><span id="obsStatus" class="status">…</span></div>
-  <div class="row"><span class="lbl">Console</span><span id="ps5Status" class="status">…</span></div>
+  <details class="section" id="secObs"><summary><span class="sumTitle">Sound<span class="info up" tabindex="0">i<span class="tip"><div><span>OBS</span><span>You hear the console through OBS. The dial changes OBS in the Windows volume mixer, not your stream or recording. On or off comes from the picture and sound; without the OBS WebSocket only from the sound</span></div><div><span>Windows</span><span>You hear the console without OBS. The dial changes the input level of the capture card, so also how loud it is in a recording. On or off comes from the sound</span></div></span></span></span><span class="sumState" id="obsSummary">· …</span></summary>
+  <div class="row"><span class="lbl">Hear it through</span><div class="seg" id="soundVia">
+    <button value="obs">OBS</button><button value="windows">Windows</button></div></div>
+  <div class="row win hide"><label for="card">Capture card</label><select id="card"></select></div>
+  <div class="row win hide"><span class="lbl">Console</span><span id="cardStatus" class="status">…</span></div>
+  <div class="row obs"><span class="lbl">OBS</span><span id="obsStatus" class="status">…</span></div>
+  <div class="row obs"><span class="lbl">Console</span><span id="ps5Status" class="status">…</span></div>
   <div class="row"><span class="lbl">Discord</span><span id="discordStatus" class="status">…</span></div>
-  <div class="row"><label for="videoSource">Video source</label><select id="videoSource"></select></div>
-  <div class="row"><label for="audioSource">Audio source</label><select id="audioSource"></select></div>
+  <div class="row obs"><label for="videoSource">Video source</label><select id="videoSource"></select></div>
+  <div class="row obs"><label for="audioSource">Audio source</label><select id="audioSource"></select></div>
+  <div class="win hide"><p class="muted">No sound from the console yet? Open the recording devices, double-click the capture card, and under Listen turn on "Listen to this device".</p>
+  <button id="soundPanel">Recording devices</button></div>
   </details>
 
 <script src="iconlib.js"></script>
@@ -146,10 +152,14 @@ function apply(p) {
   $('obsStatus').textContent = p.obsStatus; $('obsStatus').classList.toggle('ok', !!p.obsOk);
   $('ps5Status').textContent = p.ps5Status; $('ps5Status').classList.toggle('ok', !!p.ps5On);
   $('discordStatus').textContent = p.discordStatus; $('discordStatus').classList.toggle('ok', !!p.discordOk);
-  $('obsSummary').textContent = '· ' + (p.obsOk ? 'connected' : p.obsRunning ? 'not connected' : 'not running');
-  $('obsSummary').classList.toggle('ok', !!p.obsOk);
-  // Opens by itself only while OBS is running but not connected: something to fix.
-  if (!obsToggled) $('secObs').open = !!p.obsRunning && !p.obsOk;
+  const windows = p.soundVia === 'windows';
+  setVia(p.soundVia);
+  $('cardStatus').textContent = p.cardStatus; $('cardStatus').classList.toggle('ok', !!p.cardOn);
+  if (!focused($('card'))) fillCards(p.cards || [], p.card);
+  $('obsSummary').textContent = '· ' + (windows ? (p.cardOk ? 'Windows' : p.cardStatus) : 'OBS ' + (p.obsOk ? 'connected' : p.obsRunning ? 'not connected' : 'not running'));
+  $('obsSummary').classList.toggle('ok', windows ? !!p.cardOk : !!p.obsOk);
+  // Opens by itself only when there is something to fix: OBS runs but is not connected, or there is no capture card.
+  if (!obsToggled) $('secObs').open = windows ? !p.cardOk : !!p.obsRunning && !p.obsOk;
   consoleName = p.consoleName || 'PlayStation 5';
   if (!focused($('console'))) $('console').value = p.console;
   LookWindow.settings(p);
@@ -164,6 +174,26 @@ function apply(p) {
   if (!focused($('videoSource'))) fillSources($('videoSource'), p.sources || [], p.videoSource);
   if (!focused($('audioSource'))) fillSources($('audioSource'), p.sources || [], p.audioSource);
 }
+
+function setVia(v) {
+  const windows = v === 'windows';
+  for (const b of $('soundVia').children) b.classList.toggle('on', b.value === v);
+  document.querySelectorAll('.win').forEach(e => e.classList.toggle('hide', !windows));
+  document.querySelectorAll('.obs').forEach(e => e.classList.toggle('hide', windows));
+  for (const k of GESTURES) $(k).options[0].text = windows ? 'Mute' : 'Mute (or start OBS)';
+}
+function fillCards(list, value) {
+  const key = JSON.stringify([list, value]);
+  if ($('card').dataset.key === key) return;
+  $('card').dataset.key = key;
+  $('card').innerHTML = '';
+  if (!value) $('card').add(new Option('Choose…', ''));
+  for (const c of list) $('card').add(new Option(c.name, c.id));
+  $('card').value = value || '';
+}
+for (const b of $('soundVia').children) b.addEventListener('click', () => { obsToggled = true; setVia(b.value); send({ soundVia: b.value }); });
+$('card').addEventListener('change', e => { if (e.target.value) send({ card: e.target.value }); });
+$('soundPanel').addEventListener('click', () => send({ soundPanel: true }));
 
 function setPressedTurn(v) {
   for (const b of $('pressedTurn').children) b.classList.toggle('on', b.value === v);

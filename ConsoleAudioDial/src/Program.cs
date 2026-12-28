@@ -69,6 +69,7 @@ internal static partial class Program
             sheet.Save(pictureOut);
             return 0;
         }
+        if (Arg("--card-test") is { } cardOut) { await CardTest(cardOut, Arg("--card")); return 0; }
         Log.Reset();
         if (Arg("--probe") is { } probe) { await Probe(probe); return 0; }
 
@@ -149,6 +150,74 @@ internal static partial class Program
     private static string VideoSource => Contexts.Values.Select(c => Str(c, "videoSource", "")).FirstOrDefault(s => s.Length > 0) ?? "PS5 beeld";
     private static string AudioSource => Contexts.Values.Select(c => Str(c, "audioSource", "")).FirstOrDefault(s => s.Length > 0) ?? "PS5 geluid";
 
+    // Sound through: OBS (the default) or Windows, per dial. With Windows the dial works on the chosen capture card itself.
+    private static readonly Dictionary<string, WindowsCard> Cards = new(); // by device id; only under the lock
+    private static volatile WindowsCard[] _cardList = []; // the same, for the fast loop
+
+    private static bool ThroughWindows(Ctx c) => Str(c, "soundVia", "obs") == "windows";
+
+    private static WindowsCard? Card(Ctx c) => Cards.GetValueOrDefault(Str(c, "card", "")) ?? Cards.GetValueOrDefault(CardByName(c) ?? "");
+
+    /// <summary>In another USB port a card gets a new id, so the name also counts.</summary>
+    private static string? CardByName(Ctx c) => Str(c, "cardName", "") is { Length: > 0 } name ? _devices.FirstOrDefault(d => d.Name == name).Id : null;
+
+    private static List<(string Id, string Name)> _devices = new();
+
+    /// <summary>Opens the cards the dials use and closes the ones that are gone or no longer used.</summary>
+    private static void RefreshCards()
+    {
+        var dials = Contexts.Values.Where(ThroughWindows).ToList();
+        _devices = dials.Count > 0 || _piContext != null ? WindowsCard.All() : new();
+        var wanted = dials.Select(c => _devices.Any(d => d.Id == Str(c, "card", "")) ? Str(c, "card", "") : CardByName(c)).OfType<string>().ToHashSet();
+        var gone = Cards.Where(x => !wanted.Contains(x.Key)).ToList();
+        foreach (var (id, _) in gone) Cards.Remove(id);
+        foreach (var id in wanted)
+            if (!Cards.ContainsKey(id) && WindowsCard.Open(id) is { } card) Cards[id] = card;
+        _cardList = Cards.Values.ToArray();
+        foreach (var (_, card) in gone) card.Dispose();
+    }
+
+    private static bool HasSound(Ctx c)
+    {
+        if (ThroughWindows(c))
+        {
+            if (Card(c) == null) RefreshCards();
+            return Card(c)?.Volume != null;
+        }
+        if (!Sound.HasSessions) Sound.Refresh();
+        return Sound.HasSessions;
+    }
+
+    private static float? VolumeOf(Ctx c) => ThroughWindows(c) ? Card(c)?.Volume : Sound.HasSessions ? Sound.Volume : null;
+    private static bool MutedOf(Ctx c) => ThroughWindows(c) ? Card(c)?.Muted == true : Sound.HasSessions && Sound.Muted;
+    private static void SetVolume(Ctx c, float v) { if (ThroughWindows(c)) Card(c)?.SetVolume(v); else Sound.SetVolume(v); }
+    private static void SetMute(Ctx c, bool m) { if (ThroughWindows(c)) Card(c)?.SetMute(m); else Sound.SetMute(m); }
+    private static Ps5State StateOf(Ctx c) => ThroughWindows(c) ? Card(c)?.State ?? Ps5State.Unknown : Ps5.State;
+    private static string NoSound(Ctx c) => ThroughWindows(c) ? (Str(c, "card", "").Length == 0 ? "Choose card" : _devices.Any(d => d.Id == Str(c, "card", "")) ? "No volume control" : "Card not found") : Obs.Running ? "No audio" : "OBS not running";
+
+    /// <summary>Command-line check of a card without Stream Deck. With --card (part of its name) it also tries the volume and mute, and puts them back.</summary>
+    private static async Task CardTest(string file, string? name)
+    {
+        var sb = new StringBuilder();
+        foreach (var d in WindowsCard.All()) sb.AppendLine($"{d.Name} | {d.Id}");
+        if (name != null && WindowsCard.All().FirstOrDefault(d => d.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).Id is { } id && WindowsCard.Open(id) is { } card)
+        {
+            float before = card.Volume ?? 1f; bool muted = card.Muted;
+            sb.AppendLine($"before: volume={before} mute={muted} peak={card.Peak}");
+            try
+            {
+                foreach (var v in new[] { 0.35f, 0.4f, 0.7f }) { card.SetVolume(v); using var again = WindowsCard.Open(id); sb.AppendLine($"set {v}: dial={card.Volume} windows={again?.Volume}"); }
+                card.SetMute(!muted); sb.AppendLine($"mute toggled: {card.Muted}");
+            }
+            finally { card.SetVolume(before); card.SetMute(muted); }
+            for (int i = 0; i < 15; i++) { card.Sample(); await Task.Delay(100); }
+            card.Decide();
+            sb.AppendLine($"after: volume={card.Volume} mute={card.Muted} peak={card.Peak} state={card.State}");
+            card.Dispose();
+        }
+        File.WriteAllText(file, sb.ToString());
+    }
+
     /// <summary>Every 2 s: OBS connection, audio sessions and whether the PS5 is on.</summary>
     private static async Task SlowLoop()
     {
@@ -158,12 +227,15 @@ internal static partial class Program
             {
                 if (Contexts.Count > 0)
                 {
-                    await Obs.EnsureConnected();
+                    bool useObs = Contexts.Values.ToList().Any(x => !ThroughWindows(x));
+                    if (useObs) await Obs.EnsureConnected();
                     var before = Ps5.State;
                     await Locked(async () =>
                     {
                         Sound.Refresh();
-                        await Ps5.Update(Obs, Sound, VideoSource, AudioSource);
+                        RefreshCards();
+                        foreach (var card in Cards.Values) card.Decide();
+                        if (useObs) await Ps5.Update(Obs, Sound, VideoSource, AudioSource);
                         if (Ps5.State != before) Log.Write($"ps5: {before} -> {Ps5.State} ({Ps5.Detail})");
                         foreach (var d in Contexts.Values.ToList())
                             if (TakeLook(d)) await Send(new JsonObject { ["event"] = "setSettings", ["context"] = d.Id, ["payload"] = d.Settings.DeepClone() });
@@ -184,6 +256,7 @@ internal static partial class Program
         {
             try
             {
+                foreach (var card in _cardList) card.Sample();
                 if (Contexts.Count > 0 && Obs.Running)
                 {
                     var peak = Sound.InputPeak;
@@ -213,6 +286,7 @@ internal static partial class Program
             if (GameVolume.DialSize.EnsureId(added.Settings) | TakeLook(added))
                 await Send(new JsonObject { ["event"] = "setSettings", ["context"] = id, ["payload"] = added.Settings.DeepClone() });
             Sound.Refresh();
+            if (ThroughWindows(added)) RefreshCards();
             await Render(added);
             return;
         }
@@ -310,16 +384,17 @@ internal static partial class Program
     private static async Task Rotate(Ctx c, int ticks, bool pressed)
     {
         if (pressed) c.RotatedWhileDown = true;
-        if (!Sound.HasSessions) Sound.Refresh();
-        if (!Sound.HasSessions) { await Flash(c, Obs.Running ? "No audio" : "OBS not running"); return; }
+        // Without OBS, Discord's volume does not depend on the capture card.
+        if (pressed && ThroughWindows(c) && Str(c, "pressedTurn", "discord") != "fine") { await TurnDiscord(c, ticks); return; }
+        if (!HasSound(c)) { await Flash(c, NoSound(c)); return; }
         if (pressed && Str(c, "pressedTurn", "discord") != "fine") { await TurnDiscord(c, ticks); return; }
         int step = pressed ? 1 : Math.Clamp(Int(c, "step", 5), 1, 25);
-        int now = (int)Math.Round((Sound.Volume ?? 0f) * 100f);
+        int now = (int)Math.Round((VolumeOf(c) ?? 0f) * 100f);
         // snap to the step grid so the numbers stay round
         int next = ticks > 0 ? (now / step + ticks) * step : ((now + step - 1) / step + ticks) * step;
         next = Math.Clamp(next, 0, 100);
-        Sound.SetVolume(next / 100f);
-        if (Sound.Muted && ticks > 0) Sound.SetMute(false);
+        SetVolume(c, next / 100f);
+        if (ticks > 0 && MutedOf(c)) SetMute(c, false);
         await RenderAll();
     }
 
@@ -368,26 +443,24 @@ internal static partial class Program
 
     private static async Task Press(Ctx c)
     {
-        if (!Obs.Running)
+        if (!ThroughWindows(c) && !Obs.Running)
         {
             if (DateTime.UtcNow - _startedObs < TimeSpan.FromSeconds(15)) { await Flash(c, "Starting OBS…"); return; }
             _startedObs = DateTime.UtcNow;
             await Flash(c, Obs.Start() ? "Starting OBS…" : "OBS not found", 6);
             return;
         }
-        if (!Sound.HasSessions) Sound.Refresh();
-        if (!Sound.HasSessions) { await Flash(c, "No audio"); return; }
-        Sound.SetMute(!Sound.Muted);
+        if (!HasSound(c)) { await Flash(c, NoSound(c)); return; }
+        SetMute(c, !MutedOf(c));
         await RenderAll();
     }
 
     private static async Task ResetVolume(Ctx c)
     {
-        if (!Sound.HasSessions) Sound.Refresh();
-        if (!Sound.HasSessions) { await Flash(c, Obs.Running ? "No audio" : "OBS not running"); return; }
+        if (!HasSound(c)) { await Flash(c, NoSound(c)); return; }
         int target = Math.Clamp(Int(c, "defaultVolume", 70), 0, 100);
-        Sound.SetVolume(target / 100f);
-        Sound.SetMute(false);
+        SetVolume(c, target / 100f);
+        SetMute(c, false);
         await Flash(c, $"Default {target}%");
     }
 
@@ -417,13 +490,13 @@ internal static partial class Program
         }
         var kind = ConsoleKind.Of(Str(c, "console", "ps5"));
         bool panel = GameVolume.DialSize.IsPanel(c.Settings);
-        var state = c.Preview ?? Ps5.State;
+        var state = c.Preview ?? StateOf(c);
         bool on = state == Ps5State.On;
         bool closed = state == Ps5State.ObsClosed;
         bool discordShown = DateTime.UtcNow < c.DiscordUntil && Sound.HasDiscord;
         int? volume = discordShown ? (int)Math.Round((Sound.DiscordVolume ?? 0f) * 100f)
-            : Sound.HasSessions && Sound.Volume is { } v ? (int)Math.Round(v * 100f) : null;
-        bool muted = !discordShown && Sound.HasSessions && Sound.Muted;
+            : VolumeOf(c) is { } v ? (int)Math.Round(v * 100f) : null;
+        bool muted = !discordShown && MutedOf(c);
         if (c.Preview != null) { volume ??= 60; muted = false; }
         // The title typed in Stream Deck wins, then the one in our own settings.
         var name = c.SdTitle.Length > 0 ? c.SdTitle : Str(c, "title", kind.Name);
@@ -436,6 +509,8 @@ internal static partial class Program
         {
             Ps5State.On => "On",
             Ps5State.Off => "Off",
+            _ when ThroughWindows(c) && c.Preview == null && Card(c) == null => NoSound(c),
+            _ when muted => "Muted",
             _ => "Checking…",
         };
         if (c.Overlay != null) status = c.Overlay; // short messages such as "Default 70%"
@@ -535,6 +610,13 @@ internal static partial class Program
             });
             return;
         }
+        if (p["soundPanel"] != null)
+        {
+            // The Recording tab of the classic Sound window: the card's Properties there have "Listen to this device".
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,,1") { UseShellExecute = true }); }
+            catch (Exception e) { Log.Write("sound window: " + e.Message); }
+            return;
+        }
         bool changed = false;
         // All dials: every dial of the user's plugins takes this size (the slow loop re-renders the others).
         if ((string?)p[GameVolume.DialSize.AllKey] is { } all)
@@ -553,8 +635,10 @@ internal static partial class Program
                 changed |= c.Settings.Remove(key);
             Log.Write($"reset {part}");
         }
-        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "glow", "step", "defaultVolume", "videoSource", "audioSource", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "tap2", "touchHold" })
+        foreach (var field in new[] { "title", "icon", "console", "look", "ring", "glow", "step", "defaultVolume", "videoSource", "audioSource", "soundVia", "card", "accentBar", "accentLogo", GameVolume.DialSize.Key, GameVolume.DialSize.AtKey, "pressedTurn", "discordStep", "press1", "press2", "hold", "tap", "tap2", "touchHold" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
+        if ((string?)p["card"] is { } chosen && _devices.FirstOrDefault(d => d.Id == chosen).Name is { } cardName) c.Settings["cardName"] = cardName;
+        if (p["card"] != null || p["soundVia"] != null) RefreshCards();
         if (changed)
         {
             await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
@@ -576,6 +660,20 @@ internal static partial class Program
             _ => "Checking…",
         };
         if (Ps5.Detail.Length > 0 && Ps5.State != Ps5State.ObsClosed) ps5 += $" ({Ps5.Detail})";
+
+        if (_devices.Count == 0) _devices = WindowsCard.All();
+        var cards = new JsonArray();
+        foreach (var d in _devices) cards.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name });
+        var card = Card(c);
+        var saved = Str(c, "card", "");
+        if (saved.Length > 0 && card == null && _devices.All(d => d.Id != saved))
+            cards.Insert(0, new JsonObject { ["id"] = saved, ["name"] = Str(c, "cardName", "Capture card") + " (not connected)" });
+        string cardStatus = card == null ? NoSound(c) : card.Muted ? "Muted" : card.State switch
+        {
+            Ps5State.On => "On (sound)",
+            Ps5State.Off => "Off (no sound)",
+            _ => "Checking…",
+        };
 
         var sources = new JsonArray();
         if (Obs.Connected && await Obs.Request("GetInputList") is { } list && list["inputs"] is JsonArray inputs)
@@ -607,6 +705,9 @@ internal static partial class Program
                 ["videoSource"] = Str(c, "videoSource", "PS5 beeld"),
                 ["audioSource"] = Str(c, "audioSource", "PS5 geluid"),
                 ["sources"] = sources,
+                ["soundVia"] = ThroughWindows(c) ? "windows" : "obs",
+                ["cards"] = cards, ["card"] = card?.Id ?? saved,
+                ["cardStatus"] = cardStatus, ["cardOk"] = card != null, ["cardOn"] = card?.State == Ps5State.On,
                 ["obsStatus"] = obs, ["obsOk"] = Obs.Connected, ["obsRunning"] = Obs.Running,
                 ["ps5Status"] = ps5, ["ps5On"] = Ps5.State == Ps5State.On,
             },

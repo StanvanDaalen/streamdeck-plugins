@@ -10,7 +10,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 |---|---|---|
 | [Volume & Launcher](#volume--launcher) | `Install-VolumeLauncher.exe` | Volume dials for games, apps and Windows, keys that start, hide and close games and apps, and keys for output device and microphone |
 | [Better Spotify](#better-spotify) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial and keys: your own action for every click, lyrics, the queue and more |
-| [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
+| [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through a capture card, with OBS or with Windows alone |
 | [Scarlett Switch](#scarlett-switch) | `Install-ScarlettSwitch.exe` | Switch a Focusrite Scarlett between speakers and headphones |
 
 ### Discord Control
@@ -305,7 +305,7 @@ Controls Discord itself, through Discord's own link (the one Discord's official 
 
 ## Console Audio Dial
 
-Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) in OBS through a capture card with pass-through.
+Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) through a capture card with pass-through, in OBS or with Windows alone.
 
 - **Console Volume** (dial): turn to set how loud you hear the console. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% console steps instead. Click, double-click, hold, tap, double tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
 - **Console**: PlayStation 5, Xbox, Nintendo Switch or Other. It gives the dial its name and color: PlayStation blue, Xbox green, Switch red, white for another console.
@@ -314,7 +314,9 @@ Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5,
 - In the settings you turn the colored bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
 - The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognizes the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.
 
-The volume is OBS in the Windows volume mixer: it only changes what you hear, not your stream or recording. The sources are called "PS5 beeld" and "PS5 geluid" by default; choose other names in the dial's settings. The audio source is also found when it is not in the active OBS scene collection.
+- **Hear it through** (under **Sound**): **OBS** (the default) or **Windows**, for when you hear the console without OBS. With Windows you choose your capture card from the list, and OBS is not needed at all. Windows has to play the card: under **Recording devices**, double-click the card and turn on **Listen to this device** on the Listen tab (or use the card's own app). The dial sets and mutes the input level of the card, so a recording of the card also gets softer. On or off comes from the sound alone, so a console that is silent for 20 seconds shows as off.
+
+With OBS, the volume is OBS in the Windows volume mixer: it only changes what you hear, not your stream or recording. The sources are called "PS5 beeld" and "PS5 geluid" by default; choose other names in the dial's settings. The audio source is also found when it is not in the active OBS scene collection.
 
 ## Hue Control
 
