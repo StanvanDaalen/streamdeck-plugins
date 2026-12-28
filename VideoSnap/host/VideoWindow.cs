@@ -63,7 +63,21 @@ internal static class VideoWindow
     private static bool _shrink; // the choice in the menu of the extension: then the video gets smaller for such an app
     private static int _need;    // how wide the app beside the video has to be; 0: it fits beside a video of the full height
 
-    public static void SetShrink(bool? on) { lock (Lock) _shrink = on ?? _shrink; } // counts from the next app on
+    /// <summary>On counts from the next app on. Off at once: the video gets its full height back, over the app that does not fit, and you choose again.</summary>
+    public static void SetShrink(bool? on)
+    {
+        lock (Lock)
+        {
+            _shrink = on ?? _shrink;
+            if (_shrink || _need == 0) return;
+            _need = 0;
+            if (_mode != Mode.Side) return;
+            _beside = IntPtr.Zero;
+            Put();
+            Uncover();
+        }
+        ThreadPool.QueueUserWorkItem(_ => ChooseAgain());
+    }
 
     private static int Usual => _whole.Right - _whole.Left - (int)Math.Round((_whole.Bottom - _whole.Top) * 16 / 9.0);
 
@@ -670,7 +684,8 @@ internal static class VideoWindow
         bool all = _mode == Mode.Side && !_tall && Alone && part.Equals(Free()); // not the half of it
         if (all)
         {
-            Picker.Obstacle(h, part, _window, out int least);
+            int least = 0;
+            if (_shrink) Picker.Obstacle(h, part, _window, out least);
             _need = Smaller(least) ? least : 0;
             part = Free();
         }

@@ -69,19 +69,35 @@ internal static class Setup
 
     private static int Quiet(Action what) { try { what(); return 0; } catch (Exception e) { Program.Log("setup: " + e.Message); return 1; } }
 
+    /// <summary>Everything is made and tried next to what is there; only then it takes its place, so a failure leaves the old one working.</summary>
     private static void Install(string folder, string key)
     {
-        string exe = Path.Combine(folder, "hulpprogramma", "SideVideoHost.exe"), me = Environment.ProcessPath!;
-        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
-        if (!string.Equals(Path.GetFullPath(exe), Path.GetFullPath(me), StringComparison.OrdinalIgnoreCase))
-            try { File.Copy(me, exe, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new Exception("het hulpprogramma is niet te vervangen. Sluit Chrome helemaal en probeer het opnieuw. (" + e.Message + ")"); }
-        using (var inside = Inside!) ZipFile.ExtractToDirectory(inside, Path.Combine(folder, "extension"), true);
-        Try(exe);
-        var json = Path.Combine(folder, Name + ".json");
-        File.WriteAllText(json, JsonSerializer.Serialize(new { name = Name, description = "Video Snap", type = "stdio", path = exe, allowed_origins = new[] { Extension } }));
-        using var k = Registry.CurrentUser.CreateSubKey(key);
-        k.SetValue("", json);
+        string helper = Path.Combine(folder, "hulpprogramma"), exe = Path.Combine(helper, "SideVideoHost.exe"), newExe = Path.Combine(helper, "SideVideoHost.nieuw.exe");
+        string extension = Path.Combine(folder, "extension"), newExtension = Path.Combine(folder, "extension.nieuw");
+        string json = Path.Combine(folder, Name + ".json"), me = Environment.ProcessPath!;
+        try
+        {
+            Directory.CreateDirectory(helper);
+            if (Directory.Exists(newExtension)) Directory.Delete(newExtension, true); // of a time that was cut off
+            using (var inside = Inside!) ZipFile.ExtractToDirectory(inside, newExtension);
+            if (!string.Equals(Path.GetFullPath(exe), Path.GetFullPath(me), StringComparison.OrdinalIgnoreCase))
+            {
+                File.Copy(me, newExe, true);
+                Try(newExe);
+                try { File.Move(newExe, exe, true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new Exception("het hulpprogramma is niet te vervangen. Sluit Chrome helemaal en probeer het opnieuw. (" + e.Message + ")"); }
+            }
+            Directory.CreateDirectory(extension);
+            // The manifest last: with a higher version in it, the extension loads itself again.
+            foreach (var file in Directory.GetFiles(newExtension).OrderBy(f => Path.GetFileName(f) == "manifest.json")) File.Copy(file, Path.Combine(extension, Path.GetFileName(file)), true);
+            File.WriteAllText(json, JsonSerializer.Serialize(new { name = Name, description = "Video Snap", type = "stdio", path = exe, allowed_origins = new[] { Extension } }));
+            using var k = Registry.CurrentUser.CreateSubKey(key);
+            k.SetValue("", json);
+        }
+        finally
+        {
+            try { File.Delete(newExe); if (Directory.Exists(newExtension)) Directory.Delete(newExtension, true); } catch { }
+        }
     }
 
     // The way Chrome starts it: then it waits for messages, and stops when there will be no more.
