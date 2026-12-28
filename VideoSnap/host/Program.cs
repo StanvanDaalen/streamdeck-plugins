@@ -48,6 +48,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (Setup.Handles(args)) return; // a double click, in the build for other people
         if (args.Contains("--beside")) { VideoWindow.TestBeside(); return; } // diagnostics: what is beside each browser window now
         if (args is ["--curtain", ..]) { Directory.CreateDirectory(Dir); _ = Win.GetDesktopWindow(); Curtain.Test(args); return; } // diagnostics: the way in and out
         if (args is ["--melt", ..]) { Directory.CreateDirectory(Dir); Melt.Test(args); return; } // diagnostics: between two videos

@@ -9,4 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <ItemGroup Condition="'$(ExtensionZip)' != ''">
+    <EmbeddedResource Include="$(ExtensionZip)" LogicalName="extension.zip" />
+  </ItemGroup>
 </Project>

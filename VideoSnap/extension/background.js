@@ -41,12 +41,16 @@ function connect(tab) {
       // The still of the video glides to where it is in the page now; then the helper is done.
       (m.state === 'off' ? where(tab, true) : Promise.resolve()).then(video => { if (video) say(p, { cmd: 'land', video }); }).finally(() => p.disconnect());
     }
+    deckNews();
   });
   p.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message;
     if (v.port === p) v.port = null;
     v.stopped?.();
-    if (error && /not found|forbidden/i.test(error)) problem(error);
+    deckNews();
+    if (error) problem(error);
+    // Without the helper there is no choice beside the video, only black: then the whole monitor again, and say why.
+    if (error && v.used === p) pin(tab, null).then(() => chrome.scripting.executeScript({ target: { tabId: tab }, func: notice, args: [reason(error)] })).catch(() => {});
   });
   return p;
 }
@@ -249,10 +253,28 @@ async function putBack(v) {
 function problem(text) {
   console.warn('Video Snap:', text);
   chrome.action.setBadgeText({ text: '!' });
-  chrome.action.setTitle({ title: 'Video Snap: het hulpprogramma is niet geïnstalleerd. Voer install.ps1 uit.' });
+  chrome.action.setTitle({ title: 'Video Snap: ' + reason(text) });
+}
+
+const reason = error => /not found|forbidden/i.test(error) ? 'het hulpprogramma is niet geïnstalleerd. Voer het installatiebestand van Video Snap uit en probeer het opnieuw.'
+  : /exited/i.test(error) ? 'het hulpprogramma is onverwacht gestopt. Probeer het opnieuw.'
+  : 'het hulpprogramma kan niet starten. Misschien houdt de virusscanner of Windows het tegen.';
+
+// Runs in the page. A popover, since that also shows above a video in fullscreen.
+function notice(text) {
+  document.getElementById('side-video-notice')?.remove();
+  const box = document.createElement('div');
+  box.id = 'side-video-notice';
+  box.popover = 'manual';
+  box.textContent = 'Video Snap: ' + text;
+  box.style.cssText = 'position:fixed;inset:40px auto auto 50%;transform:translateX(-50%);margin:0;max-width:560px;padding:14px 20px;border:1px solid #555;border-radius:10px;background:#202020;color:#fff;font:16px/1.4 "Segoe UI",sans-serif';
+  document.documentElement.append(box);
+  box.showPopover();
+  setTimeout(() => box.remove(), 12000);
 }
 
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
+  if (m.deck) { deckHeard(sender.tab.id, m.deck); return; } // for the Stream Deck: see deck.js
   const tab = sender.tab.id, v = video(tab);
   if (m.warm) { if (!v.port) warm(tab); return; }
   if (m.leaving) { if (runs(v)) say(v.port, { cmd: 'cover' }); return; }
@@ -267,14 +289,19 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
     neighbours(tab).then(async ({ full }) => { if (!full) { expect(tab); if (!runs(v)) await cover(tab); } answer({ full }); });
     return true;
   }
-  if (m.button === 'toggle') {            // the same button while the video is fullscreen already
-    // Back to how it was before the button: out of fullscreen when it came from there, and otherwise the whole monitor.
-    if (runs(v) && v.own && !v.whole) leave(tab);
-    else if (runs(v)) say(v.port, { cmd: 'toggle' });
-    else neighbours(tab).then(({ full }) => { if (full) return shake(tab); v.own = false; cover(tab).then(() => turnOn(tab)); });
-  } else onFullscreen(tab, m.fullscreen);
+  if (m.button === 'toggle') toggle(tab);
+  else onFullscreen(tab, m.fullscreen);
 });
 chrome.tabs.onRemoved.addListener(tab => { videos.get(tab)?.port?.disconnect(); videos.delete(tab); });
+
+// The same button while the video is fullscreen already.
+function toggle(tab) {
+  const v = video(tab);
+  // Back to how it was before the button: out of fullscreen when it came from there, and otherwise the whole monitor.
+  if (runs(v) && v.own && !v.whole) leave(tab);
+  else if (runs(v)) say(v.port, { cmd: 'toggle' });
+  else neighbours(tab).then(({ full }) => { if (full) return shake(tab); v.own = false; cover(tab).then(() => turnOn(tab)); });
+}
 
 function expect(tab) {
   clearTimeout(wanted.get(tab)); // the one of a click just before would end this one
@@ -326,3 +353,8 @@ chrome.runtime.onInstalled.addListener(async () => {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
 });
 chrome.contextMenus.onClicked.addListener(i => { if (i.menuItemId === 'auto') chrome.storage.local.set({ auto: i.checked }); else if (i.menuItemId === 'taskbar') setBars({ taskbar: i.checked }); else if (i.menuItemId in BARS) setBars({ bars: i.menuItemId }); });
+
+importScripts('deck.js');
+
+importScripts('renew.js');
+renewWhen(() => ![...videos.values()].some(v => v.port) && ![...told.values()].some(t => t.playing || t.pip || t.full));
