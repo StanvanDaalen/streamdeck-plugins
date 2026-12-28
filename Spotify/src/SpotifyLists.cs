@@ -116,9 +116,6 @@ internal sealed partial class SpotifyApi
 
     public async Task<bool> PausePlaying() => await Send(HttpMethod.Put, "/me/player/pause") != null;
 
-    /// <summary>Spotify has this device in its list now. A speaker that was quiet for a while is not in there.</summary>
-    public async Task<bool> Knows(string id) => (await Devices())?.Any(d => d.Id == id) == true;
-
     /// <summary>Plays these songs one after the other.</summary>
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>
         PlayBody(new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()) });

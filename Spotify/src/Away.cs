@@ -21,7 +21,7 @@ internal sealed partial class Plugin
             if ((string?)m["cmd"] == "playing") { var (playing, speaker) = await _api.PlaysNow(); return new JsonObject { ["playing"] = playing, ["speaker"] = speaker }; }
             if ((string?)m["cmd"] == "song") return await _api.PlayingSong() ?? new JsonObject { ["error"] = $"Spotify did not tell what plays ({_api.LastStatus})" };
             if ((string?)m["cmd"] == "pause") { _sonosAt = DateTime.MinValue; return new JsonObject { ["ok"] = await _api.PausePlaying() }; }
-            if ((string?)m["device"] is { Length: > 0 } device && (!_api.Restricting && await _api.Transfer(device) || (string?)m["name"] is { Length: > 0 } name && await _api.Knows(device) && await Task.Run(() => Slider.Choose(name)))) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
+            if ((string?)m["device"] is { Length: > 0 } device && (!_api.Restricting && await _api.Transfer(device) || await Task.Run(() => Slider.Choose(device, (string?)m["host"], (string?)m["name"])))) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
             return new JsonObject { ["error"] = $"Spotify did not move the music ({_api.LastStatus})" };
         }
         await WithGate(async () =>

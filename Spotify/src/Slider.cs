@@ -47,10 +47,11 @@ internal static class Slider
     /// Chooses a speaker in Spotify's own list of devices, as you do by hand: the song goes on there at the same place. For the
     /// speakers that Spotify lets no other program choose. The list is open for a moment. False when it is not in there.
     /// </summary>
-    public static bool Choose(string name)
+    /// <param name="marks">Its name, number or network name; one of them is enough.</param>
+    public static bool Choose(params string?[] marks)
     {
 #if TEST
-        Log.Write("fake: choose " + name);
+        Log.Write("fake: choose " + string.Join(" ", marks));
         return false;
 #else
         var task = Task.Run(() =>
@@ -67,13 +68,12 @@ internal static class Slider
                     button.Toggle();
                     try
                     {
-                        // The list is there within a second; what is not in it then (a VPN hides the speakers) does not come.
-                        for (int i = 0; i < 7; i++)
+                        for (int i = 0; i < 15; i++)
                         {
                             Thread.Sleep(300);
                             var all = window.FindAll(TreeScope.TreeScope_Descendants, _uia.CreatePropertyCondition(ControlType, ButtonControl));
                             for (int k = 0; k < all.Length; k++)
-                                if (string.Equals(all.GetElement(k).CurrentName?.Trim(), name, StringComparison.OrdinalIgnoreCase) && all.GetElement(k).GetCurrentPattern(InvokePattern) is IUIAutomationInvokePattern row)
+                                if (IsRow(all.GetElement(k), marks) && all.GetElement(k).GetCurrentPattern(InvokePattern) is IUIAutomationInvokePattern row)
                                 { row.Invoke(); Thread.Sleep(400); return true; }
                         }
                         return false;
@@ -85,6 +85,20 @@ internal static class Slider
         try { return task.Wait(TimeSpan.FromSeconds(12)) && task.Result; }
         catch (Exception e) { Log.Write("devices: " + e.GetBaseException().Message); return false; }
 #endif
+    }
+
+    /// <summary>
+    /// Speakers found on the home network have a button without a name. The hint beside it is called "onClickHint", followed by the
+    /// name and network name of the speaker, or by its number once Spotify knows it.
+    /// </summary>
+    private static bool IsRow(IUIAutomationElement button, string?[] marks)
+    {
+        try
+        {
+            return _uia!.RawViewWalker.GetNextSiblingElement(button)?.CurrentAutomationId is { } hint && hint.StartsWith("onClickHint", StringComparison.Ordinal)
+                && marks.Any(m => m is { Length: > 5 } && hint.Contains(m, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (COMException) { return false; } // the list was drawn anew
     }
 
     /// <summary>The button that opens the list: in any language the last one before the volume slider that goes on and off.</summary>

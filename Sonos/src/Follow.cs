@@ -25,9 +25,12 @@ internal static class Follow
         Plugin != null && await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "playing" }, 5) is { } r && (bool?)r["playing"] == true
         && (!music || (bool?)r["speaker"] == false);
 
+    /// <summary>What the speaker is called on the network: RINCON_38420B16DF9C01400 is Sonos-38420B16DF9C.</summary>
+    private static string? Host(string id) => id.StartsWith("RINCON_", StringComparison.Ordinal) && id.Length >= 19 ? "Sonos-" + id.Substring(7, 12) : null;
+
     /// <summary>
-    /// Brings it to the group of this speaker. When Spotify can choose the speakers it moves there; when it cannot (it does not see
-    /// them, for example with a VPN on) the speakers take over the same song at the same place. A message when that did not work.
+    /// Brings it to the group of this speaker. When Spotify can choose the speakers it moves there; when it cannot (its
+    /// window is closed, or it does not see them) the speakers take over the same song at the same place. A message when that did not work.
     /// </summary>
     public static async Task<string?> Bring(Room lead)
     {
@@ -36,7 +39,7 @@ internal static class Follow
         string? id = null, name = null;
         try { if (await Soap.Picture($"http://{lead.Host}/spotifyzc?action=getInfo") is { } json) { var info = JsonNode.Parse(json); id = (string?)info?["deviceID"]; name = (string?)info?["remoteName"]; } }
         catch (Exception e) when (Soap.Expected(e) || e is JsonException or InvalidOperationException) { }
-        if (id is { Length: > 0 } && (bool?)(await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "moveTo", ["device"] = id, ["name"] = name }, 15))?["ok"] == true) return null;
+        if (id is { Length: > 0 } && (bool?)(await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "moveTo", ["device"] = id, ["name"] = name, ["host"] = Host(lead.Id) }, 15))?["ok"] == true) return null;
 
         var song = await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "song" }, 10);
         var songs = (song?["songs"] as JsonArray)?.Select(x => (string?)x).OfType<string>().ToList() ?? [];
