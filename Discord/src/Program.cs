@@ -243,8 +243,8 @@ internal static partial class Program
         bool fresh = c.Settings.Count == 0, changed = NameRepair.Settings(c.Settings);
         if (c.Encoder)
         {
-            // A new dial is about everyone; dials from before keep what they do.
-            if (fresh) c.Settings["controls"] = "everyone";
+            // Only a new dial gets the default gestures; dials from before keep what they do.
+            if (fresh) SetNewDialControls(c.Settings);
             changed |= DialSize.EnsureId(c.Settings);
             changed |= TakeSharedLook(c);
         }

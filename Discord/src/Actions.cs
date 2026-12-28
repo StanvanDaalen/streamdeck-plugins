@@ -56,6 +56,18 @@ internal static partial class Program
         };
     }
 
+    /// <summary>What a new dial (or one whose controls you reset) does, saved in its settings so every choice shows in the panel and a
+    /// later default never changes it. The screen does the same as the dial: once = mute, twice = deafen, long = leave the call.</summary>
+    private static void SetNewDialControls(JsonObject settings)
+    {
+        foreach (var (key, value) in new[]
+        {
+            ("controls", "custom"), ("step", "5"), ("pressTurn", "output"), ("volumeVia", "mixer"),
+            ("singleAction", "mute"), ("doubleAction", "deafen"), ("tripleAction", "none"), ("holdAction", "leave"),
+            ("tapAction", "dial"), ("doubleTapAction", "dial"), ("touchHoldAction", "leave"),
+        }) settings[key] = value;
+    }
+
     private static string Gesture(Ctx c, string gesture) => Recommended(c) ? GestureDefault(c, gesture) : Str(c, gesture, GestureDefault(c, gesture));
 
     private static int Step(Ctx c) => int.TryParse(Str(c, "step", "5"), out var s) && s > 0 ? s : 5;
@@ -69,10 +81,10 @@ internal static partial class Program
     /// <summary>The dial is about everyone in the call (the Person key is for one person).</summary>
     private static bool Everyone(Ctx c) => c.Encoder;
 
-    /// <summary>Controls → Recommended (the default) or Custom (every gesture your own).</summary>
+    /// <summary>Controls → Recommended or Custom (every gesture your own).</summary>
     private static bool Recommended(Ctx c) => c.Encoder && ControlsMode(c) is "recommended" or "everyone";
 
-    /// <summary>"everyone" (new dials), "recommended" (one person at a time) or "custom". A dial from before this choice whose gestures were changed keeps them (Custom).</summary>
+    /// <summary>"everyone", "recommended" (one person at a time) or "custom" (new dials). A dial from before this choice whose gestures were changed keeps them (Custom).</summary>
     private static string ControlsMode(Ctx c)
     {
         var mode = Str(c, "controls", "");
@@ -618,8 +630,8 @@ internal static partial class Program
                 _ => c.Settings.Select(x => x.Key).Where(k => k != DialSize.IdKey && k != DialSize.LookSyncKey).ToArray(),
             };
             foreach (var k in keys) c.Settings.Remove(k);
-            // A reset dial starts on Recommended controls, also when it had changed gestures before.
-            if (c.Encoder && part is "controls" or "all") c.Settings["controls"] = "recommended";
+            // A reset dial starts like a new one, also when it had changed gestures before.
+            if (c.Encoder && part is "controls" or "all") SetNewDialControls(c.Settings);
             await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
             ChosenPerson.Remove(c.Id);
             c.BrowseGuild = null; c.BrowseAt = 0; c.Picking = false; c.KeyHash = null; c.Sent.Clear();

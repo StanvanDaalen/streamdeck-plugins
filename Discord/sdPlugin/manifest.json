@@ -3,7 +3,7 @@
   "Name": "Discord Control",
   "Author": "Stan",
   "Description": "Control Discord from your Stream Deck: mute, deafen, join and leave calls, the volume of each person, noise suppression and more. Log in once with your own Discord app, or use keybinds for mute and deafen.",
-  "Version": "1.6.2.0",
+  "Version": "1.6.3.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Discord Control",
@@ -23,7 +23,7 @@
     {
       "UUID": "com.stan.discord.dial",
       "Name": "Discord Dial",
-      "Tooltip": "Shows who is in your call, with a green ring around who talks. Turn: everyone louder or quieter. Press or tap: the dials become the people, each with their own volume. In no call: turn to choose a call and press to join. Every gesture can be changed.",
+      "Tooltip": "Shows who is in your call, with a green ring around who talks. Turn: how loud you hear the chosen person; tap a picture to choose. Press or tap: mute yourself, twice: deafen, hold: leave the call. In no call: turn to choose a call and press to join. Every gesture can be changed.",
       "Icon": "images/action-dial",
       "Controllers": [
         "Encoder"
@@ -38,9 +38,9 @@
         "layout": "layouts/discord.json",
         "Icon": "images/key-dial",
         "TriggerDescription": {
-          "Rotate": "Everyone's volume",
-          "Push": "People on the dials (hold: mute)",
-          "Touch": "People on the dials",
+          "Rotate": "Volume of the chosen person",
+          "Push": "Mute (hold: leave the call)",
+          "Touch": "Mute, or choose a person",
           "LongTouch": "Leave the call"
         }
       },

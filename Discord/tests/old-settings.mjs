@@ -35,7 +35,12 @@ add('dial', { dialId: 'b' }, { controls: 'recommended', singleAction: 'mute' });
 add('dial', { dialId: 'c', calls }, { controls: 'recommended' });
 add('dial', { dialId: 'd', pressTurn: 'input' }, { controls: 'custom', pressTurn: 'input' });
 add('dial', { dialId: 'e', controls: 'recommended', holdAction: 'leave' }, { controls: 'recommended' });
-add('dial', {}, { controls: 'everyone', singleAction: 'people' });
+const fresh = { controls: 'custom', step: '5', pressTurn: 'output', volumeVia: 'mixer', singleAction: 'mute', doubleAction: 'deafen', tripleAction: 'none', holdAction: 'leave', tapAction: 'dial', doubleTapAction: 'dial', touchHoldAction: 'leave' };
+add('dial', {}, fresh); // a new dial
+add('dial', { dialId: 'f', controls: 'everyone' }, { controls: 'everyone', singleAction: 'people', holdAction: 'mute' }); // new in 1.3.0-1.6.2: stays as it is
+const resets = [tests.length, tests.length + 1]; // reset below: these start like a new dial again
+add('dial', { dialId: 'g', controls: 'custom', singleAction: 'share', holdAction: 'camera' });
+add('dial', { dialId: 'h', controls: 'everyone' });
 const gestures = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
 for (const controls of [undefined, 'everyone', 'recommended', 'custom'])
   for (const g of gestures)
@@ -120,6 +125,7 @@ tests.forEach(([action, settings], i) => send({ event: 'willAppear', context: 'k
 await sleep(7000);
 if (exit === null) {
   tests.forEach(([action], i) => send({ event: 'sendToPlugin', context: 'k' + i, action, payload: {} }));
+  for (const i of resets) send({ event: 'sendToPlugin', context: 'k' + i, action: D + 'dial', payload: { reset: 'controls' } });
   // The dials from older versions, used as someone would.
   for (let i = 0; i < 6; i++) for (const event of ['dialDown', 'dialUp', 'touchTap']) send({ event, context: 'k' + i, action: D + 'dial', device: 'D', payload: { tapPos: [100, 50] } });
   await sleep(3000);
@@ -128,6 +134,10 @@ if (exit === null) {
 const wrong = [];
 if (exit !== null) wrong.push(`the plugin stopped (0x${(exit >>> 0).toString(16)}): ${errors.split('\n').slice(0, 12).join('\n')}`);
 else tests.forEach(([action, settings, want], i) => {
+  if (resets.includes(i)) {
+    for (const [k, v] of Object.entries(fresh)) if (panel['k' + i]?.[k] !== v || saved['k' + i]?.[k] !== v) wrong.push(`after a reset ${k} is ${panel['k' + i]?.[k]}, not ${v}`);
+    return;
+  }
   const about = `${action} ${JSON.stringify(settings)}: `;
   if (!drawn['k' + i]) wrong.push(about + 'draws nothing');
   for (const [k, v] of Object.entries(want ?? {})) if (panel['k' + i]?.[k] !== v) wrong.push(`${about}${k} is ${panel['k' + i]?.[k]}, not ${v}`);

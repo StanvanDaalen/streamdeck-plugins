@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.127 (2026-12-28)
+
+### Improved
+- **Discord Control**: a new dial starts with clear controls that you can all see and change in the settings: click or tap to mute, twice to deafen, hold or long touch to leave the call, turn for the volume of the chosen person. Reset → Controls gives the same. Dials you already have keep what they do; the dial about **Everyone** is under Look
+- **Hold Dial Stack**: the Discord dial in a stack has the newest settings too
+
 ## 1.1.126 (2026-12-28)
 
 ### New
