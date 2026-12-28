@@ -87,6 +87,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Discord Control**, **Hue Control**, **Scarlett Switch**, **Console Audio Dial**, **PC Stats**, **VPN Control**: **Double tap** on the touch screen of the dial is a gesture of its own, with the same choices as the others. It is on Nothing until you choose something, so your dials keep working as before. With a double tap chosen, a single tap waits a moment for the second one.
 - **Spotify**: the **Lyrics** and **Volume** dials have **Double tap** in their settings too, as the player dial already had.
 - **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
+- **Volume & Launcher**: the **Stream Deck Now Playing** extension takes later versions by itself while nothing plays. Reload it once more in `chrome://extensions` for this version; after that it is no longer needed.
 
 ### Fixed
 - **Spotify**: a long touch right after a tap no longer does the tap as well.
