@@ -20,6 +20,7 @@
     <Compile Include="..\VolumeLauncher\src\Icons.cs" Link="Shared\Icons.cs" />
     <Compile Include="..\VolumeLauncher\src\Native.cs" Link="Shared\Native.cs" />
     <Compile Include="..\VolumeLauncher\src\SettingsStore.cs" Link="Shared\SettingsStore.cs" />
+    <Compile Include="..\VolumeLauncher\src\Reminder.cs" Link="Shared\Reminder.cs" />
     <Compile Include="..\VolumeLauncher\src\GameDetection.cs" Link="Shared\GameDetection.cs" />
     <Compile Include="..\VolumeLauncher\src\SideVideo.cs" Link="Shared\SideVideo.cs" />
     <!-- Look → Size (Panel | Full), shared with the other dials. -->

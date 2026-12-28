@@ -5,17 +5,6 @@ using Windows.UI.Notifications;
 
 namespace GameVolume;
 
-/// <summary>An episode you want to hear about when it comes out.</summary>
-public sealed class Reminder
-{
-    public string Series { get; set; } = "";
-    public string Title { get; set; } = "";
-    public int Season { get; set; }
-    public int Episode { get; set; }
-    public DateTime Airs { get; set; }
-    public string Url { get; set; } = "";
-}
-
 /// <summary>
 /// The reminders of the Upcoming keys: a Windows notification at the moment an episode comes out, which stays in the
 /// notification center. A click on it opens the episode at Trakt. When the PC was off then, it comes at the next start.
