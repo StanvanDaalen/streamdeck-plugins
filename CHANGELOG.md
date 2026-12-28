@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.135 (2026-12-28)
+
+### New
+- **Setup**: a folder, such as a repository, can open in VS Code. Choose the folder and set **Open with** to **VS Code**, in the layout or in the settings of the key. A folder that is open in VS Code already goes to its place and does not open twice, and several folders can each have their own place. Folders you have already stay in Explorer
+
 ## 1.1.134 (2026-12-28)
 
 ### New

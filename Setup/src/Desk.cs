@@ -170,7 +170,7 @@ internal static class Desk
     // ---------- starting ----------
 
     /// <summary>What to start for a window; the same text for two windows of one app, which starts once.</summary>
-    public static string StartKey(SavedWindow s) => s.Kind == "folder" ? "folder:" + s.Folder : s.Kind == "file" ? "file:" + s.File : s.Store || s.AppId.Contains("_crx_") ? s.AppId : Plain(s.Exe);
+    public static string StartKey(SavedWindow s) => s.Kind == "folder" ? "folder:" + s.Folder : s.Kind == "code" ? "code:" + s.Folder : s.Kind == "file" ? "file:" + s.File : s.Store || s.AppId.Contains("_crx_") ? s.AppId : Plain(s.Exe);
 
     /// <summary>Starts the app; a message when that did not work.</summary>
     public static string? Start(SavedWindow s)
@@ -182,6 +182,7 @@ internal static class Desk
                 if (s.Folder.Length > 0 && !Directory.Exists(s.Folder)) return $"{s.Folder} is gone";
                 Run("explorer.exe", s.Folder.Length > 0 ? new[] { s.Folder } : Array.Empty<string>());
             }
+            else if (s.Kind == "code") return Code.Start(s);
             else if (s.Kind == "file" || File.Exists(s.File)) return Files.Start(s);
             else if (s.Shortcut is { Length: > 0 } link) Run("explorer.exe", new[] { @"shell:AppsFolder\" + link });
             else if (s.Store) Run("explorer.exe", new[] { @"shell:AppsFolder\" + s.AppId });

@@ -38,7 +38,7 @@ internal static class Runner
         var missing = await Chrome.SaveTabs(made.Where(m => m.Saved.Kind == "chrome").ToList());
         var old = setup.Windows;
         // Files you chose stay, with where their window is now.
-        var files = old.Where(o => o.Kind == "file").ToList();
+        var files = old.Where(o => o.Kind is "file" or "code").ToList();
         foreach (var (s, w) in Desk.Match(files, open))
         {
             (s.Place, s.Spot) = (Desk.PlaceOf(w.H), null);
@@ -71,7 +71,7 @@ internal static class Runner
         foreach (var (s, w) in found)
         {
             var now = Desk.Save(w);
-            if (s.Kind == "file") { (s.Place, s.Spot) = (now.Place, null); continue; }
+            if (s.Kind is "file" or "code") { (s.Place, s.Spot) = (now.Place, null); continue; }
             (s.Title, s.Exe, s.Class, s.Folder, s.Place, s.Spot) = (now.Title, now.Exe, now.Class, now.Folder, now.Place, null);
         }
         var missing = await Chrome.SaveTabs(found.Where(f => f.Key.Kind == "chrome").Select(f => (f.Key, f.Value)).ToList());
@@ -203,7 +203,7 @@ internal static class Runner
         Limits.Retry(match.Values.Select(w => w.H));
         var missing = apps.Where(s => !match.ContainsKey(s)).ToList();
         // A game in fullscreen is left alone, but it is open.
-        foreach (var s in missing.Where(s => s.File != null).ToList())
+        foreach (var s in missing.Where(Files.Opens).ToList())
             if (Desk.Windows(true).Any(w => Files.Score(s, w) > 0)) { missing.Remove(s); progress?.Ready(s); }
         var started = missing.ToHashSet();
         var first = settle.Go();
@@ -413,7 +413,7 @@ internal static class Runner
             {
                 var open = Desk.Windows().Where(w => !placed.Values.Contains(w.H)).ToList();
                 var found = Desk.Match(missing, open).Select(m => (S: m.Key, W: m.Value)).ToList();
-                if (missing.Any(s => s.File != null))
+                if (missing.Any(Files.Opens))
                 {
                     foreach (var w in open.Where(w => !there.Contains(w.H))) seen.TryAdd(w.H, DateTime.UtcNow);
                     var free = open.Where(w => seen.ContainsKey(w.H) && !found.Any(f => f.W.H == w.H) && !wanted.Any(s => s.Kind != "file" && Desk.Belongs(s, w) || Files.Score(s, w) > 0));
@@ -428,7 +428,7 @@ internal static class Runner
                     due.Add(default);
                 }
                 // It is opened; not everything has a window, or a new one.
-                foreach (var s in missing.Where(s => s.Kind == "file" && DateTime.UtcNow - from > Files.Patience(s)).ToList())
+                foreach (var s in missing.Where(s => s.Kind is "file" or "code" && DateTime.UtcNow - from > Files.Patience(s)).ToList())
                 {
                     missing.Remove(s);
                     progress?.Ready(s);

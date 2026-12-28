@@ -27,6 +27,7 @@
   #left { border-right: 1px solid var(--line); } #right { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
   .seg { display: flex; margin: 12px 12px 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .seg button { flex: 1; border: 0; border-radius: 0; background: var(--field); } .seg button.on { background: var(--text); color: #17181b; font-weight: 600; }
+  .seg.with { margin: 0 0 8px; }
   #find { margin: 0 12px 8px; }
   #list { overflow-y: auto; padding: 0 8px 12px; flex: 1; }
   h3 { margin: 12px 4px 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
@@ -207,12 +208,12 @@ function save() {
   const id = cur;
   saving = saving.then(async () => {
     // Only the newest state has to arrive.
-    const r = pending === 1 && id === cur ? await post('windows', { windows: wins.map(w => ({ id: w.id, on: w.on, spot: w.spot, tabs: w.tabs })) }) : null;
+    const r = pending === 1 && id === cur ? await post('windows', { windows: wins.map(w => ({ id: w.id, kind: w.kind, on: w.on, spot: w.spot, tabs: w.tabs })) }) : null;
     pending--;
     if (!r || pending) return;
     if (r.error) { rev = -1; $('saved').textContent = 'Not saved'; return; }
     rev = r.rev;
-    for (const n of r.windows) { const w = find(n.id); if (w) Object.assign(w, { fit: n.fit, least: n.least, tabs: n.tabs, profileName: n.profileName, ready: n.ready }); }
+    for (const n of r.windows) { const w = find(n.id); if (w) Object.assign(w, { name: n.name, logo: n.logo, fit: n.fit, least: n.least, tabs: n.tabs, profileName: n.profileName, ready: n.ready }); }
     $('saved').textContent = 'Saved';
     if (!editing()) panel();
   });
@@ -682,6 +683,10 @@ function more(w) {
   if (geo[w.mon] && w.on) box.append(placeOf(w));
   if (w.away) box.append(el('p', { className: 'warn', textContent: `${w.away} is off, so it opens minimized here. Once that screen is on again it opens there.` }));
   if (w.fit) box.append(el('p', { className: 'warn', textContent: w.fit }));
+  if (w.kind === 'folder' || w.kind === 'code') {
+    const pick = (kind, text) => el('button', { className: w.kind === kind ? 'on' : '', textContent: text, onclick: () => { if (kind === 'code' && !S.code) toast('VS Code is not installed on this PC'); else change(() => { w.kind = kind; }); } });
+    box.append(el('div', { className: 'cap' }, 'Open with'), el('div', { className: 'seg with' }, pick('folder', 'Explorer'), pick('code', 'VS Code')));
+  }
   if (w.kind === 'chrome') {
     let from = -1;
     const rows = w.tabs.map((t, n) => {

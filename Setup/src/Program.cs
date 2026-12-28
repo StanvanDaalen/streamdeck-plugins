@@ -40,6 +40,14 @@ internal static class Program
                     foreach (var w in await Files.Make(new[] { at[1] }, s)) { s.Windows.Add(w); Console.WriteLine($"{w.Kind} {w.Name} | exe {w.Exe} | file {w.File} | {w.AppId}{w.Folder} | home {Files.Home(w)} | logo {Icons.LogoPng(w)?.Length}"); }
                     Store.Save();
                 }
+                else if (line.StartsWith("code "))
+                {
+                    // "code Name|C:\\folder": as if you chose the folder and then VS Code.
+                    var at = name.Split('|', 2);
+                    if ((s = Store.All.FirstOrDefault(x => x.Name == at[0])) == null) Store.All.Add(s = new SavedSetup { Name = at[0], Pick = true, Others = "leave" });
+                    foreach (var w in await Files.Make(new[] { at[1] }, s)) s.Windows.Add(Code.With(w, "code"));
+                    Store.Save();
+                }
                 else if (line.StartsWith("browse")) foreach (var f in await Files.Browse(line.EndsWith("folders"))) Console.WriteLine("chosen: " + f);
                 else if (s != null && line.StartsWith("back ")) { Console.WriteLine(Runner.IsOn(s) ? "was on" : "was off"); await Runner.Undo(s); }
                 else if (s != null) {
@@ -571,6 +579,11 @@ internal sealed class Plugin(int port, string uuid, string register)
                 Store.Save();
                 break;
             case "window" when setup?.Windows.FirstOrDefault(w => w.Id == S("id")) is { } w:
+                if (S("with") is "folder" or "code" && w.Kind is "folder" or "code" && S("with") != w.Kind)
+                {
+                    if (S("with") == "code" && Code.Exe() == null) _messages[setup.Id] = Code.Missing;
+                    else setup.Windows[setup.Windows.IndexOf(w)] = Code.With(w, S("with"));
+                }
                 if (p["on"] is { } on) w.On = (bool)on;
                 if (p["remove"] != null) setup.Windows.Remove(w);
                 if (S("addTab") is { Length: > 0 } page && Chrome.PageOf(page) is { } tab) w.Tabs.Add(tab);
@@ -616,7 +629,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             ["lights"] = s.Devices.Lights, ["room"] = s.Devices.Room, ["sound"] = s.Devices.Sound, ["monitor"] = s.Devices.Monitor, ["input"] = s.Devices.Input,
             ["windows"] = new JsonArray(s.Windows.Select(w => (JsonNode)new JsonObject
             {
-                ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind == "folder" ? w.Folder : w.File ?? w.Title, ["screen"] = w.Place.MonitorName, ["screenId"] = w.Place.Monitor, ["state"] = w.Place.State, ["profile"] = w.Profile, ["logo"] = Icons.LogoUrl(w),
+                ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind is "folder" or "code" ? w.Folder : w.File ?? w.Title, ["screen"] = w.Place.MonitorName, ["screenId"] = w.Place.Monitor, ["state"] = w.Place.State, ["profile"] = w.Profile, ["logo"] = Icons.LogoUrl(w),
                 ["spot"] = w.Spot?.Monitor ?? "", ["spotName"] = w.Spot?.MonitorName ?? "", ["part"] = w.Spot?.Part ?? "", ["min"] = w.At.State == "min", ["fit"] = Desk.Fits(w).Text, ["small"] = new JsonArray(Desk.Fits(w).TooSmall.Select(x => (JsonNode)x).ToArray()),
                 ["tabs"] = new JsonArray(w.Tabs.Select(t => (JsonNode)new JsonObject { ["title"] = t.Title, ["url"] = t.Url }).ToArray()),
             }).ToArray()),

@@ -119,7 +119,7 @@ internal static class Editor
                 case "state": await SendJson(c, State(q["setup"] ?? "")); break;
                 case "apps": await SendJson(c, new JsonArray((await Apps.All()).Select(a => (JsonNode)Tile("app:" + Known(a), a)).ToArray())); break;
                 case "files":
-                    var used = Store.All.ToList().SelectMany(s => s.Windows.ToList()).Where(w => w.File != null || w.Kind == "folder" && w.Folder.Length > 0).DistinctBy(w => w.File ?? w.Folder, StringComparer.OrdinalIgnoreCase);
+                    var used = Store.All.ToList().SelectMany(s => s.Windows.ToList()).Where(w => w.File != null || w.Kind is "folder" or "code" && w.Folder.Length > 0).DistinctBy(w => w.File ?? Desk.StartKey(w), StringComparer.OrdinalIgnoreCase);
                     await SendJson(c, new JsonArray(used.Select(w => { var t = Tile("app:" + Known(w), w); (t["name"], t["title"]) = (NameOf(w), w.File ?? w.Folder); return (JsonNode)t; }).ToArray()));
                     break;
                 case "tabs": await SendJson(c, await Tabs()); break;
@@ -184,7 +184,7 @@ internal static class Editor
     private static JsonArray TabList(IEnumerable<SavedTab> tabs) => new(tabs.Select(t => (JsonNode)new JsonObject
         { ["url"] = t.Url, ["title"] = t.Title, ["icon"] = t.Icon, ["active"] = t.Active, ["pinned"] = t.Pinned, ["muted"] = t.Muted, ["group"] = t.Group, ["groupTitle"] = t.GroupTitle, ["groupColor"] = t.GroupColor }).ToArray());
 
-    private static string NameOf(SavedWindow w) => w.Kind == "folder" && w.Folder.Length > 0 ? Path.GetFileName(w.Folder.TrimEnd('\\')) is { Length: > 0 } f ? f : w.Folder : w.Name;
+    private static string NameOf(SavedWindow w) => w.Kind is "folder" or "code" && w.Folder.Length > 0 ? Path.GetFileName(w.Folder.TrimEnd('\\')) is { Length: > 0 } f ? f : w.Folder : w.Name;
 
     private static JsonObject View(SavedWindow w)
     {
@@ -213,7 +213,7 @@ internal static class Editor
         foreach (var (h, s) in open) Limits.Read(h, Limits.Key(s));
         return new JsonObject
         {
-            ["rev"] = Store.Revision, ["busy"] = Busy(), ["message"] = setup == null ? "" : Message(setup),
+            ["rev"] = Store.Revision, ["busy"] = Busy(), ["code"] = Code.Exe() != null, ["message"] = setup == null ? "" : Message(setup),
             ["setups"] = new JsonArray(all.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["name"] = s.Name, ["color"] = s.Color }).ToArray()),
             ["setup"] = setup == null ? null : new JsonObject { ["id"] = setup.Id, ["name"] = setup.Name, ["color"] = setup.Color, ["windows"] = new JsonArray(setup.Windows.ToList().Select(w => (JsonNode)View(w)).ToArray()) },
             ["screens"] = new JsonArray(WindowPlacement.Monitors().Select(m =>
@@ -277,6 +277,8 @@ internal static class Editor
                     SavedWindow? win;
                     lock (Pool) Pool.TryGetValue(S(o, "id"), out win);
                     if (win == null || list.Contains(win)) continue;
+                    if (S(o, "kind") is "folder" or "code" && win.Kind is "folder" or "code" && S(o, "kind") != win.Kind)
+                        lock (Pool) Pool[win.Id] = win = Code.With(win, S(o, "kind"));
                     win.On = (bool?)o["on"] ?? true;
                     if (o["spot"] is JsonObject spot) win.Spot = Desk.PlaceFor(S(spot, "monitor"), S(spot, "part"), spot["area"]?.Deserialize<double[]>(), (bool?)spot["min"] ?? false) ?? win.Spot; // its monitor is off: as it was
                     else win.Spot = null;

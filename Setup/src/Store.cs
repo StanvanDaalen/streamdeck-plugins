@@ -45,7 +45,7 @@ public sealed class SavedTab
 public sealed class SavedWindow
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
-    /// <summary>app | chrome | folder | file (opened as with a double-click)</summary>
+    /// <summary>app | chrome | folder | code (a folder that opens in VS Code) | file (opened as with a double-click)</summary>
     public string Kind { get; set; } = "app";
     /// <summary>Unticked in the panel: stays in the setup, but is left alone.</summary>
     public bool On { get; set; } = true;

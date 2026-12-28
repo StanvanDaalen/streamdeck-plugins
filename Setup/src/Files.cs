@@ -131,6 +131,7 @@ internal static class Files
                     if (target.Contains("://")) return Plain(StartLink(target) ?? path, Path.GetFileNameWithoutExtension(path));
                 }
                 if (target.Length == 0 && id.Contains('!')) return new SavedWindow { Name = Path.GetFileNameWithoutExtension(path), Title = Path.GetFileNameWithoutExtension(path), AppId = id, Store = true };
+                if (Code.Is(target) && Code.FolderIn(args) is { } repo) return Code.With(Folder(repo), "code");
                 if (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(target)) return Program(target, args, id, path, setup) ?? Plain(path, exe: target);
                 return File.Exists(target) && args.Length == 0 && !target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? From(target, setup) : Plain(path);
             default: return Plain(path);
@@ -175,7 +176,7 @@ internal static class Files
 
     private static bool IsWeb(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
 
-    private static SavedWindow Folder(string path) => new()
+    public static SavedWindow Folder(string path) => new()
     { Kind = "folder", Name = "Folder", Title = path, Folder = path, Exe = Windows + "explorer.exe", Class = "CabinetWClass" };
 
     private static SavedWindow Plain(string path, string? name = null, string exe = "")
@@ -245,7 +246,11 @@ internal static class Files
     /// <summary>The window that a file got, as long as it is open: its title may say nothing about the file.</summary>
     private static readonly ConcurrentDictionary<string, (IntPtr H, string Exe)> Known = new(StringComparer.OrdinalIgnoreCase);
 
-    public static void Remember(SavedWindow s, IntPtr h) { if (s.File != null) Known[s.File] = (h, Win.ProcessOf(h).Item1); }
+    /// <summary>It is opened first and its window looked for afterwards: a file, or a folder in VS Code.</summary>
+    public static bool Opens(SavedWindow s) => s.File != null || s.Kind == "code";
+    private static string KeyOf(SavedWindow s) => s.File ?? Desk.StartKey(s);
+
+    public static void Remember(SavedWindow s, IntPtr h) { if (Opens(s)) Known[KeyOf(s)] = (h, Win.ProcessOf(h).Item1); }
 
     private static bool IsLink(string path) => Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".url" or ".exe" or ".bat" or ".cmd" or ".vbs" or ".appref-ms";
     private static bool IsBrowser(string exe) => Regex.IsMatch(Path.GetFileName(exe), @"^(chrome|msedge|firefox|brave|opera|vivaldi)\.exe$", RegexOptions.IgnoreCase);
@@ -253,9 +258,11 @@ internal static class Files
     /// <summary>How surely this window shows the file; 0 = not.</summary>
     public static int Score(SavedWindow s, OpenWindow w)
     {
-        if (s.File == null) return 0;
-        if (Known.TryGetValue(s.File, out var k) && k.H == w.H && k.Exe == w.Exe) return 300;
-        if (s.Kind != "file" || w.Kind == "folder") return 0;
+        if (!Opens(s)) return 0;
+        // Another folder can be opened in the same window of VS Code, so there the title goes first.
+        if (s.Kind == "code" && Code.Shows(s, w) is { } shown) return shown ? 200 : 0;
+        if (Known.TryGetValue(KeyOf(s), out var k) && k.H == w.H && k.Exe == w.Exe) return 300;
+        if (s.Kind != "file" || s.File == null || w.Kind == "folder") return 0;
         if (Home(s) is { } home) return w.Exe.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? 250 : 0;
         if (IsLink(s.File)) return 0;
         var app = Handler(s.File);
@@ -274,11 +281,18 @@ internal static class Files
     public static List<(SavedWindow S, OpenWindow W)> Guess(List<SavedWindow> missing, List<(OpenWindow W, DateTime Seen)> fresh)
     {
         // One that opens a whole set of windows, such as a workspace of PowerToys: none of them is "its" window.
-        var files = missing.Where(s => s.File != null && !Desk.PlacesItself(s.Exe)).ToList();
+        var files = missing.Where(s => Opens(s) && !Desk.PlacesItself(s.Exe)).ToList();
         var ripe = fresh.Where(f => f.W.Kind == "app" && !Regex.IsMatch(f.W.ExeName, $"^({Launchers})$", RegexOptions.IgnoreCase) && DateTime.UtcNow - f.Seen > TimeSpan.FromSeconds(2.5)).Select(f => f.W).ToList();
         var found = new List<(SavedWindow, OpenWindow)>();
         foreach (var s in files)
         {
+            if (s.Kind == "code")
+            {
+                // Only for a title of your own without the folder in it. Its usual title can take a few seconds, so not too soon.
+                var own = fresh.Where(f => Code.Is(f.W.Exe) && Code.Shows(s, f.W) == null && DateTime.UtcNow - f.Seen > TimeSpan.FromSeconds(8)).Select(f => f.W).ToList();
+                if (own.Count == 1 && files.Count(f => f.Kind == "code") == 1) { ripe.Remove(own[0]); found.Add((s, own[0])); }
+                continue;
+            }
             var app = IsLink(s.File!) ? null : Handler(s.File!);
             var w = app != null ? ripe.FirstOrDefault(x => SameApp(app, x.Exe)) : files.Count == 1 && ripe.Count == 1 ? ripe[0] : null;
             if (w == null) continue;

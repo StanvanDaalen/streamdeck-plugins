@@ -197,7 +197,7 @@ function windowBox(s, w) {
   // A whole desk is saved again as a whole, so there you untick; chosen apps you take out.
   if (!s.pick || !w.on) line.append(el('input', { type: 'checkbox', checked: w.on, title: 'Part of this setup', onclick: e => e.stopPropagation(), onchange: e => change({ on: e.target.checked }) }));
   if (w.logo) line.append(el('img', { src: w.logo, alt: '' }));
-  line.append(el('span', { className: 't' }, w.kind === 'folder' ? w.title : w.name, small));
+  line.append(el('span', { className: 't' }, w.kind === 'folder' || w.kind === 'code' ? w.title : w.name, small));
   if (s.pick) line.append(el('button', { textContent: '✕', title: 'Take out of this setup', onclick: e => { e.stopPropagation(); change({ remove: 1 }); } }));
   line.onclick = () => { open ? opened.delete(w.id) : opened.add(w.id); render(); };
   const box = el('div', { className: 'win' + (w.on ? '' : ' off') }, line);
@@ -206,6 +206,7 @@ function windowBox(s, w) {
   if (w.spot && !state.monitors.some(m => m.id === w.spot)) screens.push([w.spot, `${w.spotName} (off)`]);
   const more = el('div', { className: 'more' }, choice('Screen', screens, w.spot, v => change({ monitor: v, part: v ? w.part || 'max' : '' })));
   if (w.spot) more.append(choice('Part', w.part === 'free' ? [...PARTS, ['free', 'Own size']] : PARTS, w.part, v => change({ monitor: w.spot, part: v })));
+  if (w.kind === 'folder' || w.kind === 'code') more.append(choice('Open with', [['folder', 'Explorer'], ['code', 'VS Code']], w.kind, v => change({ with: v })));
   if (w.fit) more.append(el('p', { className: 'muted', textContent: w.fit }));
   if (w.kind === 'chrome') more.append(el('h4', { textContent: 'Tabs' }), ...w.tabs.map((t, i) => el('div', { className: 'line' },
     el('span', { className: 't', textContent: t.title || t.url, title: t.url }), el('button', { textContent: '✕', title: 'Take out of this setup', onclick: () => change({ removeTab: i }) }))),
