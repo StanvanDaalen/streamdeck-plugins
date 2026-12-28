@@ -30,6 +30,7 @@
   #find { margin: 0 12px 8px; }
   #list { overflow-y: auto; padding: 0 8px 12px; flex: 1; }
   h3 { margin: 12px 4px 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
+  .browse { display: flex; flex-direction: column; gap: 6px; margin: 4px 4px 10px; } .browse button { height: 36px; }
   .item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: grab; touch-action: none; }
   .item:hover { background: var(--field); }
   .item .t, .win .t, .tab .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -133,7 +134,7 @@
   <button class="main" id="try" title="Opens and places everything now">Open this setup</button>
 </header>
 <aside id="left">
-  <div class="seg" id="kind"><button value="apps" class="on">Apps</button><button value="sites">Websites</button></div>
+  <div class="seg" id="kind"><button value="apps" class="on">Apps</button><button value="sites">Websites</button><button value="files">Files</button></div>
   <input type="text" id="find" placeholder="Find an app" spellcheck="false">
   <div id="list"></div>
 </aside>
@@ -154,7 +155,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hits = (a, b) => a[0] < b[2] - EPS && a[2] > b[0] + EPS && a[1] < b[3] - EPS && a[3] > b[1] + EPS;
 const partOf = a => Object.keys(PARTS).find(p => same(PARTS[p].slice(1), a)) || 'free';
 
-let cur = sessionStorage.setup || '', rev = -1, S = null, wins = [], screens = [], open = [], apps = null, sites = null;
+let cur = sessionStorage.setup || '', rev = -1, S = null, wins = [], screens = [], open = [], apps = null, sites = null, files = null, browsing = false;
 let sel = null, tab = 'apps', arrange = false, scale = 1, geo = {}, drag = null, undo = [], redo = [], pending = 0, message = '';
 
 // ---------- talking to the plugin ----------
@@ -595,11 +596,24 @@ function side(t) {
   tab = t;
   for (const b of $('kind').children) b.classList.toggle('on', b.value === t);
   $('find').value = '';
-  $('find').placeholder = t === 'apps' ? 'Find an app' : 'Find or type a website';
+  $('find').placeholder = { apps: 'Find an app', sites: 'Find or type a website', files: 'Find a file or folder' }[t];
   if (t === 'sites') loadSites();
+  if (t === 'files') loadFiles();
   list();
 }
 async function loadSites() { try { sites = await (await fetch('tabs')).json(); } catch { sites = { open: [], saved: [] }; } list(); }
+async function loadFiles() { try { files = await (await fetch('files')).json(); } catch { files = []; } list(); }
+/** Explorer opens, in front of this window; what you choose there gets a place at once. */
+async function browse(folders) {
+  if (!cur) { toast('Make a setup first'); return; }
+  const into = cur;
+  browsing = true; list();
+  const r = await post('browse', { folders });
+  browsing = false; list();
+  if (into !== cur) { if (r.windows?.length) toast('Not added: you went to another setup meanwhile.'); return; }
+  for (const w of r.windows || []) await click({ id: w.id, w, name: w.name, kind: w.kind });
+  loadFiles();
+}
 async function loadApps() { try { apps = await (await fetch('apps')).json(); } catch { apps = []; } list(); }
 
 /** "netflix" or "netflix.com/browse" as a page. */
@@ -612,8 +626,13 @@ function typed(q) {
 function list() {
   const q = $('find').value.trim().toLowerCase(), has = (...t) => !q || t.some(x => (x || '').toLowerCase().includes(q)), out = [];
   const group = (name, rows) => { if (rows.length) out.push(el('h3', { textContent: name }), ...rows); };
-  if (tab === 'apps') {
-    const row = a => source(el('div', { className: 'item', title: a.title || a.name }, logo(a, 'logo'), el('span', { className: 't' }, a.name, a.title ? el('small', { textContent: a.title }) : null)), () => a, click);
+  const row = a => source(el('div', { className: 'item', title: a.title || a.name }, logo(a, 'logo'), el('span', { className: 't' }, a.name, a.title ? el('small', { textContent: a.title }) : null)), () => a, click);
+  if (tab === 'files') {
+    const pick = (text, folders) => el('button', { className: 'ico', textContent: text, disabled: browsing, onclick: () => browse(folders) });
+    out.push(el('div', { className: 'browse' }, pick('Choose files…', false), pick('Choose folders…', true)),
+      el('p', { className: 'note', textContent: browsing ? 'Choose in the window of Explorer that just opened.' : 'Documents, pictures, shortcuts, programs or scripts. They open as with a double-click, and their window goes to the place you give it.' }));
+    group('In your setups', (files || []).filter(a => has(a.name, a.title)).map(row));
+  } else if (tab === 'apps') {
     if (has('chrome', 'browser', 'website')) out.push(row({ source: 'chrome', kind: 'chrome', name: 'Chrome', title: 'New window, with websites you choose', logo: chromeLogo() }));
     group('Open now', open.filter(a => has(a.name, a.title)).map(row));
     group('Installed', (apps || []).filter(a => has(a.name)).map(row));
@@ -846,6 +865,9 @@ addEventListener('keydown', e => {
   else if (k === 'alt') e.preventDefault(); // it would open the menu of the window
 });
 addEventListener('resize', () => { for (const e of tiles.values()) e.classList.add('now'); draw(); requestAnimationFrame(() => { for (const e of tiles.values()) e.classList.remove('now'); }); });
+// A file dropped from Explorer would replace this page, and a page does not get to know where it is.
+addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); side('files'); toast('Use Choose files… on the left for this'); } });
 addEventListener('focus', () => { poll(); if (tab === 'sites') loadSites(); });
 poll().then(loadApps);
 setInterval(poll, 2500);

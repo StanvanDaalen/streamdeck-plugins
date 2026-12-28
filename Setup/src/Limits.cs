@@ -52,7 +52,7 @@ internal static class Limits
         catch (Exception e) { Log.Write("limits: " + e.Message); }
     }
 
-    public static string Key(SavedWindow s) => s.Kind == "app" ? Desk.StartKey(s) : s.Kind;
+    public static string Key(SavedWindow s) => s.Kind is "app" or "file" ? Desk.StartKey(s) : s.Kind;
 
     // Windows that are open have their own: a call window of Discord may be smaller than Discord itself.
     private static readonly Dictionary<(IntPtr H, int Dpi), (string Key, Known K)> Live = new();

@@ -142,6 +142,7 @@ internal static class Desk
 
     private static int Score(SavedWindow s, OpenWindow w)
     {
+        if (Files.Score(s, w) is > 0 and var file) return file;
         if (s.Kind != w.Kind || s.Kind == "chrome") return -1;
         bool same = s.AppId.Length > 0 && (s.Store || s.AppId.Contains("_crx_")) ? s.AppId == w.AppId : Plain(s.Exe) == Plain(w.Exe) && !w.AppId.Contains("_crx_");
         if (!same) return -1;
@@ -151,6 +152,9 @@ internal static class Desk
         else score += 30 * s.Title.Split(' ').Intersect(w.Title.Split(' ')).Count() / Math.Max(1, s.Title.Split(' ').Length);
         return score;
     }
+
+    /// <summary>This window can be one of what was saved here: of the same app, or showing that file.</summary>
+    public static bool Belongs(SavedWindow s, OpenWindow w) => Score(s, w) >= 0 || StartKey(s) == StartKey(Save(w));
 
     /// <summary>The best pairs of saved and open windows; every window is used once.</summary>
     public static Dictionary<SavedWindow, OpenWindow> Match(IEnumerable<SavedWindow> saved, IEnumerable<OpenWindow> open)
@@ -166,7 +170,7 @@ internal static class Desk
     // ---------- starting ----------
 
     /// <summary>What to start for a window; the same text for two windows of one app, which starts once.</summary>
-    public static string StartKey(SavedWindow s) => s.Kind == "folder" ? "folder:" + s.Folder : s.Store || s.AppId.Contains("_crx_") ? s.AppId : Plain(s.Exe);
+    public static string StartKey(SavedWindow s) => s.Kind == "folder" ? "folder:" + s.Folder : s.Kind == "file" ? "file:" + s.File : s.Store || s.AppId.Contains("_crx_") ? s.AppId : Plain(s.Exe);
 
     /// <summary>Starts the app; a message when that did not work.</summary>
     public static string? Start(SavedWindow s)
@@ -178,6 +182,7 @@ internal static class Desk
                 if (s.Folder.Length > 0 && !Directory.Exists(s.Folder)) return $"{s.Folder} is gone";
                 Run("explorer.exe", s.Folder.Length > 0 ? new[] { s.Folder } : Array.Empty<string>());
             }
+            else if (s.Kind == "file" || File.Exists(s.File)) return Files.Start(s);
             else if (s.Shortcut is { Length: > 0 } link) Run("explorer.exe", new[] { @"shell:AppsFolder\" + link });
             else if (s.Store) Run("explorer.exe", new[] { @"shell:AppsFolder\" + s.AppId });
             else if (Regex.Match(s.AppId, "_crx_([a-p]{32})") is { Success: true } app)
@@ -311,6 +316,9 @@ internal static class Desk
 
     /// <summary>Its monitor is off, or not connected.</summary>
     public static bool Away(Place p) => p.State != "min" && Win.Pixels(() => Target(p)) == null;
+
+    /// <summary>In the middle of the main monitor: for what has no place yet.</summary>
+    public static Place? Middle() => Win.Pixels(() => WindowPlacement.Monitors() is { Count: > 0 } all ? PlaceFor((all.FirstOrDefault(m => m.Primary) ?? all[0]).Id, Free, new[] { .2, .15, .8, .85 }) : null);
 
     /// <summary>Minimized on the main monitor: where a window goes while its own monitor is off.</summary>
     private static Place? Parked() => WindowPlacement.Monitors() is { Count: > 0 } all ? PlaceFor((all.FirstOrDefault(m => m.Primary) ?? all[0]).Id, Free, new[] { .2, .15, .8, .85 }, true) : null;

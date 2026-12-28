@@ -73,7 +73,7 @@ internal static class Apps
     }
 
     /// <summary>The program whose window you get. Discord's shortcut starts a small one, which starts the newest "app-1.0.9200\Discord.exe".</summary>
-    private static string Real(string exe, string args)
+    public static string Real(string exe, string args)
     {
         var dir = Path.GetDirectoryName(exe)!;
         var file = Regex.Match(args, "--processStart \"?([^\" ]+\\.exe)") is { Success: true } m ? m.Groups[1].Value : Path.GetFileName(exe);
@@ -93,10 +93,13 @@ internal static class Apps
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
 
     /// <summary>The icon the Start menu shows for an app.</summary>
-    public static Bitmap? ShellIcon(string id)
+    public static Bitmap? ShellIcon(string id) => ItemIcon(@"shell:AppsFolder\" + id);
+
+    /// <summary>The icon Explorer shows for a file or shortcut.</summary>
+    public static Bitmap? ItemIcon(string path)
     {
         var iid = typeof(IImageFactory).GUID;
-        if (SHCreateItemFromParsingName(@"shell:AppsFolder\" + id, IntPtr.Zero, ref iid, out var item) != 0) return null;
+        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var item) != 0) return null;
         try
         {
             if (item.GetImage(new Size(128, 128), 4, out var h) != 0) return null; // 4: the icon, no thumbnail

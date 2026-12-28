@@ -45,7 +45,7 @@ public sealed class SavedTab
 public sealed class SavedWindow
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
-    /// <summary>app | chrome | folder</summary>
+    /// <summary>app | chrome | folder | file (opened as with a double-click)</summary>
     public string Kind { get; set; } = "app";
     /// <summary>Unticked in the panel: stays in the setup, but is left alone.</summary>
     public bool On { get; set; } = true;
@@ -59,6 +59,8 @@ public sealed class SavedWindow
     /// <summary>The entry in the Start menu, for an app that only starts well from there.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Shortcut { get; set; }
     public string Folder { get; set; } = "";
+    /// <summary>What you chose in Explorer: the file, or the shortcut that starts this app.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? File { get; set; }
     /// <summary>Chrome: the profile's folder ("Profile 10") and the tabs of this window.</summary>
     public string Profile { get; set; } = "";
     public List<SavedTab> Tabs { get; set; } = new();

@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.134 (2026-12-28)
+
+### New
+- **Setup**: files, shortcuts, programs and folders in a setup. Choose them in a window of Explorer, under **Files** in the layout or in the settings of the key. They open as with a double-click, and their window goes to the place you give it. A shortcut to an app or website becomes that app or website, and a file that is open already does not open twice. For a game of Steam, Epic or Ubisoft the key does not wait: the game goes to its place whenever its window comes, up to ten minutes later
+
 ## 1.1.133 (2026-12-28)
 
 ### Improved

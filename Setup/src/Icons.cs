@@ -202,7 +202,8 @@ internal static class Icons
             Bitmap? logo = null;
             try
             {
-                if (File.Exists(w.Exe) && Icon.ExtractIcon(w.Exe, 0, 256) is { } icon)
+                if (w.Kind == "file" && File.Exists(w.File)) logo = Files.Icon(w.File);
+                if (logo == null && File.Exists(w.Exe) && Icon.ExtractIcon(w.Exe, 0, 256) is { } icon)
                     using (icon) logo = icon.ToBitmap();
                 logo ??= w.Store || w.Shortcut != null ? Apps.ShellIcon(w.Store ? w.AppId : w.Shortcut!) : null; // an app from the Start menu
                 if (logo != null) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); logo.Save(file, ImageFormat.Png); }

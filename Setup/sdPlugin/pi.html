@@ -92,8 +92,9 @@
   <details class="section have" id="secApps" open><summary><span class="sumTitle">Opens</span><span class="sumState" id="sumApps"></span></summary>
     <button class="big main" id="layout">Edit layout</button>
     <div id="windows"></div>
-    <p class="muted" id="first">Drag apps and websites onto your screens in the layout, or add an app that is open here.</p>
+    <p class="muted" id="first">Drag apps and websites onto your screens in the layout, or add an app that is open, a file or a folder here.</p>
     <div class="row" id="addRow"><select id="add" aria-label="Add an app"></select></div>
+    <div class="row" id="browse"><button id="addFile" title="Choose a file, shortcut or program in Explorer">+ File or shortcut…</button><button id="addFolder">+ Folder…</button></div>
     <button class="big" id="save"></button>
     <p class="muted hide" id="tabHint">Chrome tabs are not saved yet. <a href="#" id="toChrome">Turn them on</a></p>
   </details>
@@ -226,7 +227,7 @@ function render() {
   $('message').textContent = state.busy ? 'Busy…' : state.message || '';
   $('message').classList.toggle('hide', !state.busy && !state.message);
   $('message').classList.toggle('ok', !!state.busy || /^Saved at \S+$/.test(state.message || ''));
-  for (const id of ['new', 'desk', 'pick', 'layout', 'save', 'delete', 'add']) $(id).disabled = !!state.busy;
+  for (const id of ['new', 'desk', 'pick', 'layout', 'save', 'delete', 'add', 'addFile', 'addFolder']) $(id).disabled = !!state.busy;
   if (!s) return;
 
   const g = k => settings[k] || DEFAULTS[k];
@@ -302,6 +303,8 @@ $('toChrome').onclick = e => { e.preventDefault(); $('secChrome').open = true; $
 $('pick').onclick = () => { choosing = false; send({ cmd: 'pick' }); };
 $('add').onchange = e => { e.target.blur(); if (e.target.value) send({ cmd: 'add', h: e.target.value }); };
 $('back').onclick = e => e.target.value && edit({ back: e.target.value === 'true' });
+$('addFile').onclick = () => send({ cmd: 'browse' });
+$('addFolder').onclick = () => send({ cmd: 'browse', folders: true });
 $('layout').onclick = () => send({ cmd: 'layout' });
 $('save').onclick = () => send({ cmd: 'save' });
 $('name').onchange = e => edit({ name: e.target.value });

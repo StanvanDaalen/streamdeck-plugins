@@ -100,6 +100,13 @@ internal static class Editor
             {
                 using var reader = new StreamReader(c.Request.InputStream, Encoding.UTF8);
                 var body = JsonNode.Parse(await reader.ReadToEndAsync()) as JsonObject ?? new();
+                if (path == "browse")
+                {
+                    // Not on a turn: the keys keep working while you choose.
+                    var chosen = Store.Find((string?)body["setup"] ?? "") is { } into ? await Files.Make(await Files.Browse((bool?)body["folders"] ?? false), into) : new();
+                    await SendJson(c, new JsonObject { ["windows"] = new JsonArray(chosen.Select(w => (JsonNode)View(w)).ToArray()) });
+                    return;
+                }
                 JsonObject answer = new() { ["error"] = "Something went wrong. Try again." };
                 await Gate(async () => answer = Busy() ? new() { ["error"] = "The setup is being opened. Try again in a moment." } : await Post(path, body));
                 await Send(c, "application/json", Encoding.UTF8.GetBytes(answer.ToJsonString()));
@@ -111,6 +118,10 @@ internal static class Editor
                 case "icon.png": await Send(c, "image/png", await File.ReadAllBytesAsync(Page(@"images\plugin@2x.png"))); break;
                 case "state": await SendJson(c, State(q["setup"] ?? "")); break;
                 case "apps": await SendJson(c, new JsonArray((await Apps.All()).Select(a => (JsonNode)Tile("app:" + Known(a), a)).ToArray())); break;
+                case "files":
+                    var used = Store.All.ToList().SelectMany(s => s.Windows.ToList()).Where(w => w.File != null || w.Kind == "folder" && w.Folder.Length > 0).DistinctBy(w => w.File ?? w.Folder, StringComparer.OrdinalIgnoreCase);
+                    await SendJson(c, new JsonArray(used.Select(w => { var t = Tile("app:" + Known(w), w); (t["name"], t["title"]) = (NameOf(w), w.File ?? w.Folder); return (JsonNode)t; }).ToArray()));
+                    break;
                 case "tabs": await SendJson(c, await Tabs()); break;
                 case "logo":
                     SavedWindow? app;
@@ -161,7 +172,7 @@ internal static class Editor
     /// <summary>Keeps an app of the Start menu under a short key.</summary>
     private static string Known(SavedWindow a)
     {
-        var k = Hash(a.Name + Desk.StartKey(a));
+        var k = Hash(a.Name + a.File + Desk.StartKey(a));
         lock (Found) Found[k] = a;
         return k;
     }
@@ -173,6 +184,8 @@ internal static class Editor
     private static JsonArray TabList(IEnumerable<SavedTab> tabs) => new(tabs.Select(t => (JsonNode)new JsonObject
         { ["url"] = t.Url, ["title"] = t.Title, ["icon"] = t.Icon, ["active"] = t.Active, ["pinned"] = t.Pinned, ["muted"] = t.Muted, ["group"] = t.Group, ["groupTitle"] = t.GroupTitle, ["groupColor"] = t.GroupColor }).ToArray());
 
+    private static string NameOf(SavedWindow w) => w.Kind == "folder" && w.Folder.Length > 0 ? Path.GetFileName(w.Folder.TrimEnd('\\')) is { Length: > 0 } f ? f : w.Folder : w.Name;
+
     private static JsonObject View(SavedWindow w)
     {
         lock (Pool) Pool[w.Id] = w;
@@ -180,7 +193,7 @@ internal static class Editor
         var fits = Desk.Fits(w);
         return new JsonObject
         {
-            ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Kind == "folder" && w.Folder.Length > 0 ? Path.GetFileName(w.Folder.TrimEnd('\\')) is { Length: > 0 } f ? f : w.Folder : w.Name, ["title"] = w.Title, ["on"] = w.On, ["logo"] = LogoOf(w),
+            ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = NameOf(w), ["title"] = w.Title, ["on"] = w.On, ["logo"] = LogoOf(w),
             ["mon"] = area?.Monitor ?? "", ["area"] = area is { } a ? Nums(a.Area) : null, ["min"] = w.At.State == "min", ["screenName"] = w.At.MonitorName,
             ["spot"] = w.Spot is { } s ? new JsonObject { ["monitor"] = s.Monitor, ["part"] = s.Part, ["area"] = s.Area is { } r ? Nums(r) : null, ["min"] = s.State == "min" } : null,
             ["least"] = new JsonObject(Desk.Least(w).Select(x => KeyValuePair.Create(x.Key, (JsonNode?)Nums(x.Value)))),
@@ -304,15 +317,18 @@ internal static class Editor
         return s;
     }
 
+    /// <summary>A new Chrome window for this setup, still without websites.</summary>
+    public static SavedWindow ChromeWindow(SavedSetup setup, string profile)
+    {
+        var p = setup.Profile.Length > 0 ? setup.Profile : Prefs.Of(setup);
+        if (p.Length == 0) p = setup.Windows.FirstOrDefault(w => w.Kind == "chrome")?.Profile ?? "";
+        if (p.Length == 0) p = profile.Length > 0 ? profile : Chrome.LastUsed();
+        return new SavedWindow { Kind = "chrome", Name = "Chrome", Title = "Chrome", Exe = Chrome.Exe(Store.All.SelectMany(s => s.Windows).Where(w => w.Kind == "chrome")) ?? "chrome.exe", Profile = p };
+    }
+
     private static async Task<SavedWindow?> Make(SavedSetup setup, string source, string profile)
     {
-        if (source == "chrome")
-        {
-            var p = setup.Profile.Length > 0 ? setup.Profile : Prefs.Of(setup);
-            if (p.Length == 0) p = setup.Windows.FirstOrDefault(w => w.Kind == "chrome")?.Profile ?? "";
-            if (p.Length == 0) p = profile.Length > 0 ? profile : Chrome.LastUsed();
-            return new SavedWindow { Kind = "chrome", Name = "Chrome", Title = "Chrome", Exe = Chrome.Exe(Store.All.SelectMany(s => s.Windows).Where(w => w.Kind == "chrome")) ?? "chrome.exe", Profile = p };
-        }
+        if (source == "chrome") return ChromeWindow(setup, profile);
         if (source.StartsWith("open:"))
         {
             if (Desk.Windows().FirstOrDefault(w => w.H.ToString() == source[5..]) is not { } open) return null;
@@ -323,7 +339,7 @@ internal static class Editor
         SavedWindow? app;
         lock (Found) Found.TryGetValue(source.StartsWith("app:") ? source[4..] : "", out app);
         // The app may be open: then its window says more than the Start menu does.
-        if (app != null && Desk.Windows().Select(Desk.Save).FirstOrDefault(w => w.Kind == "app" && Desk.StartKey(w) == Desk.StartKey(app)) is { } now) return now;
-        return app == null ? null : new SavedWindow { Name = app.Name, Title = app.Title, Exe = app.Exe, AppId = app.AppId, Store = app.Store, Profile = app.Profile, Shortcut = app.Shortcut };
+        if (app is { Kind: "app", File: null } && Desk.Windows().Select(Desk.Save).FirstOrDefault(w => w.Kind == "app" && Desk.StartKey(w) == Desk.StartKey(app)) is { } now) return now;
+        return app == null ? null : new SavedWindow { Kind = app.Kind, File = app.File, Folder = app.Folder, Class = app.Class, Name = app.Name, Title = app.Title, Exe = app.Exe, AppId = app.AppId, Store = app.Store, Profile = app.Profile, Shortcut = app.Shortcut };
     }
 }

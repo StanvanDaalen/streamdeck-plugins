@@ -37,6 +37,13 @@ internal static class Runner
         var made = open.Select(w => (Saved: Desk.Save(w), Open: w)).ToList();
         var missing = await Chrome.SaveTabs(made.Where(m => m.Saved.Kind == "chrome").ToList());
         var old = setup.Windows;
+        // Files you chose stay, with where their window is now.
+        var files = old.Where(o => o.Kind == "file").ToList();
+        foreach (var (s, w) in Desk.Match(files, open))
+        {
+            (s.Place, s.Spot) = (Desk.PlaceOf(w.H), null);
+            made.RemoveAll(m => m.Open.H == w.H);
+        }
         foreach (var (s, _) in made)
         {
             var before = old.FirstOrDefault(o => o.Kind == s.Kind && Desk.StartKey(o) == Desk.StartKey(s) && (o.Title == s.Title || made.Count(m => Desk.StartKey(m.Saved) == Desk.StartKey(s)) == 1));
@@ -44,7 +51,7 @@ internal static class Runner
             s.On = before.On;
             if (s.Kind == "chrome" && s.Tabs.Count == 0 && before.Title == s.Title) s.Tabs = before.Tabs;
         }
-        setup.Windows = made.Select(m => m.Saved).ToList();
+        setup.Windows = made.Select(m => m.Saved).Concat(files).ToList();
         Prefs.Apply(setup);
         setup.SavedAt = DateTime.Now;
         Before.Remove(setup.Id);
@@ -64,6 +71,7 @@ internal static class Runner
         foreach (var (s, w) in found)
         {
             var now = Desk.Save(w);
+            if (s.Kind == "file") { (s.Place, s.Spot) = (now.Place, null); continue; }
             (s.Title, s.Exe, s.Class, s.Folder, s.Place, s.Spot) = (now.Title, now.Exe, now.Class, now.Folder, now.Place, null);
         }
         var missing = await Chrome.SaveTabs(found.Where(f => f.Key.Kind == "chrome").Select(f => (f.Key, f.Value)).ToList());
@@ -107,6 +115,7 @@ internal static class Runner
     public static async Task Undo(SavedSetup setup, Progress? progress = null)
     {
         Interlocked.Increment(ref _press);
+        Round(setup);
         if (!Before.Remove(setup.Id, out var past)) return;
         var back = past.Windows.Where(Still).ToList();
         progress?.Start(back.Select(m => ((object)m.H, (System.Drawing.RectangleF?)Desk.Of(m.Now))), true);
@@ -171,7 +180,7 @@ internal static class Runner
     /// <param name="progress">Hears which windows are in place.</param>
     public static async Task<Report> Apply(SavedSetup setup, bool only, Progress? progress = null)
     {
-        int press = Interlocked.Increment(ref _press);
+        int press = Interlocked.Increment(ref _press), round = only ? 0 : Round(setup);
         progress?.Start(setup.Windows.Where(w => w.On).Select(w => ((object)w, Desk.Spot(w.At))));
         var report = new Report();
         var problems = report.Problems;
@@ -189,14 +198,31 @@ internal static class Runner
         // Everything at the same time: windows that are there go to their places, closed apps start and Chrome opens its tabs.
         var apps = wanted.Where(w => w.Kind != "chrome").ToList();
         var match = Desk.Match(apps, Desk.Windows());
-        foreach (var (s, w) in match) placed[s] = w.H;
+        foreach (var (s, w) in match) { placed[s] = w.H; Files.Remember(s, w.H); }
+        var there = Desk.Windows(true).Select(w => w.H).ToHashSet();
         Limits.Retry(match.Values.Select(w => w.H));
         var missing = apps.Where(s => !match.ContainsKey(s)).ToList();
+        // A game in fullscreen is left alone, but it is open.
+        foreach (var s in missing.Where(s => s.File != null).ToList())
+            if (Desk.Windows(true).Any(w => Files.Score(s, w) > 0)) { missing.Remove(s); progress?.Ready(s); }
         var started = missing.ToHashSet();
         var first = settle.Go();
         if (start)
-            foreach (var g in missing.GroupBy(Desk.StartKey).ToList())
+            foreach (var g in missing.GroupBy(s => (Desk.StartKey(s), s.File)).ToList())
                 if (Desk.Start(g.First()) is { } wrong) { problems.Add(wrong); missing.RemoveAll(g.Contains); }
+        // A game can take minutes: the key does not wait for that.
+        var late = new List<SavedWindow>();
+        void FollowLate(List<SavedWindow> which) => _ = Task.Run(async () =>
+        {
+            try { await Late(setup, round, which, wanted, placed); }
+            catch (Exception e) { Log.Write("late: " + e); }
+        });
+        if (start && missing.Where(s => Files.Home(s) != null).ToList() is { Count: > 0 } games)
+        {
+            missing.RemoveAll(games.Contains);
+            foreach (var s in games) progress?.Ready(s);
+            FollowLate(games);
+        }
 
         var unsure = new ConcurrentDictionary<string, bool>(); // profiles in which a saved window was not recognized
         async Task Tabs(string profile, List<SavedWindow> windows)
@@ -211,19 +237,20 @@ internal static class Runner
             if (!windows.All(placed.ContainsKey)) unsure[profile] = true;
         }
         var busy = wanted.Where(w => w.Kind == "chrome").GroupBy(w => w.Profile).Select(g => Tabs(g.Key, g.ToList())).Append(first).ToList();
-        if (start && missing.Count > 0) busy.Add(WaitFor(missing, placed, settle, report, progress));
+        if (start && missing.Count > 0) busy.Add(WaitFor(missing, wanted, there, placed, late, settle, report, progress));
         await Task.WhenAll(busy);
+        if (late.Count > 0) FollowLate(late);
         // Some change their size once more after going to a monitor with another scale.
         await Task.Delay(500);
         await settle.Go();
         settle.Report();
 
         if (!only && setup.Others == "minimize")
-            foreach (var w in Desk.Windows().Where(w => !placed.Values.Contains(w.H) && !(w.Kind == "chrome" && unsure.ContainsKey(w.Profile)) && !setup.Windows.Any(s => !s.On && Desk.StartKey(s) == Desk.StartKey(Desk.Save(w)))))
+            foreach (var w in Desk.Windows().Where(w => !placed.Values.Contains(w.H) && !(w.Kind == "chrome" && unsure.ContainsKey(w.Profile)) && !setup.Windows.Any(s => !s.On && Desk.Belongs(s, w))))
                 Desk.Minimize(w.H);
         var aside = new List<IntPtr>();
         if (!only && setup.Others == "room")
-            aside = await MakeRoom(placed.Values.ToHashSet(), w => w.Kind == "chrome" && unsure.ContainsKey(w.Profile) || setup.Windows.Any(s => !s.On && Desk.StartKey(s) == Desk.StartKey(Desk.Save(w))));
+            aside = await MakeRoom(placed.Values.ToHashSet(), w => w.Kind == "chrome" && unsure.ContainsKey(w.Profile) || setup.Windows.Any(s => !s.On && Desk.Belongs(s, w)));
         Desk.Stack(setup.Windows.Where(placed.ContainsKey).Select(s => placed[s]).ToList());
         if (setup.Back && !only) Remember(setup, before, earlier, placed.Values.ToHashSet(), aside);
         problems.AddRange(await devices);
@@ -363,9 +390,11 @@ internal static class Runner
     }
 
     /// <summary>Apps that were just started: each window goes to its place as it shows.</summary>
-    private static async Task WaitFor(List<SavedWindow> missing, ConcurrentDictionary<SavedWindow, IntPtr> placed, Settler settle, Report report, Progress? progress)
+    private static async Task WaitFor(List<SavedWindow> missing, List<SavedWindow> wanted, HashSet<IntPtr> there, ConcurrentDictionary<SavedWindow, IntPtr> placed, List<SavedWindow> late, Settler settle, Report report, Progress? progress)
     {
-        var until = DateTime.UtcNow.AddSeconds(40);
+        var from = DateTime.UtcNow;
+        var until = from.AddSeconds(40);
+        var seen = new Dictionary<IntPtr, DateTime>();
         var again = new List<(DateTime At, SavedWindow S, IntPtr H)>();
         while (DateTime.UtcNow < until && (missing.Count > 0 || again.Count > 0))
         {
@@ -381,13 +410,32 @@ internal static class Runner
                 again.RemoveAll(x => x.S == a.S);
             }
             if (missing.Count > 0)
-                foreach (var (s, w) in Desk.Match(missing, Desk.Windows().Where(w => !placed.Values.Contains(w.H))))
+            {
+                var open = Desk.Windows().Where(w => !placed.Values.Contains(w.H)).ToList();
+                var found = Desk.Match(missing, open).Select(m => (S: m.Key, W: m.Value)).ToList();
+                if (missing.Any(s => s.File != null))
+                {
+                    foreach (var w in open.Where(w => !there.Contains(w.H))) seen.TryAdd(w.H, DateTime.UtcNow);
+                    var free = open.Where(w => seen.ContainsKey(w.H) && !found.Any(f => f.W.H == w.H) && !wanted.Any(s => s.Kind != "file" && Desk.Belongs(s, w) || Files.Score(s, w) > 0));
+                    found.AddRange(Files.Guess(missing.Where(s => !found.Any(f => f.S == s)).ToList(), free.Select(w => (w, seen[w.H])).ToList()));
+                }
+                foreach (var (s, w) in found)
                 {
                     missing.Remove(s);
                     placed[s] = w.H;
+                    Files.Remember(s, w.H);
                     foreach (int ms in new[] { 0, 500, 1500 }) again.Add((DateTime.UtcNow.AddMilliseconds(ms), s, w.H));
                     due.Add(default);
                 }
+                // It is opened; not everything has a window, or a new one.
+                foreach (var s in missing.Where(s => s.Kind == "file" && DateTime.UtcNow - from > Files.Patience(s)).ToList())
+                {
+                    missing.Remove(s);
+                    progress?.Ready(s);
+                    if (!Files.IsScript(s)) late.Add(s);
+                    Log.Write($"{s.Name}: opened, no window of its own found");
+                }
+            }
             if (due.Count > 0) await settle.Go();
             // A second window of an app that opens only one: do not wait for that the whole time.
             if (missing.All(m => placed.Keys.Any(p => Desk.StartKey(p) == Desk.StartKey(m))) && until > DateTime.UtcNow.AddSeconds(5)) until = DateTime.UtcNow.AddSeconds(5);
@@ -395,7 +443,53 @@ internal static class Runner
         foreach (var s in missing)
             // Such as a call in its own window: the app is there, only you can open that one.
             if (placed.Keys.Any(p => Desk.StartKey(p) == Desk.StartKey(s))) report.Notes.Add($"{s.Name}: open this window yourself: {s.Title}");
-            else report.Problems.Add($"{s.Name} did not open its window");
+            else { report.Problems.Add($"{s.Name} did not open its window"); late.Add(s); }
+    }
+
+    // ---------- games and others that take long ----------
+
+    private static readonly ConcurrentDictionary<string, int> Rounds = new();
+    /// <summary>A new press of this setup, or putting it back, ends the waiting of the one before.</summary>
+    private static int Round(SavedSetup setup) => Rounds.AddOrUpdate(setup.Id, 1, (_, n) => n + 1);
+
+    private sealed class Coming { public IntPtr H; public DateTime Since; public int Moves; public readonly HashSet<IntPtr> Had = new(); }
+
+    /// <summary>
+    /// Keeps looking for the windows of what starts slowly, and puts only those in their place, whenever they come. A game often
+    /// shows a small window or a launcher first: each new window of it gets the place. What you move yourself, or what is in
+    /// fullscreen, is left alone.
+    /// </summary>
+    private static async Task Late(SavedSetup setup, int round, List<SavedWindow> late, List<SavedWindow> wanted, ConcurrentDictionary<SavedWindow, IntPtr> placed)
+    {
+        var from = DateTime.UtcNow;
+        var origin = Win.Origin();
+        var coming = late.ToDictionary(s => s, _ => new Coming());
+        while (coming.Count > 0 && DateTime.UtcNow - from < TimeSpan.FromMinutes(10))
+        {
+            await Task.Delay(500);
+            if (Rounds.GetValueOrDefault(setup.Id) != round || Store.Find(setup.Id) != setup || Win.Origin() != origin) return;
+            var open = Desk.Windows(true).Where(w => !placed.Values.Contains(w.H) && !coming.Values.Any(c => c.Had.Contains(w.H))).ToList();
+            foreach (var (s, w) in Desk.Match(coming.Keys, open))
+            {
+                var c = coming[s];
+                (c.H, c.Since, c.Moves) = (w.H, DateTime.UtcNow, 0);
+                c.Had.Add(w.H);
+                Files.Remember(s, w.H);
+                Log.Write($"late: {s.Name} came after {(DateTime.UtcNow - from).TotalSeconds:0} s");
+            }
+            foreach (var (s, c) in coming.ToList())
+            {
+                // Its next window, if there is one, is new again; this one is yours after a while.
+                if (c.H == 0 || !Win.IsWindow(c.H) || DateTime.UtcNow - c.Since > TimeSpan.FromSeconds(20)) continue;
+                if (Desk.Full(c.H) || Win.IsHungAppWindow(c.H)) continue;
+                if (Win.InYourHands(c.H)) { coming.Remove(s); continue; }
+                var all = new Dictionary<SavedWindow, IntPtr>(placed) { [s] = c.H };
+                if (Desk.Places(wanted, all).GetValueOrDefault(s) is not { } place || !Desk.HasMonitor(place) || Desk.Settled(c.H, place)) continue;
+                if (Win.IsIconic(c.H) && c.Moves > 0) { coming.Remove(s); continue; } // you minimized it
+                if (++c.Moves > 4) { Log.Write($"late: {s.Name} keeps going somewhere else"); c.Since = DateTime.MinValue; continue; }
+                Log.Write($"late: {s.Name} {(await Desk.Put(c.H, place) ? "is in its place" : "could not be moved")}");
+            }
+        }
     }
 
     private static async Task<(JsonObject? Reply, string? Problem)> Ask(string plugin, string name, JsonObject question)

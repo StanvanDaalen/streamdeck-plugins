@@ -32,6 +32,15 @@ internal static class Program
                     var url = Art.Key(s, Art.Screens(), "screens", false);
                     File.WriteAllBytes(Path.Combine(Store.Dir, "key.png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
                 }
+                else if (line.StartsWith("file "))
+                {
+                    // "file Name|C:\\path": as if you chose it in Explorer.
+                    var at = name.Split('|', 2);
+                    if ((s = Store.All.FirstOrDefault(x => x.Name == at[0])) == null) Store.All.Add(s = new SavedSetup { Name = at[0], Pick = true, Others = "leave" });
+                    foreach (var w in await Files.Make(new[] { at[1] }, s)) { s.Windows.Add(w); Console.WriteLine($"{w.Kind} {w.Name} | exe {w.Exe} | file {w.File} | {w.AppId}{w.Folder} | home {Files.Home(w)} | logo {Icons.LogoPng(w)?.Length}"); }
+                    Store.Save();
+                }
+                else if (line.StartsWith("browse")) foreach (var f in await Files.Browse(line.EndsWith("folders"))) Console.WriteLine("chosen: " + f);
                 else if (s != null && line.StartsWith("back ")) { Console.WriteLine(Runner.IsOn(s) ? "was on" : "was off"); await Runner.Undo(s); }
                 else if (s != null) {
                     var report = await Runner.Apply(s, line.StartsWith("only "));
@@ -517,6 +526,30 @@ internal sealed class Plugin(int port, string uuid, string register)
                 Store.Save();
                 _messages[setup.Id] = string.Join("\n", without.Select(p => $"No tabs saved for Chrome {p}: load the extension there"));
                 break;
+            case "browse" when setup != null:
+                // Not on this turn: the keys keep working while you choose.
+                var folders = (bool?)p["folders"] ?? false;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var chosen = await Files.Make(await Files.Browse(folders), setup);
+                        if (chosen.Count == 0) return;
+                        while (_busy != null) await Task.Delay(200);
+                        await WithGate(async () =>
+                        {
+                            if (Store.Find(setup.Id) != setup) return; // deleted meanwhile
+                            setup.Windows.InsertRange(0, chosen);
+                            Prefs.Apply(setup);
+                            Runner.Forget(setup);
+                            Store.Save();
+                            await RenderAll();
+                            await SendPi();
+                        });
+                    }
+                    catch (Exception e) { Log.Write("browse: " + e); }
+                });
+                return;
             case "save": Do(c, "save"); break;
             case "delete" when setup != null:
                 Store.All.Remove(setup);
@@ -583,7 +616,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             ["lights"] = s.Devices.Lights, ["room"] = s.Devices.Room, ["sound"] = s.Devices.Sound, ["monitor"] = s.Devices.Monitor, ["input"] = s.Devices.Input,
             ["windows"] = new JsonArray(s.Windows.Select(w => (JsonNode)new JsonObject
             {
-                ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind == "folder" ? w.Folder : w.Title, ["screen"] = w.Place.MonitorName, ["screenId"] = w.Place.Monitor, ["state"] = w.Place.State, ["profile"] = w.Profile, ["logo"] = Icons.LogoUrl(w),
+                ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind == "folder" ? w.Folder : w.File ?? w.Title, ["screen"] = w.Place.MonitorName, ["screenId"] = w.Place.Monitor, ["state"] = w.Place.State, ["profile"] = w.Profile, ["logo"] = Icons.LogoUrl(w),
                 ["spot"] = w.Spot?.Monitor ?? "", ["spotName"] = w.Spot?.MonitorName ?? "", ["part"] = w.Spot?.Part ?? "", ["min"] = w.At.State == "min", ["fit"] = Desk.Fits(w).Text, ["small"] = new JsonArray(Desk.Fits(w).TooSmall.Select(x => (JsonNode)x).ToArray()),
                 ["tabs"] = new JsonArray(w.Tabs.Select(t => (JsonNode)new JsonObject { ["title"] = t.Title, ["url"] = t.Url }).ToArray()),
             }).ToArray()),
