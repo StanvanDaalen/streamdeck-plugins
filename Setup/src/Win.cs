@@ -197,8 +197,29 @@ internal static class Win
         return GetForegroundWindow() == h && (GetAsyncKeyState(1) != 0 || GetAsyncKeyState(0x5B) != 0 || GetAsyncKeyState(0x5C) != 0);
     }
 
-    /// <summary>You clicked, or used Alt or the Windows key, since the last time this was asked.</summary>
-    public static bool Clicked() => new[] { 1, 0x12, 0x5B, 0x5C }.Count(k => GetAsyncKeyState(k) != 0) > 0; // every key is asked, also after a hit
+    /// <summary>When you last clicked, or used Alt or the Windows key, as far as <see cref="Listen"/> was on.</summary>
+    public static DateTime LastClick { get; private set; }
+    private static long _until;
+    private static int _listening;
+
+    /// <summary>
+    /// Looks for a minute whether you click. Windows does not tell afterwards that a key was down (the "pressed since the last
+    /// time" of GetAsyncKeyState stays empty), so it is asked more often than a click is short.
+    /// </summary>
+    public static void Listen()
+    {
+        Interlocked.Exchange(ref _until, DateTime.UtcNow.AddMinutes(1).Ticks);
+        if (Interlocked.Exchange(ref _listening, 1) == 1) return;
+        new Thread(() =>
+        {
+            while (DateTime.UtcNow.Ticks < Interlocked.Read(ref _until))
+            {
+                if (new[] { 1, 0x12, 0x5B, 0x5C }.Any(k => GetAsyncKeyState(k) < 0)) LastClick = DateTime.UtcNow;
+                Thread.Sleep(15);
+            }
+            Interlocked.Exchange(ref _listening, 0);
+        }) { IsBackground = true }.Start();
+    }
 
     public static IntPtr MonitorAt(Rect r) => MonitorFromRect(ref r, 2);
 

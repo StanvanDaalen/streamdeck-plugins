@@ -64,6 +64,8 @@ public sealed class SavedWindow
     /// <summary>Chrome: the profile's folder ("Profile 10") and the tabs of this window.</summary>
     public string Profile { get; set; } = "";
     public List<SavedTab> Tabs { get; set; } = new();
+    /// <summary>Its number on the taskbar, from the left; 0 = none chosen.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Order { get; set; }
     public Place Place { get; set; } = new();
     /// <summary>A place chosen in the panel, instead of where the window was when it was saved.</summary>
     public Place? Spot { get; set; }

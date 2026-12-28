@@ -587,7 +587,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (p["on"] is { } on) w.On = (bool)on;
                 if (p["remove"] != null) setup.Windows.Remove(w);
                 if (S("addTab") is { Length: > 0 } page && Chrome.PageOf(page) is { } tab) w.Tabs.Add(tab);
-                if (p["part"] != null) w.Spot = Desk.PlaceFor(S("monitor"), S("part"), w.Spot?.Area);
+                if (p["part"] != null) w.Spot = Desk.PlaceFor(S("monitor"), S("part"), w.Spot?.Area, (bool?)p["min"] ?? w.At.State == "min");
                 Runner.Forget(setup);
                 if ((int?)p["removeTab"] is { } t && t >= 0 && t < w.Tabs.Count) w.Tabs.RemoveAt(t);
                 Store.Save();

@@ -12,6 +12,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.136 (2026-12-28)
+
+### New
+- **Setup**: choose the order of the windows on the taskbar, such as two windows of VS Code. In the layout, set **Order on the taskbar** to **My order** and drag them. It also works for windows that are open already
+
+### Improved
+- **Setup**: choose the size and place a minimized app gets when you open it. Click it in the layout: a dashed outline shows where it opens, to drag and to size, and the sizes on the right work too. In the settings of the key, **Opens** is **On the screen** or **Minimized**
+
+### Fixed
+- **Setup**: an app that opens minimized stays open when you open it just after the setup. It was minimized again and again
+
 ## 1.1.135 (2026-12-28)
 
 ### New

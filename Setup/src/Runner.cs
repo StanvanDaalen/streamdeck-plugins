@@ -48,7 +48,7 @@ internal static class Runner
         {
             var before = old.FirstOrDefault(o => o.Kind == s.Kind && Desk.StartKey(o) == Desk.StartKey(s) && (o.Title == s.Title || made.Count(m => Desk.StartKey(m.Saved) == Desk.StartKey(s)) == 1));
             if (before == null) continue;
-            s.On = before.On;
+            (s.On, s.Order) = (before.On, before.Order);
             if (s.Kind == "chrome" && s.Tabs.Count == 0 && before.Title == s.Title) s.Tabs = before.Tabs;
         }
         setup.Windows = made.Select(m => m.Saved).Concat(files).ToList();
@@ -181,6 +181,8 @@ internal static class Runner
     public static async Task<Report> Apply(SavedSetup setup, bool only, Progress? progress = null)
     {
         int press = Interlocked.Increment(ref _press), round = only ? 0 : Round(setup);
+        Desk.NewPress();
+        Win.Listen();
         progress?.Start(setup.Windows.Where(w => w.On).Select(w => ((object)w, Desk.Spot(w.At))));
         var report = new Report();
         var problems = report.Problems;
@@ -252,6 +254,7 @@ internal static class Runner
         if (!only && setup.Others == "room")
             aside = await MakeRoom(placed.Values.ToHashSet(), w => w.Kind == "chrome" && unsure.ContainsKey(w.Profile) || setup.Windows.Any(s => !s.On && Desk.Belongs(s, w)));
         Desk.Stack(setup.Windows.Where(placed.ContainsKey).Select(s => placed[s]).ToList());
+        Taskbar.Arrange(setup, placed);
         if (setup.Back && !only) Remember(setup, before, earlier, placed.Values.ToHashSet(), aside);
         problems.AddRange(await devices);
         _ = Task.Run(async () =>
@@ -281,13 +284,12 @@ internal static class Runner
         var origin = Win.Origin();
         // An app that comes in front by itself just after the press: the setup goes over it again. Not when you did that.
         int raised = 0;
-        Win.Clicked();
         bool mayRaise = true;
         while (_press == press && placed.Keys.Any(s => !yours.Contains(s) && Left(s)))
         {
             await Task.Delay(250);
             if (Win.Origin() != origin) return; // another main display, such as with a console on: Monitor looks after the windows then
-            if (mayRaise &= !Win.Clicked() && raised < 3 && DateTime.UtcNow - from < TimeSpan.FromSeconds(3))
+            if (mayRaise &= Win.LastClick < from && raised < 3 && DateTime.UtcNow - from < TimeSpan.FromSeconds(3))
             {
                 var mine = setup.Windows.Where(s => placed.ContainsKey(s) && !yours.Contains(s)).Select(s => placed[s]).ToList();
                 if (Desk.Behind(mine).Count > 0)
@@ -310,11 +312,12 @@ internal static class Runner
                     if (!Desk.Match(new[] { s }, Desk.Windows().Where(w => !placed.Values.Contains(w.H))).TryGetValue(s, out var next)) continue;
                     placed[s] = next.H;
                     Log.Write($"watch: {s.Name} opened its real window");
+                    Taskbar.Arrange(setup, placed);
                     await settle.Go();
                     Again(h, next.H);
                     continue;
                 }
-                if (Win.InYourHands(h) || Win.IsIconic(h) && to[s]?.State != "min" || Desk.Full(h)) { yours.Add(s); continue; }
+                if (Win.InYourHands(h) || Win.IsIconic(h) && to[s]?.State != "min" || Desk.Full(h) || to[s] is { } low && Desk.Opened(h, low)) { yours.Add(s); continue; }
                 if (to[s] is not { } place || !Desk.HasMonitor(place) || Desk.Settled(h, place)) { off[s] = 0; continue; }
                 if ((off[s] = off.GetValueOrDefault(s) + 1) < 3) continue; // moving right now, perhaps
                 off[s] = 0;
@@ -368,6 +371,7 @@ internal static class Runner
         {
             if (to != null && Desk.HasMonitor(to))
             {
+                if (Desk.Opened(h, to)) return true;
                 lock (_was) if (!_was.ContainsKey(h)) _was[h] = Desk.PlaceOf(h);
                 return await Desk.Put(h, to);
             }
@@ -476,6 +480,7 @@ internal static class Runner
                 c.Had.Add(w.H);
                 Files.Remember(s, w.H);
                 Log.Write($"late: {s.Name} came after {(DateTime.UtcNow - from).TotalSeconds:0} s");
+                Taskbar.Arrange(setup, placed.Where(x => !coming.ContainsKey(x.Key)).Concat(coming.Where(x => x.Value.H != 0).Select(x => KeyValuePair.Create(x.Key, x.Value.H))));
             }
             foreach (var (s, c) in coming.ToList())
             {
@@ -485,6 +490,7 @@ internal static class Runner
                 if (Win.InYourHands(c.H)) { coming.Remove(s); continue; }
                 var all = new Dictionary<SavedWindow, IntPtr>(placed) { [s] = c.H };
                 if (Desk.Places(wanted, all).GetValueOrDefault(s) is not { } place || !Desk.HasMonitor(place) || Desk.Settled(c.H, place)) continue;
+                if (Desk.Opened(c.H, place)) { coming.Remove(s); continue; }
                 if (Win.IsIconic(c.H) && c.Moves > 0) { coming.Remove(s); continue; } // you minimized it
                 if (++c.Moves > 4) { Log.Write($"late: {s.Name} keeps going somewhere else"); c.Since = DateTime.MinValue; continue; }
                 Log.Write($"late: {s.Name} {(await Desk.Put(c.H, place) ? "is in its place" : "could not be moved")}");

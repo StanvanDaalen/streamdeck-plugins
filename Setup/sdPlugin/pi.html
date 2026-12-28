@@ -205,7 +205,8 @@ function windowBox(s, w) {
   const screens = [['', 'Where it was saved'], ...state.monitors.map(m => [m.id, short(m.name) + (w.small.includes(m.id) ? ' (too small)' : '')])];
   if (w.spot && !state.monitors.some(m => m.id === w.spot)) screens.push([w.spot, `${w.spotName} (off)`]);
   const more = el('div', { className: 'more' }, choice('Screen', screens, w.spot, v => change({ monitor: v, part: v ? w.part || 'max' : '' })));
-  if (w.spot) more.append(choice('Part', w.part === 'free' ? [...PARTS, ['free', 'Own size']] : PARTS, w.part, v => change({ monitor: w.spot, part: v })));
+  if (w.spot) more.append(choice('Part', w.part === 'free' ? [...PARTS, ['free', 'Own size']] : PARTS, w.part, v => change({ monitor: w.spot, part: v })),
+    choice('Opens', [['', 'On the screen'], ['min', 'Minimized']], w.min ? 'min' : '', v => change({ monitor: w.spot, part: w.part, min: !!v })));
   if (w.kind === 'folder' || w.kind === 'code') more.append(choice('Open with', [['folder', 'Explorer'], ['code', 'VS Code']], w.kind, v => change({ with: v })));
   if (w.fit) more.append(el('p', { className: 'muted', textContent: w.fit }));
   if (w.kind === 'chrome') more.append(el('h4', { textContent: 'Tabs' }), ...w.tabs.map((t, i) => el('div', { className: 'line' },

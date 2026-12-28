@@ -27,7 +27,7 @@
   #left { border-right: 1px solid var(--line); } #right { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
   .seg { display: flex; margin: 12px 12px 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .seg button { flex: 1; border: 0; border-radius: 0; background: var(--field); } .seg button.on { background: var(--text); color: #17181b; font-weight: 600; }
-  .seg.with { margin: 0 0 8px; }
+  .seg.with { margin: 0 0 8px; } #right > .seg, #right > .card { flex: none; } h3.bar { margin-top: 20px; margin-bottom: 6px; } .no { width: 14px; flex: none; text-align: center; color: var(--soft); font-size: 11px; } .tab button:disabled { opacity: .25; cursor: default; }
   #find { margin: 0 12px 8px; }
   #list { overflow-y: auto; padding: 0 8px 12px; flex: 1; }
   h3 { margin: 12px 4px 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
@@ -52,6 +52,7 @@
   .label.tight br, .label.tight .model, .label.slim .model, .label.tight.slim .unit { display: none; } .label.tight { padding: 0; } .label.tight .own { margin: 0 6px 0 0; width: 74px; } .label.tight .inch { width: 44px; }
   .own { width: 104px; margin-bottom: 5px; padding: 3px 6px !important; text-align: center; font-weight: 600; font-size: 13px; color: var(--text); } .model { margin-right: 7px; }
   .arrange .tile { display: none; }
+  #opens { position: absolute; z-index: 205; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 5px; background: rgba(23,24,27,.82); text-align: center; cursor: grab; touch-action: none; } #opens span { color: var(--soft); font-size: 11px; }
   .inch { width: 56px; text-align: center; padding: 2px 4px !important; }
 
   .tile { position: absolute; container-type: size; background: #2c2f36; box-shadow: inset 0 0 0 1px #50545e; border-radius: 5px; overflow: hidden; cursor: grab; touch-action: none; transition: left .14s, top .14s, width .14s, height .14s; }
@@ -208,7 +209,7 @@ function save() {
   const id = cur;
   saving = saving.then(async () => {
     // Only the newest state has to arrive.
-    const r = pending === 1 && id === cur ? await post('windows', { windows: wins.map(w => ({ id: w.id, kind: w.kind, on: w.on, spot: w.spot, tabs: w.tabs })) }) : null;
+    const r = pending === 1 && id === cur ? await post('windows', { windows: wins.map(w => ({ id: w.id, kind: w.kind, on: w.on, order: w.order, spot: w.spot, tabs: w.tabs })) }) : null;
     pending--;
     if (!r || pending) return;
     if (r.error) { rev = -1; $('saved').textContent = 'Not saved'; return; }
@@ -319,7 +320,7 @@ function draw() {
     }
   });
 
-  lines(); minimizeZone();
+  lines(); minimizeZone(); ghost();
   let d = $('drop');
   const p = drag?.plan;
   if (p?.area) {
@@ -675,7 +676,30 @@ function panel() {
     return el('div', { className: 'win' + (w.id === sel ? ' sel' : '') + (w.on ? '' : ' off') + (w.min ? ' mini' : ''), oncontextmenu: e => context(e, w.id) }, row, w.id === sel ? more(w) : null);
   };
   const rows = wins.map(line);
-  $('right').replaceChildren(el('h3', { textContent: 'In this setup' }), ...(rows.length ? rows : [el('p', { className: 'note', textContent: 'Nothing yet.' })]));
+  $('right').replaceChildren(el('h3', { textContent: 'In this setup' }), ...(rows.length ? rows : [el('p', { className: 'note', textContent: 'Nothing yet.' })]), ...orderList());
+}
+
+/** The buttons on the taskbar, from left to right: as Windows does it, or the order you choose. */
+function orderList() {
+  const used = wins.filter(w => w.on);
+  if (used.length < 2) return [];
+  const mine = used.some(w => w.order), list = [...used].sort((a, b) => (a.order || 1e9) - (b.order || 1e9));
+  const number = l => change(() => { wins.forEach(w => { w.order = 0; }); l.forEach((w, i) => { w.order = i + 1; }); });
+  const to = (f, n) => { const l = [...list], [x] = l.splice(f, 1); l.splice(n, 0, x); number(l); };
+  const pick = (own, text) => el('button', { className: mine === own ? 'on' : '', textContent: text, onclick: () => { if (own !== mine) number(own ? list : []); } });
+  const out = [el('h3', { className: 'bar', textContent: 'Order on the taskbar' }), el('div', { className: 'seg with' }, pick(false, 'As they open'), pick(true, 'My order'))];
+  if (!mine) return out;
+  let from = -1;
+  const rows = list.map((w, n) => {
+    const tab = w.kind === 'chrome' && (w.tabs.find(t => t.active) || w.tabs[0]), step = (d, text, icon) => el('button', { title: text, ariaLabel: text + ': ' + w.name, disabled: !list[n + d], onclick: () => to(n, n + d) }, svg(icon));
+    const row = el('div', { className: 'tab', draggable: true }, el('span', { className: 'no', textContent: n + 1 }), logo(w, 'fav'), el('span', { className: 't', title: w.title }, w.name, tab ? el('small', { textContent: tab.title || host(tab.url) }) : null), step(-1, 'More to the left', FRONT), step(1, 'More to the right', BACK));
+    row.ondragstart = e => { from = n; e.dataTransfer.effectAllowed = 'move'; };
+    row.ondragover = e => { if (from >= 0) { e.preventDefault(); row.classList.add('to'); } };
+    row.ondragleave = () => row.classList.remove('to');
+    row.ondrop = e => { e.preventDefault(); const f = from; from = -1; if (f >= 0 && f !== n) to(f, n); else panel(); };
+    return row;
+  });
+  return [...out, el('div', { className: 'card sites' }, ...rows), el('p', { className: 'note', textContent: 'The top one is on the left. Apps that are pinned keep their own place; their windows are in this order.' })];
 }
 
 function more(w) {
@@ -731,7 +755,7 @@ function head() {
 
 // ---------- the setups, the names of the screens and what is minimized ----------
 const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'i'); s.innerHTML = d; return s; };
-const PEN = '<path d="m4 16 .8-3.200L13 4.500l2.500 2.500-8.300 8.200z"/>', DOWN = '<path d="m6 8 4 4 4-4"/>', FRONT = '<path d="M10 15V5M6 9l4-4 4 4"/>', CROSS = '<path d="m6 6 8 8M14 6l-8 8"/>', PLUS = '<path d="M10 4v12M4 10h12"/>';
+const PEN = '<path d="m4 16 .8-3.200L13 4.500l2.500 2.500-8.300 8.200z"/>', DOWN = '<path d="m6 8 4 4 4-4"/>', FRONT = '<path d="M10 15V5M6 9l4-4 4 4"/>', BACK = '<path d="M10 5v10M6 11l4 4 4-4"/>', CROSS = '<path d="m6 6 8 8M14 6l-8 8"/>', PLUS = '<path d="M10 4v12M4 10h12"/>';
 const dot = c => { const d = el('span', { className: 'd' }); d.style.background = c; return d; };
 let pop = null;
 const shut = () => { pop?.remove(); pop = null; $('pick').classList.remove('on'); };
@@ -755,6 +779,51 @@ function setupMenu(edit) {
   $('pick').classList.add('on');
 }
 function minimize(w, mon) { const a = w.area || [.2, .15, .8, .85], p = partOf(a); Object.assign(w, { mon, area: a, min: true, away: '', spot: { monitor: mon, part: p, area: p === 'free' ? a : null, min: true } }); }
+/** The size and place a minimized app gets when you open it. */
+const setNormal = (w, area) => change(() => { w.area = area.map(v => Math.round(v * 1e5) / 1e5); minimize(w, w.mon); });
+/** Where the chosen minimized app opens: an outline on its screen, to drag and to size. */
+function ghost() {
+  const w = find(sel), old = $('opens');
+  if (!w?.min || !w.on || w.away || !w.area || !geo[w.mon] || arrange || drag && !drag.ghost) { old?.remove(); return; }
+  let e = old;
+  if (!e || e.dataset.id !== w.id) {
+    old?.remove();
+    e = el('div', { id: 'opens', title: 'Where it opens. Drag it or its edges; hold Alt to place it freely.' }, el('b'), el('span'), ...['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'].map(h => el('div', { className: 'h ' + h })));
+    e.dataset.id = w.id;
+    e.addEventListener('pointerdown', ev => ghostDrag(ev, w.id));
+    $('desk').append(e);
+  }
+  const a = w.area, m = work(w.mon);
+  e.style.cssText = `left:${m.x + a[0] * m.w}px;top:${m.y + a[1] * m.h}px;width:${(a[2] - a[0]) * m.w}px;height:${(a[3] - a[1]) * m.h}px`;
+  e.children[0].textContent = w.name; e.children[1].textContent = 'Opens here · ' + label(a);
+}
+function ghostDrag(ev, id) {
+  if (ev.button) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const w = find(id), was = [...w.area], m = work(w.mon), how = ev.target.classList.contains('h') ? ev.target.className.slice(2) : '', x0 = ev.clientX, y0 = ev.clientY;
+  const snapTo = (v, px, free) => { if (free) return v; const g = GRID.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); return Math.abs(g - v) < 8 / px ? g : v; };
+  drag = { ghost: true };
+  const move = e => {
+    const by = [(e.clientX - x0) / m.w, (e.clientY - y0) / m.h], a = [...was];
+    for (const k of [0, 1]) {
+      const px = k ? m.h : m.w, least = Math.min(Math.max(.06, w.least?.[w.mon]?.[k] || 0), was[k + 2] - was[k]), len = was[k + 2] - was[k];
+      if (!how) {
+        const l = snapTo(was[k] + by[k], px, e.altKey), r = snapTo(was[k + 2] + by[k], px, e.altKey);
+        a[k] = clamp(l !== was[k] + by[k] ? l : r - len, 0, 1 - len); a[k + 2] = a[k] + len;
+      } else if (how.includes('lt'[k])) a[k] = clamp(snapTo(was[k] + by[k], px, e.altKey), 0, was[k + 2] - least);
+      else if (how.includes('rb'[k])) a[k + 2] = clamp(snapTo(was[k + 2] + by[k], px, e.altKey), was[k] + least, 1);
+    }
+    w.area = a; ghost();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    drag = null;
+    const now = find(id), area = w.area;
+    w.area = was;
+    if (now) setNormal(now, area);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
 const setMin = (w, mon) => change(() => { if (!w.min) for (const c of release(w.area, on(w.mon, w.id))) put(find(c.id), w.mon, c.area); minimize(w, mon); });
 /** On top of a screen: its name in the corner, and what is minimized there on its taskbar, as in Windows. The apps keep their true size. */
 const insides = new Map();
@@ -793,7 +862,7 @@ function placeOf(w) {
   const g = geo[w.mon], tall = g.h > g.w, W = tall ? 40 * g.w / g.h : 42, H = tall ? 40 : Math.max(15, 42 * g.h / g.w);
   const P = (tall ? ['max', 'top', 'bottom', 't23', 'b23', 't3', 'm3', 'b3'] : ['max', 'left', 'right', 'top', 'bottom', 'l3', 'c3', 'r3', 'l23', 'r23', 'tl', 'tr', 'bl', 'br']).map(p => PARTS[p]);
   const box = el('div', { className: 'place' }, el('div', { className: 'card' }, screenMap(w, 236, id => moveTo(w, id))));
-  if (!w.min) box.append(el('div', { className: 'cap' }, 'Size', el('span', { textContent: label(w.area) })), el('div', { className: 'card sizes' }, ...P.map(([name, l, t, r, b]) => { const i = el('i'); i.style.cssText = `--w:${W}px;--h:${H}px;--in:${t * 100}% ${(1 - r) * 100}% ${(1 - b) * 100}% ${l * 100}%`; return el('button', { title: name, ariaLabel: name, className: same(w.area, [l, t, r, b]) ? 'on' : '', onclick: () => change(() => put(w, w.mon, [l, t, r, b])) }, i); })));
+  if (!w.away) box.append(el('div', { className: 'cap' }, w.min ? 'Size when you open it' : 'Size', el('span', { textContent: label(w.area) })), el('div', { className: 'card sizes' }, ...P.map(([name, l, t, r, b]) => { const i = el('i'); i.style.cssText = `--w:${W}px;--h:${H}px;--in:${t * 100}% ${(1 - r) * 100}% ${(1 - b) * 100}% ${l * 100}%`; return el('button', { title: name, ariaLabel: name, className: same(w.area, [l, t, r, b]) ? 'on' : '', onclick: () => w.min ? setNormal(w, [l, t, r, b]) : change(() => put(w, w.mon, [l, t, r, b])) }, i); })));
   return box;
 }
 const minButton = w => el('button', { className: 'ico', onclick: () => w.min ? change(() => { put(w, w.mon, w.area); toFront(w); }) : setMin(w, w.mon) }, svg(w.min ? OPEN : MINI), w.min ? 'Show' : 'Minimize');

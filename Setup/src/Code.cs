@@ -39,7 +39,7 @@ internal static class Code
     {
         var to = Files.Folder(w.Folder);
         if (kind == "code") (to.Kind, to.Name, to.Exe, to.Class) = ("code", NameOf(w.Folder), Exe() ?? "", "Chrome_WidgetWin_1");
-        (to.Id, to.On, to.Place, to.Spot) = (w.Id, w.On, w.Place, w.Spot);
+        (to.Id, to.On, to.Order, to.Place, to.Spot) = (w.Id, w.On, w.Order, w.Place, w.Spot);
         return to;
     }
 

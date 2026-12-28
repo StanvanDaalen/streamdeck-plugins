@@ -193,7 +193,7 @@ internal static class Editor
         var fits = Desk.Fits(w);
         return new JsonObject
         {
-            ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = NameOf(w), ["title"] = w.Title, ["on"] = w.On, ["logo"] = LogoOf(w),
+            ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = NameOf(w), ["title"] = w.Title, ["on"] = w.On, ["order"] = w.Order, ["logo"] = LogoOf(w),
             ["mon"] = area?.Monitor ?? "", ["area"] = area is { } a ? Nums(a.Area) : null, ["min"] = w.At.State == "min", ["screenName"] = w.At.MonitorName,
             ["spot"] = w.Spot is { } s ? new JsonObject { ["monitor"] = s.Monitor, ["part"] = s.Part, ["area"] = s.Area is { } r ? Nums(r) : null, ["min"] = s.State == "min" } : null,
             ["least"] = new JsonObject(Desk.Least(w).Select(x => KeyValuePair.Create(x.Key, (JsonNode?)Nums(x.Value)))),
@@ -280,6 +280,7 @@ internal static class Editor
                     if (S(o, "kind") is "folder" or "code" && win.Kind is "folder" or "code" && S(o, "kind") != win.Kind)
                         lock (Pool) Pool[win.Id] = win = Code.With(win, S(o, "kind"));
                     win.On = (bool?)o["on"] ?? true;
+                    win.Order = Math.Max(0, (int?)o["order"] ?? win.Order);
                     if (o["spot"] is JsonObject spot) win.Spot = Desk.PlaceFor(S(spot, "monitor"), S(spot, "part"), spot["area"]?.Deserialize<double[]>(), (bool?)spot["min"] ?? false) ?? win.Spot; // its monitor is off: as it was
                     else win.Spot = null;
                     if (win.Kind == "chrome" && o["tabs"].Deserialize<List<SavedTab>>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) is { } tabs)

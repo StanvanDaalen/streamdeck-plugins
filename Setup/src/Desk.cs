@@ -450,14 +450,37 @@ internal static class Desk
     public static bool Full(IntPtr h) => Win.Pixels(() => Win.Fullscreen(h));
 
     /// <summary>Puts a window in its place. False when it did not get there (its monitor is off, or the app runs as administrator).</summary>
+    private static bool Close(Rect a, Rect b) => Math.Abs(a.Left - b.Left) <= 2 && Math.Abs(a.Top - b.Top) <= 2 && Math.Abs(a.Right - b.Right) <= 2 && Math.Abs(a.Bottom - b.Bottom) <= 2;
+
+    /// <summary>The windows that were minimized since the last press: how often, and when.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, (int Times, DateTime At)> Down = new();
+    public static void NewPress() => Down.Clear();
+
+    /// <summary>
+    /// It was minimized, and you opened it: it stays open. An app that does that by itself while it starts is minimized once more, never again and again.
+    /// </summary>
+    public static bool Opened(IntPtr h, Place p)
+    {
+        if (p.State != "min" || Win.IsIconic(h) || !Down.TryGetValue(h, out var d)) return false;
+        return d.Times > 1 || Win.LastClick > d.At;
+    }
+
     public static async Task<bool> Put(IntPtr h, Place p)
     {
         for (int i = 0; i < 20 && Win.IsWindow(h) && Win.IsHungAppWindow(h); i++) await Task.Delay(100); // busy: often just for a moment
         if (!Win.IsWindow(h) || Win.IsHungAppWindow(h)) return false;
-        if (InPlace(h, p)) return true;
+        // Minimized already, but it would open somewhere else, or in another size.
+        bool elsewhere = p.State == "min" && p.Part.Length > 0 && Win.Pixels(() => Win.IsIconic(h) && Target(p, h) is { } to && !Close(Win.NormalRect(h), to.R));
+        if (!elsewhere && InPlace(h, p))
+        {
+            if (p.State == "min" && !Down.ContainsKey(h)) { Win.Listen(); Down.TryAdd(h, (1, DateTime.UtcNow)); }
+            return true;
+        }
         if (Win.Pixels(() => Protected(h))) return true;
         if (p.State == "min")
         {
+            Win.Listen();
+            Down.AddOrUpdate(h, _ => (1, DateTime.UtcNow), (_, d) => (elsewhere ? d.Times : d.Times + 1, DateTime.UtcNow));
             // With the place it opens at later, so its button is on the taskbar of that monitor.
             if (p.Part.Length == 0 || Win.Pixels(() => Target(p, h)) is not { } at) Minimize(h);
             else Win.Pixels(() => { Win.Show(h, 7, at.R, p.Part == "max"); return true; });
