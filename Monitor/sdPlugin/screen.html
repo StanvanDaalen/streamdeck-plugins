@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
+  .file input { display: none; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  input.pick { width: 60px; height: 24px; padding: 0; background: none; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
+  .now { margin-left: auto; color: #8a8a8a; font-size: 11px; }
+  /* Keys with few settings: plain sections that do not fold. */
+  h2 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; display: flex; align-items: center; }
+  h2.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .screen { display: flex; align-items: center; margin: 6px 0; gap: 6px; }
+  .screen input[type=checkbox] { margin: 0; flex: none; }
+  .screen input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .screen .now { flex: 0 0 72px; margin: 0; text-align: right; }
+  .resetRow { display: flex; gap: 6px; margin: 6px 0; } .resetRow button { margin: 0; }
+  .confirmBox { border: 1px solid #4a4a4a; border-radius: 4px; padding: 8px 10px; margin: 6px 0; background: #262626; }
+  .confirmBox .danger { background: #b3363e; border-color: #b3363e; color: #fff; margin-left: 0; }
+</style>
+</head>
+<body>
+  <h2 class="first">Display<span class="info" tabindex="0">i<span class="tip" id="screenTip"></span></span></h2>
+  <div class="row forScreens"><label for="screen">Display</label><select id="screen"></select></div>
+  <div class="row dial"><span class="lbl"></span><label class="check"><input type="checkbox" id="lock">Lock to this display</label><span class="info left" tabindex="0">i<span class="tip">The dial always stays on it. Pressing and turning then changes the brightness 1% at a time.</span></span></div>
+  <p class="warn hide" id="noHdr">This display has no HDR.</p>
+  <p class="warn hide" id="noNight">Windows does not say whether Night light is on. Turn it on once in Settings, System, Display.</p>
+  <p class="muted night">Turns Night light of Windows on or off, for all displays together.</p>
+  <div class="forScreens" id="listBox">
+  <div class="grp">All displays<span class="info" tabindex="0">i<span class="tip"><div><span>Ticked</span><span>Takes part when All displays is chosen</span></div><div><span>Name</span><span>Your own name for it, the same in every action of this plugin</span></div></span></span></div>
+  <div class="grpbody" id="screens"></div>
+  </div>
+
+  <div class="dial">
+  <h2>Controls</h2>
+  <div class="grp">Turning</div>
+  <div class="grpbody">
+  <div class="row"><label>Turn</label><span class="fixed">Brightness</span><select id="step" class="step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row"><label>Press and turn</label><span class="fixed" id="pressTurn">Choose the display</span></div>
+  </div>
+  <div class="grp">Pressing the dial<span class="info" tabindex="0">i<span class="tip"><div><span>HDR</span><span>On or off, for the chosen displays that have it</span></div><div><span>Fixed brightness</span><span>Back to the level you set below; all displays keep the difference between them</span></div><div><span>Evening setting</span><span>Dim, with warm colors. Once more puts everything back</span></div></span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="click">Click</label><select id="click" class="gesture"></select></div>
+  <div class="row"><label for="doubleClick">Double-click</label><select id="doubleClick" class="gesture"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold" class="gesture"></select></div>
+  </div>
+  <div class="grp">Touch screen</div>
+  <div class="grpbody">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
+  <div class="row"><label for="longTouch">Long touch</label><select id="longTouch" class="gesture"></select></div>
+  </div>
+  <div class="grp">Levels</div>
+  <div class="grpbody">
+  <div class="row"><label for="normal">Fixed</label><input type="number" id="normal" min="0" max="100" step="5"><span class="unit">%</span></div>
+  <div class="row"><label for="evening">Evening</label><input type="number" id="evening" min="0" max="100" step="5"><span class="unit">%</span></div>
+  <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="warm">Night light in the evening setting</label></div>
+  </div>
+  </div>
+
+  <h2>Look<span class="info" tabindex="0">i<span class="tip" id="lookTip"></span></span></h2>
+  <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color" class="pick"></div>
+  <div class="row key" id="textRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="showText">Show text on the key</label></div>
+
+  <h2>Reset to defaults</h2>
+  <div class="resetRow"><button data-reset="controls" class="notNight">Controls</button><button data-reset="look">Look</button><button data-reset="all" class="notNight">All</button></div>
+  <div class="confirmBox hide" id="confirm"><div id="question"></div><div class="resetRow"><button class="danger" id="yes">Reset</button><button id="no">Cancel</button></div></div>
+
+<script>
+let ws, uuid, actionId = '', state = null, asked = '';
+const $ = id => document.getElementById(id);
+const all = q => [...document.querySelectorAll(q)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const send = payload => ws && ws.readyState === 1 && ws.send(JSON.stringify({ event: 'sendToPlugin', context: uuid, action: actionId, payload }));
+const ACTIONS = [['hdr', 'HDR on / off'], ['normal', 'Fixed brightness'], ['evening', 'Evening setting'], ['night', 'Night light on / off'], ['next', 'Next display'], ['none', 'Nothing']];
+const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try { actionId = JSON.parse(actionInfo).action; } catch {}
+  show(actionId.split('.').pop());
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({}); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'sendToPropertyInspector') apply(m.payload); };
+}
+
+/* Only what belongs to this action. */
+function show(kind) {
+  all('.dial').forEach(x => x.classList.toggle('hide', kind !== 'screen'));
+  all('.key').forEach(x => x.classList.toggle('hide', kind === 'screen'));
+  all('.night').forEach(x => x.classList.toggle('hide', kind !== 'night'));
+  all('.forScreens').forEach(x => x.classList.toggle('hide', kind === 'night'));
+  all('.notNight').forEach(x => x.classList.toggle('hide', kind === 'night'));
+  document.querySelector('h2.first .info').classList.toggle('hide', kind === 'night');
+  $('screenTip').innerHTML = kind === 'hdr' ? 'All displays: every ticked display that has HDR goes on or off together.'
+    : row('All displays', 'Together, with the difference between them') + row('One display', 'Only that one. Pressing and turning goes to another');
+  $('lookTip').innerHTML = kind === 'screen' ? row('Border', 'Dark with a yellow border') + row('Icon', 'Nothing behind it') + row('Color', 'A background you pick')
+    : row('Border', 'Dark with a border; dim while off') + row('Icon', 'Only the icon, with a line below it while on') + row('Color', 'A background you pick, with a thick edge while on');
+}
+show('screen');
+
+function apply(p) {
+  state = p;
+  show(p.kind);
+  $('noNight').classList.toggle('hide', p.kind !== 'night' || p.night);
+  const list = p.screens;
+  $('screen').innerHTML = '<option value="all">All displays</option>' + list.map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')
+    + (p.screen !== 'all' && !list.some(s => s.key === p.screen) ? `<option value="${esc(p.screen)}">Not connected</option>` : '');
+  $('screen').value = p.screen;
+  const one = list.find(s => s.key === p.screen);
+  $('noHdr').classList.toggle('hide', !(p.kind === 'hdr' && one && !one.hdr));
+  if (!$('screens').contains(document.activeElement) || document.activeElement.type !== 'text')
+    $('screens').innerHTML = list.map(s => `<div class="screen"><input type="checkbox" data-key="${esc(s.key)}" ${s.on ? 'checked' : ''} title="Takes part in All displays">`
+      + `<input type="text" data-key="${esc(s.key)}" maxlength="16" value="${esc(s.name)}" placeholder="${esc(s.label)}" ${s.known ? '' : 'disabled'}>`
+      + `<span class="now">${p.kind === 'hdr' ? (s.hdr ? 'has HDR' : 'no HDR') : s.brightness == null ? 'no control' : s.brightness + '%'}</span></div>`).join('');
+  $('lock').checked = p.lock;
+  $('pressTurn').textContent = p.lock ? 'Brightness, 1% at a time' : 'Choose the display';
+  if (![...$('step').options].some(o => o.value === String(p.step))) $('step').add(new Option(p.step + '%', p.step));
+  $('step').value = String(p.step);
+  for (const k of ['normal', 'evening']) if (document.activeElement !== $(k)) $(k).value = p[k];
+  $('warm').checked = p.warm;
+  for (const s of all('.gesture')) s.value = p[s.id];
+  $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === p.look));
+  $('colorRow').classList.toggle('hide', p.look !== 'color');
+  $('color').value = p.color;
+  $('textRow').classList.toggle('hide', p.kind === 'screen' || p.look === 'icon');
+  $('showText').checked = p.showText !== 'off';
+}
+
+for (const s of all('.gesture')) { for (const [v, t] of ACTIONS) s.add(new Option(t, v)); s.onchange = () => send({ [s.id]: s.value }); }
+$('screen').onchange = () => send({ screen: $('screen').value });
+$('step').onchange = () => send({ step: Number($('step').value) });
+for (const k of ['lock', 'warm']) $(k).onchange = () => send({ [k]: $(k).checked });
+$('showText').onchange = () => send({ showText: $('showText').checked ? 'on' : 'off' });
+for (const k of ['normal', 'evening']) $(k).onchange = () => {
+  const n = Math.round(Math.min(100, Math.max(0, Number($(k).value))));
+  $(k).value = n; send({ [k]: n });
+};
+$('look').onclick = e => { if (e.target.tagName === 'BUTTON') send({ look: e.target.value }); };
+$('color').onchange = () => send({ color: $('color').value });
+$('screens').onchange = e => {
+  const t = e.target;
+  if (t.type === 'text') send({ rename: t.dataset.key, name: t.value.trim() });
+  else send({ skip: all('#screens input[type=checkbox]').filter(c => !c.checked).map(c => c.dataset.key) });
+};
+all('[data-reset]').forEach(b => b.onclick = () => {
+  asked = b.dataset.reset;
+  $('question').textContent = asked === 'all' ? 'Reset all settings of this action?' : asked === 'look' ? 'Reset the look?' : 'Reset the display and the controls?';
+  $('confirm').classList.remove('hide');
+});
+$('yes').onclick = () => { send({ reset: asked }); $('confirm').classList.add('hide'); };
+$('no').onclick = () => $('confirm').classList.add('hide');
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  all('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+</script>
+</body>
+</html>

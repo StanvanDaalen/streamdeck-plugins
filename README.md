@@ -26,7 +26,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on dials and keys: brightness, on/off, scenes, colors and Sleep |
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
 | [Sonos Control](#sonos-control) | `SonosControl.streamDeckPlugin` | Sonos speakers: put rooms together with one key, start music, and the volume on a dial |
-| [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor |
+| [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor, and set brightness, HDR and Night light |
 | [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and dials, and the heaviest programs |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
@@ -234,7 +234,14 @@ Settings are stored in `%APPDATA%\ScarlettSwitch`.
 
 - **Monitor Input**: switch between the inputs of a monitor with a key. The monitor must support DDC/CI. Click, double-click and hold each do what you choose: next input, previous input, straight to this PC, straight to a second device, or nothing. Default: click = next, double-click = previous.
 
-In the menu, tick only the inputs that have something connected (**Inputs in use**). A monitor does not report which inputs have a signal.
+- **PC / Console**: two keys next to each other. The left one puts the monitor on this PC, the right one on your console or other second device; what is on is filled. A key finds out itself which side it is, or choose it. Set up the monitor and its inputs on one of the two: the other uses the same. Keeping the PC awake and the other options of Monitor Input work here too.
+- **HDR**: HDR of Windows on or off, for all displays that have it or for one. Dim while off.
+- **Night Light**: Night light of Windows on or off. Windows has no official switch for it, so a Windows update can stop this key from working.
+- **Screen Dial**: turn for the brightness of all displays or of one. Together they keep the difference between them. Press and turn, or tap, to choose the display. Click: HDR. Double-click: your fixed brightness. Hold: the evening setting, dim and with Night light; hold again and everything goes back. Every gesture can be changed. **Lock to this display** keeps a dial on one display, and under **All displays** you choose which ones take part and give them a name. The monitors must support DDC/CI.
+
+These keys and the dial each have their own **Style**: **Border**, **Icon** (nothing behind it) or **Color** (a background of your own). The two PC / Console keys can also have one border around both.
+
+For Monitor Input and PC / Console, tick only the inputs that have something connected (**Inputs in use**). A monitor does not report which inputs have a signal.
 
 Options:
 
