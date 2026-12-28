@@ -18,6 +18,9 @@ internal static class Win
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] private static extern int Metric(int index);
+    /// <summary>Where the desktop starts, counted from the main display: other numbers mean another main display.</summary>
+    public static (int X, int Y) Origin() => Pixels(() => (Metric(76), Metric(77)));
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
@@ -181,6 +184,21 @@ internal static class Win
         static int Max(int v) => v is <= 0 or > 15000 ? 0 : v;
         return new(Math.Max(0, m.MinX - bw), Math.Max(0, m.MinY - bh), Math.Max(0, Max(m.MaxX) - bw), Math.Max(0, Max(m.MaxY) - bh), noMax);
     }
+
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo i);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)] private struct GuiInfo { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, MoveSize, Caret; public Rect CaretRect; }
+
+    /// <summary>You are moving this window yourself: dragging it, clicking in it, or with a Windows key shortcut.</summary>
+    public static bool InYourHands(IntPtr h)
+    {
+        var i = new GuiInfo { Size = Marshal.SizeOf<GuiInfo>() };
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(h, out _), ref i) && (i.Flags & 2) != 0) return true;
+        return GetForegroundWindow() == h && (GetAsyncKeyState(1) != 0 || GetAsyncKeyState(0x5B) != 0 || GetAsyncKeyState(0x5C) != 0);
+    }
+
+    /// <summary>You clicked, or used Alt or the Windows key, since the last time this was asked.</summary>
+    public static bool Clicked() => new[] { 1, 0x12, 0x5B, 0x5C }.Count(k => GetAsyncKeyState(k) != 0) > 0; // every key is asked, also after a hit
 
     public static IntPtr MonitorAt(Rect r) => MonitorFromRect(ref r, 2);
 

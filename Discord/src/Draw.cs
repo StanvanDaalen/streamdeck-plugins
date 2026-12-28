@@ -190,7 +190,8 @@ internal static partial class Program
     {
         var order = CallOrder();
         var me = DiscordRpc.UserId;
-        var selected = Selected(c);
+        bool everyone = EveryoneView(c);
+        var selected = everyone ? null : Selected(c);
         var (boxes, rows, names) = CallLayout(order.Count, PanelSize(c));
         int extra = order.Count > 10 ? order.Count - 9 : 0;
         var ring = ColorTranslator.FromHtml(TalkColor(c));
@@ -225,13 +226,14 @@ internal static partial class Program
                 else Speaker(g, 13, 12.5f, 13, grey);
 
                 // How many are in the call, in a small chip on the right.
-                var count = order.Count.ToString();
+                // With Everyone it is how loud you hear them all.
+                var count = !everyone ? order.Count.ToString() : DiscordLevel(c) is { } all ? all.Off ? "Mute" : all.Value + "%" : "—";
                 using var countFont = new Font("Segoe UI Semibold", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + 21, chipX = 188 - chipWidth;
+                float countWidth = g.MeasureString(count, countFont).Width, chipWidth = countWidth + (everyone ? 8 : 21), chipX = 188 - chipWidth;
                 using (var chip = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
                 using (var path = Pill(chipX, 10.5f, chipWidth, 17)) g.FillPath(chip, path);
-                PersonGlyph(g, chipX + 6, 14, 10, grey);
-                g.DrawString(count, countFont, white, chipX + 16, 11);
+                if (!everyone) PersonGlyph(g, chipX + 6, 14, 10, grey);
+                g.DrawString(count, countFont, white, chipX + (everyone ? 4 : 16), 11);
 
                 using var font = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
                 using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
@@ -280,13 +282,13 @@ internal static partial class Program
                 if (mark != null) DrawMark(g, mark, box);
 
                 bool isSelected = id == selected && order.Count > 1;
-                if (names || rows == 1 && isSelected)
+                if (names || rows == 1 && (isSelected || everyone))
                 {
                     // Names below: everyone's in a small call, otherwise only the selected person's.
-                    using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var nameFont = new Font(isSelected ? "Segoe UI Semibold" : "Segoe UI", everyone && !names ? 10 : 11, FontStyle.Regular, GraphicsUnit.Pixel);
                     using var nameBrush = new SolidBrush(isSelected ? Color.White : Color.FromArgb(0x9A, 0x9A, 0x9A));
                     using var fmt = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                    float width = names ? 58 : size + 16;
+                    float width = names ? 58 : everyone ? size + 11 : size + 16;
                     g.DrawString(isMe ? "You" : CleanName(name), nameFont, nameBrush, new RectangleF(box.X + size / 2f - width / 2, box.Bottom + 2, width, 16), fmt);
                     if (isSelected && names)
                     {
@@ -570,7 +572,7 @@ internal static partial class Program
     private static string JoinHint(Ctx c)
     {
         if (ChosenCalls(c).Count == 0) return "Not in a call";
-        var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("touchHoldAction", "Long touch") };
+        var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("doubleTapAction", "Double tap"), ("touchHoldAction", "Long touch") };
         foreach (var (g, label) in names)
             if (Gesture(c, g) == "join") return label + " to join";
         return "Not in this call";
@@ -622,6 +624,8 @@ internal static partial class Program
     /// <summary>A key shows what its click does: bright while on (or while you are in that call), dim while off.</summary>
     private static async Task RenderKey(Ctx c)
     {
+        if (FaceOf(c) is { } face) { await RenderFace(c, face); return; }
+        c.Face = null;
         var action = Gesture(c, "singleAction");
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string name, icon, value = "";
@@ -683,8 +687,14 @@ internal static partial class Program
                 break;
         }
         if (!connected) { bright = false; strike = false; value = "Offline"; }
-        var image = icon is "person" or "personOff" && person != null && Avatars.Get(person.Id, person.Avatar) is { } avatar ? avatar : Icon(icon);
-        var svg = KeySvg(name, image, bright, strike, value, KeyStyle(c));
+        var image = icon is "person" or "personOff" && person != null && Avatars.Get(person.Id, person.Avatar) is { } avatar ? avatar
+            : icon == "chat" ? Brand.Url(KeyStyle(c) == "color" ? Ink(ColorTranslator.FromHtml(KeyColor(c))) : Color.White) ?? Icon(icon) : Icon(icon);
+        var style = KeyStyle(c);
+        // On: you are in this call, or this voice option is on. Muted: someone you muted for yourself.
+        bool personMuted = icon == "personOff" && connected, on = connected && (action is "personmute" or "personreset" or "nextperson" ? personMuted : action is "join" or "noise" or "echo" or "agc" or "ptt" && bright);
+        var svg = style is "rim" or "color"
+            ? TileSvg(style, KeyColor(c), name, image, action is "personmute" or "personreset" or "nextperson" or "join" or "leave" or "text", bright, strike, on, personMuted)
+            : KeySvg(name, image, bright, strike, value, style);
         if (svg == c.KeyHash) return;
         c.KeyHash = svg;
         await Send(new JsonObject
@@ -694,8 +704,12 @@ internal static partial class Program
         });
     }
 
-    /// <summary>"icon" (only the icon, large), "name" (name and icon) or "full" (also the state below).</summary>
-    private static string KeyStyle(Ctx c) => Str(c, "keyStyle", "full") is "icon" or "name" ? Str(c, "keyStyle", "full") : "full";
+    /// <summary>"rim" (outlined), "icon" (only the icon, large), "name" (name and icon) or "full" (also the state below) or "color" (your own background).</summary>
+    private static string KeyStyle(Ctx c)
+    {
+        var style = Str(c, "keyStyle", "rim");
+        return style is "rim" or "icon" or "name" or "color" ? style : "full";
+    }
 
     /// <summary>A key: the name on top, the icon, and a value below; off is dim, with a stroke through the icon when asked.</summary>
     private static string KeySvg(string name, string icon, bool bright, bool strike, string value, string style)
@@ -719,14 +733,14 @@ internal static partial class Program
         $"<text x=\"{x}\" y=\"{y}\" text-anchor=\"middle\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
 
     /// <summary>Shortens text with "…" so it fits on a key.</summary>
-    private static string Fit(string text, int size, bool bold)
+    private static string Fit(string text, int size, bool bold, int width = 126)
     {
         text = text.Trim();
         using var bmp = new Bitmap(1, 1);
         using var g = Graphics.FromImage(bmp);
         using var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var fmt = StringFormat.GenericTypographic;
-        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= 126;
+        bool Fits(string s) => g.MeasureString(s, font, int.MaxValue, fmt).Width <= width;
         if (Fits(text)) return text;
         for (int n = text.Length - 1; n > 0; n--)
             if (Fits(text[..n].TrimEnd() + "…")) return text[..n].TrimEnd() + "…";

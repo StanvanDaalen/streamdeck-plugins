@@ -14,6 +14,7 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .hide { display: none !important; }
   select.step { flex: 0 0 74px !important; margin-left: 6px; }
   .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
@@ -58,26 +59,27 @@
   .hint { color: #8a8a8a; font-size: 11px; }
   .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
-  /* One panel for the dial and the two keys: each shows only what it has. */
-  body[data-kind=dial] .notDial, body[data-kind=light] .notLight, body[data-kind=scene] .notScene { display: none !important; }
+  /* One panel for all dials and keys: each shows only what it has. The Hue key is a "light", the Color and White dials are a "slider". */
+  body[data-kind=dial] .notDial, body[data-kind=light] .notLight, body[data-kind=scene] .notScene, body[data-kind=sleep] .notSleep, body[data-kind=slider] .notSlider { display: none !important; }
   .confirmBox p { margin: 0 0 8px; }
   .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 </style>
 </head>
 <body>
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
-  <div class="row notDial notLight"><label for="scene">Scene</label><select id="scene"></select><button id="openScenes2">Scenes…</button></div>
-  <div class="row notDial notLight"><span class="lbl">When it is on<span class="info" tabindex="0">i<span class="tip">What pressing the key does while its scene is already on.</span></span></span><div class="seg" id="again"><button value="none">Set it again</button><button value="off">Lights off</button></div></div>
+  <div class="row notDial notLight notSleep notSlider"><label for="scene">Scene</label><select id="scene"></select><button id="openScenes2">Scenes…</button></div>
+  <div class="row notDial notLight notSleep notSlider"><span class="lbl">When it is on<span class="info" tabindex="0">i<span class="tip">What pressing the key does while its scene is already on.</span></span></span><div class="seg" id="again"><button value="none">Set it again</button><button value="off">Lights off</button></div></div>
   <div class="row" id="groupRow"><label for="group">Lights<span class="info" tabindex="0">i<span class="tip">The room or zone to control. Rooms and zones are made in the Hue app.</span></span></label><select id="group"></select></div>
+  <div class="row notDial notLight notScene notSlider"><label for="minutes">Dim in<span class="info" tabindex="0">i<span class="tip">The lights go down slowly to off. Press again to stop: they stay as they are then. The Hue bridge does the dimming, so you can turn off the PC. A smart plug is never switched.</span></span></label><select id="minutes"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="90">90 minutes</option></select></div>
   </details>
 
-  <details class="section notScene" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <details class="section notScene notSleep" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="notLight">
-  <div class="grp">Turning<span class="info" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Brightness; turning down to 0% turns the lights off, turning up turns them on</span></div><div><span>Press and turn</span><span>One scene per step, through the scenes under Scenes</span></div></span></span></div>
+  <div class="grp">Turning<span class="info notSlider" tabindex="0">i<span class="tip"><div><span>Turn</span><span>Brightness; turning down to 0% turns the lights off, turning up turns them on</span></div><div><span>Press and turn</span><span>One scene per step, through the scenes under Scenes</span></div></span></span></div>
   <div class="grpbody">
-  <div class="row"><span class="lbl">Turn</span><span class="fixed">Brightness</span>
-    <select id="step" class="step" title="Brightness per step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
-  <div class="row"><label for="pressTurn">Press and turn</label>
+  <div class="row"><span class="lbl">Turn</span><span class="fixed" id="turnWhat">Brightness</span>
+    <select id="step" class="step" title="Per step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
+  <div class="row notSlider"><label for="pressTurn">Press and turn</label>
     <select id="pressTurn"><option value="scenes">Scenes</option><option value="none">Nothing</option></select></div>
   </div>
   </div>
@@ -93,24 +95,29 @@
   <div class="grp notLight">Touch screen</div>
   <div class="grpbody notLight">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
   </div>
   </details>
 
-  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span><span class="info notLight notScene" tabindex="0">i<span class="tip"><div><span>Color ring</span><span>A line on the edge of the dial in the color of your lights; faint while they are off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></summary>
-  <div class="row notDial notScene"><span class="lbl">Brightness</span><div class="seg" id="showLevel"><button value="on">Show</button><button value="off">Hide</button></div></div>
-  <div class="row notDial notLight"><span class="lbl">Scene name</span><div class="seg" id="showName"><button value="on">Show</button><button value="off">Hide</button></div></div>
-  <div class="row notLight notScene"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">Light color</button><button value="off">Off</button></div></div>
-  <div class="row notLight notScene"><span class="lbl">Size</span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span><span class="info notLight notScene notSleep" tabindex="0">i<span class="tip"><div><span>Color ring</span><span>A line on the edge of the dial in the color of your lights; faint while they are off</span></div><div><span>Size</span><span>Panel: inside the panel of your touch strip background. Full: the whole screen</span></div></span></span></summary>
+  <div class="row notDial notSlider"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border in the color of the light</span></div><div><span>Icon</span><span>Only the icon, with nothing behind it</span></div><div><span>Color</span><span>Your own background. A ring while it is on</span></div><div class="notSleep"><span>Filled</span><span>The whole key in the color of the light</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button><button value="fill" class="notSleep">Filled</button></div></div>
+  <div class="row notDial notSlider" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
+  <div class="row notScene notSleep notSlider" id="pictureRow"><label for="picture">Picture</label><select id="picture"></select></div>
+  <div class="row notDial notScene notSleep notSlider"><span class="lbl">Text</span><div class="seg" id="label"><button value="name">Name</button><button value="level">Brightness</button><button value="none">None</button></div></div>
+  <div class="row notDial notScene notSleep notSlider" id="nameRow"><label for="name">Name</label><input type="text" id="name" spellcheck="false"></div>
+  <div class="row notDial notLight notSlider"><span class="lbl">Name</span><div class="seg" id="showName"><button value="on">Show</button><button value="off">Hide</button></div></div>
+  <div class="row notLight notScene notSleep"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">Light color</button><button value="off">Off</button></div></div>
+  <div class="row notLight notScene notSleep"><span class="lbl">Size</span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
   </details>
 
-  <details class="section notScene" id="secScenes" open><summary><span class="sumTitle">Scenes</span><span class="info" tabindex="0">i<span class="tip">The scenes that Next scene, Previous scene and Press and turn go through, in your order. In the window you also make your own scenes: one color, or your lights as they are now.</span></span></summary>
+  <details class="section notScene notSleep notSlider" id="secScenes" open><summary><span class="sumTitle">Scenes</span><span class="info" tabindex="0">i<span class="tip">The scenes that Next scene, Previous scene and Press and turn go through, in your order. In the window you also make your own scenes: one color, or your lights as they are now.</span></span></summary>
   <div class="row"><span class="lbl" id="scenesLabel">On the dial</span><span class="fixed" id="scenesLine">All scenes</span><button id="openScenes">Scenes…</button></div>
   </details>
 
   <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
-  <div class="resetRow"><button data-part="controls" class="notScene">Controls</button><button data-part="look">Look</button><button data-part="scenes" class="notScene">Scenes</button><button data-part="all">All</button>
-    <span class="info left up" tabindex="0">i<span class="tip"><div class="notScene"><span>Controls</span><span>Every gesture</span></div><div><span>Look</span><span>Everything under Look</span></div><div class="notScene"><span>Scenes</span><span>Back to all scenes of the room. Your own scenes stay</span></div><div><span>All</span><span>All of these and the room. The bridge stays connected</span></div></span></span></div>
+  <div class="resetRow"><button data-part="controls" class="notScene notSleep">Controls</button><button data-part="look">Look</button><button data-part="scenes" class="notScene notSleep notSlider">Scenes</button><button data-part="all">All</button>
+    <span class="info left up" tabindex="0">i<span class="tip"><div class="notScene notSleep"><span>Controls</span><span>Every gesture</span></div><div><span>Look</span><span>Everything under Look</span></div><div class="notScene notSleep notSlider"><span>Scenes</span><span>Back to all scenes of the room. Your own scenes stay</span></div><div><span>All</span><span>All of these and the room. The bridge stays connected</span></div></span></span></div>
   <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
   </details>
 
@@ -127,7 +134,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let ACTION_UUID = 'com.stan.hue.dial', kind = 'dial';
+let ACTION_UUID = 'com.stan.hue.dial', kind = 'dial', action = 'dial';
 const ACTIONS = [
   ['none', 'Nothing'],
   ['toggle', 'On / off'],
@@ -136,15 +143,28 @@ const ACTIONS = [
   ['next', 'Next scene'],
   ['previous', 'Previous scene'],
   ['scene', 'Scene…'],
+  ['here', 'Last scene, only here'],
+  ['save', 'Save as a scene'],
+  ['back', 'Back to the scene'],
 ];
-const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
+const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'tap2', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
-const DEFAULTS = { press1: 'toggle', press2: 'next', press3: 'none', hold: 'none', tap: 'toggle', touchHold: 'next',
-                   pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showLevel: 'on', showName: 'on' };
+const NO_GESTURES = { press1: 'none', press2: 'none', press3: 'none', hold: 'none', tap: 'none', tap2: 'none', touchHold: 'none' };
+const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, picture: 'auto', label: 'name', color: '#1f6f94' };
+const DEFAULTS_OF = {
+  dial: { press1: 'toggle', press2: 'next', tap: 'toggle', touchHold: 'next' },
+  light: { press1: 'toggle', hold: 'here' },
+  key: { press1: 'toggle', hold: 'here', picture: 'hue', label: 'none' },
+  color: { press1: 'save', step: 2 },
+  white: { press1: 'back' },
+};
+const LAMPS = [['auto', 'Lamp that fits the room'], ['bulb', 'Bulb'], ['ceiling', 'Ceiling lamp'], ['strip', 'Light strip'], ['bedside', 'Bedside lamp'], ['hue', 'Hue lamp'], ['plain', 'Only the color']];
+// On a key "only the color" is the style Filled.
+const PICTURES = { key: LAMPS.slice(0, -1), light: LAMPS.slice(0, -1), dial: LAMPS };
 const PARTS = {
   controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), 'pressTurn', 'step'],
-  look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName'],
-  scenes: ['scenes'],
+  look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName', 'picture', 'label', 'name', 'look', 'color'],
+  scenes: ['scenes', 'scenesFrom'],
 };
 let ws, uuid, settings = {}, state = { paired: false, groups: [], scenes: [], group: '' }, dialSize = 'panel', confirmPart = null;
 
@@ -160,12 +180,13 @@ for (const sel of document.querySelectorAll('select.action')) {
   sel.addEventListener('change', e => { settings[sel.id] = e.target.value; save(); });
 }
 
-const value = k => settings[k] ?? DEFAULTS[k];
+const value = k => settings[k] ?? DEFAULTS_OF[action]?.[k] ?? DEFAULTS[k];
+// Filled is kept as the picture "plain", as it was before the other styles (LookOf in Program.cs).
+const look = () => ['border', 'icon', 'color'].includes(settings.look) ? settings.look : settings.picture === 'plain' ? 'fill' : 'border';
 const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const groupId = () => settings.group && state.groups.some(g => g.id === settings.group) ? settings.group : state.group;
-const roomScenes = () => state.scenes.filter(s => s.group === groupId());
-// What the dial goes through without a list of its own (as ScenesOf in Program.cs): this room's Hue scenes and your own that fit it.
-const defaultScenes = () => state.scenes.filter(s => s.group === groupId() || (s.own && (s.kind !== 'lights' || (s.rooms || []).includes(groupId()))));
+// What the dial goes through without a list of its own (ScenesOf in Program.cs): the room's scenes, those of a bigger zone around it, and your own.
+const defaultScenes = () => state.scenes.filter(s => (state.fits || []).includes(s.id));
 const picked = () => Array.isArray(settings.scenes) ? settings.scenes : [];
 
 function render() {
@@ -199,7 +220,22 @@ function render() {
     sel.value = cur ? cur.id : '';
     $('groupRow').classList.toggle('hide', !cur || !cur.own);
   }
-  for (const k of ['again', 'showLevel', 'showName']) $(k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(k)));
+  for (const k of ['again', 'label', 'showName']) $(k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(k)));
+  if (PICTURES[action]) {
+    if (!$('picture').options.length) for (const [v, t] of PICTURES[action]) $('picture').add(new Option(t, v));
+    $('picture').value = value('picture');
+    if ($('picture').selectedIndex < 0) $('picture').value = action === 'key' ? 'hue' : 'auto';
+  }
+  if (kind !== 'dial') {
+    $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === look()));
+    $('colorRow').classList.toggle('hide', look() !== 'color');
+    $('color').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : DEFAULTS.color;
+    $('pictureRow').classList.toggle('hide', look() === 'fill');
+  }
+  $('nameRow').classList.toggle('hide', value('label') !== 'name');
+  if (document.activeElement !== $('name')) $('name').value = settings.name || '';
+  $('name').placeholder = state.groups.find(g => g.id === groupId())?.name || '';
+  $('minutes').value = String(value('minutes'));
 
   // Controls
   $('step').value = String(value('step'));
@@ -225,7 +261,7 @@ function render() {
   // Scenes: one line, how many and which; the window (scenes.html) shows and orders them.
   const ids = picked().filter(i => state.scenes.some(s => s.id === i));
   const names = ids.map(i => state.scenes.find(s => s.id === i).name);
-  $('scenesLine').textContent = ids.length ? `${ids.length}: ${names.join(', ')}` : `All of this room (${defaultScenes().length})`;
+  $('scenesLine').textContent = ids.length ? `${ids.length}: ${names.join(', ')}` : `All that fit these lights (${defaultScenes().length})`;
   $('scenesLine').title = names.join('\n');
   if (window.scWindow && !window.scWindow.closed && window.scWindow.refresh) window.scWindow.refresh();
 
@@ -261,7 +297,16 @@ window.scenesApi = {
   save: scene => toPlugin({ cmd: 'saveScene', scene }),
   del: id => toPlugin({ cmd: 'deleteScene', id }),
 };
-for (const k of ['again', 'showLevel', 'showName'])
+$('picture').addEventListener('change', e => { settings.picture = e.target.value; save(); });
+$('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  if (b.value === 'fill') { settings.picture = 'plain'; delete settings.look; }
+  else { settings.look = b.value; if (settings.picture === 'plain') delete settings.picture; }
+  save();
+}));
+$('color').addEventListener('input', e => { settings.color = e.target.value; save(); });
+$('minutes').addEventListener('change', e => { settings.minutes = Number(e.target.value); save(); });
+$('name').addEventListener('input', e => { const n = e.target.value.trim(); if (n) settings.name = n; else delete settings.name; save(); });
+for (const k of ['again', 'label', 'showName'])
   $(k).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
 $('scene').addEventListener('change', e => { settings.scene = e.target.value; save(); });
 $('openScenes2').addEventListener('click', () => $('openScenes').click());
@@ -286,7 +331,7 @@ document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('c
 }));
 $('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
 $('confirmYes').addEventListener('click', () => {
-  const keys = confirmPart === 'all' ? [...PARTS.controls, ...PARTS.look, ...PARTS.scenes, 'group', 'again'] : PARTS[confirmPart];
+  const keys = confirmPart === 'all' ? [...PARTS.controls, ...PARTS.look, ...PARTS.scenes, 'group', 'again', 'minutes'] : PARTS[confirmPart];
   for (const k of keys) delete settings[k];
   $('confirm').classList.add('hide');
   save();
@@ -315,9 +360,13 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
     const a = JSON.parse(actionInfo);
     ACTION_UUID = a.action; settings = a.payload.settings || {};
   } catch { settings = {}; }
-  kind = ACTION_UUID.split('.').pop();
+  action = ACTION_UUID.split('.').pop();
+  kind = { key: 'light', color: 'slider', white: 'slider' }[action] || action;
   document.body.dataset.kind = kind;
-  if (kind !== 'dial') { $('pressTitle').textContent = 'Pressing the key'; $('scenesLabel').textContent = 'On the key'; }
+  // "Save as a scene" and "Back to the scene" belong to the Color and White dials, the other scene actions to the rest.
+  document.querySelectorAll('select.action option').forEach(o => { if (o.value === 'save' ? action !== 'color' : o.value === 'back' ? kind !== 'slider' : false) o.remove(); });
+  if (kind === 'slider') $('turnWhat').textContent = action === 'color' ? 'Color' : 'Warm to cool';
+  if (kind === 'light' || kind === 'scene') { $('pressTitle').textContent = 'Pressing the key'; $('scenesLabel').textContent = 'On the key'; }
   render();
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); toPlugin({ cmd: 'status' }); };

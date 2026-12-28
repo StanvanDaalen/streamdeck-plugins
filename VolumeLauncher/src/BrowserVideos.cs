@@ -133,11 +133,11 @@ internal sealed class BrowserVideos
         return (Info(v), v);
     }
 
-    private static TimeSpan At(BrowserVideo v) =>
+    internal static TimeSpan At(BrowserVideo v) =>
         TimeSpan.FromSeconds(Math.Min(v.Position + (v.Playing ? (DateTime.UtcNow - v.PositionAt).TotalSeconds * v.Rate : 0), v.Duration));
 
     /// <summary>In the form Windows reports media, so the dial shows it the same way.</summary>
-    private static MediaInfo Info(BrowserVideo v)
+    internal static MediaInfo Info(BrowserVideo v)
     {
         var (cover, backdrop, dim) = SettingsStore.Current.EpisodeArt ? Picture(v.Art) : default;
         bool timeline = !v.Live && v.Duration > 0;
@@ -148,7 +148,32 @@ internal sealed class BrowserVideos
 
     public void Act(BrowserVideo v, string action) => Tell(v, action == "playpause" ? new JsonObject { ["play"] = !v.Playing } : new JsonObject { ["skip"] = action });
 
+    /// <summary>Playing or paused, whatever it does now.</summary>
+    public void Play(BrowserVideo v, bool on) => Tell(v, new JsonObject { ["play"] = on });
+
+    /// <summary>The video with this key ("tab:frame") in this browser, or null.</summary>
+    public BrowserVideo? Get(string app, string key)
+    {
+        lock (_videos) return _videos.Select(x => x.Video).FirstOrDefault(v => v.Key == key && v.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+    }
+
     public void Seek(BrowserVideo v, TimeSpan position) => Tell(v, new JsonObject { ["seek"] = position.TotalSeconds });
+
+    /// <summary>So many seconds on or back from where it is; for a player that only lets its own page do that (Netflix, Disney+). Extension 1.13.0.</summary>
+    public void Jump(BrowserVideo v, int seconds) => Tell(v, new JsonObject { ["jump"] = seconds });
+
+    /// <summary>A video started, stopped, went away or became another one.</summary>
+    public event Action? Changed;
+
+    /// <summary>Every video the extension told about.</summary>
+    public List<BrowserVideo> All() { lock (_videos) return _videos.Select(v => v.Video).ToList(); }
+
+    /// <summary>The one you watch: what plays with sound, of several the one you used last; else the one that stopped last.</summary>
+    public BrowserVideo? Watching()
+    {
+        var all = All().Where(v => !v.Muted && !v.Live).ToList();
+        return all.Where(v => v.Playing).MaxBy(v => v.Used) ?? all.Where(v => v.Stopped > 0).MaxBy(v => v.Stopped);
+    }
 
     /// <summary>A Continue Watching dial shows what plays.</summary>
     public bool KeepPaused { get; set; }
@@ -281,9 +306,17 @@ internal sealed class BrowserVideos
         {
             // After a lost connection the same tab comes back over a new one.
             int at = _videos.FindIndex(x => x.Video.Key == key && (x.From == from || x.From.Closed && x.From.App == from.App));
-            if (m["stream"] is not JsonObject s) { if (at >= 0) { _videos[at].Video.Playing = false; _videos.RemoveAt(at); } return; }
+            if (m["stream"] is not JsonObject s) 
+            {
+                if (at < 0) return;
+                _videos[at].Video.Playing = false;
+                _videos.RemoveAt(at);
+                _ = Task.Run(() => Changed?.Invoke());
+                return;
+            }
             var v = at >= 0 ? _videos[at].Video : new BrowserVideo { Key = key, App = from.App };
             if (at >= 0) _videos[at] = (from, v); else _videos.Add((from, v));
+            var before = (v.Playing, v.Title, v.Url);
             string host = Text(s, "host"), id = Text(s, "id");
             (v.Host, v.Title, v.Artist, v.Album, v.Page) = (host, Text(s, "title"), Text(s, "artist"), Text(s, "album"), Text(s, "page"));
             v.Art = id.Length > 0 ? $"https://i.ytimg.com/vi/{Uri.EscapeDataString(id)}/mqdefault.jpg" : Text(s, "art");
@@ -294,6 +327,7 @@ internal sealed class BrowserVideos
             v.Service = StreamingServices.ForUrl(host) ?? (host.Contains("youtube", StringComparison.Ordinal) ? StreamingServices.YouTube : null);
             v.Url = Text(s, "url");
             heard = v;
+            if (before != (v.Playing, v.Title, v.Url)) _ = Task.Run(() => Changed?.Invoke());
         }
         WatchHistory.Saw(heard);
     }

@@ -7,6 +7,20 @@ namespace VpnControl;
 
 internal enum Look { Off, Busy, On, Error }
 
+/// <summary>
+/// The look of a key, called the same in the settings of the other plugins ("look" and "color"). Without a look a key
+/// stays as it was before there was a choice.
+/// </summary>
+internal readonly record struct Style(string Kind, Color Back)
+{
+    private const string DefaultColor = "#2b4a7a"; // keep in step with pi.html
+    public static Style Of(string kind, string color) => new(kind is "border" or "icon" or "color" ? kind : "",
+        ColorTranslator.FromHtml(color.Length == 7 && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit) ? color : DefaultColor));
+    public bool Chosen => Kind.Length > 0;
+    /// <summary>What is drawn on it goes dark on a light color.</summary>
+    public Color Ink => Kind == "color" && .299 * Back.R + .587 * Back.G + .114 * Back.B > 150 ? Color.FromArgb(17, 19, 24) : Color.White;
+}
+
 /// <summary>The key and the dial: the country's flag, bright while Chrome goes through it.</summary>
 internal static class Art
 {
@@ -49,6 +63,161 @@ internal static class Art
         }
         return Url(b);
     }
+
+    /// <summary>A key in a look of your own choice. The state is in the mark on the flag, so it also shows without an edge.</summary>
+    /// <param name="text">Below the flag, may be empty.</param>
+    /// <param name="open">The countries are on the dials now.</param>
+    public static string StyledKey(Country c, Look look, string text, Style style, bool open) => Styled(look, style, open, g =>
+    {
+        var flag = text.Length > 0 ? new RectangleF(24, 20, 96, 64) : new RectangleF(22, 38, 100, 68);
+        Flag(g, c.Code, flag, 10, look == Look.On ? 1f : .45f);
+        if (look != Look.Off) Mark(g, flag.Right - 6, flag.Bottom - 4, look);
+        if (text.Length > 0) Text(g, text, new RectangleF(10, 99, 124, 30), 22, look == Look.Off ? Color.FromArgb(180, style.Ink) : style.Ink, StringAlignment.Center);
+    });
+
+    /// <summary>Four flags in a look of your own choice.</summary>
+    public static string StyledFour(IReadOnlyList<string> codes, Look look, Style style, bool open) => Styled(look, style, open, g =>
+    {
+        for (int i = 0; i < Math.Min(4, codes.Count); i++) Flag(g, codes[i], new RectangleF(19 + i % 2 * 56, 33 + i / 2 * 43, 50, 35), 6, 1);
+        if (look != Look.Off) Mark(g, 72, 72, look);
+    });
+
+    private static string Styled(Look look, Style style, bool open, Action<Graphics> draw)
+    {
+        using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+        using (var g = Canvas(b))
+        {
+            if (style.Kind == "border") g.Clear(Color.Black);
+            if (style.Kind == "color") using (var shape = Rounded(new RectangleF(0, 0, 144, 144), 20)) using (var back = new SolidBrush(style.Back)) g.FillPath(back, shape);
+            draw(g);
+            if (style.Kind == "border") Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
+            // The color of the state could vanish on a color of your own.
+            else if (style.Kind == "color") Edge(g, open || look != Look.Off ? style.Ink : Color.FromArgb(76, style.Ink), open || look != Look.Off ? 5 : 2.5f);
+            else if (open) using (var line = Rounded(new RectangleF(42, 127, 60, 7), 3.4f)) g.FillPath(Brushes.White, line);
+        }
+        return Url(b);
+    }
+
+    /// <summary>The state on the corner of a flag, large enough for a key.</summary>
+    private static void Mark(Graphics g, float x, float y, Look look)
+    {
+        if (look == Look.On) { Check(g, x, y, 15, 4); return; }
+        g.FillEllipse(Brushes.Black, x - 19, y - 19, 38, 38);
+        using (var fill = new SolidBrush(Of(look))) g.FillEllipse(fill, x - 15, y - 15, 30, 30);
+        if (look == Look.Busy) foreach (int d in new[] { -7, 0, 7 }) g.FillEllipse(Brushes.Black, x + d - 2.4f, y - 2.4f, 4.8f, 4.8f);
+        else
+        {
+            using var pen = new Pen(Color.Black, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, x, y - 8, x, y + 1);
+            g.FillEllipse(Brushes.Black, x - 2.6f, y + 5, 5.2f, 5.2f);
+        }
+    }
+
+    /// <summary>Only the flag: in color with a check mark while it is on, dimmed while it is off.</summary>
+    /// <param name="open">The countries are on the dials now: a white edge.</param>
+    public static string FlagKey(Country c, Look look, bool open)
+    {
+        using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+        using (var g = Canvas(b))
+        {
+            g.Clear(Color.Black);
+            Flag(g, c.Code, new RectangleF(22, 38, 100, 68), 10, look is Look.On ? 1f : .45f);
+            if (look == Look.On) Check(g, 116, 102, 15, 4);
+            Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
+        }
+        return Url(b);
+    }
+
+    /// <summary>Four flags: the key that puts the countries on the dials.</summary>
+    public static string FourKey(IReadOnlyList<string> codes, Look look, bool open)
+    {
+        using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+        using (var g = Canvas(b))
+        {
+            g.Clear(Color.Black);
+            for (int i = 0; i < Math.Min(4, codes.Count); i++) Flag(g, codes[i], new RectangleF(19 + i % 2 * 56, 33 + i / 2 * 43, 50, 35), 6, 1);
+            Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
+        }
+        return Url(b);
+    }
+
+    private static readonly Color Quiet = Color.FromArgb(125, 133, 148);
+
+    private static void Edge(Graphics g, Color color, float width)
+    {
+        using var ring = Rounded(new RectangleF(3, 3, 138, 138), 18);
+        using var pen = new Pen(color, width);
+        g.DrawPath(pen, ring);
+    }
+
+    private static void Check(Graphics g, float x, float y, float r, float edge)
+    {
+        if (edge > 0) g.FillEllipse(Brushes.Black, x - r - edge, y - r - edge, (r + edge) * 2, (r + edge) * 2);
+        using (var fill = new SolidBrush(Green)) g.FillEllipse(fill, x - r, y - r, r * 2, r * 2);
+        using var pen = new Pen(Color.White, r * .26f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLines(pen, new[] { new PointF(x - r * .46f, y), new PointF(x - r * .1f, y + r * .36f), new PointF(x + r * .5f, y - r * .34f) });
+    }
+
+    // ---------- the countries over all dials ----------
+
+    private static readonly RectangleF Tile = new(14, 18, 372, 164);
+
+    private static string TileUrl(Look look, Color off, Action<Graphics> draw)
+    {
+        using var b = new Bitmap(400, 200, PixelFormat.Format32bppArgb); // twice the size: sharp on the screen
+        using (var g = Canvas(b))
+        {
+            using var shape = Rounded(Tile, 12);
+            using (var back = new SolidBrush(Color.FromArgb(17, 19, 23))) g.FillPath(back, shape);
+            draw(g);
+            using var pen = new Pen(look == Look.Off ? off : Of(look), 5);
+            g.DrawPath(pen, shape);
+        }
+        return Url(b);
+    }
+
+    /// <summary>One country on a dial: the whole flag, with its name or what is going on.</summary>
+    public static string CountryDial(Country c, Look look, string name) => TileUrl(look, Color.FromArgb(86, 91, 102), g =>
+    {
+        using var shape = Rounded(Tile, 12);
+        if (Nord.Flag(c.Code) is { } flag)
+            lock (flag)
+            {
+                using var brush = new TextureBrush(flag, new RectangleF(0, 0, flag.Width, flag.Height), Faded(look is Look.Off or Look.Error ? .8f : 1f)) { WrapMode = WrapMode.TileFlipXY };
+                brush.TranslateTransform(Tile.X, Tile.Y);
+                brush.ScaleTransform(Tile.Width / flag.Width, Tile.Height / flag.Height); // the whole flag, a little wider than it is
+                g.FillPath(brush, shape);
+            }
+        // Darker below: the name has to be readable on a white or yellow flag too.
+        using (var shade = new LinearGradientBrush(new RectangleF(0, 80, 400, 104), Color.Transparent, Color.FromArgb(190, 0, 0, 0), 90f))
+        {
+            g.SetClip(shape);
+            g.FillRectangle(shade, 0, 81, 400, 103);
+            g.ResetClip();
+        }
+        Text(g, name, new RectangleF(34, 122, 334, 52), 40, Color.White, StringAlignment.Near);
+        if (look == Look.On) Check(g, 346, 58, 22, 0);
+    });
+
+    /// <summary>The rest of the countries below each other; the middle one is chosen by a press.</summary>
+    /// <param name="around">The one before, this one and the one after.</param>
+    public static string ListDial(Country[] around, Look look, string name, int at, int count) => TileUrl(look, Color.White, g =>
+    {
+        using (var bar = Rounded(new RectangleF(24, 66, 336, 68), 10))
+        using (var fill = new SolidBrush(look == Look.On ? Color.FromArgb(31, 92, 63) : Color.FromArgb(52, 56, 67))) g.FillPath(fill, bar);
+        void Row(Country c, float y)
+        {
+            Flag(g, c.Code, new RectangleF(40, y - 13, 38, 26), 5, .6f);
+            Text(g, c.Name, new RectangleF(94, y - 20, 262, 40), 26, Color.FromArgb(150, 156, 168), StringAlignment.Near);
+        }
+        if (count > 2) Row(around[0], 45);
+        Flag(g, around[1].Code, new RectangleF(40, 78, 64, 44), 6, 1);
+        Text(g, name, new RectangleF(120, 72, 232, 56), 34, Color.White, StringAlignment.Near);
+        if (count > 1) Row(around[2], 155);
+        float part = 140f / count;
+        using (var rail = new SolidBrush(Color.FromArgb(46, 255, 255, 255))) g.FillRectangle(rail, 370, 30, 6, 140);
+        g.FillRectangle(Brushes.White, 370, 30 + at * part, 6, part);
+    });
 
     /// <summary>
     /// The picture of the dial, in the two styles the other dials have. Picture: the flag large at the right, fading into the

@@ -13,9 +13,16 @@ internal sealed class Ctx
     public bool LongFired, Pressed;
     public int Clicks;
     public DateTime LastSeen = DateTime.UtcNow;
+    /// <summary>The action, without the name of the plugin: input, side, hdr, night or screen.</summary>
+    public string Kind = "input";
+    public string Device = "";
+    public int Column = -1, Row = -1;
+    // Screen dial
+    public bool Turned, Due;
+    public DateTime Drawn, ChoosingUntil;
 }
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly ClientWebSocket Ws = new();
     private static readonly SemaphoreSlim Gate = new(1, 1), SendLock = new(1, 1);
@@ -49,7 +56,7 @@ internal static class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Arg("--assets") is { } assets) { Art.WriteAssets(assets); return 0; }
-        if (Arg("--preview") is { } preview) { Art.WritePreviews(preview); return 0; }
+        if (Arg("--preview") is { } preview) { Art.WritePreviews(preview); ScreenArt.WritePreviews(Path.Combine(preview, "screens")); return 0; }
         if (Arg("--desktop-info") is { } info)   // read-only: main display + desktop icon positions
         {
             var icons = Primary.SaveIcons();
@@ -67,6 +74,36 @@ internal static class Program
             })));
             return 0;
         }
+        if (Arg("--follow") is { } follow)   // test: a window in fullscreen whose own numbers are off by dx,dy; the displays stay as they are
+        {
+            var n = follow.Split(',').Select(long.Parse).ToArray();
+            await WindowMover.FollowOnly((IntPtr)n[0], (int)n[1], (int)n[2], (int)n[3]);
+            return 0;
+        }
+        if (Arg("--keep") is { } keep)   // test: keeps only the windows of these processes in place; pid,pid;x,y of a display;x,y of the one its windows go to[;back or tuck], or pid;x,y of the new main display. Says "ready" once it knows them
+        {
+            var part = keep.Split(';');
+            var pids = part[0].Split(',').Select(uint.Parse).ToHashSet();
+            WindowMover.Moving? moving = null;
+            if (part.Length > 2) { string from = WindowMover.KeyAt(part[1]), to = WindowMover.KeyAt(part[2]); bool tuck = part.Length > 3 && part[3] == "tuck"; moving = new(WindowMover.Capture(from, tuck), from, to, false, tuck); }
+            WindowMover.Keeping(part.Length == 2 ? WindowMover.KeyAt(part[1]) : "", () => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, WindowMover.Trip.Away, pids, wait: false);
+            await WindowMover.Settled;
+            if (part.Length < 4) return 0;
+            // And back again, once the test says so.
+            Console.WriteLine("away"); Console.Out.Flush(); Console.ReadLine();
+            WindowMover.Keeping("", () => { Console.WriteLine("back"); Console.Out.Flush(); return true; }, new(moving!.Windows, moving.To, moving.From, true), WindowMover.Trip.Back, pids, wait: false);
+            await WindowMover.Settled;
+            return 0;
+        }
+        if (Arg("--screens-info") is { } sinfo)   // read-only: the displays, their brightness and HDR, and Night light
+        {
+            Ddc.LoadCache();
+            var light = Ddc.ReadBrightness();
+            File.WriteAllText(sinfo, string.Join("\n", Screens.List().Select(s => $"display {s.Display}{(s.Primary ? " (main)" : "")} | {Ddc.EdidName(s.Key)} | at {s.X},{s.Y} | " +
+                $"brightness {(light.TryGetValue(s.Key, out var v) ? v + "%" : "-")} | HDR {(s.Hdr == null ? "not supported" : s.Hdr == true ? "on" : "off")} | {s.Key}")) + $"\nNight light: {NightLight.Read()?.ToString() ?? "unknown"}\n");
+            return 0;
+        }
+        if (Arg("--night-check") is { } night) return NightLight.Check(night);   // on a copy of the value, never on Windows
         Log.Reset();
         Ddc.LoadCache();
         LoadDetached();
@@ -77,9 +114,10 @@ internal static class Program
 
         await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
+        StartScreens();
         _ = Task.Run(PollLoop);
-        _ = StanRemote.Remote.Serve("monitor", OnRemote, Log.Write);
-        new Thread(AwakeLoop) { IsBackground = true, Name = "keep-awake" }.Start();
+        _ = StanRemote.Remote.Serve(Fake.On ? "monitor.test" : "monitor", OnRemote, Log.Write);
+        if (!Fake.On) new Thread(AwakeLoop) { IsBackground = true, Name = "keep-awake" }.Start();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -94,6 +132,7 @@ internal static class Program
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            if (_cover!.Take(message)) continue; // the dial is lent to another plugin
             await Locked(() => Handle(message));
         }
         return 0;
@@ -119,6 +158,8 @@ internal static class Program
 
     private static async Task Send(JsonObject o)
     {
+        if (_stack?.Route(o) == true) return; // a dial inside Hold Dial Stack
+        if (_cover?.Holds(o) == true) return; // the dial is lent to another plugin
         var bytes = Encoding.UTF8.GetBytes(o.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -131,6 +172,7 @@ internal static class Program
         while (Ws.State == WebSocketState.Open)
         {
             await Locked(Poll);
+            await Locked(PollScreens);
             await Task.Delay(5000);
         }
     }
@@ -148,7 +190,8 @@ internal static class Program
         _connected.UnionWith(_detached);
         foreach (var (key, value) in read)
             if (value > 0 && DateTime.UtcNow >= HoldUntil.GetValueOrDefault(key)) Current[key] = value;
-        foreach (var c in Contexts.Values.ToList()) await Render(c);
+        foreach (var c in Contexts.Values.ToList())
+            try { await Render(c); } catch (Exception e) { Log.Write("render: " + e.Message); }
         await PruneRemembered();
         KeepAwake();
     }
@@ -228,6 +271,7 @@ internal static class Program
     /// </summary>
     private static void ApplyPrimary()
     {
+        if (Fake.On) return;
         _primary ??= Primary.Load();
         if (DateTime.UtcNow < _primaryQuietUntil) return;   // let Windows settle after a switch
         // Only buttons with a fresh, successful reading count. A second device switches to the target; switching back needs a
@@ -236,7 +280,7 @@ internal static class Program
             .Where(c => Str(c, "primaryOnPs5", "").Length > 0 && Str(c, "monitor", "") is { Length: > 0 } key &&
                         _connected.Contains(key) && Current.TryGetValue(key, out _))
             .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: IsSecondDevice(c, Current[Str(c, "monitor", "")]),
-                          Monitor: Str(c, "monitor", ""), Move: Bool(c, "moveWindows", true)))
+                          Monitor: Str(c, "monitor", ""), Move: Bool(c, "moveWindows", true), Tuck: Bool(c, "minimizeWindows", false)))
             .ToList();
         var switched = readings.FirstOrDefault(r => r.Ps5);
         string want = switched.Target ?? "";
@@ -257,44 +301,25 @@ internal static class Program
                 // Windows on the monitor that now shows the other device would be out of sight: note them, to move them over.
                 bool move = switched.Move && switched.Monitor.Length > 0;
                 s.Source = move ? switched.Monitor : "";
-                s.Windows = move ? WindowMover.Capture(switched.Monitor) : new();
+                s.Windows = move ? WindowMover.Capture(switched.Monitor, switched.Tuck) : new();
             }
             bool first = s.Applied.Length == 0;
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (Primary.MakeMain(want))                                // on failure Applied stays set, so PC still restores
-            {
+            if (WindowMover.Keeping(want, () => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false, Tuck: switched.Tuck) : null, first ? WindowMover.Trip.Away : WindowMover.Trip.None)) // on failure Applied stays set, so PC still restores
                 RestoreIconsSoon(s.Icons);
-                if (first) MoveWindowsSoon(s.Windows, s.Source, want, back: false);
-            }
         }
         else if (backOnPc && s.Applied.Length > 0)
         {
             if (s.Original.Length > 0 && !Primary.IsActive(s.Original)) return;   // original screen off: keep state, retry
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (s.Original.Length > 0 && !Primary.MakeMain(s.Original)) return;
+            // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
+            if (s.Original.Length > 0 && !WindowMover.Keeping(s.Original, () => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null, WindowMover.Trip.Back)) return;
             var icons = s.Icons;
-            var (windows, source, applied) = (s.Windows, s.Source, s.Applied);
             s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
-            if (Primary.Save(s))
-            {
-                RestoreIconsSoon(icons);
-                // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
-                if (source.Length > 0) MoveWindowsSoon(windows, applied, source, back: true);
-            }
+            if (Primary.Save(s)) RestoreIconsSoon(icons);
         }
-    }
-
-    // A moment after the main display changes, once Windows has settled the new layout.
-    private static void MoveWindowsSoon(List<WindowMover.Saved> windows, string from, string to, bool back)
-    {
-        if (windows.Count == 0 || from.Length == 0 || to.Length == 0) return;
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(1200);
-            try { WindowMover.Move(windows, from, to, back); } catch (Exception e) { Log.Write("windows: " + e.Message); }
-        });
     }
 
     // Explorer re-lays the desktop a moment after the main display changes; put the icons back twice.
@@ -338,7 +363,7 @@ internal static class Program
     }
 
     private static string? Mapped(Ctx c, string map, int code) =>
-        (c.Settings[map] as JsonObject)?[code.ToString()]?.GetValue<string>() is { Length: > 0 } s ? s : null;
+        (c.Settings[map] as JsonObject)?[code.ToString()] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
 
     private static string InputName(Ctx c, int code) => Mapped(c, "names", code) ?? Ddc.DefaultInputName(code);
 
@@ -376,7 +401,7 @@ internal static class Program
         if (caps == null) return new();
         if (c.Settings["enabled"] is JsonArray a)
         {
-            var chosen = a.Select(x => x!.GetValue<int>()).ToHashSet();
+            var chosen = a.Select(x => x is JsonValue v && v.TryGetValue<int>(out var i) ? i : -1).ToHashSet();
             return caps.Inputs.Where(chosen.Contains).ToList();
         }
         return Current.TryGetValue(key, out var cur) && caps.Inputs.Contains(cur) ? new() { cur } : new();
@@ -390,7 +415,7 @@ internal static class Program
     /// <summary>Writes the old defaults into a key from before settings version 2; a new, empty key only gets the version.</summary>
     private static async Task PinOldDefaults(Ctx c)
     {
-        if (c.Settings["defaults"] != null) return;
+        if (c.Settings["defaults"] != null || c.Kind != "input") return;
         if (c.Settings.Count > 0 && c.Settings["style"] == null) c.Settings["style"] = "basic";
         c.Settings["defaults"] = PinDefaults;
         await Send(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
@@ -404,16 +429,23 @@ internal static class Program
 
         if (ev == "willAppear" && id != null)
         {
-            var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), Kind = KindOf(m) };
+            Place(added, m, payload);
             Contexts[id] = added;
+            if (added.Kind is "hdr" or "night" or "screen") { await ScreenAppeared(added); return; }
             Remembered[id] = added;
             Log.Write($"button: {Str(added, "monitor", "(geen monitor)")}");
             await PinOldDefaults(added);
             await RefreshFor(added);
+            if (added.Kind == "side") { RenderSidesSoon(); return; }
             await Render(added);
             return;
         }
-        if (ev == "willDisappear" && id != null) { Contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null)
+        {
+            if (Contexts.Remove(id, out var gone)) { if (gone.Kind != "input") CancelPending(gone); if (gone.Kind == "side") RenderSidesSoon(); }
+            return;
+        }
         if (ev == "didReceiveSettings" && id != null && !Contexts.ContainsKey(id) && Remembered.TryGetValue(id, out var off))
         {
             off.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
@@ -421,6 +453,7 @@ internal static class Program
             return;
         }
         if (id == null || !Contexts.TryGetValue(id, out var c)) return;
+        if (c.Kind is "hdr" or "night" or "screen") { await HandleScreen(c, ev ?? "", payload); return; }
 
         switch (ev)
         {
@@ -428,7 +461,10 @@ internal static class Program
                 c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 await PinOldDefaults(c);
                 await Render(c);
+                if (c.Kind == "side") RenderSidesSoon();
                 break;
+            case "keyDown" when c.Kind == "side": await PressSide(c); break;
+            case "keyUp" when c.Kind == "side": break;
             case "keyDown": KeyDown(c); break;
             case "keyUp": await KeyUp(c); break;
             case "propertyInspectorDidAppear": await SendPi(c); break;
@@ -518,21 +554,23 @@ internal static class Program
     /// <summary>Straight to this PC's input, or to the (next) input with a second device on it.</summary>
     private static async Task Jump(Ctx c, bool pc)
     {
+        int target = Target(c, pc);
+        if (target < 0) { await Alert(c); return; }
+        if (target == Current.GetValueOrDefault(Str(c, "monitor", ""), -1)) return;
+        await SwitchTo(c, target);
+    }
+
+    /// <summary>This PC's input, or the (next) input with a second device on it; -1 when there is none.</summary>
+    private static int Target(Ctx c, bool pc)
+    {
         var key = Str(c, "monitor", "");
         var list = Enabled(c, key);
         int cur = Current.GetValueOrDefault(key, -1);
         int pcInput = Int(c, "pcInput", -1);
-        int target;
-        if (pc) target = pcInput > 0 && list.Contains(pcInput) ? pcInput : list.FirstOrDefault(i => InputDevice(c, i) == "pc", -1);
-        else
-        {
-            var seconds = list.Where(i => i != pcInput && IsSecondDevice(c, i)).ToList();
-            int at = seconds.IndexOf(cur);
-            target = seconds.Count == 0 ? -1 : seconds[(at + 1) % seconds.Count];
-        }
-        if (target < 0) { await Alert(c); return; }
-        if (target == cur) return;
-        await SwitchTo(c, target);
+        if (pc) return pcInput > 0 && list.Contains(pcInput) ? pcInput : list.FirstOrDefault(i => InputDevice(c, i) == "pc", -1);
+        var seconds = list.Where(i => i != pcInput && IsSecondDevice(c, i)).ToList();
+        int at = seconds.IndexOf(cur);
+        return seconds.Count == 0 ? -1 : seconds[(at + 1) % seconds.Count];
     }
 
     private static Task Alert(Ctx c) => c.Id.Length == 0 ? Task.CompletedTask : Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
@@ -548,7 +586,8 @@ internal static class Program
         await SwitchTo(c, list[next]);
     }
 
-    private static async Task SwitchTo(Ctx c, int target)
+    /// <param name="pressed">The key to warn when it fails, if that is another one.</param>
+    private static async Task SwitchTo(Ctx c, int target, Ctx? pressed = null)
     {
         var key = Str(c, "monitor", "");
         var list = Enabled(c, key);
@@ -559,7 +598,7 @@ internal static class Program
         if (_detached.Contains(key))
         {
             // Windows must see the monitor again before it can be switched.
-            DisplayLayout.Restore();
+            if (Fake.On) Fake.Call("attach"); else DisplayLayout.Restore();
             _detached.Remove(key);
             SaveDetached();
             for (int i = 0; i < 20 && !Ddc.WithMonitors(l => l.Any(m => m.Key == key)); i++) await Task.Delay(300);
@@ -569,7 +608,7 @@ internal static class Program
         if (!Ddc.SetInput(key, target))
         {
             Log.Write($"switch failed: {Label(key)} -> {Ddc.DefaultInputName(target)}");
-            await Alert(c);
+            await Alert(pressed ?? c);
             return;
         }
         Log.Write($"switched: {Label(key)} -> {Ddc.DefaultInputName(target)}");
@@ -577,7 +616,7 @@ internal static class Program
         if (detach && target != pcInput && Ddc.Known.TryGetValue(key, out var caps))
         {
             await Task.Delay(800);
-            if (DisplayLayout.Detach($@"\\.\DISPLAY{caps.Display}"))
+            if (Fake.On || DisplayLayout.Detach($@"\\.\DISPLAY{caps.Display}"))
             {
                 _detached.Add(key);
                 SaveDetached();
@@ -586,7 +625,7 @@ internal static class Program
             }
         }
         HoldUntil[key] = DateTime.UtcNow.AddSeconds(4); // the monitor needs a moment before it reports the new input
-        foreach (var x in Contexts.Values.Where(x => Str(x, "monitor", "") == key).ToList()) await Render(x);
+        foreach (var x in Contexts.Values.Where(x => Str(x, "monitor", "") == key || x.Kind == "side").ToList()) await Render(x);
         KeepAwake();
     }
 
@@ -627,6 +666,7 @@ internal static class Program
 
     private static async Task Render(Ctx c)
     {
+        if (c.Kind != "input") { await (c.Kind == "side" ? RenderSide(c) : RenderScreen(c)); return; }
         var key = Str(c, "monitor", "");
         bool chosen = key.Length > 0;
         bool online = chosen && _connected.Contains(key);
@@ -667,13 +707,13 @@ internal static class Program
         // so no old default is written back. The monitor and its inputs (enabled, names, icons, devices) stay.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "detach", "pcInput" };
-            string[] look = { "style", "showText" };
+            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "detach", "pcInput", "side" };
+            string[] look = c.Kind == "side" ? new[] { "look", "color", "block" } : new[] { "style", "showText" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             c.Settings["defaults"] = PinDefaults;
         }
-        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows" })
+        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "side", "look", "color", "block" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
 
@@ -707,6 +747,7 @@ internal static class Program
         await RefreshFor(c);
         c.Hash = null;
         await Render(c);
+        if (c.Kind == "side") RenderSidesSoon();
         await SendPi(c);
     }
 
@@ -744,9 +785,10 @@ internal static class Program
                 ["style"] = Str(c, "style", DefaultStyle),
                 ["keepAwake"] = Bool(c, "keepAwake", true),
                 ["primaryOnPs5"] = Str(c, "primaryOnPs5", ""),
-                ["moveWindows"] = Bool(c, "moveWindows", true),
+                ["moveWindows"] = Bool(c, "moveWindows", true), ["minimizeWindows"] = Bool(c, "minimizeWindows", false),
                 ["monitorName"] = MonitorName(c, key),
                 ["model"] = Ddc.Known.GetValueOrDefault(key)?.Model ?? "",
+                ["side"] = Str(c, "side", "auto"), ["look"] = Str(c, "look", "border"), ["color"] = Str(c, "color", ""), ["block"] = Str(c, "block", "off"),
             },
         });
     }

@@ -42,7 +42,7 @@ internal sealed partial class Plugin
             var live = _media.State;
             bool playing = SpotifyMedia.IsRunning && live.HasSession && live.Title.Length > 0;
             var s = playing ? live : SampleTrack;
-            int volume = (UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume()) ?? 60;
+            int volume = VolumeNow(c) ?? 60;
             // The liked mark needs the login; then the previews show it, so you see it with the timeline and the volume.
             bool liked = AccountOn && Str(t, "likedMark") != "off";
             void Add(string title, View v) { var (layout, items) = Draw(t, v); drawn.Add((title, layout, items)); }

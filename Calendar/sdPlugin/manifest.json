@@ -1,0 +1,39 @@
+{
+  "UUID": "com.stan.calendar",
+  "Name": "Calendar",
+  "Author": "Stan",
+  "Description": "Your next appointment on a Stream Deck key or a Stream Deck + dial, counting down and changing color when it is almost time. Works with Google Calendar, Outlook and every other calendar with an iCal link, without logging in.",
+  "Version": "1.2.1.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Calendar",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanCalendar.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.calendar.dial",
+      "Name": "Calendar Dial",
+      "Tooltip": "Your next appointment with a countdown. Turn: the ones after it. Click: open the video call or your calendar. Hold: the rest of your day. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/dial/dial" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/dial/dial",
+        "TriggerDescription": { "Rotate": "Next appointments", "Push": "Open", "Touch": "Open", "LongTouch": "Rest of the day" }
+      }
+    },
+    {
+      "UUID": "com.stan.calendar.key",
+      "Name": "Calendar Key",
+      "Tooltip": "Your next appointment with a countdown. Click: open the video call or your calendar. Double-click: the one after. Hold: the rest of your day. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}

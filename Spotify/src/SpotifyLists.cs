@@ -82,6 +82,35 @@ internal sealed partial class SpotifyApi
     public async Task<bool> Transfer(string id) =>
         await Send(HttpMethod.Put, "/me/player", new JsonObject { ["device_ids"] = new JsonArray(id) }) != null;
 
+    /// <summary>Music plays on one of the devices of this account, and whether that is a speaker such as Sonos.</summary>
+    public async Task<(bool Playing, bool OnSpeaker)> PlaysNow()
+    {
+        var n = await Get("/me/player");
+        if (n?["device"] != null) Restricted = (bool?)n["device"]!["is_restricted"] == true;
+        return ((bool?)n?["is_playing"] == true, Restricted);
+    }
+
+    /// <summary>
+    /// The song that plays, where it is, and what comes after it: for speakers that Spotify does not let other programs choose, so
+    /// that they can go on with the same.
+    /// </summary>
+    public async Task<JsonObject?> PlayingSong()
+    {
+        var asked = DateTime.UtcNow;
+        var (player, queue) = (Get("/me/player"), Get("/me/player/queue"));
+        var n = await player;
+        if ((string?)n?["item"]?["uri"] is not { } now) return null;
+        var songs = new List<string> { now };
+        if ((await queue)?["queue"] is JsonArray next) songs.AddRange(next.Select(x => (string?)x?["uri"]).OfType<string>().Take(20));
+        return new JsonObject
+        {
+            ["songs"] = new JsonArray(songs.Select(s => (JsonNode?)s).ToArray()), ["ms"] = ((int?)n["progress_ms"] ?? 0) + (int)(DateTime.UtcNow - asked).TotalMilliseconds / 2,
+            ["from"] = (string?)n["context"]?["uri"],
+        };
+    }
+
+    public async Task<bool> PausePlaying() => await Send(HttpMethod.Put, "/me/player/pause") != null;
+
     /// <summary>Plays these songs one after the other.</summary>
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>
         PlayBody(new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()) });

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  p { margin: 6px 0; line-height: 1.45; }
+  .muted { color: #8a8a8a; font-size: 11px; }
+  h4 { margin: 14px 0 6px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; }
+  .info:hover, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 210px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; cursor: default; }
+  .info:hover .tip, .info:focus .tip { display: block; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 44px; color: #fff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+  <p id="what"></p>
+  <p id="problem" class="hide">No video found. Open one in Chrome, with version 1.14 or newer of the Video Snap extension.</p>
+  <h4>Look</h4>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a blue border. Filled while it is on</span></div><div><span>Icon</span><span>Only the icon. Blue while it is on</span></div><div><span>Color</span><span>Your own background. A ring while it is on</span></div></span></span></span><div class="seg" data-key="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
+  <div class="row" id="blockRow"><span class="lbl">One block<span class="info" tabindex="0">i<span class="tip">Keys of this plugin beside each other get one border together. Turn it on for each of those keys.</span></span></span><div class="seg" data-key="block"><button value="off">Off</button><button value="on">On</button></div></div>
+  <h4>Reset to defaults</h4>
+  <button id="reset">Look</button>
+  <div class="confirmBox hide" id="confirm"><p>Reset the look of this key?</p><button class="danger" id="yes">Reset</button> <button id="no">Cancel</button></div>
+<script>
+const $ = id => document.getElementById(id);
+// Keep in step with Look.Of in Art.cs.
+const DEFAULTS = { look: 'border', color: '#1f6f94', block: 'off' };
+let ws, context, settings = {};
+const value = k => settings[k] ?? DEFAULTS[k];
+function render() {
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));
+  $('color').value = value('color');
+  $('colorRow').classList.toggle('hide', value('look') !== 'color');
+  $('blockRow').classList.toggle('hide', value('look') !== 'border');
+}
+function save() { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings[b.parentElement.dataset.key] = b.value; save(); });
+$('color').oninput = () => { settings.color = $('color').value; save(); };
+const ask = on => $('confirm').classList.toggle('hide', !on);
+$('reset').onclick = () => ask(true);
+$('no').onclick = () => ask(false);
+$('yes').onclick = () => { for (const k in DEFAULTS) delete settings[k]; ask(false); save(); };
+const WHAT = {
+  snap: 'Puts the video you watch on one side of the screen. Press again to go back.',
+  zoom: 'Fills a wide screen with the video you watch. Press again to go back.',
+  pip: 'Puts the video you watch in a small window that stays on top. Press again to go back.',
+};
+function connectElgatoStreamDeckSocket(port, uuid, register, info, action) {
+  const { action: id, payload } = JSON.parse(action);
+  context = uuid;
+  settings = payload?.settings || {};
+  render();
+  $('what').textContent = WHAT[id.split('.').pop()];
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: register, uuid }));
+    ws.send(JSON.stringify({ event: 'sendToPlugin', action: id, context: uuid, payload: {} }));
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') $('problem').classList.toggle('hide', m.payload.video);
+  };
+}
+</script>
+</body>
+</html>

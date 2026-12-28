@@ -477,7 +477,8 @@ public static class WindowControl
         {
             if (Native.GetForegroundWindow() != hwnd) return;
             tries[t]();
-            for (int i = 0; i < 12; i++)
+            // The extension waits for a slow player itself; a second key too soon would end what the first one started.
+            for (int i = 0; i < (browser && t == 0 ? 18 : 12); i++)
             {
                 await Task.Delay(100);
                 if (Full()) { SettingsStore.Log($"fullscreen: on with try {t + 1} after {watch.ElapsedMilliseconds} ms (was {(minimized ? "minimized" : wasFront ? "in front" : "behind")})"); return; }

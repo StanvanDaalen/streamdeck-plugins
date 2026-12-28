@@ -12,6 +12,123 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.124 (2026-12-28)
+
+### New
+- **Sonos Control**: a balance between your speakers: say how far each one is from where you sit, and the ones close by play softer, so the sound comes from everywhere. Turning the group keeps it
+- **Sonos Control**: putting rooms together brings the song along that you are playing in Spotify on your PC or headset, also when the speakers still had an old queue of their own (needs Better Spotify). Spotify stays in control and nothing happens on your screen. When it does not want to come, they take over the same song at the same place and your PC pauses. Choose other rooms without the speaker that Spotify was on, and Spotify is sent along to the new ones, where it used to stop or an old queue started
+- **Better Spotify**: while Spotify plays on Sonos, the volume dials and keys change the volume of those speakers, with a step of its own (2% unless you choose another)
+- **OBS Control**: choose what holding the clip key does: clips on / off, or nothing
+- **Hue Control**: **Sleep** key: dims the lights to off in 30 minutes, or another time. Press again to stop. The Hue bridge does the dimming, so it goes on when the PC is off.
+- **Hue Control**: **Color Dial**: turn through every color for the lights that are on, click to save it as a scene of your own.
+- **Hue Control**: **White Dial**: turn from warm to cool white, click to go back to the scene.
+- **Hue Control**: choose the style of each key under **Look**: with a border, only the icon, on a background color of your own, or filled with the color of the light.
+- **Hue Control**: **Hue** key: one key for all your lights, with a rim in the color they have now.
+- **Sonos Control**: a new plugin for Sonos speakers, straight over your home network, without logging in. The **Sonos Setup** key puts the rooms you choose together, each at its own volume, and can start a Sonos favorite or a Spotify playlist, album, song or podcast. What was playing goes on in all rooms. Press again to separate them.
+- **Sonos Control**: the **Sonos Speakers** key turns all dials into your speakers, on the page you are on: everything together, one dial for each room (press to let it take part or not), ready-made setups and what plays. Press again and your own dials are back. It works on four and on six dials.
+- **Sonos Control**: the **Sonos Dial** has the volume of a room or its whole group, with play and pause, next and previous song, and the cover of what plays. Every gesture can be changed.
+- **Sonos Control**: every key, dial and icon shows a small speaker, in black and white. The dial shows a large white one until something plays, then the cover. The border is white while your rooms are together.
+- **Spotify**: new key **Album Cover**. Put 2×2, 3×3 or 4×4 of them together and the cover of the song fills them all; every key finds its own piece. Press to play or pause.
+- **Spotify**: new key **Title and Artist**: the song and its timeline as one wide display over the keys next to each other.
+- **Spotify**: new dial **Playlists**: turn through Liked Songs and all your playlists, press to play.
+- **Spotify**: the **Volume** key is now also a dial. Turn for the volume, press to mute, press and turn to choose one of the next songs.
+- **Spotify**: the **Lyrics** dial can show the line now large with the one before and after small above and below it. With two next to each other, the right one goes through the song.
+- **Video Snap**: a new plugin with three keys for the video you watch in Chrome: **Video Snap** (to one side of the screen), **Zoom to Fill** (fills a wide screen, with the Zoom to Fill extension or, on services it does not know, by itself) and **Picture-in-Picture** (a small window on top). Press again to go back. Each key has its own look: a border, only the icon or your own background color. Keys beside each other can share one border. Needs version 1.14 of the Video Snap extension.
+- **Volume & Launcher**: the Setup key can pause the series and videos that play in the browser when you step away, and let the same ones play on when you are back. Live streams and muted videos are left alone.
+- **Volume & Launcher**: **Double tap** on the screen is a gesture of its own on the App, Game and System Volume dials and on Continue Watching while you watch, for example for Video Snap. It does nothing until you choose something; a single tap then waits a moment to see whether another follows.
+- **Volume & Launcher**: the **Series Key**: a key for each of your series, with its service, episode and how far you are. Place several and they fill themselves, what you watched last first, or choose one series for a key. Press to go on (through the VPN when that service needs it), press again to pause. What plays has a white rim, and a dot means a new episode came out.
+- **Volume & Launcher**: the **Video Control** key: back, play / pause, forward, next episode, fullscreen or watched, for the series or video in your browser. Choose how many seconds it jumps. Netflix and Disney+ need version 1.13.0 of the Now Playing extension for that. **Watched** marks the episode at your trackers; press again to take it back at Trakt and Simkl. **One block** gives keys beside each other one border together.
+- **Volume & Launcher**: the **Upcoming Key**: the next episodes of the series you follow on Trakt, with day and time. Press for a Windows notification when it comes out, hold to open it on Trakt.
+- **Volume & Launcher**: the **Trakt Key** opens Trakt in the browser window you used last, or goes to its tab.
+- **Volume & Launcher**: the **Now Open Key** shows the game, the playing series or the AI app you are busy with. Press to bring it to the front, or to go to the next one when more is open.
+- **Volume & Launcher**: open your series, or your series and apps, over all dials at once, on four or six dials. Choose **All dials** for a tap on Continue Watching, or **Series and apps on all dials** for a gesture of a browser dial. The last dial goes back and turns through the rest.
+- **Volume & Launcher**: every new key has its own **Style**: a border, only the icon, or a background color you pick.
+- **Scarlett Switch**: choose the **Look** of each key: **Border** (dark with a red border, the default for a new key), **Icon** (nothing behind it) or **Color** (a background of your own). Keys you already have stay as they are; that look is called **Classic**.
+- **VPN Control**: choose a country on the dials. Set a VPN Key to **Choose**, or set **Tap** of the VPN Dial to it (a new dial does that by itself): every dial gets a country and the last one a list with the rest to turn through. Press to connect, press the country that is on to turn the VPN off. After your choice your own dials come back by themselves. The dials of the other plugins here take part as well.
+- **OBS Control**: a new plugin with keys for OBS Studio. Scenes, with the active one filled. Your stream mic, facecam, Discord or any other source on or off, red with a line while it is off. Go live, record and save a clip, with the time on the key.
+- **OBS Control**: Starting, Be right back and Ending switch your stream mic off once. You can switch it on again whenever you want, and back on another scene it is on again if it was on before.
+- **OBS Control**: choose a style for every key: a colored border, only the icon, or your own background color.
+- **Calendar**: a new plugin that shows your next appointment on a key or a dial and counts down to it. It turns orange and then red when it is almost time, and green with the minutes left during the appointment. Click to open the video call or your calendar, hold for the rest of your day. Works with Google Calendar and Outlook through their iCal links, without logging in. A new key is an icon with the time left below it; large minutes, a ring or the name first are there as well. Each key has a look of its own: with a border, plain, only the icon, or on a color you choose.
+- **Monitor**: the **PC / Console** key. Put two next to each other: the left one puts the monitor on this PC, the right one on your console, and what is on is filled. You set up the monitor on one of them.
+- **Monitor**: an **HDR** key and a **Night Light** key, dim while off.
+- **Monitor**: the **Screen Dial**. Turn for the brightness of all displays, with the difference between them, or of one. Press and turn to choose the display, click for HDR, double-click for your fixed brightness and hold for the evening: dim, with Night light. Hold again and everything goes back.
+- **Monitor**: these keys and the dial have a **Style** each: a border, only the icon, or a background color you pick. Monitor Input stays as it is.
+- **Hue Control**: a Hue smart plug is never switched, also not as part of a room, a scene or all lights.
+- **PC Stats**: the **PC Stats Wide Key**. Put two beside each other and they become one wide key: the number on the left and the last minute running on over both. Each key finds out by itself which half it is, and a change to one half also goes to the other.
+- **PC Stats**: the **PC Stats History Dial** shows load and temperature of the CPU or graphics card, or download and upload, over the last 1, 5 or 30 minutes. Turn to change the time. It keeps measuring while you are on another page.
+- **PC Stats**: the **Heaviest Programs Dial** lists the programs that use the most memory or CPU. Turn to choose, click to go to that program, hold to close it. It always asks first, and a program that wants to save something is left open.
+- **PC Stats**: new key style **Small**: the number with a small line in the corner.
+- **PC Stats**: choose a look for each key under **Look**: with a border, plain without a tile, or on a background color of your own. Show the number, the graph or both. Keys you already have stay as they are.
+
+### Improved
+- **Setup**: the **Be Right Back** key now works with everything it needs: Discord Control, Better Spotify, Volume & Launcher and Camera Control in this release can all be paused and put back.
+- **Setup**: keeps looking for a while whether every window is still in its place, and puts back what an app moved by itself while it was starting. Windows you move yourself stay where you put them
+- **Setup**: waits until the monitors stay as they are after one changed its input, instead of a fixed time
+- **OBS Control**: the clip key says "Clips off" while OBS is not remembering anything
+- **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards, or go round three steps with **Off, then away**: it follows you, stands still, looks away. **Hold** can look away too. Keys you already have work as before.
+- **Camera Control**: the **Setup** plugin can make the camera look away and go back.
+- **Camera Control**: choose a **Style** for each key: the look you know (**Classic**), a pink **Border**, only the **Icon**, or a background **Color** of your own. **Name** hides the name under the icon. Keys you already have keep their look.
+- **Camera Control**: the Camera Dial can be easier to read. Set **Text** to **Simple** for one large number with the direction below it, and an icon while the camera follows you or looks away.
+- **Discord Control**: a **Share** key and a **Camera** key: green while on, dim while off. The first time Discord asks you to allow it.
+- **Discord Control**: the dial can be about **Everyone** in your call: turn to make them all louder or quieter, press it and the dials become the people, each with their own volume. Everyone is always on the far left; press it to close, or wait 12 seconds. New dials start with it; dials you have keep what they do.
+- **Discord Control**: the Setup plugin can mute and deafen you when you step away, and put it back afterwards.
+- **Discord Control**: **Outlined** keys. A Call key shows the picture of its server, in color while you are in the call; muted and deafened are red with a stroke, with a short movement when you switch. New keys start with it, and so do keys whose look you never chose; for the old one choose **Icon, name and state** under Look.
+- **Discord Control**: every key can have your **Own background color**, with the icon in black or white, whichever reads best, and a ring while it is on. **Outlined** and **Only the icon** (nothing behind it) work on every key too.
+- **Discord Control**: Discord's own logo, in white, in Stream Deck's list, on the dial's picture and on keys about Discord itself. The plugin takes it from the Discord on your PC; Stream Deck shows it in the list from its next start.
+- **Discord Control**: Mute, Deafen, Share and Camera are drawn like Discord's own icons in every look and in Stream Deck's list, with smoother movements: the stroke is drawn over the icon, and the arrow of Share flies out before the cross appears.
+- **Discord Control**: the red reset buttons are gone from the settings; resetting is under **Reset** at the bottom. **One by one** or **Everyone** is under **Look**, so Controls is as it was.
+- **Discord Control**: a dial from an older version that was never on screen and has no settings at all starts with Everyone, like a new one.
+- **Discord Control**: the settings say so when the plugin does not answer, instead of showing everything at once.
+- **Discord Control**: the people in your call keep their place in the order they joined.
+- **Hold Dial Stack**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control** or the speakers of **Sonos Control**.
+- **Hold Dial Stack**: also takes the dials for Continue Watching, Playlists, Spotify volume, Hue colors, Hue white and Sonos.
+- **Hue Control**: its dials take part when another plugin shows its choices on all dials, such as the countries of VPN Control.
+- **Hue Control**: a scene key has a rim and a glow in the color of its scene, or two colors, and is filled with the bright color while the scene is on. Reading, Nightlight, Dim and a few other names get a small icon. Put your own picture in `%APPDATA%\StanHue\icons` to use that, such as `red bull.png`.
+- **Hue Control**: a new Hue Lights key or Hue Dial shows a drawn lamp that fits the room, in the color it has now. Hold the key to give only these lights the scene you chose last. Keys and dials you already have keep their look, gestures and scenes; choose another under **Look**.
+- **Hue Control**: a new dial for a part of a zone can use the scenes of the whole zone, on its own lights only.
+- **Hue Control**: a scene also shows as on when it was set in the Hue app or with a wall switch.
+- **Spotify**: every key has a **Style**: **Border** (green, for new keys), **Icon** (only the icon or the picture, as before) or **Color** (a background of your own). With **Movement** on, a key moves for a moment when you press it, like the buttons in Spotify. Keys and dials you already have look and work exactly as they did.
+- **Spotify**: **Play on Device** also finds the devices on your home network that Spotify does not name to plugins. Connect a **Google TV** once with the code it shows, and choosing it turns the TV on, opens Spotify and moves the music there.
+- **Spotify**: the plugin is now called **Better Spotify**, as it is much more than a dial. The dial itself is called **Player**. Your keys and dials stay as they are.
+- **Spotify**: can be paused by the Setup plugin when you step away, and go on when you are back.
+- **Spotify**: lends its dials to a plugin that shows something on all of them for a moment, such as the countries of **VPN Control**, and gets them back by itself.
+- **Volume & Launcher**: the **Apps** settings are small now: your tiles are blocks to drag, and **Add an app or website** opens a list to search, with the sites open in your browser at the top. Type a web address to add any other site. The section stays folded until you open it.
+- **Volume & Launcher**: over thirty more streaming services for the apps, with their own icons: Discovery+, Peacock, Hulu, Crunchyroll, NPO Start, NLZIET, Pathé Thuis, KIJK, Plex, MUBI, Tubi, Pluto TV, DAZN and more. Continue Watching and **VPN first** know most of them too. To pick up the series you watch there, reload the Now Playing extension (1.12.1) in chrome://extensions.
+- **VPN Control**: choose a **Style** for every VPN Key: Border, Icon (only the flag) or Color (your own background). A mark on the flag shows whether it is on, busy or failed. Your keys keep the look they have until you choose another.
+- **VPN Control**: what a tap on the VPN Dial does has its own setting, **Tap**. Dials you already have keep doing the same as a click.
+- **Scarlett Switch**: the dial makes room when another plugin shows something on all dials for a moment, such as the countries of VPN Control, and comes back as it was.
+- **Discord Control**, **Hue Control**, **Scarlett Switch**, **Console Audio Dial**, **PC Stats**, **VPN Control**: **Double tap** on the touch screen of the dial is a gesture of its own, with the same choices as the others. It is on Nothing until you choose something, so your dials keep working as before. With a double tap chosen, a single tap waits a moment for the second one.
+- **Spotify**: the **Lyrics** and **Volume** dials have **Double tap** in their settings too, as the player dial already had.
+- **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
+- **Volume & Launcher**: the **Stream Deck Now Playing** extension takes later versions by itself while nothing plays. Reload it once more in `chrome://extensions` for this version; after that it is no longer needed.
+- **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
+- **PC Stats**: measuring takes far less work, about 0.4 instead of 14 milliseconds per second.
+- **PC Stats**: programs are listed under their own name with the memory Task Manager counts, and parts of a program count with that program.
+- **F1 Party Control**: the race weekend on your keys. **Grand Prix** shows the flag, the name and the round; press it to look one weekend further. Up to five **Weekend session** keys show every session with its time and day, sprint weekends too. The next one is lit and counts down. Press a session to open it live, or its replay when it is over. Beside each other they can share one border, with **One block** in their settings.
+- **F1 Party Control**: **Top 3** shows the first three of the session you watch with their gaps, at your own delay, so without spoilers.
+- **F1 Party Control**: **Standings** shows the top 3 of the championship. Press for drivers or teams. While you watch a race you see how it would stand now.
+- **F1 Party Control**: **Weather** shows air, track and rain at the circuit, and the forecast before a session.
+- **F1 Party Control**: a new look for new keys: dark with a bright red border, white icons and the F1 style of text. Icons move for a moment when you press them. Keys you have keep the look they had.
+- **F1 Party Control**: choose the look of each key: **Border** (the new look), **Icon** (only the icon), **Color** (your own background), or one of the two styles there were, **F1** and **Main menu**. The text under the icon is a choice per key too.
+- **F1 Party Control**: a new **Track status** key is the light panel beside the track: green, yellow, double yellow, red, the finish, and the SC and VSC board. It also works without Philips Hue. A press still sets whether your lights join in. The key as it was is now called **Flags on Hue**.
+- **F1 Party Control**: a new **Party** key keeps its drawing in the new look, without the party code under it. A double-press still copies the code.
+
+### Fixed
+- **Setup**: a window of the setup comes in front of other apps on its monitor, also when a video or game in fullscreen is hidden behind those apps. An app that comes over it by itself in the first seconds goes behind it again.
+- **Sonos Control**: the key of a single room was lit while nothing played in that room
+- **Sonos Control**: "Failed" although the rooms did go together, when a speaker answered late
+- **Better Spotify**: the volume did nothing while Spotify played on Sonos
+- **Setup**: a window that was still busy starting was remembered as unable to fill its place, and stayed too narrow from then on
+- **Monitor**: switching the main display put windows on the wrong screen, such as a video in fullscreen, Discord or Spotify. Every window now keeps its own spot: for eight seconds after a switch each one that Windows or the app itself moves is put back. Back on the PC every window returns to exactly where it was before the console came on; what you moved yourself meanwhile stays where you put it. New choice **Keep them minimized there** (off by default): the windows of the monitor that shows the console wait minimized on the other display instead of on top of your windows there, and open again when you are back
+- **Monitor**: a video in fullscreen jumped to another screen when you left fullscreen after the main display had changed. Windows in fullscreen now also stay in fullscreen when they move to another display
+- **Spotify**: a long touch right after a tap no longer does the tap as well.
+- **Volume & Launcher**: MotoGP's Race Centre could show *Undefined* on the App Volume dial. The dial now takes the race from the page (for example *Valencia GP* with *Race* below, and the Spanish flag) and the session from the schedule. Reload the extension in `chrome://extensions` after the update.
+- **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).
+- **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
+- **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).
+- **VPN Control**: the icon in Chrome shows the country again after Chrome was closed and opened while the VPN was on. Restart Chrome once to get this version of the extension.
+- **PC Stats**: CPU load is counted the way Task Manager does since the Windows 11 update of May 2025. It used to show a few percent more.
+
 ## 1.1.123 (2026-12-28)
 
 ### New

@@ -19,12 +19,11 @@
   .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
-  .pick.on { outline: 2px solid #e6e6e6; }
   .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
   .check input { margin: 0; flex: none; }
   .fixed { flex: 1; min-width: 0; padding: 3px 0; }
   .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
-  .hide { display: none !important; }
+  .hide, .away { display: none !important; }
   select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
   .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
@@ -92,19 +91,30 @@
   .cardBody .row { margin: 0; }
   .cardBody .say { margin: 0 0 6px; color: #d8d8d8; line-height: 1.5; }
   .cardBody .code { display: block; margin-top: 4px; font: 600 18px Consolas, monospace; letter-spacing: .12em; color: #fff; user-select: all; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
 </style>
 </head>
 <body>
-  <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General<span class="info" tabindex="0">i<span class="tip">Shows what you watched for more than half a minute in the browser. Needs the Stream Deck Now Playing extension, version 1.11.0 or newer (App Volume, Chrome extension). The list stays on this PC.</span></span></span></summary>
-  <div class="row"><label for="service">Service</label><select id="service"><option value="">All services</option><option value="netflix">Netflix</option><option value="disney">Disney+</option><option value="hbomax">HBO Max</option><option value="prime">Prime Video</option><option value="videoland">Videoland</option><option value="viaplay">Viaplay</option><option value="skyshowtime">SkyShowtime</option><option value="paramount">Paramount+</option><option value="appletv">Apple TV</option><option value="youtube">YouTube</option></select></div>
-  <div class="row" id="youtubeRow"><span class="lbl">YouTube</span><label class="check"><input type="checkbox" id="youtube">Also show YouTube videos</label></div>
+  <div data-for="upcoming" class="plainHelp">
+  <div class="row"><span class="lbl">Click</span><span class="fixed">Notification when it comes out</span></div>
+  <div class="row"><span class="lbl">Hold</span><span class="fixed">Open it on Trakt</span></div>
+  </div>
+  <details class="section first" id="secGeneral" data-for="watch watchkey serieskey" open><summary><span class="sumTitle">General<span class="info" tabindex="0">i<span class="tip">Shows what you watched for more than half a minute in the browser. Needs the Stream Deck Now Playing extension, version 1.11.0 or newer (App Volume, Chrome extension). The list stays on this PC.</span></span></span></summary>
+  <div data-for="serieskey">
+  <div class="row"><label for="series">Series<span class="info" tabindex="0">i<span class="tip"><div><span>Automatic</span><span>These keys fill themselves, in reading order: what you watched last comes first. They stay in place while you look at them</span></div><div><span>A series</span><span>This key is always for that one</span></div></span></span></label><select id="series"></select></div>
+  <div class="row"><span class="lbl">Corner</span><label class="check"><input type="checkbox" id="corner">Show a play / pause sign</label></div>
+  </div>
+  <div class="row" data-for="watch watchkey"><label for="service">Service</label><select id="service"><option value="">All services</option><option value="netflix">Netflix</option><option value="disney">Disney+</option><option value="hbomax">HBO Max</option><option value="prime">Prime Video</option><option value="videoland">Videoland</option><option value="viaplay">Viaplay</option><option value="skyshowtime">SkyShowtime</option><option value="paramount">Paramount+</option><option value="appletv">Apple TV</option><option value="youtube">YouTube</option><option value="amcplus">AMC+</option><option value="arte">ARTE</option><option value="britbox">BritBox</option><option value="canalplus">CANAL+</option><option value="channel4">Channel 4</option><option value="crunchyroll">Crunchyroll</option><option value="curiosity">CuriosityStream</option><option value="discoveryplus">Discovery+</option><option value="hayu">Hayu</option><option value="hulu">Hulu</option><option value="joyn">Joyn</option><option value="kijk">KIJK</option><option value="mubi">MUBI</option><option value="nlziet">NLZIET</option><option value="now">NOW</option><option value="npo">NPO Start</option><option value="pathethuis">Pathé Thuis</option><option value="peacock">Peacock</option><option value="plex">Plex</option><option value="plutotv">Pluto TV</option><option value="rakuten">Rakuten TV</option><option value="rtlplus">RTL+</option><option value="shudder">Shudder</option><option value="starz">STARZ</option><option value="streamz">Streamz</option><option value="tubi">Tubi</option><option value="vtmgo">VTM GO</option></select></div>
+  <div class="row" id="youtubeRow" data-for="watch watchkey"><span class="lbl">YouTube</span><label class="check"><input type="checkbox" id="youtube">Also show YouTube videos</label></div>
   </details>
-  <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <details class="section" id="secControls" data-for="watch watchkey serieskey" open><summary><span class="sumTitle">Controls</span></summary>
   <div class="grp dial">My series</div>
   <div class="grpbody">
   <div class="row dial"><span class="lbl">Turn</span><span class="fixed">Choose a series</span></div>
-  <div class="row"><label for="click">Click</label><select id="click"><option value="continue">Continue watching</option><option value="service">Open the service</option><option value="imdb">Open on IMDb</option><option value="remove">Remove from the list</option><option value="none">Nothing</option></select></div>
+  <div class="row" data-for="serieskey"><span class="lbl">Click</span><span class="fixed">Continue / pause</span></div>
+  <div class="row" data-for="watch watchkey"><label for="click">Click</label><select id="click"><option value="continue">Continue watching</option><option value="service">Open the service</option><option value="imdb">Open on IMDb</option><option value="remove">Remove from the list</option><option value="none">Nothing</option></select></div>
   <div class="row"><label for="hold">Hold</label><select id="hold"><option value="continue">Continue watching</option><option value="service">Open the service</option><option value="imdb">Open on IMDb</option><option value="remove">Remove from the list</option><option value="none">Nothing</option></select></div>
+  <div class="row dial"><span class="lbl">Tap the screen</span><div class="seg" id="tap"><button value="same">Same as the dial</button><button value="spread">All dials</button></div></div>
   </div>
   <div class="dial"><div class="grp">While watching<span class="info" tabindex="0">i<span class="tip"><div><span>Now playing</span><span>While a series or film plays or is paused, the dial shows and controls it, like an App Volume dial</span></div><div><span>My series</span><span>Tap the screen or hold the dial to go to your series. Turn to choose one, click to open it. Hold goes back, and so does 20 seconds without turning</span></div></span></span></div>
   <div class="grpbody">
@@ -112,14 +122,19 @@
   <div class="nowOnly">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span><select id="nowStep" class="step"><option value="1">1%</option><option value="2">2%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   <div class="row"><span class="lbl">Press and turn</span><span class="fixed">Seek</span><select id="nowSeek" class="step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
-  <div class="row"><label for="nowClick">Click</label><select id="nowClick"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="nowDouble">Double-click</label><select id="nowDouble"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="nowTriple">Triple-click</label><select id="nowTriple"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="nowHold">Hold</label><select id="nowHold"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="nowTap">Tap the screen</label><select id="nowTap"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="nowTouchHold">Long touch</label><select id="nowTouchHold"><option value="series">My series</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowClick">Click</label><select id="nowClick"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowDouble">Double-click</label><select id="nowDouble"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowTriple">Triple-click</label><select id="nowTriple"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowHold">Hold</label><select id="nowHold"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowTap">Tap the screen</label><select id="nowTap"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowDoubleTap">Double tap</label><select id="nowDoubleTap"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="nowTouchHold">Long touch</label><select id="nowTouchHold"><option value="series">My series</option><option value="spread">My series on all dials</option><option value="playpause">Play / pause</option><option value="next">Next episode</option><option value="previous">Previous / restart</option><option value="mute">Mute</option><option value="window">Minimize / open</option><option value="fullscreen">Fullscreen on / off</option><option value="sidevideo">Video Snap on / off</option><option value="none">Nothing</option></select></div>
   </div>
   </div></div>
+  </details>
+  <details class="section" id="secKeyLook" data-for="serieskey upcoming" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>In the color of the series</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" id="colorRow"><label class="lbl" for="keyColor">Background</label><input type="color" id="keyColor" class="pick"></div>
   </details>
   <details class="section dial" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">My series</span><div class="seg" id="look"><button value="row">All series</button><button value="picture">One large</button></div></div>
@@ -132,27 +147,37 @@
   <div class="row"><span class="lbl"></span><label class="check"><input type="checkbox" id="accentLogo">Small service logo</label></div>
   </div>
   </details>
-  <details class="section" id="secVpn" open><summary><span class="sumTitle">VPN first<span class="info" tabindex="0">i<span class="tip">Connects VPN Control to this country before the service opens, for every Continue Watching key and dial. When that fails, the service stays closed and the key shows a warning. The VPN stays on afterwards. Works in Chrome.</span></span></span></summary>
+  <details class="section" id="secVpn" data-for="watch watchkey serieskey" open><summary><span class="sumTitle">VPN first<span class="info" tabindex="0">i<span class="tip">Connects VPN Control to this country before the service opens, for every key and dial with your series. When that fails, the service stays closed and the key shows a warning. The VPN stays on afterwards. Works in Chrome.</span></span></span></summary>
   <div id="vpn"></div>
   </details>
-  <details class="section" id="secTrackers" open><summary><span class="sumTitle">Trackers<span class="info" tabindex="0">i<span class="tip">What you watch to the end is marked as watched there. Your logins are for every Continue Watching key and dial. IMDb lets no app mark anything: choose <b>Open on IMDb</b> for Hold.</span></span></span><span class="sumState" id="trackersState"></span></summary>
+  <details class="section" id="secTrackers" open><summary><span class="sumTitle">Trackers<span class="info" tabindex="0">i<span class="tip">What you watch to the end is marked as watched there. Your logins are for every key and dial with your series. IMDb lets no app mark anything: choose <b>Open on IMDb</b> for Hold.</span></span></span><span class="sumState" id="trackersState"></span></summary>
   <div id="accounts"></div>
-  <div class="row" id="trackersRow"><label class="check"><input type="checkbox" id="trackers">Show my next episodes from Trakt and Simkl</label></div>
+  <div class="row" id="trackersRow" data-for="watch watchkey"><label class="check"><input type="checkbox" id="trackers">Show my next episodes from Trakt and Simkl</label></div>
   <p class="muted">Volume &amp; Launcher uses Trakt but is not endorsed or certified by Trakt.</p>
   </details>
 <script>
-const DEFAULTS = { service: '', click: 'continue', hold: 'service', look: 'row', ring: 'app', now: 'on', nowStyle: 'player', nowStep: '5', nowSeek: '10', nowClick: 'playpause', nowDouble: 'next', nowTriple: 'previous', nowHold: 'series', nowTap: 'series', nowTouchHold: 'series' }; // keep in step with WatchKeys.cs and PluginWatch.cs
-const SELECTS = ['service', 'click', 'hold', 'nowStep', 'nowSeek', 'nowClick', 'nowDouble', 'nowTriple', 'nowHold', 'nowTap', 'nowTouchHold'], CHOICES = ['look', 'ring', 'now', 'nowStyle'], CHECKS = ['accentPlay', 'accentTimeline', 'accentLogo'];
+const DEFAULTS = { service: '', tap: 'same', click: 'continue', hold: 'service', look: 'row', ring: 'app', now: 'on', nowStyle: 'player', nowStep: '5', nowSeek: '10', nowClick: 'playpause', nowDouble: 'next', nowTriple: 'previous', nowHold: 'series', nowTap: 'series', nowDoubleTap: 'none', nowTouchHold: 'series' }; // keep in step with WatchKeys.cs and PluginWatch.cs
+const SELECTS = ['service', 'click', 'hold', 'nowStep', 'nowSeek', 'nowClick', 'nowDouble', 'nowTriple', 'nowHold', 'nowTap', 'nowDoubleTap', 'nowTouchHold'], CHOICES = ['tap', 'look', 'ring', 'now', 'nowStyle'], CHECKS = ['accentPlay', 'accentTimeline', 'accentLogo'];
 const $ = id => document.getElementById(id);
 let dialSize = 'panel', ws, context, settings = {}, action = "";
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo);
   context = uuid; action = a.action; settings = a.payload.settings || {};
-  for (const e of document.querySelectorAll('.dial')) e.classList.toggle('hide', !a.action.endsWith('.watch'));
+  const kind = a.action.split('.').pop();
+  for (const e of document.querySelectorAll('.dial')) e.classList.toggle('hide', kind !== 'watch');
+  for (const e of document.querySelectorAll('[data-for]')) e.classList.toggle('away', !e.dataset.for.split(' ').includes(kind));
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } else if (m.event === 'sendToPropertyInspector' && m.payload.trackers) { dialSize = m.payload.dialSize || dialSize; render(); accounts(m.payload.trackers); vpn(m.payload.vpn); } };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } else if (m.event === 'sendToPropertyInspector' && m.payload.trackers) { dialSize = m.payload.dialSize || dialSize; render(); accounts(m.payload.trackers); vpn(m.payload.vpn); mySeries(m.payload.mySeries); } };
   render();
+}
+let seriesShown = '';
+function mySeries(names) {
+  const all = ['', ...new Set([...(settings.series ? [settings.series] : []), ...(names || [])])], now = JSON.stringify([all, settings.series || '']);
+  if (now === seriesShown) return; // not while the list is open
+  seriesShown = now;
+  $('series').replaceChildren(...all.map(n => Object.assign(document.createElement('option'), { value: n, textContent: n || 'Automatic' })));
+  $('series').value = settings.series || '';
 }
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
 function render() {
@@ -161,6 +186,12 @@ function render() {
   for (const e of document.querySelectorAll('.nowOnly')) e.classList.toggle('hide', settings.now === 'off');
   for (const k of CHOICES) for (const b of $(k).children) b.classList.toggle('on', b.value === (settings[k] || DEFAULTS[k]));
   for (const b of $('size').children) b.classList.toggle('on', b.value === dialSize);
+  const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border'; // keep in step with Look.Of in SeriesArt.cs
+  for (const b of $('keyLook').children) b.classList.toggle('on', b.value === look);
+  $('colorRow').classList.toggle('hide', look !== 'color');
+  $('keyColor').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : '#2b4a7a';
+  $('corner').checked = !!settings.corner;
+  mySeries([...$('series').options].map(o => o.value).filter(Boolean));
   $('trackers').checked = settings.trackers !== false;
   $('trackersRow').classList.toggle('hide', !!settings.service);
   $('youtube').checked = !!settings.youtube;
@@ -170,6 +201,10 @@ for (const k of CHECKS) $(k).onchange = e => set(k, e.target.checked);
 for (const k of SELECTS) $(k).onchange = e => set(k, e.target.value);
 for (const k of CHOICES) $(k).onclick = e => e.target.value && set(k, e.target.value);
 $('size').onclick = e => { if (e.target.value) { dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', dialSize); } };
+$('keyLook').onclick = e => e.target.value && set('look', e.target.value);
+$('keyColor').onchange = e => set('color', e.target.value);
+$('series').onchange = e => set('series', e.target.value);
+$('corner').onchange = e => set('corner', e.target.checked);
 $('trackers').onchange = e => set('trackers', e.target.checked);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const open = url => ws.send(JSON.stringify({ event: 'openUrl', payload: { url } }));
@@ -183,6 +218,16 @@ const TRACKERS = [
   { id: 'tvmaze', name: 'TVmaze', what: 'Series only', ask: 'Email address', steps: () => [
     [link('Make a TVmaze account', 'https://www.tvmaze.com/'), ' if you have none'], ['Type its email address here']] },
 ];
+// Stream Deck draws a long native drop-down empty: these open as a list inside the panel instead.
+function inPanel(select) {
+  const close = () => { select.size = 1; select.classList.remove('list'); };
+  select.addEventListener('mousedown', e => { if (select.size < 2) { e.preventDefault(); select.size = 9; select.classList.add('list'); select.focus(); } });
+  select.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  for (const type of ['change', 'blur', 'click']) select.addEventListener(type, e => { if (type !== 'click' || e.target.tagName === 'OPTION') close(); });
+  return select;
+}
+inPanel($('service'));
+inPanel($('series'));
 let vpnShown = '';
 function vpn(state) {
   // Not drawn again without a change: that would close an open list.
@@ -200,7 +245,7 @@ function vpn(state) {
   });
   if (!state.countries) rows.push(el('p', { className: 'muted', textContent: 'Needs the VPN Control plugin, version 1.5 or newer.' }));
   else rows.push(el('div', { className: 'row' }, el('span', { className: 'lbl', textContent: 'Add' }),
-    el('select', { onchange: e => e.target.value && save(e.target.value, 'US') }, option('', 'Choose a service'), ...names.filter(([id]) => !state.services[id]).map(([id, name]) => option(id, name)))));
+    inPanel(el('select', { onchange: e => e.target.value && save(e.target.value, 'US') }, option('', 'Choose a service'), ...names.filter(([id]) => !state.services[id]).map(([id, name]) => option(id, name))))));
   $('vpn').replaceChildren(...rows);
 }
 let trackerState = {};

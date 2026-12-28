@@ -64,3 +64,6 @@ chrome.runtime.onInstalled.addListener(async () => {
     for (const t of await chrome.tabs.query({ url: entry.matches }))
       chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: !!entry.all_frames }, files: entry.js }).catch(() => {});
 });
+
+importScripts('renew.js');
+renewWhen(() => ![...streams.values()].some(s => s.playing));

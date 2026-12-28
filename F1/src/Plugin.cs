@@ -22,18 +22,31 @@ internal sealed class Ctx
     public string Device = "";
     /// <summary>The dial's own Stream Deck settings (only Look → Size lives there).</summary>
     public JsonObject? Settings;
+    /// <summary>Made before 1.34: without a look of its own the key keeps the one it had.</summary>
+    public bool Old;
+    /// <summary>Where the key is on the Stream Deck (-1: not on a fixed place, such as in a multi action).</summary>
+    public int Col = -1, Row = -1;
+    /// <summary>When the key was pressed last: its icon moves for a moment.</summary>
+    public DateTime PressedAt = DateTime.MinValue;
+    /// <summary>Track status: what the key shows and since when, so the lamps blink when it changes.</summary>
+    public TrackState? Track;
+    public DateTime TrackAt = DateTime.MinValue;
+    /// <summary>Until then the key shows something else for a moment (LIGHTS ON, the time left).</summary>
+    public DateTime NoteUntil = DateTime.MinValue;
+    /// <summary>1 while the key's movement runs, so there is never a second one.</summary>
+    public int Moving;
     /// <summary>Look → Size: this dial's own choice or "All dials" (DialSize); Panel by default.</summary>
     public bool Panel => GameVolume.DialSize.IsPanel(Settings);
 }
 
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
-    private const string P = "com.stan.f1.";
+    private const string P = "com.stan.f1.", New = P + "new.";
     private const string Mode = P + "mode", Flags = P + "flags", Zone = P + "zone",
         Volume = P + "volume", Latency = P + "latency", Live = P + "live", Sync = P + "sync",
         Pause = P + "pause", Race = P + "race", Quali = P + "quali", Fullscreen = P + "fullscreen", Session = P + "session", Close = P + "close", Start = P + "start",
         Replay = P + "replay", Hide = P + "hide", Invite = P + "invite", Back = P + "back", Profile = P + "profile",
-        RefreshKey = P + "refresh";
+        RefreshKey = P + "refresh", GrandPrix = P + "gp", Weekend = P + "weekend", Weather = P + "weather", TopThree = P + "top3", Championship = P + "standings";
 
     /// <summary>
     /// The profiles this plugin brings along (manifest "Profiles"), by Stream Deck device type: 0 Stream Deck,
@@ -51,7 +64,7 @@ internal sealed class Plugin
     private readonly string _uuid, _register;
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
-    private readonly Dictionary<string, Ctx> _contexts = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Ctx> _contexts = new(); // keys that move read it outside the gate
     private readonly FlagEngine _flags;
     private readonly DialStack.StackLink _stack;
     private readonly Channel<JsonObject> _inbox = Channel.CreateUnbounded<JsonObject>();
@@ -96,7 +109,7 @@ internal sealed class Plugin
         _ = Task.Run(PollLoop);
         _ = Task.Run(HandleLoop);
         _ = Task.Run(RestLoop);
-        if (OperatingSystem.IsWindows()) _ = _stack.RunAsync();
+        if (OperatingSystem.IsWindows() && Store.TestDir == null) _ = _stack.RunAsync();
         Remote.Hide = () => WithGateResult(HideAsync);
         Remote.Refresh = _ => RefreshStreamsAsync();
         MvSetups.OutOfSight = () => OutOfSight; // not under the gate: it takes the gate itself to redraw
@@ -188,14 +201,16 @@ internal sealed class Plugin
         return true;
     }
 
-    /// <param name="contentId">Open this F1 TV session instead of the live or latest one (F1 Party).</param>
-    private void Request(Ctx c, string kind, string? contentId = null)
+    /// <param name="contentId">Open this F1 TV session instead of the live or latest one (F1 Party, a weekend key).</param>
+    /// <param name="meeting">The race weekend of that session when a weekend key chose it: then it also starts where
+    /// you left off, as with Race and Quali (F1 Party decides that itself).</param>
+    private void Request(Ctx c, string kind, string? contentId = null, int? meeting = null)
     {
         Func<Task<bool>> job = kind switch
         {
             "close" => CloseF1Async,
             "mode" => StartF1Async,
-            _ => () => OpenLayoutAsync(kind, closeCurrent: true, contentId),
+            _ => () => OpenLayoutAsync(kind, closeCurrent: true, contentId, meeting),
         };
         lock (_jobLock)
         {
@@ -316,6 +331,7 @@ internal sealed class Plugin
             if (state.Online) await MainAudio.RefreshAsync(); // sound of the stream on the main monitor
             else MainAudio.Reset();
             _ = Schedule.RefreshAsync(); // at most every 30 minutes
+            PollBoards(state);
             await WithGate(async () =>
             {
                 bool wasOnline = _mv.Online;
@@ -400,7 +416,11 @@ internal sealed class Plugin
     {
         var ev = (string?)m["event"];
         var ctxId = (string?)m["context"];
-        var action = (string?)m["action"];
+        // Since 1.34 the action list has its own ids for the keys that existed already (com.stan.f1.new.race), so a
+        // key from before is known by its old id and keeps its look. Everything else about them is the same.
+        var given = (string?)m["action"];
+        bool made = given?.StartsWith(New) == true;
+        var action = made ? P + given![New.Length..] : given;
         var payload = m["payload"] as JsonObject;
 
         if (ev == "deviceDidConnect" && (string?)m["device"] is { } dev)
@@ -412,8 +432,9 @@ internal sealed class Plugin
         {
             _contexts[ctxId] = new Ctx
             {
-                Id = ctxId, Action = action, Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
+                Id = ctxId, Action = action, Old = !made && action is not (GrandPrix or Weekend or Weather or TopThree or Championship), Encoder = (string?)payload?["controller"] == "Encoder", Device = (string?)m["device"] ?? "",
                 Settings = payload?["settings"]?.DeepClone() as JsonObject,
+                Col = (int?)payload?["coordinates"]?["column"] ?? -1, Row = (int?)payload?["coordinates"]?["row"] ?? -1,
             };
             var added = _contexts[ctxId];
             added.Settings ??= new JsonObject();
@@ -421,12 +442,14 @@ internal sealed class Plugin
                 await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = ctxId, ["payload"] = added.Settings.DeepClone() });
             if (action == Zone && _zones.Count == 0) await LoadZonesAsync();
             await RenderAsync(added);
+            if (action is GrandPrix or Weekend) await RenderWeekendAsync();
             return;
         }
         if (ev == "willDisappear" && ctxId != null)
         {
             // A Race/Quali key that leaves the screen while held must not save two seconds later.
             if (_contexts.Remove(ctxId, out var gone)) { gone.Hold?.Cancel(); gone.Hold = null; gone.Click?.Cancel(); gone.Click = null; }
+            if (gone?.Action is GrandPrix or Weekend) await RenderWeekendAsync();
             return;
         }
         if (ctxId == null || !_contexts.TryGetValue(ctxId, out var c)) return;
@@ -443,13 +466,15 @@ internal sealed class Plugin
             case "touchTap": await Touch(c); break;
             case "propertyInspectorDidAppear": _piContext = c.Id; await SendPi(c); break;
             case "sendToPlugin": await FromPi(c, payload ?? new()); break;
-            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject; c.Hash = null; break;
+            case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject; c.Hash = null; if (c.Action is GrandPrix or Weekend) await RenderWeekendAsync(); break;
         }
         await RenderAllAsync();
     }
 
     private async Task KeyDown(Ctx c)
     {
+        c.PressedAt = DateTime.UtcNow;
+        Move(c);
         if (c.Action is Race or Quali or Mode or Sync or Hide)
         {
             // Hold 1 s = close F1 (F1 Mode, Race and Quali alike), for the Party key: leave the party, for
@@ -515,7 +540,28 @@ internal sealed class Plugin
                 await SessionPages.RefreshAsync(_sessionPage, _mv);
                 await RenderAsync(c);
                 break;
-            case Flags: await ToggleFlags(); break;
+            case Flags:
+                if (Hue.Paired || LookOf(c).Classic) await ToggleFlags();
+                Note(c, 2);
+                break;
+            case GrandPrix:
+                // one weekend further; after 15 seconds back to the one that is on or comes next
+                _ahead++;
+                var until = _aheadUntil = DateTime.UtcNow.AddSeconds(15);
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(15_000);
+                    await WithGate(async () => { if (_aheadUntil == until) { _ahead = 0; await RenderWeekendAsync(); } });
+                });
+                foreach (var k in _contexts.Values.Where(k => k.Action == Weekend).ToList()) { k.PressedAt = DateTime.UtcNow; Move(k); }
+                break;
+            case Weekend: PressWeekend(c); break;
+            case Championship:
+                c.Settings ??= new JsonObject();
+                c.Settings["teams"] = !ShowsTeams(c);
+                await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+                break;
+            case Weather: _weatherAt = DateTime.MinValue; PollBoards(_mv); break; // look again now
             case Start:
                 // Start together (F1 Party): the five lights for the whole party, then everyone plays
                 if (!F1Party.Installed) { await Alert(c); break; }
@@ -765,13 +811,13 @@ internal sealed class Plugin
     private DateTime _refreshNoteUntil;
     private int _spin; // the refresh arrows' turn while it is busy
 
-    /// <summary>The Hide key: Show / Hide with the refresh arrow; while held its edge fills up; refreshing: the
+    /// <summary>The Hide key: Show / Hide; while held its edge fills up; refreshing: the
     /// arrows turn; then what it did. The Refresh key alike, without the Show / Hide part.</summary>
-    private string RefreshStateKey(Ctx c, string idle)
+    private string RefreshStateKey(Ctx c, Motion m, string idle)
     {
-        if (_refreshing) return Art.Key(Art.Refresh(_spin * 30), "Refresh", labelColor: Art.Amber);
+        if (_refreshing) return Art.Key(Art.Refresh(Motion.Rest, _spin * 30), "Refresh", labelColor: Art.Amber);
         if (DateTime.UtcNow < _refreshNoteUntil)
-            return Art.Key(Art.Refresh(), _refreshNote, labelColor: _refreshNote == "Failed" ? Art.Red : Art.Green);
+            return Art.Key(Art.Refresh(m), _refreshNote, labelColor: _refreshNote == "Failed" ? Art.Rim : "#1fe06a", note: true);
         if (c.HoldStart is { } held && DateTime.UtcNow - held > TimeSpan.FromMilliseconds(150))
             return Art.WithEdgeProgress(idle, (DateTime.UtcNow - held).TotalSeconds / 1.0);
         return idle;
@@ -1015,7 +1061,7 @@ internal sealed class Plugin
     /// 3. the MultiViewer setup (best of the rest filled in), then the Ultimate F1 Viewer layout,
     ///    then the battle mode drivers (race).
     /// </summary>
-    private async Task<bool> OpenLayoutAsync(string kind, bool closeCurrent, string? onlyContent = null)
+    private async Task<bool> OpenLayoutAsync(string kind, bool closeCurrent, string? onlyContent = null, int? meeting = null)
     {
         // F1 Party asking for the session whose layout is already fully open: just to F1's desktop.
         if (onlyContent != null && _layoutOpen == kind && _layoutContent == onlyContent && _f1ModeOn && _f1Running
@@ -1044,6 +1090,7 @@ internal sealed class Plugin
         if (!await MvSetups.EnsureAsync()) { Store.Log($"layout {kind}: MultiViewer niet bereikbaar"); return false; }
         if (Uf1Available) await Uf1.EnsureAsync();
         await OpenSessionAsync(kind, onlyContent);
+        if (meeting != null) _sessionMeeting = meeting;
         MultiViewer.Expect(_sessionMeeting, kind); // only this session's timing counts from here
         Job.Check();
 
@@ -1059,9 +1106,9 @@ internal sealed class Plugin
                 var rest = restOn ? await MvSetups.BestOfRestAsync() : new List<int>();
                 // No timing yet (a session just opened): use the grid / last practice, so the slots
                 // open with the right drivers instead of being swapped later.
-                if (restOn && rest.Count == 0 && _sessionMeeting is { } meeting)
+                if (restOn && rest.Count == 0 && _sessionMeeting is { } weekend)
                 {
-                    rest = await Replays.ExpectedRestAsync(kind, meeting);
+                    rest = await Replays.ExpectedRestAsync(kind, weekend);
                     Store.Log($"best of the rest vooraf ({(kind == "race" ? "startopstelling" : "laatste training")}): {string.Join(",", rest.Take(4))}");
                 }
                 var r = await MvSetups.RestoreAsync(setup, rest);
@@ -1085,7 +1132,7 @@ internal sealed class Plugin
 
         // Where to start: where you left off, else a minute before the session starts (also when it is already
         // running). Not when F1 Party asked for the session: the party decides where everyone is.
-        if (onlyContent == null && S.StartFromBeginning && _sessionOk && kind is "race" or "quali") await StartPoint.ApplyAsync();
+        if ((onlyContent == null || meeting != null) && S.StartFromBeginning && _sessionOk && kind is "race" or "quali") await StartPoint.ApplyAsync();
 
         // Best of the rest right away (the setup may have opened before positions were known).
         if (timing && MvSetups.Active) await MvSetups.UpdateRestSlotsAsync(force: true);
@@ -1449,7 +1496,6 @@ internal sealed class Plugin
                 case "LatencyStep": S.LatencyStep = (int)D(v, 1, 10, S.LatencyStep); break;
                 case "BaseLatency": S.BaseLatency = D(v, 0, 300, S.BaseLatency); break;
                 case "LatencyPush": S.LatencyPush = v.ToString(); break;
-                case "KeyStyle": S.KeyStyle = v.ToString() == "main" ? "main" : "f1"; restyle = true; break;
                 case "KeyLabels": S.KeyLabels = B(v); restyle = true; break;
                 case "LiveSyncAll": S.LiveSyncAll = B(v); break;
                 case "PauseAll": S.PauseAll = B(v); break;
@@ -1560,7 +1606,7 @@ internal sealed class Plugin
                 await SendAsync(new JsonObject
                 {
                     ["event"] = "setImage", ["context"] = c.Id,
-                    ["payload"] = new JsonObject { ["image"] = Art.DataUrl(Art.Icon(Art.Flag(Art.White), 40)), ["target"] = 0 },
+                    ["payload"] = new JsonObject { ["image"] = "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "..", "images", "dial", "flags@2x.png"))), ["target"] = 0 },
                 });
             }
             await RenderDial(c);
@@ -1570,38 +1616,277 @@ internal sealed class Plugin
 
     private async Task RenderKey(Ctx c)
     {
-        string? svg = c.Action switch
+        var look = Look.Now = LookOf(c);
+        var m = MotionOf(c);
+        string? svg = look.Classic && c.Action != Session ? ClassicKey(c) : c.Action switch
         {
-            Flags => FlagsKey(),
-            Pause => _mv.Main?.Paused == true ? Art.Key(Art.Play(), "Play") : Art.Key(Art.Pause(), "Pause"),
-            Live => LiveKey(),
-            Fullscreen => FullscreenKey(),
-            Session => SessionKey(),
-            Sync => SyncKey(),
-            Race => Art.Key(Art.Chequered(), "Race", IsWorking(Race) ? "…" : null, Art.Amber, caption: Opens("race", out var rc), captionColor: rc),
-            Quali => Art.Key(Art.Stopwatch(), "Quali", IsWorking(Quali) ? "…" : null, Art.Amber, caption: Opens("quali", out var qc), captionColor: qc),
-            Close => StartEndKey(),
-            Start => StartKey(),
-            Replay => Art.Key(Art.Rewind(10), "Replay", labelColor: _mv.Main == null ? Art.Grey : Art.White),
-            Hide => RefreshStateKey(c, (F1Desktop() is { } fd ? !fd.OnIt : _hidden)
-                ? Art.Key(Art.ScreenRefresh(hidden: true), "Show", labelColor: Art.Grey)
-                : Art.Key(Art.ScreenRefresh(hidden: false), "Hide")),
-            RefreshKey => RefreshStateKey(c, Art.Key(Art.Refresh(), "Refresh", labelColor: _mv.Online ? Art.White : Art.Grey)),
-            Invite => Art.Key(Art.Plane(), "Invite"),
-            Back => Art.Key(Art.Back(), "Back"),
-            Profile => Art.Key(Art.F1Mark(), "F1"),
-            Mode when !Art.HasLogo => Art.Key(Art.F1Mark(), "F1 Mode", ModePill, ModePillColor),
+            Flags => FlagsKey(c, m),
+            Pause => _mv.Main?.Paused == true ? Art.Key(Art.Play(m), "Play") : Art.Key(Art.Pause(m), "Pause", dim: _mv.Main == null),
+            Live => LiveKey(m),
+            Fullscreen => FullscreenKey(m),
+            Session => look.Classic ? SessionKey() : Art.Nudge(SessionKey(), m),
+            Sync => SyncKey(m),
+            Race => Art.Key(Art.Chequered(m), "Race", IsWorking(Race) ? "…" : null, caption: Opens("race", out var rc), captionColor: rc),
+            Quali => Art.Key(Art.Stopwatch(m), "Quali", IsWorking(Quali) ? "…" : null, caption: Opens("quali", out var qc), captionColor: qc),
+            Close => StartEndKey(m),
+            Start => StartKey(m),
+            Replay => Art.Key(Art.Rewind(10, m), "Replay", dim: _mv.Main == null),
+            Hide => HideKey(c, m),
+            RefreshKey => RefreshStateKey(c, m, Art.Key(Art.Refresh(m), "Refresh", dim: !_mv.Online)),
+            Invite => Art.Key(Art.Plane(m), "Invite"),
+            Back => Art.Key(Art.Back(m), "Back"),
+            Profile => Art.Key(Art.F1Mark(m), "F1"),
+            Mode when !Art.HasLogo => Art.Key(Art.F1Mark(m), "F1 Mode", ModePill, ModePillColor),
+            GrandPrix => GrandPrixKey(c, m),
+            Weekend => WeekendKey(c, m),
+            Weather => WeatherKey(m),
+            TopThree => Art.TowerKey("Top 3", Top3.From(_board), m, _board == null ? "NO SESSION" : "…"),
+            Championship => ChampionshipKey(c, m),
             _ => null,
         };
         // F1 Mode shows the user's own logo file when there is one.
-        string? image = svg != null ? Art.DataUrl(svg) : c.Action == Mode ? Art.KeyWithLogo("F1 Mode", ModePill, ModePillColor) : null;
+        string? image = svg ?? (c.Action != Mode ? null : look.Classic ? Classic.KeyWithLogo("F1 Mode", ModePill, ModePillColor) : Art.KeyWithLogo("F1 Mode", ModePill, ModePillColor));
         if (image == null || image == c.Hash) return;
         c.Hash = image;
+        if (svg != null) image = look.Classic ? Art.DataUrl(svg) : Art.Png(svg, 144, keep: c.Moving == 0);
         await SendAsync(new JsonObject
         {
             ["event"] = "setImage", ["context"] = c.Id,
             ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 },
         });
+    }
+
+    private static bool HasIcon(string action) => action is not (Session or GrandPrix or Weekend or Weather or TopThree or Championship);
+    /// <summary>The Session key is text, but had the old styles too.</summary>
+    private static Look LookOf(Ctx c) => Look.Of(c.Settings, c.Old, HasIcon(c.Action) || c.Action == Session);
+
+    // ------------------------------------------------------------ movement
+
+    private static Motion MotionOf(Ctx c)
+    {
+        double t = (DateTime.UtcNow - c.PressedAt).TotalSeconds;
+        return t < Motion.Seconds ? new Motion(t) : Motion.Rest;
+    }
+
+    /// <summary>
+    /// Draws the key while something on it moves: a second after a press (20 pictures a second), or a few
+    /// seconds of blinking lamps after a change (10). Outside the gate, so a press that waits for MultiViewer
+    /// does not hold up its own movement. A picture that stayed the same is not sent.
+    /// </summary>
+    private void Move(Ctx c)
+    {
+        if (c.Id == "" || c.Encoder || LookOf(c).Classic || Interlocked.Exchange(ref c.Moving, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (_contexts.ContainsKey(c.Id))
+                {
+                    bool pressed = (DateTime.UtcNow - c.PressedAt).TotalSeconds < Motion.Seconds;
+                    if (!pressed && (DateTime.UtcNow - c.TrackAt).TotalSeconds >= Motion.BlinkSeconds) break;
+                    try { await RenderKey(c); }
+                    catch (InvalidOperationException) { } // a list changed meanwhile: the next picture has it
+                    await Task.Delay(pressed ? 50 : 100);
+                }
+            }
+            catch (Exception e) { Store.Log("beweging: " + e.Message); }
+            finally { Interlocked.Exchange(ref c.Moving, 0); }
+            await WithGate(async () =>
+            {
+                if (!_contexts.ContainsKey(c.Id)) return;
+                c.Hash = null; // the last word: the key at rest, whatever order the pictures went out in
+                await RenderKey(c);
+            });
+        });
+    }
+
+    /// <summary>Shows the key's passing text for a few seconds and then draws it as usual again.</summary>
+    private void Note(Ctx c, double seconds)
+    {
+        c.NoteUntil = DateTime.UtcNow.AddSeconds(seconds);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(seconds + .05));
+            await WithGate(() => _contexts.ContainsKey(c.Id) ? RenderKey(c) : Task.CompletedTask);
+        });
+    }
+
+    // ------------------------------------------------------------ the race weekend
+
+    /// <summary>How many weekends further the Grand Prix key was pressed, and until when.</summary>
+    private int _ahead;
+    private DateTime _aheadUntil;
+
+    private async Task RenderWeekendAsync()
+    {
+        foreach (var k in _contexts.Values.Where(k => k.Action is GrandPrix or Weekend).ToList()) await RenderKey(k);
+    }
+
+    /// <summary>
+    /// Which sides go on in the key beside it: only between keys that both chose One block. Without such a
+    /// neighbour the rim is whole.
+    /// </summary>
+    private (bool Left, bool Right) Neighbours(Ctx c)
+    {
+        static bool Joins(Ctx k) => LookOf(k) is { Style: "border", Block: true };
+        bool At(int col) => c.Col >= 0 && Joins(c) && _contexts.Values.ToArray().Any(k => k.Action is GrandPrix or Weekend && Joins(k) && k.Device == c.Device && k.Row == c.Row && k.Col == col);
+        return (At(c.Col - 1), At(c.Col + 1));
+    }
+
+    private string GrandPrixKey(Ctx c, Motion m)
+    {
+        var (left, right) = Neighbours(c);
+        if (Schedule.Weekend(_ahead, DateTimeOffset.UtcNow) is not { } w) return Art.WeekendEmpty("NO CALENDAR", left, right);
+        var name = w.Meeting.Name switch { "Saudi Arabian" => "Saudi Arabia", "United States" => "USA", var n => n };
+        return Art.GrandPrixKey(Schedule.Iso(w.Meeting.Country), name, w.Meeting.Round, left, right, m);
+    }
+
+    /// <summary>
+    /// The session on a weekend key: the one chosen in its settings, else by its place among the weekend keys
+    /// (the first key the first session, and so on).
+    /// </summary>
+    private CalSession? SessionOf(Ctx c)
+    {
+        if (Schedule.Weekend(_ahead, DateTimeOffset.UtcNow) is not { } w) return null;
+        int slot = int.TryParse(c.Settings?["slot"]?.ToString(), out var n) && n > 0 ? n - 1
+            : _contexts.Values.ToArray().Where(k => k.Action == Weekend && k.Device == c.Device).OrderBy(k => k.Row).ThenBy(k => k.Col).ToList().IndexOf(c);
+        return slot >= 0 && slot < w.Sessions.Count ? w.Sessions[slot] : null;
+    }
+
+    private string WeekendKey(Ctx c, Motion m)
+    {
+        var (left, right) = Neighbours(c);
+        if (SessionOf(c) is not { } s) return Art.WeekendEmpty("–", left, right);
+        var now = DateTimeOffset.UtcNow;
+        var next = Schedule.Weekend(0, now)?.Sessions.FirstOrDefault(x => Schedule.OverAt(x) > now);
+        var look = Schedule.OverAt(s) <= now ? Art.SessionLook.Done : s.Start <= now ? Art.SessionLook.Live : s == next ? Art.SessionLook.Next : Art.SessionLook.Coming;
+        var local = s.Start.ToLocalTime();
+        bool opening; lock (_jobLock) opening = _running?.Ctx.Id == c.Id || _pending?.Ctx.Id == c.Id;
+        var line = opening ? "Opening…" : look switch
+        {
+            Art.SessionLook.Done => "Replay",
+            Art.SessionLook.Live => "Live now",
+            _ when look == Art.SessionLook.Next != DateTime.UtcNow < c.NoteUntil => Schedule.InWords(s.Start - now),
+            _ => local.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        return Art.WeekendKey(Schedule.Medium(s.Name), local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), line, look, s.Name == "Race", left, right, m);
+    }
+
+    /// <summary>
+    /// A weekend key: on now → live; over → its replay; still to come → how long that takes (the next one, which
+    /// already counts down, shows its day), for a few seconds.
+    /// </summary>
+    private void PressWeekend(Ctx c)
+    {
+        if (SessionOf(c) is not { } s) return;
+        var now = DateTimeOffset.UtcNow;
+        var kind = Schedule.KindOf(s.Type, s.Name);
+        if (now < s.Start) { Note(c, 4); return; }
+        bool live = now < Schedule.OverAt(s);
+        // F1 Party opens what it can (live, the latest race, the latest qualifying), so a party you host comes along.
+        string? party = s.Name is "Race" or "Qualifying" && (live || s == Schedule.LatestDone(kind)) ? kind : live ? "live" : null;
+        _ = Task.Run(async () =>
+        {
+            if (party != null && F1Party.Installed)
+            {
+                await MainWindowsFirstAsync();
+                if (!await F1Party.CommandAsync("watch", party)) await Alert(c);
+            }
+            else if (live) Request(c, kind);
+            else if (await Replays.FindOnF1TvAsync(s.Meeting, s.Key, s.Name) is { } hit) Request(c, kind, hit.Id, s.Meeting);
+            else await Alert(c);
+            await WithGate(RenderWeekendAsync);
+        });
+    }
+
+    // ------------------------------------------------------------ weather, top 3, championship
+
+    /// <summary>Timing for the top 3 and the championship, only while such a key shows and a stream is open.</summary>
+    private volatile JsonObject? _board;
+    private DateTime _boardAt = DateTime.MinValue, _weatherAt = DateTime.MinValue;
+    private bool _boardBusy, _weatherBusy;
+    private (CalSession Session, Forecast.Hour? Hour)? _expected;
+    private int? _rainChance;
+
+    /// <summary>
+    /// A stream is open. Without one MultiViewer keeps the last live session's timing, which is not what you are
+    /// watching and could give away a result.
+    /// </summary>
+    private bool Watching => _mv.Players.Count > 0 || MainAudio.Current != null;
+
+    private void PollBoards(MvState state)
+    {
+        var shown = _contexts.Values.ToArray().Select(c => c.Action).ToHashSet();
+        if (shown.Contains(TopThree) || shown.Contains(Championship))
+        {
+            if (!state.Online || state.Players.Count == 0) _board = null;
+            // Paused: the timing may run on, the picture does not, so the order stays as it was.
+            else if (!_boardBusy && state.Main?.Paused != true && DateTime.UtcNow - _boardAt > TimeSpan.FromSeconds(1))
+            {
+                _boardBusy = true;
+                _boardAt = DateTime.UtcNow;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var timing = await MultiViewer.TimingAsync();
+                        // closed or paused while MultiViewer answered: that stays as it is
+                        if (_mv.Players.Count > 0 && (_board == null || _mv.Main?.Paused != true)) _board = timing;
+                    }
+                    finally { _boardBusy = false; }
+                });
+            }
+        }
+        if (shown.Contains(Championship)) _ = Standings.RefreshAsync();
+        if (shown.Contains(Weather) && !_weatherBusy && DateTime.UtcNow - _weatherAt > TimeSpan.FromMinutes(15))
+        {
+            _weatherBusy = true;
+            _weatherAt = DateTime.UtcNow;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var next = Schedule.Weekend(0, now)?.Sessions.FirstOrDefault(s => Schedule.OverAt(s) > now);
+                    if (next == null) { _weatherAt = DateTime.UtcNow.AddMinutes(-15).AddSeconds(3); return; } // no calendar yet: soon again
+                    _expected = (next, await Forecast.AtAsync(next.Location, next.Start));
+                    _rainChance = next.Start <= now ? await Forecast.RainChanceAsync(next.Location) : null;
+                }
+                finally { _weatherBusy = false; }
+            });
+        }
+    }
+
+    private string WeatherKey(Motion m)
+    {
+        static string Deg(double v) => $"{Math.Round(v):0}°";
+        static Art.Sky SkyOf(int code) => code >= 51 ? Art.Sky.Rain : code >= 2 ? Art.Sky.Cloud : Art.Sky.Sun;
+        var (track, air, rain) = _mv.Weather;
+        var hour = _expected?.Hour;
+        if (Watching && air is { } a)
+        {
+            // The chance of rain only means something while it really is that moment; a replay says wet or dry.
+            var chance = SessionPages.IsLiveish(_mv) ? _rainChance : null;
+            var sky = rain ? Art.Sky.Rain : chance != null && hour != null && SkyOf(hour.Code) != Art.Sky.Sun ? Art.Sky.Cloud : Art.Sky.Sun;
+            return Art.WeatherKey(sky, Deg(a), track is { } t ? "TRACK " + Deg(t) : "TRACK –", rain ? "RAIN" : chance is { } p ? $"RAIN {p}%" : "DRY", rain || chance != null, m);
+        }
+        if (_expected is not { } e) return Art.WeatherKey(Art.Sky.Sun, "–", "FORECAST", "…", false, m);
+        var local = e.Session.Start.ToLocalTime();
+        var en = System.Globalization.CultureInfo.InvariantCulture;
+        if (hour == null)
+            return Art.WeatherKey(Art.Sky.Sun, "–", "FORECAST", e.Session.Start - DateTimeOffset.UtcNow > Forecast.Reach
+                ? "FROM " + (local - Forecast.Reach).ToString("d MMM", en).ToUpperInvariant() : "LATER", false, m);
+        return Art.WeatherKey(SkyOf(hour.Code), Deg(hour.Temp), (Schedule.Short(e.Session.Name) + " " + local.ToString("ddd HH:mm", en)).ToUpperInvariant(), $"RAIN {hour.Chance}%", true, m);
+    }
+
+    private static bool ShowsTeams(Ctx c) => c.Settings?["teams"]?.ToString() is "true" or "True";
+
+    private string ChampionshipKey(Ctx c, Motion m)
+    {
+        bool teams = ShowsTeams(c);
+        if (Standings.AsItStands(_board, teams) is { } now) return Art.TowerKey("As it stands", now, m);
+        var table = Standings.Current;
+        return Art.TowerKey(teams ? "Teams" : "Standings", (teams ? table?.Teams : table?.Drivers) ?? new(), m, "…");
     }
 
     /// <summary>
@@ -1614,29 +1899,38 @@ internal sealed class Plugin
         return s == 0 ? "0s" : $"{(s > 0 ? "+" : "-")}{Math.Abs(s):0}s";
     }
 
-    /// <summary>Live key: where you are, not what the key does (LIVE, -40s, replay offset).</summary>
-    private string LiveKey()
+    /// <summary>Live key: where you are, not what the key does (LIVE, -40s, replay offset). Lit only when live.</summary>
+    private string LiveKey(Motion m)
     {
         var main = _mv.Main;
         double shown = ShownLatency;
-        if (main == null) return Art.Key(Art.Live(Art.Grey), "No stream", labelColor: Art.Grey);
+        var icon = Art.Live(m);
+        if (main == null) return Art.Key(icon, "No stream", labelColor: Art.Soft, dim: true);
         if (!main.Live)
             return Math.Abs(shown) < 1
-                ? Art.Key(Art.Live(Art.Grey), "Replay", labelColor: Art.Grey)
-                : Art.Key(Art.Live(Art.Grey), "Replay " + Offset(shown), labelColor: Art.Amber, upper: false);
+                ? Art.Key(icon, "Replay", labelColor: Art.Soft, dim: true)
+                : Art.Key(icon, "REPLAY " + Offset(shown), labelColor: Art.Amber, upper: false, dim: true);
         return shown < 1
-            ? Art.Key(Art.Live(), "You're live")
-            : Art.Key(Art.Live(Art.Grey), Offset(shown), labelColor: Art.Amber, upper: false);
+            ? Art.Key(icon, "You're live")
+            : Art.Key(icon, Offset(shown), labelColor: Art.Amber, upper: false, dim: true);
     }
 
-    private string FlagsKey()
+    /// <summary>Track status as the light panel beside the track; whether the Hue lights join in shows as a small bulb.</summary>
+    private string FlagsKey(Ctx c, Motion m)
     {
-        if (!Hue.Paired) return Art.Key(Art.Flag(Art.Grey), "Pair Hue", "OFF", Art.Grey);
-        if (!S.FlagsEnabled) return Art.Key(Art.Flag(Art.Grey), "Flags", "OFF", Art.Grey);
-        var f = _flags.Current;
-        return f == Flag.Green
-            ? Art.Key(Art.Flag(), "Flags", "ON")
-            : Art.Key(f == Flag.Chequered ? Art.Chequered() : Art.Flag(FlagEngine.Color(f)), FlagEngine.Label(f), "ON", labelColor: FlagEngine.Color(f));
+        // Without a session only the colour test (from the dial or the settings) shows something.
+        var state = Watching ? Track.From(_mv.Timing) : _flags.Current switch
+        {
+            Flag.Yellow => TrackState.Yellow, Flag.SafetyCar => TrackState.SafetyCar, Flag.Vsc => TrackState.Vsc,
+            Flag.Red => TrackState.Red, Flag.Chequered => TrackState.Finish, _ => TrackState.None,
+        };
+        if (state != c.Track)
+        {
+            c.Track = state;
+            if (state is TrackState.Yellow or TrackState.DoubleYellow or TrackState.Red) { c.TrackAt = DateTime.UtcNow; Move(c); }
+        }
+        var note = DateTime.UtcNow < c.NoteUntil ? !Hue.Paired ? "PAIR HUE" : S.FlagsEnabled ? "LIGHTS ON" : "LIGHTS OFF" : null;
+        return Art.TrackKey(state, (DateTime.UtcNow - c.TrackAt).TotalSeconds, m, Hue.Paired && !S.FlagsEnabled, note);
     }
 
     // Only "hidden" gets a tag: whether F1 runs you can see on screen, a hidden F1 you cannot.
@@ -1653,11 +1947,11 @@ internal sealed class Plugin
     /// </summary>
     private string? Opens(string kind, out string color)
     {
-        color = Art.Grey;
+        color = Look.Now.Classic ? Art.Grey : Art.Soft;
         var type = (string?)_mv.Timing?["SessionInfo"]?["Type"];
         bool open = kind == "quali" ? (type ?? "").Contains("Qualifying", StringComparison.OrdinalIgnoreCase) : type == "Race";
         if (open && (string?)_mv.Timing?["SessionInfo"]?["Meeting"]?["Location"] is { Length: > 0 } here) return here;
-        if (Schedule.LiveNow(kind) is { } live) { color = Art.Red; return "LIVE · " + live.Location; }
+        if (Schedule.LiveNow(kind) is { } live) { color = Look.Now.Classic ? Art.Red : Art.Rim; return "LIVE · " + live.Location; }
         return S.OpenLatestReplay ? Schedule.LatestDone(kind)?.Location : null;
     }
 
@@ -1667,8 +1961,7 @@ internal sealed class Plugin
         // Nothing playing (no stream open), or no session at all: the next one on the calendar
         // ("NEXT", "Quali", "Sat 16:00"). MultiViewer keeps the last live session's timing around
         // after it ended, which is not what you are watching.
-        bool watching = _mv.Players.Count > 0 || MainAudio.Current != null;
-        if ((_mv.Timing == null || !watching) && Schedule.Next() is { } next)
+        if ((_mv.Timing == null || !Watching) && Schedule.Next() is { } next)
             return Art.NextKey(next.Location, Schedule.Short(next.Name), Schedule.When(next.Start),
                 Schedule.Countdown(next.Start), next.Start - DateTimeOffset.UtcNow < TimeSpan.FromHours(1));
         if (_mv.Timing == null) return Art.InfoKey("Session", "–", _mv.Online ? "No session" : "Offline", Art.Grey);
@@ -1682,17 +1975,15 @@ internal sealed class Plugin
     }
 
     /// <summary>
-    /// Sync key: the plain key, or in an F1 Party the number of people watching in a pill (green: everyone in
-    /// sync, amber: someone isn't yet, red: no connection) and the party code underneath; "HOST" when you host.
+    /// Party key: how many people watch on a small screen with a person for each (green: everyone in sync, amber:
+    /// someone isn't yet, red: no connection); grey while you are not in a party.
     /// </summary>
-    private string SyncKey()
+    private string SyncKey(Motion m)
     {
-        if (!F1Party.Installed) return Art.Key(Art.Sync(), "Sync");
-        if (_party is not { Mode: "host" or "guest" } p) return Art.Key(Art.Party(on: false), "Party", labelColor: Art.Grey);
-        var color = p.Sync switch { "ok" => Art.Green, "warn" => Art.Amber, _ => Art.Red };
+        if (!F1Party.Installed) return Art.Key(Art.Refresh(m), "Sync");
+        if (_party is not { Mode: "host" or "guest" } p) return Art.PartyKey(null, Art.Grey, m);
         // you are in it yourself: never 0, also while F1 Party is still connecting and has no member list yet
-        return Art.Key(Art.Party(count: Math.Max(1, p.Members).ToString(), countColor: color), "Party",
-            caption: p.Mode == "host" ? p.Code + " · HOST" : p.Code, captionColor: Art.Grey);
+        return Art.PartyKey(Math.Max(1, p.Members), p.Sync switch { "ok" => "#1fe06a", "warn" => "#ffc21a", _ => Art.Bar }, m);
     }
 
     private F1Party.Info? _party;
@@ -1701,29 +1992,31 @@ internal sealed class Plugin
     private bool NoSession => _party is { } p ? !p.Session : _mv.Main == null;
 
     /// <summary>Start / end session: a calendar (pick a session) while none is open, else the power symbol.</summary>
-    private string StartEndKey()
+    private string StartEndKey(Motion m)
     {
-        if (IsWorking(Close)) return Art.Key(Art.Power(), "End session", "…", Art.Amber);
-        if (F1Party.Installed && !_f1ModeOn && NoSession) return Art.Key(Art.Calendar(), "Start", caption: "pick a session");
-        return Art.Key(Art.Power(), "End session");
+        if (IsWorking(Close)) return Art.Key(Art.Power(m), "End session", "…");
+        if (F1Party.Installed && !_f1ModeOn && NoSession) return Art.Key(Art.Calendar(m), "Pick session");
+        return Art.Key(Art.Power(m), "End session");
     }
 
-    /// <summary>Start together: five dark lights; while F1 Party counts down they come on one by one.</summary>
-    private string StartKey()
+    /// <summary>Start together: five dark lights; while F1 Party counts down they come on one by one (after a press
+    /// they run up once). Only the host can start.</summary>
+    private string StartKey(Motion m)
     {
         int left = _party?.Countdown ?? 0;
-        if (left > 0) return Art.Key(Art.Lights(Math.Clamp(6 - left, 1, 5)), "Start", caption: "lights out soon", captionColor: Art.Red);
-        return Art.Key(Art.Lights(0), "Start", caption: _party is { Mode: "guest" } ? "host starts" : "together",
-            labelColor: _party is { Mode: "guest" } ? Art.Grey : Art.White);
+        bool guest = _party is { Mode: "guest" };
+        int lit = left > 0 ? Math.Clamp(6 - left, 1, 5) : m.T < .9 ? Math.Min(5, (int)(m.T / .15) + 1) : 0;
+        return Art.Key(Art.Lights(lit), guest && left == 0 ? "Host starts" : "Start", labelColor: guest && left == 0 ? Art.Soft : Art.White);
     }
 
-    private string FullscreenKey()
+    private string FullscreenKey(Motion m) =>
+        _mv.Main is { Fullscreen: true } ? Art.Key(Art.Fullscreen(true, m), "Exit full") : Art.Key(Art.Fullscreen(false, m), "Fullscreen", dim: _mv.Main == null);
+
+    /// <summary>Hide: an eye with a stroke. While F1 is out of sight the key is lit, with an open eye.</summary>
+    private string HideKey(Ctx c, Motion m)
     {
-        var main = _mv.Main;
-        if (main == null) return Art.Key(Art.Expand(Art.Grey), "Fullscreen", labelColor: Art.Grey);
-        return main.Fullscreen
-            ? Art.Key(Art.Collapse(), "Exit full")
-            : Art.Key(Art.Expand(), "Fullscreen");
+        bool hidden = F1Desktop() is { } fd ? !fd.OnIt : _hidden;
+        return RefreshStateKey(c, m, Art.Key(Art.Eye(hidden, m), hidden ? "Show" : "Hide", on: hidden));
     }
 
     private async Task RenderDial(Ctx c)

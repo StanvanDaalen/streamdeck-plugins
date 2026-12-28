@@ -257,6 +257,9 @@ public static class Art
         catch (Exception e) { Log.Write("icon: " + e.Message); return null; }
     }
 
+    /// <summary>A picture the user chose, or null.</summary>
+    internal static Bitmap? OwnIcon(string? path) => LoadIcon(path);
+
     private static Bitmap TrimAndFit(Bitmap src, int size)
     {
         int minX = src.Width, minY = src.Height, maxX = -1, maxY = -1;
@@ -453,6 +456,7 @@ public static class Art
         // The plugin and category logos are drawn files in the repo, not made here.
         Save("action", 20, false, Color.White);
         Save("key", 72, true, Color.FromArgb(0x70, 0x70, 0x70));
+        ScreenArt.WriteAssets(dir);
     }
 
     // ---------- icon library: every pack Stream Deck knows about ----------

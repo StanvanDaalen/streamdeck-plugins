@@ -1,0 +1,14 @@
+{
+  "id": "stan-spotify-playlists",
+  "items": [
+    {"key": "base", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0, "value": "imgs/black.svg", "opacity": 0},
+    {"key": "cover", "type": "pixmap", "rect": [13, 14, 42, 42], "zOrder": 10, "value": "imgs/noartwork.svg"},
+    {"key": "name", "type": "text", "rect": [63, 13, 126, 21], "zOrder": 11, "font": {"size": 16, "weight": 600}, "alignment": "left", "color": "#FFFFFF", "value": "", "text-overflow": "ellipsis"},
+    {"key": "name2", "type": "text", "rect": [63, 34, 126, 21], "zOrder": 12, "font": {"size": 16, "weight": 600}, "alignment": "left", "color": "#FFFFFF", "value": "", "text-overflow": "ellipsis"},
+    {"key": "single", "type": "text", "rect": [63, 24, 126, 22], "zOrder": 13, "font": {"size": 16, "weight": 600}, "alignment": "left", "color": "#FFFFFF", "value": "", "text-overflow": "ellipsis"},
+    {"key": "state", "type": "text", "rect": [13, 60, 100, 19], "zOrder": 14, "font": {"size": 14, "weight": 400}, "alignment": "left", "color": "#FFFFFF", "value": "", "text-overflow": "ellipsis"},
+    {"key": "position", "type": "text", "rect": [118, 60, 70, 19], "zOrder": 15, "font": {"size": 14, "weight": 400}, "alignment": "right", "color": "#B3B3B3", "value": "", "text-overflow": "ellipsis"},
+    {"key": "bar", "type": "bar", "rect": [13, 80, 174, 8], "zOrder": 16, "subtype": 4, "border_w": 0, "bar_h": 8, "bar_bg_c": "#4D4D4D", "bar_fill_c": "#1ED760", "value": 0, "range": {"min": 0, "max": 100}},
+    {"key": "ring", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 101}
+  ]
+}

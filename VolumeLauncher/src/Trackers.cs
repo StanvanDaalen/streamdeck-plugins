@@ -30,7 +30,7 @@ internal static class Trackers
     }
 
     /// <summary>Finished, but not yet passed on (no connection): tried again later.</summary>
-    public sealed class Waiting { public string Tracker { get; set; } = ""; public Watched Item { get; set; } = new(); }
+    public sealed class Waiting { public string Tracker { get; set; } = ""; public Watched Item { get; set; } = new(); public bool Undo { get; set; } }
 
     private sealed class Saved { public Dictionary<string, Account> Accounts { get; set; } = new(); public List<Waiting> Queue { get; set; } = new(); }
 
@@ -113,7 +113,7 @@ internal static class Trackers
                 Tell(id, "Opening the login page…");
                 var account = id == "tvmaze" ? await LoginMaze(value, stop.Token) : await LoginDevice(id, value, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
-                lock (Lock) { _saved.Accounts[id] = account; Stamp.Remove(id); }
+                lock (Lock) { _saved.Accounts[id] = account; Stamp.Remove(id); if (id == "trakt") _calendarAt = default; }
                 Save();
                 Tell(id, "");
                 try { Wake.Release(); } catch (SemaphoreFullException) { }
@@ -132,6 +132,7 @@ internal static class Trackers
             if (_saved.Accounts.TryGetValue(id, out var a)) _saved.Accounts[id] = new Account { ClientId = a.ClientId };
             _saved.Queue.RemoveAll(q => q.Tracker == id);
             Next.Remove(id);
+            if (id == "trakt") (_calendar, _calendarAt) = (new(), default);
         }
         Save();
         Tell(id, "");
@@ -275,38 +276,71 @@ internal static class Trackers
     /// <summary>How far you are, from WatchHistory. Marks it once, when you really watched it to near the end.</summary>
     public static void Progress(Watched w, TimeSpan played)
     {
-        if (w.Marked || !Any || w.Info is not { VideoSite: false }) return;
+        if (w.Marked || w.MarkedAt != default || !Any || w.Info is not { VideoSite: false }) return;
         bool enough = w.Duration > 1
             ? w.Position / w.Duration >= .85 && played.TotalSeconds >= Math.Min(600, w.Duration * .25) // not when you only jumped to the end
             // Disney+ does not tell: by the time it played. TVmaze counts the broadcast with its commercials, hence the 70%.
             : w.Series.Length > 0 && EpisodeArt.Minutes(w.Series, w.Season, w.Episode, w.Title) is { } min && played.TotalMinutes >= min * .7;
         if (!enough) return;
-        w.Marked = true;
+        (w.Marked, w.MarkedAt) = (true, w.At);
+        Watched(w, true);
+    }
+
+    /// <summary>Marks it as watched at your trackers, or takes that back.</summary>
+    public static void Watched(Watched w, bool on)
+    {
         lock (Lock)
             foreach (var id in Ids.Where(Connected))
-                if (w.Series.Length > 0 || id != "tvmaze") _saved.Queue.Add(new Waiting { Tracker = id, Item = w.Copy() }); // TVmaze has no films
+            {
+                if (w.Series.Length == 0 && id == "tvmaze") continue; // TVmaze has no films
+                // Not told yet: then there is nothing to take back.
+                if (!on && _saved.Queue.RemoveAll(q => q.Tracker == id && !q.Undo && q.Item.Url == w.Url && q.Item.MarkedAt == w.MarkedAt) > 0) continue;
+                _saved.Queue.Add(new Waiting { Tracker = id, Item = w.Copy(), Undo = !on });
+            }
         Save();
         try { Wake.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    /// <summary>Takes back what <see cref="Mark"/> did: at Trakt only that one time, so when you saw it before stays.</summary>
+    private static async Task<bool> Unmark(string id, Watched w)
+    {
+        if (id != "trakt")
+        {
+            if (w.Series.Length == 0 || await EpisodeArt.Lookup(w.Series, w.Season, w.Episode, w.Title) is not { } e) return true;
+            if (id == "tvmaze") return true; // no way to do that there
+            var ids = new JsonObject { ["tvdb"] = e.Tvdb };
+            if (e.Imdb.Length > 0) ids["imdb"] = e.Imdb;
+            return Done(id, w, await Call(id, HttpMethod.Post, "sync/history/remove", new JsonObject { ["shows"] = new JsonArray(new JsonObject { ["title"] = e.Name, ["ids"] = ids,
+                ["seasons"] = new JsonArray(new JsonObject { ["number"] = e.Season, ["episodes"] = new JsonArray(new JsonObject { ["number"] = e.Number }) }) }) }));
+        }
+        string At(double minutes) => Uri.EscapeDataString(w.MarkedAt.AddMinutes(minutes).ToString("yyyy-MM-ddTHH:mm:ss.000Z"));
+        var (s, found) = await Call(id, HttpMethod.Get, $"sync/history/{(w.Series.Length > 0 ? "episodes" : "movies")}?limit=50&start_at={At(-1)}&end_at={At(1)}");
+        if (s != HttpStatusCode.OK) return (int)s is >= 400 and < 429;
+        var mine = (found as JsonArray ?? []).Where(x => DateTime.TryParse((string?)x?["watched_at"], null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            && Math.Abs((at - w.MarkedAt).TotalSeconds) < 2).Select(x => (long?)x!["id"]).OfType<long>().ToList();
+        if (mine.Count == 0) return true;
+        return Done(id, w, await Call(id, HttpMethod.Post, "sync/history/remove", new JsonObject { ["ids"] = new JsonArray(mine.Select(x => (JsonNode)x).ToArray()) }));
     }
 
     /// <summary>True when it is done with, also when they do not know it; false to try again later.</summary>
     private static async Task<bool> Mark(string id, Watched w)
     {
+        var at = w.MarkedAt != default ? w.MarkedAt : w.At;
         if (w.Series.Length > 0)
         {
             if (await EpisodeArt.Lookup(w.Series, w.Season, w.Episode, w.Title) is not { } e) { SettingsStore.Log($"{id}: unknown episode {w.Series} / {w.Title}"); return true; }
             if (id == "tvmaze")
                 return Done(id, w, await Call(id, HttpMethod.Post, $"scrobble/shows?tvmaze_id={e.Maze}", new JsonArray(new JsonObject
-                    { ["season"] = e.Season, ["episode"] = e.Number, ["type"] = 0, ["marked_at"] = new DateTimeOffset(w.At).ToUnixTimeSeconds() })));
+                    { ["season"] = e.Season, ["episode"] = e.Number, ["type"] = 0, ["marked_at"] = new DateTimeOffset(at).ToUnixTimeSeconds() })));
             var ids = new JsonObject();
             if (e.Imdb.Length > 0) ids["imdb"] = e.Imdb;
             if (e.Tvdb > 0) ids["tvdb"] = e.Tvdb;
             var show = new JsonObject { ["title"] = e.Name, ["seasons"] = new JsonArray(new JsonObject { ["number"] = e.Season,
-                ["episodes"] = new JsonArray(new JsonObject { ["number"] = e.Number, ["watched_at"] = w.At.ToString("yyyy-MM-ddTHH:mm:ss.000Z") }) }) };
+                ["episodes"] = new JsonArray(new JsonObject { ["number"] = e.Number, ["watched_at"] = at.ToString("yyyy-MM-ddTHH:mm:ss.000Z") }) }) };
             if (ids.Count > 0) show["ids"] = ids;
             return Done(id, w, await Call(id, HttpMethod.Post, "sync/history", new JsonObject { ["shows"] = new JsonArray(show) }));
         }
-        var film = new JsonObject { ["title"] = w.Title, ["watched_at"] = w.At.ToString("yyyy-MM-ddTHH:mm:ss.000Z") };
+        var film = new JsonObject { ["title"] = w.Title, ["watched_at"] = at.ToString("yyyy-MM-ddTHH:mm:ss.000Z") };
         if (Connected("trakt"))
         {
             // Several films can have the same name: the one that is as long as yours.
@@ -350,7 +384,7 @@ internal static class Trackers
                 foreach (var q in queue)
                 {
                     bool done;
-                    try { done = await Mark(q.Tracker, q.Item); }
+                    try { done = q.Undo ? await Unmark(q.Tracker, q.Item) : await Mark(q.Tracker, q.Item); }
                     catch (LoggedOut) { done = false; } // kept until you connect again
                     catch (Exception e) { SettingsStore.Log($"{q.Tracker}: {e.Message}"); done = false; }
                     if (done) { lock (Lock) _saved.Queue.Remove(q); Save(); }
@@ -361,6 +395,10 @@ internal static class Trackers
                         try { await Fetch(id); }
                         catch (LoggedOut) { }
                         catch (Exception e) { SettingsStore.Log($"{id} list: {e.Message}"); }
+                if (Connected("trakt"))
+                    try { await FetchCalendar(); }
+                    catch (LoggedOut) { }
+                    catch (Exception e) { SettingsStore.Log("trakt calendar: " + e.Message); }
             }
             catch (Exception e) { SettingsStore.Log("trackers: " + e); }
             finally { OneByOne.Release(); }
@@ -394,6 +432,56 @@ internal static class Trackers
             });
         }
         lock (Lock) { if (!Connected(id)) return; Next[id] = list; Stamp[id] = all; }
+        Changed?.Invoke();
+    }
+
+    // ---------- the episodes that come out soon ----------
+
+    /// <summary>An episode of a series you follow at Trakt, with the moment it comes out.</summary>
+    public sealed record Coming(string Series, string Title, int Season, int Episode, DateTime Airs, string Url)
+    {
+        internal string Key => $"{Series}|{Season}|{Episode}".ToLowerInvariant();
+    }
+
+    private static List<Coming> _calendar = new();
+    private static DateTime _calendarAt;
+    private static string _calendarStamp = "";
+
+    private const int NewFor = 7;
+
+    /// <summary>An episode you did not start yet that came out in the last days.</summary>
+    internal static bool IsNew(Watched w)
+    {
+        if (w.Position > 60) return false;
+        lock (Lock) return _calendar.Any(c => c.Airs <= DateTime.UtcNow && c.Season == w.Season && c.Episode == w.Episode && c.Series.Equals(w.Series, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool TraktOn => Connected("trakt");
+
+    /// <summary>The first one of every series, soonest first; what came out today stays until midnight.</summary>
+    public static List<Coming> Upcoming()
+    {
+        lock (Lock) return _calendar.Where(c => c.Airs.ToLocalTime().Date >= DateTime.Today).OrderBy(c => c.Airs).DistinctBy(c => c.Series.ToLowerInvariant()).ToList();
+    }
+
+    private static async Task FetchCalendar()
+    {
+        string stamp;
+        lock (Lock) stamp = Stamp.GetValueOrDefault("trakt", "");
+        // Again after a few hours, or when you started another series.
+        if (DateTime.UtcNow - _calendarAt < TimeSpan.FromHours(3) && stamp == _calendarStamp) return;
+        var (status, r) = await Call("trakt", HttpMethod.Get, $"calendars/my/shows/{DateTime.UtcNow.AddDays(-NewFor):yyyy-MM-dd}/33");
+        if (status != HttpStatusCode.OK) { SettingsStore.Log($"trakt calendar: {(int)status}"); return; }
+        var list = new List<Coming>();
+        foreach (var x in r as JsonArray ?? [])
+        {
+            if ((string?)x?["show"]?["title"] is not { } name || (int?)x["episode"]?["number"] is not { } number || (int?)x["episode"]?["season"] is not { } season) continue;
+            if (!DateTime.TryParse((string?)x["first_aired"], null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var airs)) continue;
+            var slug = (string?)x["show"]!["ids"]?["slug"] ?? "";
+            list.Add(new Coming(name, (string?)x["episode"]!["title"] ?? "", season, number, airs, $"https://trakt.tv/shows/{Uri.EscapeDataString(slug)}/seasons/{season}/episodes/{number}"));
+        }
+        SettingsStore.Log($"trakt calendar: {list.Count} episodes");
+        lock (Lock) (_calendar, _calendarAt, _calendarStamp) = (list, DateTime.UtcNow, stamp);
         Changed?.Invoke();
     }
 }

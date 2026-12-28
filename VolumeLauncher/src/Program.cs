@@ -20,7 +20,7 @@ internal static class Program
         TouchStrip.Log = SettingsStore.Log;
         WindowPlacement.Logger = SettingsStore.Log;
         DialSize.Logger = SettingsStore.Log;
-        if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }
+        if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir, SeriesArt.ListAssets); return 0; }
         if (args.Contains("--monitors")) // diagnostics: the monitors the Window setting offers
         {
             foreach (var m in WindowPlacement.Monitors())
@@ -62,6 +62,13 @@ internal static class Program
             // Diagnostic: the Continue Watching dial in every look, on a copy of the touch strip background (--strip).
             Directory.CreateDirectory(watchDir);
             await WatchKeys.LookTest(watchDir, Arg("--strip"));
+            return 0;
+        }
+        if (Arg("--series-look") is { } seriesDir)
+        {
+            // Diagnostic: every key for series and the opened dials, as SVG and PNG files.
+            Directory.CreateDirectory(seriesDir);
+            await SeriesArt.LookTest(seriesDir);
             return 0;
         }
         if (Arg("--page-test") is { } pageOut)

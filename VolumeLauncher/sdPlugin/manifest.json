@@ -2,8 +2,8 @@
   "UUID": "com.stan.gamevolume",
   "Name": "Volume & Launcher",
   "Author": "Stan",
-  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and a key and dial to continue the series you were watching. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.35.2.0",
+  "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and keys and a dial for your series: continue them, control what plays and see which episodes come out soon. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
+  "Version": "3.39.4.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -19,10 +19,10 @@
       "Tooltip": "Dial for the volume of the game that is open right now, or of one game you choose, with its name and logo. Turn: volume. Click, double-click, triple-click and hold: mute, minimize/open, close or favorite volume (your choice).",
       "Icon": "images/action-game",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/key-game", "ShowTitle": true }],
+      "States": [{ "Image": "images/dial/game", "ShowTitle": true }],
       "Encoder": {
         "layout": "layouts/icon.json",
-        "Icon": "images/action-game",
+        "Icon": "images/dial/game",
         "TriggerDescription": { "Rotate": "Volume (pressed: game/Discord balance)", "Push": "Click, double-click or hold", "Touch": "Click, double-click or hold", "LongTouch": "Hold" }
       }
     },
@@ -32,10 +32,10 @@
       "Tooltip": "Dial for the volume of one app, such as Discord or Chrome. When the app plays something it shows title, picture, play/pause and a timeline. A browser can show your streaming apps while nothing plays. Turn: volume, pressed turn: seek. Click, double-click, triple-click and hold: your choice.",
       "Icon": "images/action-app",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/key-app", "ShowTitle": true }],
+      "States": [{ "Image": "images/dial/app", "ShowTitle": true }],
       "Encoder": {
         "layout": "layouts/icon.json",
-        "Icon": "images/action-app",
+        "Icon": "images/dial/app",
         "TriggerDescription": { "Rotate": "Volume (pressed: seek)", "Push": "Click, double-click or hold", "Touch": "Click, double-click or hold", "LongTouch": "Hold" }
       }
     },
@@ -46,10 +46,10 @@
       "Icon": "images/action-system",
       "PropertyInspectorPath": "system.html",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/key-system", "ShowTitle": false }],
+      "States": [{ "Image": "images/dial/system", "ShowTitle": false }],
       "Encoder": {
         "layout": "layouts/system-player.json",
-        "Icon": "images/action-system",
+        "Icon": "images/dial/system",
         "TriggerDescription": { "Rotate": "Volume (pressed: microphone)", "Push": "Click, double-click or hold", "Touch": "Click, double-click or hold", "LongTouch": "Hold" }
       }
     },
@@ -110,10 +110,10 @@
       "Icon": "images/action-watch",
       "PropertyInspectorPath": "watch.html",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/key-watch", "ShowTitle": false }],
+      "States": [{ "Image": "images/dial/watch", "ShowTitle": false }],
       "Encoder": {
         "layout": "layouts/watch.json",
-        "Icon": "images/action-watch",
+        "Icon": "images/dial/watch",
         "TriggerDescription": { "Rotate": "Choose a series", "Push": "Continue watching", "Touch": "Continue watching / my series", "LongTouch": "Hold / my series" }
       }
     },
@@ -126,6 +126,56 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-watch", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.serieskey",
+      "Name": "Series Key",
+      "Tooltip": "A key for each of your series, with its service, episode and how far you are. Place several: they fill themselves, what you watched last first. Click: go on, or pause. Hold: open the service.",
+      "Icon": "images/action-serieskey",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-serieskey", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.control",
+      "Name": "Video Control",
+      "Tooltip": "Control the series or video that plays in the browser: 10 seconds back or forward, play / pause, next episode, fullscreen, or mark as watched.",
+      "Icon": "images/action-control",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-control", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.upcoming",
+      "Name": "Upcoming Key",
+      "Tooltip": "The next episodes of the series you follow on Trakt, with day and time. Place several for more series. Click: get a notification when it comes out. Hold: open it on Trakt.",
+      "Icon": "images/action-upcoming",
+      "PropertyInspectorPath": "watch.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-upcoming", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.trakt",
+      "Name": "Trakt Key",
+      "Tooltip": "Opens Trakt in the browser window you used last, or goes to its tab when it is open already.",
+      "Icon": "images/action-trakt",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-trakt", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.nowopen",
+      "Name": "Now Open Key",
+      "Tooltip": "Shows the game, the playing series or the AI app you are busy with. Click: bring it to the front, or go to the next one.",
+      "Icon": "images/action-nowopen",
+      "PropertyInspectorPath": "series.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-nowopen", "ShowTitle": false }]
     }
   ]
 }

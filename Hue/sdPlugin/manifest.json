@@ -2,8 +2,8 @@
   "UUID": "com.stan.hue",
   "Name": "Hue Control",
   "Author": "Stan",
-  "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, or one scene. Dial: turn for brightness, press and turn for scenes, and your own actions for click, double-click, triple-click, hold, tap and long touch.",
-  "Version": "1.3.0.0",
+  "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, one scene, and Sleep. Dials: brightness and scenes, every color, and warm to cool white. A smart plug is never switched.",
+  "Version": "1.5.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Hue Control",
@@ -19,17 +19,17 @@
       "Tooltip": "A room or zone of Hue lights. Turn: brightness. Press and turn: scenes. Click: on/off. Double-click: next scene. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/action" }],
+      "States": [{ "Image": "images/dial/dial" }],
       "Encoder": {
         "layout": "layouts/player.json",
-        "Icon": "images/action",
+        "Icon": "images/dial/dial",
         "TriggerDescription": { "Rotate": "Brightness / scenes", "Push": "On/off, next scene", "Touch": "On/off", "LongTouch": "Next scene" }
       }
     },
     {
       "UUID": "com.stan.hue.light",
       "Name": "Hue Lights",
-      "Tooltip": "A room or zone of Hue lights on a key, in the color they have now. Press: on/off. Double-press: next scene. Every gesture can be changed.",
+      "Tooltip": "A room or zone as a drawn lamp, in the color it has now. Press: on/off. Hold: the scene you chose last, on these lights only. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/key-light", "TitleAlignment": "bottom" }]
@@ -37,10 +37,52 @@
     {
       "UUID": "com.stan.hue.scene",
       "Name": "Hue Scene",
-      "Tooltip": "One scene on a key: from the Hue app or one you made. A white edge shows that it is on.",
+      "Tooltip": "One scene in its own color: from the Hue app or one you made. Filled with the color while it is on.",
       "Icon": "images/action-scene",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/key-scene", "TitleAlignment": "bottom" }]
+    },
+    {
+      "UUID": "com.stan.hue.key",
+      "Name": "Hue",
+      "Tooltip": "All your lights: a white lamp with a rim in the color they have now, grey when everything is off. Press: on/off. Hold: the scene you chose last. Every gesture can be changed.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key-hue", "TitleAlignment": "bottom" }]
+    },
+    {
+      "UUID": "com.stan.hue.sleep",
+      "Name": "Sleep",
+      "Tooltip": "Dims the lights to off in 30 minutes, or another time. Press again to stop. Goes on when the PC is off.",
+      "Icon": "images/action-sleep",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key-sleep", "TitleAlignment": "bottom" }]
+    },
+    {
+      "UUID": "com.stan.hue.color",
+      "Name": "Color Dial",
+      "Tooltip": "Turn: every color, for the lights that are on. Click: save it as a scene of your own.",
+      "Icon": "images/action-color",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/dial/color" }],
+      "Encoder": {
+        "layout": "layouts/slider.json",
+        "Icon": "images/dial/color",
+        "TriggerDescription": { "Rotate": "Color", "Push": "Save as a scene" }
+      }
+    },
+    {
+      "UUID": "com.stan.hue.white",
+      "Name": "White Dial",
+      "Tooltip": "Turn: from warm to cool white, for the lights that are on. Click: back to the scene.",
+      "Icon": "images/action-white",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/dial/white" }],
+      "Encoder": {
+        "layout": "layouts/slider.json",
+        "Icon": "images/dial/white",
+        "TriggerDescription": { "Rotate": "Warm to cool white", "Push": "Back to the scene" }
+      }
     }
   ]
 }

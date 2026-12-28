@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  input[type=color] { width: 40px; height: 24px; padding: 1px; margin-left: 6px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  /* One panel for all of them: each part names the actions it belongs to. */
+  body:not([data-kind=scene]) .forScene, body:not([data-kind=source]) .forSource, body:not([data-kind=live]) .forLive, body:not([data-kind=clip]) .forClip, body[data-kind=record] #secKey { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="muted hide" id="problem"></div>
+
+  <details class="section first" id="secKey" open><summary><span class="sumTitle">Key</span></summary>
+  <div class="row forScene"><label for="scene">Scene</label><select id="scene"></select></div>
+  <div class="row forScene"><span class="lbl">Stream mic<span class="info" tabindex="0">i<span class="tip"><div><span>Off once</span><span>Goes off when this scene starts. You can switch it on again. Back on another scene it is as it was before</span></div><div><span>Leave</span><span>This scene does not touch it</span></div></span></span></span><div class="seg" id="micOff"><button value="on">Off once</button><button value="off">Leave</button></div></div>
+  <div class="row forScene" id="micRow"><label for="mic">Microphone<span class="info" tabindex="0">i<span class="tip">Your microphone in OBS, for all scene keys. Your mic in Discord stays as it is.</span></span></label><select id="mic"></select></div>
+  <div class="row forSource"><label for="source">Source</label><select id="source"></select></div>
+  <div class="row forSource" id="withRow"><label for="with">Together with<span class="info" tabindex="0">i<span class="tip">A second picture that goes on and off with it, such as the frame around your camera.</span></span></label><select id="with"></select></div>
+  <div class="muted forSource" id="everywhere">Goes on and off in every scene it is in.</div>
+  <div class="row forLive"><span class="lbl">Start and stop<span class="info" tabindex="0">i<span class="tip">With Hold you cannot go live, or stop, by accident.</span></span></span><div class="seg" id="press"><button value="hold">Hold</button><button value="press">Press</button></div></div>
+  <div class="row forClip"><span class="lbl">Press</span><span style="flex:1">Save a clip</span></div>
+  <div class="row forClip"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip"><div><span>Clips on / off</span><span>OBS stops remembering, or starts again. Clips you saved stay; the part that was not saved is gone</span></div><div><span>Nothing</span><span>Holding saves a clip too, so you never switch it off by accident</span></div></span></span></span><div class="seg" id="hold"><button value="buffer">Clips on / off</button><button value="none">Nothing</button></div></div>
+  <div class="muted forClip">OBS keeps the last part in memory (the replay buffer) and a press saves it. While the key says <b>Clips off</b> it does not remember anything: press once to switch it on.</div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><label for="label">Text</label><input type="text" id="label" maxlength="24"></div>
+  <div class="row"><label for="icon">Icon</label><select id="icon"></select></div>
+  <div class="row"><span class="lbl">Style<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a border in the color</span></div><div><span>Icon</span><span>Only the icon and text, without a background or border. What is on now gets the color</span></div><div><span>Color</span><span>Your own background. What is on now gets a thick border</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row"><span class="lbl" id="colorName">Color</span><div class="seg" id="colorMode"><button value="auto">Standard</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="look">Look</button><button data-part="all">All</button></div>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+  </details>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.obs.scene', kind = 'scene';
+let ws, uuid, settings = {}, confirmPart = null;
+let state = { ready: false, running: false, error: '', scenes: [], sounds: [], pictures: [], mic: '', micFound: '', micOff: false, replay: true, label: '' };
+const PARTS = { look: ['label', 'icon', 'look', 'color'], all: ['label', 'icon', 'look', 'color', 'scene', 'micOff', 'source', 'with', 'press'] };
+// Keep in step with Shapes in Art.cs.
+const ICONS = [['auto', 'Automatic'], ['pad', 'Controller'], ['padcam', 'Controller + camera'], ['mon', 'Monitor'], ['moncam', 'Monitor + camera'], ['user', 'Person'], ['soon', 'Clock'], ['brb', 'Cup'], ['end', 'Stop'], ['scene', 'Scene'], ['mic', 'Microphone'], ['video', 'Camera'], ['chat', 'Chat'], ['speaker', 'Speaker'], ['music', 'Music'], ['image', 'Picture'], ['live', 'Live'], ['record', 'Record'], ['clip', 'Clip']];
+
+// What is chosen stays in the list, also while OBS is closed or has another scene collection.
+function options(select, first, groups, chosen) {
+  const all = groups.flatMap(g => g.items.map(i => i[0]));
+  const list = [new Option(first[1], first[0])];
+  if (chosen && !all.includes(chosen)) list.push(new Option(chosen.replace(select.id === 'source' ? /^[av]:/ : /^$/, '') + (state.ready ? ' (not in OBS)' : ''), chosen));
+  for (const g of groups) {
+    const o = g.items.map(([v, t]) => new Option(t, v));
+    if (!g.label) { list.push(...o); continue; }
+    const e = document.createElement('optgroup'); e.label = g.label; e.append(...o); list.push(e);
+  }
+  select.replaceChildren(...list);
+  select.value = chosen || first[0];
+}
+
+function render() {
+  const same = list => list.map(x => [x, x]);
+  options($('scene'), ['', 'Choose a scene'], [{ items: same(state.scenes) }], settings.scene);
+  options($('source'), ['', 'Choose a source'], [{ label: 'Sound', items: state.sounds.map(x => ['a:' + x, x]) }, { label: 'Picture', items: state.pictures.map(x => ['v:' + x, x]) }], settings.source);
+  options($('with'), ['', 'Nothing'], [{ items: same(state.pictures.filter(x => 'v:' + x !== settings.source)) }], settings.with);
+  options($('mic'), ['', state.micFound && !state.mic ? 'Automatic (' + state.micFound + ')' : 'Automatic'], [{ items: same(state.sounds) }], state.mic);
+  options($('icon'), ICONS[0], [{ items: ICONS.slice(1) }], settings.icon === 'auto' ? '' : settings.icon);
+  const picture = (settings.source || '').startsWith('v:');
+  $('withRow').classList.toggle('hide', !picture);
+  $('everywhere').classList.toggle('hide', !picture);
+  $('micRow').classList.toggle('hide', !state.micOff);
+  $('micOff').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'on') === !!state.micOff));
+  $('press').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (settings.press || 'hold')));
+  if (document.activeElement !== $('label')) $('label').value = settings.label || '';
+  $('hold').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (settings.hold || 'buffer')));
+  $('label').placeholder = state.label || '';
+  const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border';
+  $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === look));
+  $('colorName').textContent = look === 'color' ? 'Background' : look === 'icon' ? 'Color when on' : 'Color';
+  const standard = look === 'color' ? '#2b4a7a' : kind === 'scene' ? '#ff8330' : '#b45cff';
+  $('colorMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'own') === !!settings.color));
+  $('color').classList.toggle('hide', !settings.color);
+  $('color').value = settings.color || standard;
+  const problem = !state.running ? 'OBS is closed. Open it to choose from your scenes and sources.'
+    : !state.ready ? 'No connection with OBS yet. ' + (state.error || '')
+    : kind === 'clip' && !state.replay ? 'The replay buffer is off in OBS. Switch it on in Settings, Output, Replay Buffer.' : '';
+  $('problem').textContent = problem;
+  $('problem').classList.toggle('hide', !problem);
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); toPlugin({ cmd: 'status' }); }
+function set(key, value) { if (value) settings[key] = value; else delete settings[key]; save(); }
+
+$('scene').addEventListener('change', () => { delete settings.micOff; set('scene', $('scene').value); });
+$('source').addEventListener('change', () => { if (!$('source').value.startsWith('v:')) delete settings.with; set('source', $('source').value); });
+$('with').addEventListener('change', () => set('with', $('with').value));
+$('icon').addEventListener('change', () => set('icon', $('icon').value === 'auto' ? '' : $('icon').value));
+$('label').addEventListener('input', () => set('label', $('label').value.trim()));
+$('mic').addEventListener('change', () => { state.mic = $('mic').value; toPlugin({ mic: state.mic }); });
+for (const id of ['micOff', 'press', 'hold', 'look']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (id === 'micOff') state.micOff = b.value === 'on'; set(id, b.value); }));
+$('colorMode').querySelectorAll('button').forEach(b => b.addEventListener('click', () => set('color', b.value === 'own' ? settings.color || $('color').value : '')));
+$('color').addEventListener('change', () => set('color', $('color').value));
+
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => {
+  confirmPart = b.dataset.part;
+  $('confirmText').textContent = confirmPart === 'all' ? 'Put everything here back to the defaults, also what this key does?' : 'Put everything under Look back to the defaults?';
+  $('confirm').classList.remove('hide');
+}));
+$('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
+$('confirmYes').addEventListener('click', () => { for (const k of PARTS[confirmPart]) delete settings[k]; $('confirm').classList.add('hide'); save(); });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secKey', 'secLook'];
+try {
+  const open = JSON.parse(localStorage.getItem('obsSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('obsSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+    setInterval(() => toPlugin({ cmd: 'status' }), 2000); // a new scene in OBS shows up by itself
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector') {
+      const before = JSON.stringify(state);
+      state = Object.assign({}, state, m.payload || {});
+      if (JSON.stringify(state) !== before) render(); // an open list stays open
+    }
+  };
+}
+</script>
+</body>
+</html>

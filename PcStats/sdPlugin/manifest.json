@@ -3,7 +3,7 @@
   "Name": "PC Stats",
   "Author": "Stan",
   "Description": "How your PC is doing on Stream Deck keys and a Stream Deck + dial: temperature, load and speed of CPU and graphics card, FPS, memory, download, upload, ping and disk, with a graph of the last minute.",
-  "Version": "1.2.1.0",
+  "Version": "1.4.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "PC Stats",
@@ -19,10 +19,10 @@
       "Tooltip": "Temperature, load, FPS and more. Turn: next stat. Click: more numbers. Hold: Task Manager. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/action" }],
+      "States": [{ "Image": "images/dial/dial" }],
       "Encoder": {
         "layout": "layouts/canvas.json",
-        "Icon": "images/action",
+        "Icon": "images/dial/dial",
         "TriggerDescription": { "Rotate": "Next stat", "Push": "More numbers", "Touch": "More numbers", "LongTouch": "Task Manager" }
       }
     },
@@ -34,6 +34,41 @@
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/key", "ShowTitle": false }],
       "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.pcstats.wide",
+      "Name": "PC Stats Wide Key",
+      "Tooltip": "Put two of these beside each other: together they are one wide key, with the number on the left and the last minute over both. Click: more numbers. Hold: Task Manager.",
+      "Icon": "images/action-wide",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.pcstats.history",
+      "Name": "PC Stats History Dial",
+      "Tooltip": "Load and temperature of the CPU or graphics card, or download and upload, over the last minutes. Turn: 1, 5 or 30 minutes. Click: more numbers. Hold: Task Manager.",
+      "Icon": "images/action-history",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/dial/history" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/dial/history",
+        "TriggerDescription": { "Rotate": "1, 5 or 30 minutes", "Push": "More numbers", "Touch": "More numbers", "LongTouch": "Task Manager" }
+      }
+    },
+    {
+      "UUID": "com.stan.pcstats.programs",
+      "Name": "Heaviest Programs Dial",
+      "Tooltip": "The programs that use the most memory or CPU. Turn: choose. Click: go to that program. Hold: close it, after a question.",
+      "Icon": "images/action-programs",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "images/dial/programs" }],
+      "Encoder": {
+        "layout": "layouts/canvas.json",
+        "Icon": "images/dial/programs",
+        "TriggerDescription": { "Rotate": "Choose a program", "Push": "Go to the program", "Touch": "Go to the program", "LongTouch": "Close, asks first" }
+      }
     }
   ]
 }

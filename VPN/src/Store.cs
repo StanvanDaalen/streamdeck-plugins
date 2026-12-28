@@ -52,6 +52,26 @@ internal static class Store
         try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "recent.txt"), string.Join(' ', _recent)); } catch (Exception e) { Log("recent: " + e.Message); }
     }
 
+    /// <summary>
+    /// What a tap on a dial from before the choice does. Until 1.6.1 that was the same as a click and it stays so. Only
+    /// where 1.7 already ran (its extension is still there at the first start) a tap keeps opening the countries.
+    /// </summary>
+    public static string OldTap { get; private set; } = "";
+
+    /// <param name="extension">The version of the extension in its folder, before this plugin renews it; null without one.</param>
+    public static void ReadOldTap(string? extension)
+    {
+        var file = Path.Combine(Dir, "tap.txt");
+        try
+        {
+            if (File.Exists(file)) { OldTap = File.ReadAllText(file).Trim() == "pick" ? "pick" : ""; return; }
+            OldTap = extension == "2.1.2" ? "pick" : "";
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(file, OldTap);
+        }
+        catch (Exception e) { Log("tap: " + e.Message); }
+    }
+
     /// <summary>The country the VPN should be on in, also after a restart; "" when it is off.</summary>
     public static string On
     {

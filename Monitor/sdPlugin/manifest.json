@@ -1,9 +1,9 @@
-﻿{
+{
   "UUID": "com.stan.monitor",
   "Name": "Monitor",
   "Author": "Stan",
-  "Description": "Switch between the inputs of a monitor with one key.",
-  "Version": "1.4.0.0",
+  "Description": "Switch between the inputs of a monitor, and set brightness, HDR and Night light of your displays.",
+  "Version": "1.7.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Monitor",
@@ -21,6 +21,50 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.monitor.side",
+      "Name": "PC / Console",
+      "Tooltip": "Two keys next to each other: the left one puts the monitor on this PC, the right one on your console or other device. What is on is filled.",
+      "Icon": "images/action-side",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "pi.html",
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-side", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.monitor.hdr",
+      "Name": "HDR",
+      "Tooltip": "HDR of Windows on or off, for all your displays that have it or for one.",
+      "Icon": "images/action-hdr",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "screen.html",
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-hdr", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.monitor.night",
+      "Name": "Night Light",
+      "Tooltip": "Night light of Windows on or off: warmer colors in the evening.",
+      "Icon": "images/action-night",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "screen.html",
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key-night", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.monitor.screen",
+      "Name": "Screen Dial",
+      "Tooltip": "Turn: brightness of all displays or one. Press and turn: choose the display. Click: HDR. Double-click: your fixed brightness. Hold: the evening setting.",
+      "Icon": "images/action-screen",
+      "Controllers": ["Encoder"],
+      "PropertyInspectorPath": "screen.html",
+      "States": [{ "Image": "images/dial/screen", "ShowTitle": false }],
+      "Encoder": {
+        "layout": "layouts/screen.json",
+        "Icon": "images/dial/screen",
+        "TriggerDescription": { "Rotate": "Brightness", "Push": "HDR", "Touch": "Next display", "LongTouch": "Evening setting" }
+      }
     }
   ]
 }

@@ -417,10 +417,28 @@ internal static class Desk
         Win.Show(h, 3, p.Frame || p.Part.Length > 0 ? new Rect { Left = work.Left + work.W / 6, Top = work.Top + work.H / 6, Right = work.Right - work.W / 6, Bottom = work.Bottom - work.H / 6 } : t.R);
     }
 
-    /// <summary>The window kept another size than it got, and that will not change.</summary>
-    public static bool Refused(IntPtr h, Place p, string key) => p.State == "normal" && Win.Pixels(() =>
-        !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p) is { } t && (p.Frame || p.Part.Length > 0) && Win.MonitorFromWindow(h, 2) == t.Monitor
-        && Win.FrameOf(h) is { } f && Limits.Learn(h, key, t.R, f));
+    /// <summary>
+    /// The window keeps another size than it got, and that will not change. An app that is still starting, or that just went to a
+    /// monitor with another scale, has a wrong size for a moment: so it is asked again, and only the same answer three times counts.
+    /// </summary>
+    public static async Task<bool> Refused(IntPtr h, Place p, string key)
+    {
+        (Rect Wanted, Rect Got)? Off() => p.State != "normal" ? null : Win.Pixels(() =>
+            !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p) is { } t && (p.Frame || p.Part.Length > 0) && Win.MonitorFromWindow(h, 2) == t.Monitor
+            && Win.FrameOf(h) is { } f && Limits.Differs(t.R, f) ? (t.R, f) : ((Rect, Rect)?)null);
+        if (Off() is not { } first) return false;
+        foreach (int wait in new[] { 300, 700 })
+        {
+            Win.Pixels(() => { Move(h, p); return true; });
+            await Task.Delay(wait);
+            if (Off() is not { } now || now.Got.W != first.Got.W || now.Got.H != first.Got.H) return false;
+        }
+        return Limits.Learn(h, key, first.Wanted, first.Got);
+    }
+
+    /// <summary>As far as the app allows: at its corner, or exactly there.</summary>
+    public static bool Settled(IntPtr h, Place p) => InPlace(h, p) || Near(h, p);
+    public static bool Full(IntPtr h) => Win.Pixels(() => Win.Fullscreen(h));
 
     /// <summary>Puts a window in its place. False when it did not get there (its monitor is off, or the app runs as administrator).</summary>
     public static async Task<bool> Put(IntPtr h, Place p)
@@ -513,16 +531,54 @@ internal static class Desk
         return false;
     });
 
-    /// <summary>The monitors with a game or video in fullscreen.</summary>
+    /// <summary>Every window that hides what is behind it, front to back.</summary>
+    private static List<(IntPtr H, Rect R)> Solid()
+    {
+        var all = new List<(IntPtr, Rect)>();
+        Win.EnumWindows((h, _) =>
+        {
+            if (Win.IsWindowVisible(h) && !Win.IsIconic(h) && !Win.Cloaked(h) && !ShellClasses.Contains(Win.ClassOf(h)) && (Win.ExStyle(h) & 0x20) == 0
+                && Win.TitleOf(h).Length > 0 && (Win.FrameOf(h) ?? (Win.GetWindowRect(h, out var o) ? o : null)) is { } r) all.Add((h, r));
+            return true;
+        }, IntPtr.Zero);
+        return all;
+    }
+
+    /// <summary>The windows of these that are completely behind one of another app. Not behind one that is always on top, or a video in fullscreen: those stay.</summary>
+    public static List<IntPtr> Behind(ICollection<IntPtr> windows) => Win.Pixels(() =>
+    {
+        var front = new List<Rect>();
+        var behind = new List<IntPtr>();
+        var busy = Busy();
+        foreach (var (h, r) in Solid())
+            if (windows.Contains(h)) { if (!busy.Contains(Win.MonitorFromWindow(h, 2)) && front.Any(f => Room.Covers(f, r))) behind.Add(h); }
+            else if ((Win.ExStyle(h) & 8) == 0) front.Add(r);
+        return behind;
+    });
+
+    /// <summary>The monitors with a game or video in fullscreen that you can see: one behind other windows does not count.</summary>
     public static HashSet<IntPtr> Busy() => Win.Pixels(() =>
     {
         var busy = new HashSet<IntPtr>();
-        Win.EnumWindows((h, _) =>
+        var front = new List<Rect>();
+        foreach (var (h, r) in Solid())
         {
-            if (Win.IsWindowVisible(h) && !Win.Cloaked(h) && !ShellClasses.Contains(Win.ClassOf(h)) && (Win.ExStyle(h) & 0x20) == 0
-                && Win.TitleOf(h).Length > 0 && Protected(h)) busy.Add(Win.MonitorFromWindow(h, 2));
-            return true;
-        }, IntPtr.Zero);
+            if (Protected(h) && InSight(r, front)) busy.Add(Win.MonitorFromWindow(h, 2));
+            front.Add(r);
+        }
         return busy;
     });
+
+    /// <summary>At least half of it is not behind these windows.</summary>
+    private static bool InSight(Rect r, List<Rect> front)
+    {
+        const int n = 16;
+        int seen = 0;
+        for (int i = 0; i < n * n; i++)
+        {
+            int x = r.Left + r.W * (2 * (i % n) + 1) / (2 * n), y = r.Top + r.H * (2 * (i / n) + 1) / (2 * n);
+            if (!front.Any(f => x >= f.Left && x < f.Right && y >= f.Top && y < f.Bottom)) seen++;
+        }
+        return seen * 2 >= n * n;
+    }
 }

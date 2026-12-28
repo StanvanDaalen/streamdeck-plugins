@@ -20,6 +20,7 @@
     <Compile Include="..\VolumeLauncher\src\Icons.cs" Link="Shared\Icons.cs" />
     <Compile Include="..\VolumeLauncher\src\Native.cs" Link="Shared\Native.cs" />
     <Compile Include="..\VolumeLauncher\src\SettingsStore.cs" Link="Shared\SettingsStore.cs" />
+    <Compile Include="..\VolumeLauncher\src\Reminder.cs" Link="Shared\Reminder.cs" />
     <Compile Include="..\VolumeLauncher\src\GameDetection.cs" Link="Shared\GameDetection.cs" />
     <Compile Include="..\VolumeLauncher\src\SideVideo.cs" Link="Shared\SideVideo.cs" />
     <!-- Look → Size (Panel | Full), shared with the other dials. -->
@@ -33,6 +34,9 @@
     <Compile Include="..\VolumeLauncher\src\LayoutPainter.cs" Link="Shared\LayoutPainter.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <Compile Include="..\DialStack\shared\DoubleTap.cs" Link="Shared\DoubleTap.cs" />
+    <!-- Lends the dial to a plugin that shows something on all dials for a moment. -->
+    <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

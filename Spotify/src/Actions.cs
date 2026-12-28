@@ -19,11 +19,18 @@ internal sealed partial class Plugin
         [LyricsAction] = new()
         {
             ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "none",
-            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left",
+            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "like", ["turn"] = "scroll", ["align"] = "left", ["lines"] = "all",
         },
         [NowPlayingAction] = new() { ["press1"] = "playPause", ["press2"] = "next", ["press3"] = "previous", ["pressHold"] = "window" },
         [PlaybackAction] = new() { ["command"] = "playPause" },
-        [VolumeAction] = new() { ["command"] = "volumeUp" },
+        [VolumeAction] = new()
+        {
+            ["command"] = "volumeUp", // the key; the rest is for the dial
+            ["press1"] = "mute", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none", ["pressTurn"] = "queue",
+            ["touch"] = "playPause", ["touch2"] = "none", ["touchHold"] = "none",
+        },
+        [CoverAction] = new() { ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
+        [TitleAction] = new() { ["look"] = "border", ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
         [SearchAction] = new() { ["searchType"] = "track" },
         [SleepAction] = new() { ["whileRunning"] = "stop" },
     };
@@ -39,7 +46,7 @@ internal sealed partial class Plugin
     /// <summary>The list a dial of its own always shows; null for the other dials and for keys.</summary>
     private static string? FixedList(Ctx c) => c.IsKey ? null : c.Action switch
     {
-        QueueAction => "queue", CollectionAction => "songs", SearchAction => "search", DeviceAction => "devices", _ => null,
+        QueueAction => "queue", CollectionAction => "songs", SearchAction => "search", DeviceAction => "devices", PlaylistsAction => "library", _ => null,
     };
 
     private sealed class ListState
@@ -123,9 +130,6 @@ internal sealed partial class Plugin
         return text.Length == 0 ? new ListState() : Load($"search:{type}:{text}", TimeSpan.FromHours(12), () => _api.Search(text, type));
     }
 
-    private ListState DeviceList() => Load("devices", _media.State.Playing ? TimeSpan.FromSeconds(60) : TimeSpan.FromMinutes(5), async () =>
-        (await _api.Devices())?.Select(d => new ListItem(d.Id, d.Name, d.Active ? "Playing here" : d.Type)).ToList());
-
     /// <summary>The playlist, album, … chosen for a Play playlist key or dial.</summary>
     private static string CollectionOf(Ctx c) => Str(c, "uri") is { Length: > 0 } uri ? uri : "liked";
 
@@ -134,6 +138,7 @@ internal sealed partial class Plugin
     {
         if (c.BrowseKind == "playlists")
             return (PlaylistList().Select(p => new ListItem(p.Uri, p.Name, "", p.Image)).ToList(), "");
+        if (c.BrowseKind == "library") return Library() is { Items: { } own } ? (own, "") : (new(), "Loading…");
         if (!ApiOn) return (new(), "Log in to Spotify first");
         if (c.BrowseKind == "search" && Str(c, "searchText").Trim().Length == 0) return (new(), "Choose a search");
         var state = c.BrowseKind switch
@@ -156,15 +161,16 @@ internal sealed partial class Plugin
         return (new(), empty);
     }
 
-    /// <summary>Where a list starts: the queue at the next song, the devices at the one in use.</summary>
-    private static int StartOf(Ctx c, List<ListItem> list) => c.BrowseKind switch
+    /// <summary>Where a list starts: the queue at the next song, the devices at the one in use, the playlists at the one that plays.</summary>
+    private int StartOf(Ctx c, List<ListItem> list) => c.BrowseKind switch
     {
+        "library" => Math.Max(0, list.FindIndex(p => p.Uri == _api.PlayingFrom)),
         "queue" => Math.Min(1, list.Count - 1),
-        "devices" => Math.Max(0, list.FindIndex(d => d.Sub == "Playing here")),
+        "devices" => DeviceStart(list),
         _ => 0,
     };
 
-    private static int IndexOf(Ctx c, List<ListItem> list) =>
+    private int IndexOf(Ctx c, List<ListItem> list) =>
         list.Count == 0 ? 0 : c.BrowseIndex < 0 ? StartOf(c, list) : Math.Clamp(c.BrowseIndex, 0, list.Count - 1);
 
     private async Task PlayItemAsync(Ctx c, List<ListItem> list, int index)
@@ -180,7 +186,7 @@ internal sealed partial class Plugin
         bool ok = true;
         switch (c.BrowseKind)
         {
-            case "playlists": await PlayPlaylistAsync(c, item.Uri); break;
+            case "playlists" or "library": await PlayPlaylistAsync(c, item.Uri); break;
             case "queue": ok = await PlayQueueAsync(list, index); break;
             case "songs": ok = await _api.PlayFrom(c.BrowseUri, item.Uri); break;
             case "search":
@@ -188,9 +194,7 @@ internal sealed partial class Plugin
                     ? await _api.PlayTracks(list.Skip(index).Select(i => i.Uri)) : await _api.Play(item.Uri);
                 break;
             case "devices":
-                ok = await _api.Transfer(item.Uri);
-                if (ok && _lists.TryGetValue("devices", out var state) && state.Items != null)
-                    state.Items = state.Items.Select(d => d with { Sub = d.Uri == item.Uri ? "Playing here" : d.Sub == "Playing here" ? "" : d.Sub }).ToList();
+                ok = await MoveTo(c, item.Uri, item.Name);
                 break;
         }
         if (!ok) await AlertAsync(c);
@@ -392,6 +396,18 @@ internal sealed partial class Plugin
         return Enumerable.Range(from, to - from + 1).Select(i => i == c.Column ? c : all[i]).ToList();
     }
 
+    /// <summary>Going through the song shows the time on the lyrics. Dials that only seek with press and turn never did, unless they have the three lines.</summary>
+    private bool ShowsSeek(Ctx c) => c.Action == LyricsAction && !c.IsKey && (TurnOf(c) == "seek" || Str(c, "lines") == "three");
+
+    /// <summary>What turning does. Automatic: the last of the Lyrics dials next to each other goes through the song, the others through the lyrics.</summary>
+    private string TurnOf(Ctx c)
+    {
+        var turn = Str(c, "turn");
+        if (turn != "auto") return turn;
+        var row = LyricsRow(c);
+        return row.Count > 1 && row[^1] == c ? "seek" : "scroll";
+    }
+
     /// <summary>Turning: moves through the lyrics on every dial of the row; a click then goes there.</summary>
     private async Task ScrollLyrics(Ctx c, int ticks)
     {
@@ -444,9 +460,9 @@ internal sealed partial class Plugin
         if (running && DateTime.UtcNow < c.VolumeUntil)
         {
             bool app = UsesAppVolume(c);
-            if (app && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
-            volume = app ? _appVolume : SpotifyAudio.Volume();
-            muted = app ? _appVolume == 0 : SpotifyAudio.Muted();
+            if (app && !(Direct(c) && _sonos != null) && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
+            volume = VolumeNow(c);
+            muted = MutedNow(c);
         }
 
         // Another song, or the lyrics just came on or were found: they fade in.
@@ -463,7 +479,9 @@ internal sealed partial class Plugin
         var first = row[0];
         int at = row.IndexOf(c);
         double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
-        var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted);
+        var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted, Str(first, "lines"));
+        if (track && FrameNow < c.SeekUntil && (Str(first, "lines") == "three" || LyricsRow(c).Any(ShowsSeek)) && s.Duration > TimeSpan.Zero)
+            options = options with { Volume = null, Seek = c.SeekTarget / s.Duration, Time = Clock(c.SeekTarget) + " / " + Clock(s.Duration) };
         // Turned to another line: that one is white as a whole, to see where a click goes.
         bool scrolled = first.ScrollLine != null && DateTime.UtcNow < first.ScrollUntil;
         TimeSpan? sung = Flag(first, "words", true) && !scrolled ? s.NowAt(FrameNow) + WordsLead : null;
@@ -495,7 +513,7 @@ internal sealed partial class Plugin
 
     // ---------- keys ----------
 
-    private static bool HasGestures(Ctx c) => c.Action is NowPlayingAction or LyricsAction;
+    private static bool HasGestures(Ctx c) => c.Action is NowPlayingAction or LyricsAction or CoverAction or TitleAction;
 
     private async Task KeyDown(Ctx c)
     {
@@ -503,6 +521,8 @@ internal sealed partial class Plugin
         c.Pressed = true;
         c.PressedAt = DateTime.UtcNow;
         int seq = ++c.Seq;
+        // Moves at once, whatever Spotify still has to do.
+        c.Motion?.Press(c.Action != PlaybackAction ? 0 : Str(c, "command") switch { "next" => 1, "previous" => -1, _ => 0 });
         switch (c.Action)
         {
             case SleepAction: return; // on release: holding stops the timer
@@ -563,7 +583,7 @@ internal sealed partial class Plugin
         if (item == null && c.Action == DeviceAction && ApiOn && Str(c, "deviceId").Length > 0)
         {
             // Not in the list a moment ago; it may have been turned on since.
-            if (!await _api.Transfer(Str(c, "deviceId"))) await AlertAsync(c);
+            if (!await MoveTo(c, Str(c, "deviceId"), Str(c, "deviceName"))) await AlertAsync(c);
             return;
         }
         if (item == null) { await AlertAsync(c); return; }
@@ -573,23 +593,36 @@ internal sealed partial class Plugin
     private async Task RenderKey(Ctx c)
     {
         var s = _media.State;
-        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0;
+        bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0, framed = LookOf(c) != "icon";
+        var back = BackOf(c);
+        if (c.Action == CoverAction) { ShowCover(s, track); return; }
+        c.Motion ??= new KeyMotion(image => SendImageAsync(c, image));
+        c.Motion.Moves = c.Action == TitleAction || Flag(c, "moves", false);
+        if (c.Action == TitleAction) { c.Motion.Show(TitleLook(c, s, running, track)); return; }
         var white = running ? System.Drawing.Color.White : KeyArt.Dim;
         string Cover(ListItem item) => PlaylistCovers.Get(item, () => WithGate(() => RenderAsync(c)), 144) ?? "";
         // What the key shows, as one line of text: only a change is drawn and sent.
-        string sig;
-        Func<string> draw;
-        void Icon(string glyph, System.Drawing.Color color, string text = "", System.Drawing.Color? textColor = null)
+        KeyLook look;
+        // In a frame an icon is white; faint only when it can do nothing now. dot: on, like in Spotify.
+        void Icon(string glyph, System.Drawing.Color color, string text = "", System.Drawing.Color? textColor = null, bool? dot = null)
         {
-            sig = $"{glyph}|{color.ToArgb()}|{text}|{textColor?.ToArgb()}";
-            draw = () => KeyArt.Icon(glyph, color, text, textColor);
+            bool one = framed && glyph == "repeatOne", asleep = framed && color == KeyArt.Dim && (dot == null || !running);
+            bool on = color == KeyArt.Green;
+            if (back is { } b) (color, textColor) = (KeyArt.Ink(b), KeyArt.Ink(b));
+            else if (framed && color == KeyArt.Dim) color = System.Drawing.Color.White;
+            var icon = new IconLook(one ? "repeat" : glyph, color, text, textColor, framed, framed && dot == true, one, asleep, on, back);
+            look = new KeyLook(icon.ToString(), () => KeyArt.Icon(icon), icon);
         }
+        void Sleeve(string cover, string glyph, string title, bool rim) =>
+            look = new KeyLook($"{cover.GetHashCode()}|{glyph}|{title}|{rim}|{running}|{back?.ToArgb()}", () => back != null
+                ? KeyArt.Dress(() => KeyArt.Sleeve(cover == "" ? null : cover, glyph, title, "", false, !running), back, !running)
+                : KeyArt.Sleeve(cover == "" ? null : cover, glyph, title, "", rim, !running), Fade: cover.GetHashCode().ToString());
         void Picture(string? cover, string glyph, string title, string sub, double? progress = null, string? corner = null, System.Drawing.Color? cornerColor = null)
         {
             if (cover == "") cover = null;
             if (progress is { } p) progress = Math.Round(p * 128) / 128; // a pixel of the timeline
-            sig = $"{cover?.GetHashCode()}|{glyph}|{title}|{sub}|{progress}|{corner}|{cornerColor?.ToArgb()}";
-            draw = () => KeyArt.Cover(cover, glyph, title, sub, progress, corner, cornerColor);
+            look = new KeyLook($"{cover?.GetHashCode()}|{glyph}|{title}|{sub}|{progress}|{corner}|{cornerColor?.ToArgb()}",
+                () => KeyArt.Cover(cover, glyph, title, sub, progress, corner, cornerColor), Fade: $"{cover?.GetHashCode()}");
         }
         Icon("window", white);
         switch (c.Action)
@@ -603,17 +636,18 @@ internal sealed partial class Plugin
                     _ => "play",
                 }, white, command is "seekForward" or "seekBack" ? SeekStep(c) + " sec" : "");
                 break;
-            case ShuffleAction: Icon("shuffle", s.Shuffle == true ? KeyArt.Green : KeyArt.Dim); break;
+            case ShuffleAction: Icon("shuffle", s.Shuffle == true ? KeyArt.Green : KeyArt.Dim, dot: s.Shuffle == true); break;
             case RepeatAction:
                 Icon(s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.Track ? "repeatOne" : "repeat",
-                    s.Repeat is Windows.Media.MediaPlaybackAutoRepeatMode.Track or Windows.Media.MediaPlaybackAutoRepeatMode.List ? KeyArt.Green : KeyArt.Dim);
+                    s.Repeat is Windows.Media.MediaPlaybackAutoRepeatMode.Track or Windows.Media.MediaPlaybackAutoRepeatMode.List ? KeyArt.Green : KeyArt.Dim,
+                    dot: s.Repeat is Windows.Media.MediaPlaybackAutoRepeatMode.Track or Windows.Media.MediaPlaybackAutoRepeatMode.List);
                 break;
             case VolumeAction:
-                var volume = !running ? null : UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume();
-                bool muted = running && (UsesAppVolume(c) ? _appVolume == 0 : SpotifyAudio.Muted());
+                var volume = !running ? null : VolumeNow(c);
+                bool muted = running && MutedNow(c);
                 bool mute = Str(c, "command") == "mute";
                 Icon(mute ? muted ? "volumeOff" : "volumeUp" : Str(c, "command") == "volumeDown" ? "softer" : "louder", mute && muted ? KeyArt.Dim : white,
-                    DateTime.UtcNow < c.VolumeUntil && volume != null ? muted ? "Mute" : volume + "%" : "");
+                    DateTime.UtcNow < c.VolumeUntil && volume != null && !(framed && mute) ? muted ? "Mute" : volume + "%" : "", dot: mute ? false : null);
                 break;
             case LikeAction:
                 bool liked = ApiOn && _liked == true && track;
@@ -645,6 +679,11 @@ internal sealed partial class Plugin
             case CollectionAction:
                 var uri = CollectionOf(c);
                 var name = uri == "liked" ? "Liked Songs" : Str(c, "uriName");
+                if (framed)
+                {
+                    Sleeve(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } own ? own : null)), "playlist", Flag(c, "showName", true) ? name : "", rim: true);
+                    break;
+                }
                 Picture(Cover(new ListItem(uri, name, "", Str(c, "uriImage") is { Length: > 0 } image ? image : null)), "playlist", Flag(c, "showName", true) ? name : "", "");
                 break;
             case QueueAction or SearchAction:
@@ -653,25 +692,29 @@ internal sealed partial class Plugin
                 var item = KeyItem(c).Item;
                 if (item == null) { Icon(glyph, c.Action == SearchAction ? white : KeyArt.Dim); break; }
                 bool names = Flag(c, "showName", true);
+                if (framed) { Sleeve(Cover(item), glyph, names ? item.Name : "", rim: true); break; }
                 Picture(Cover(item), glyph, names ? item.Name : "", names ? item.Sub : "", corner: glyph);
                 break;
             case DeviceAction:
                 if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
                 var device = KeyItem(c).Item;
-                var label = device?.Name ?? Str(c, "deviceName");
-                Icon("device", device?.Sub == "Playing here" ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
+                var label = device != null && _opening == device.Uri ? "Opening…" : device?.Name ?? Str(c, "deviceName");
+                Icon("device", device?.Sub == Here ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
                 break;
             case LyricsAction:
                 if (!track) { Icon("lyrics", KeyArt.Dim); break; }
                 var (lyrics, line, message) = LyricsState(c);
                 if (lyrics == null) { Picture(s.KeyCover, "lyrics", s.Title, message.Length > 0 ? "No lyrics" : ""); break; }
                 int dots = _lyricsDots;
-                sig = $"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}";
-                draw = () => LyricsArt.Key(lyrics, line, dots, s.KeyCover);
+                look = new KeyLook($"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}", () => LyricsArt.Key(lyrics, line, dots, s.KeyCover));
                 break;
         }
-        if (c.Sent.GetValueOrDefault("key") == sig) return;
-        c.Sent["key"] = sig;
-        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
+        // The picture of a song or its lyrics gets the border or the background around it.
+        if (framed && look.Icon == null && (c.Action is NowPlayingAction or LyricsAction))
+        {
+            var plain = look;
+            look = plain with { Sig = $"{plain.Sig}|border|{back?.ToArgb()}", Paint = () => KeyArt.Dress(plain.Paint, back, false) };
+        }
+        c.Motion.Show(look);
     }
 }

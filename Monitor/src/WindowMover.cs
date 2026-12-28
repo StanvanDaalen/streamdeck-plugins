@@ -9,7 +9,7 @@ namespace MonitorPlugin;
 /// nothing on another virtual desktop. Position and size are kept relative to the work area, maximized windows stay
 /// maximized and minimized windows stay minimized (they restore on the new display).
 /// </summary>
-public static class WindowMover
+public static partial class WindowMover
 {
     /// <summary>A window that was moved: where it was on the monitor it came from, relative to that monitor's work area.</summary>
     public sealed class Saved
@@ -22,6 +22,8 @@ public static class WindowMover
         public int H { get; set; }
         public int SrcW { get; set; }   // size of the work area it came from
         public int SrcH { get; set; }
+        public bool Full { get; set; }  // it was in fullscreen: that stays, on the other display
+        public bool Tuck { get; set; }  // it was open and waits minimized until this PC is back; then it opens again
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
@@ -44,6 +46,7 @@ public static class WindowMover
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
     [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -60,7 +63,7 @@ public static class WindowMover
     private const uint MonitorDefaultToNull = 0, MonitorDefaultToPrimary = 1, GwOwner = 4;
     private const int GwlStyle = -16, GwlExStyle = -20, DwmaCloaked = 14;
     private const long WsChild = 0x40000000, WsExToolWindow = 0x80, WsExAppWindow = 0x40000, WsExNoActivate = 0x08000000;
-    private const int SwShowNoActivate = 4, SwShowMaximized = 3, SwShowMinNoActive = 7, WpfAsync = 4;
+    private const int SwShowNoActivate = 4, SwShowMaximized = 3, SwShowMinNoActive = 7, SwMinimize = 6, WpfAsync = 4;
     private static readonly IntPtr PerMonitorAwareV2 = new(-4);
     private static readonly HashSet<string> ShellClasses = new(StringComparer.OrdinalIgnoreCase)
         { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow" };
@@ -149,7 +152,7 @@ public static class WindowMover
     private static Rect Shift(Rect r, int dx, int dy) => new() { Left = r.Left + dx, Top = r.Top + dy, Right = r.Right + dx, Bottom = r.Bottom + dy };
 
     /// <summary>Notes every app window on the monitor with this key, before the main display changes.</summary>
-    public static List<Saved> Capture(string sourceKey) => Physical(() =>
+    public static List<Saved> Capture(string sourceKey, bool tuck = false) => Physical(() =>
     {
         var result = new List<Saved>();
         if (Find(sourceKey) is not { } src) return result;
@@ -165,51 +168,11 @@ public static class WindowMover
                 Hwnd = (long)h, Pid = pid,
                 X = n.Left - src.Work.Left, Y = n.Top - src.Work.Top, W = n.Right - n.Left, H = n.Bottom - n.Top,
                 SrcW = src.Work.Right - src.Work.Left, SrcH = src.Work.Bottom - src.Work.Top,
+                Tuck = tuck && (!IsIconic(h) || Opening(h)),
+                Full = Displays().FirstOrDefault(d => d.Handle == src.Handle).D is { } on && IsFull(h, on.Bounds),
             });
         }
         Log.Write($"windows: {result.Count} on the switched monitor");
         return result;
-    });
-
-    /// <summary>
-    /// Moves the saved windows that are still on <paramref name="fromKey"/> to <paramref name="toKey"/>. Forward the
-    /// spot is scaled to the new work area; back (<paramref name="back"/>) each window returns to its exact old spot.
-    /// </summary>
-    public static int Move(List<Saved> windows, string fromKey, string toKey, bool back) => Physical(() =>
-    {
-        if (windows.Count == 0 || Find(fromKey) is not { } from || Find(toKey) is not { } to) return 0;
-        var off = WorkspaceOffset();
-        var focus = GetForegroundWindow();
-        int moved = 0;
-        foreach (var w in windows)
-        {
-            var h = (IntPtr)w.Hwnd;
-            if (!IsWindow(h) || GetWindowThreadProcessId(h, out var pid) == 0 || pid != w.Pid) continue;   // closed, or a new window with the old handle
-            var p = Get(h);
-            if (MonitorOf(h, p, off) != from.Handle) continue;   // the user moved it elsewhere already
-
-            int tw = to.Work.Right - to.Work.Left, th = to.Work.Bottom - to.Work.Top;
-            int x, y, width, height;
-            if (back) (x, y, width, height) = (w.X, w.Y, w.W, w.H);
-            else
-            {
-                double fx = w.SrcW > 0 ? (double)tw / w.SrcW : 1, fy = w.SrcH > 0 ? (double)th / w.SrcH : 1;
-                (x, y, width, height) = ((int)Math.Round(w.X * fx), (int)Math.Round(w.Y * fy), (int)Math.Round(w.W * fx), (int)Math.Round(w.H * fy));
-            }
-            // Keep it inside the new work area, so no title bar ends up out of reach (with room for the invisible resize border).
-            const int border = 16;
-            width = Math.Clamp(width, 1, tw + 2 * border); height = Math.Clamp(height, 1, th + border);
-            x = Math.Clamp(x, -border, tw - width + border); y = Math.Clamp(y, 0, th - height + border);
-            var screen = new Rect { Left = to.Work.Left + x, Top = to.Work.Top + y, Right = to.Work.Left + x + width, Bottom = to.Work.Top + y + height };
-
-            p.Normal = Shift(screen, -off.X, -off.Y);
-            p.ShowCmd = IsIconic(h) ? SwShowMinNoActive : IsZoomed(h) ? SwShowMaximized : SwShowNoActivate;
-            p.Flags = WpfAsync;   // a hung app never blocks the plugin
-            if (SetWindowPlacement(h, ref p)) moved++;
-        }
-        // Maximizing activates a window; give the focus back to whatever had it.
-        if (focus != IntPtr.Zero && GetForegroundWindow() != focus) SetForegroundWindow(focus);
-        Log.Write($"windows: {moved} of {windows.Count} moved {(back ? "back" : "to the main display")}");
-        return moved;
     });
 }

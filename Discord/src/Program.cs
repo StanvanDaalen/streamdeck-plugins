@@ -14,6 +14,12 @@ internal sealed class Ctx
     public int Column;
     public bool Encoder, HoldFired, RotatedWhilePressed;
     public string? KeyHash, Overlay, Layout;
+    /// <summary>What a mute, deafen, share, camera or call key shows, and its movement to it.</summary>
+    public Program.KeyFace? Face;
+    public string? FaceShown;
+    public CancellationTokenSource? FaceAnim;
+    /// <summary>The people on this one dial, until then; see People.cs.</summary>
+    public DateTime PeopleUntil;
     public string? Focus;
     /// <summary>In no call: the server opened in the list (null: the server list) and the chosen row.</summary>
     public string? BrowseGuild;
@@ -35,6 +41,7 @@ internal sealed class Ctx
     public string? LastTapId;
     public DateTime LastTapAt;
     public int Clicks;
+    public readonly DialStack.DoubleTap Taps = new();
     public readonly Dictionary<string, string> Sent = new();
 }
 
@@ -54,6 +61,10 @@ internal static partial class Program
         string? Arg(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         GameVolume.TouchStrip.Log = Store.Log;
         if (Arg("--preview") is { } preview) return Preview(preview);
+        if (Arg("--keysheet") is { } keysheet) return KeySheet(keysheet, Arg("--logos"));
+        if (Arg("--assets") is { } assets) return Assets(assets);
+        // install.ps1: Discord's own logo in the installed pictures, so Stream Deck shows it right away.
+        if (Arg("--brand") is { } brand) { Console.WriteLine($"Discord logo used for {Brand.Write(brand)} pictures."); return 0; }
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);
@@ -64,13 +75,18 @@ internal static partial class Program
 
         await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
-        DiscordRpc.Changed += () => _ = Locked(RenderAll);
+        DiscordRpc.Changed += () => Redraw.Release();
+        _ = Task.Run(RedrawLoop);
+        // Also after an update from GitHub: Stream Deck shows the logo from its next start.
+        _ = Task.Run(() => { try { if (Brand.Write(Path.Combine(AppContext.BaseDirectory, "..", "images")) is > 0 and var n) Store.Log($"Discord logo put in {n} pictures"); } catch (Exception e) { Store.Log("logo pictures: " + e.Message); } });
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         _ = Task.Run(ConnectLoop);
         _ = Task.Run(LobbyLoop);
         _ = Task.Run(ClosedLoop);
         _ = Task.Run(SharedSizeLoop);
         _ = Stack.RunAsync();
+        _ = Lend.RunAsync();
+        _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Store.Log);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -90,6 +106,20 @@ internal static partial class Program
         return 0;
     }
 
+    private static readonly SemaphoreSlim Redraw = new(0);
+
+    /// <summary>Discord says it for every word someone speaks: draw at most ten times a second, the last state always.</summary>
+    private static async Task RedrawLoop()
+    {
+        while (Ws.State == WebSocketState.Open)
+        {
+            await Redraw.WaitAsync();
+            while (Redraw.Wait(0)) { }
+            await Locked(RenderAll);
+            await Task.Delay(100);
+        }
+    }
+
     private static async Task Locked(Func<Task> f)
     {
         await Gate.WaitAsync();
@@ -102,7 +132,7 @@ internal static partial class Program
 
     private static async Task Send(JsonObject msg)
     {
-        if (Stack.Route(msg)) return;
+        if (Stack.Route(msg) || Lend.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -128,6 +158,8 @@ internal static partial class Program
 
     private static async Task Handle(JsonObject m)
     {
+        // A dial that is part of the people (or of another plugin's dials that opened up).
+        if (Lend.Take(m)) return;
         var ev = m["event"]?.GetValue<string>();
         var id = m["context"]?.GetValue<string>();
         var action = m["action"]?.GetValue<string>();
@@ -151,7 +183,7 @@ internal static partial class Program
             await Render(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { Contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) DropTap(gone); return; }
         if (id == null || !Contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -184,13 +216,15 @@ internal static partial class Program
             case "touchTap":
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
+                {
+                    DropTap(ctx);
                     await Perform(ctx, Act(ctx, "touchHoldAction") is var th && th != "dial" ? th : Act(ctx, "holdAction"));
+                }
                 else if (payload?["tapPos"] is JsonArray pos && pos.Count == 2
                     && (await PickTap(ctx, pos[1]!.GetValue<int>())
                         || await LobbyTap(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())
                         || await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>()))) { }
-                else if (Act(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
-                else await OnClick(ctx);
+                else await OnTap(ctx);
                 break;
             case "propertyInspectorDidAppear":
                 await SendPi(ctx, refreshLists: true);
@@ -206,9 +240,11 @@ internal static partial class Program
     /// are repaired, on keys too.</summary>
     private static async Task KeepDialId(Ctx c)
     {
-        bool changed = NameRepair.Settings(c.Settings);
+        bool fresh = c.Settings.Count == 0, changed = NameRepair.Settings(c.Settings);
         if (c.Encoder)
         {
+            // A new dial is about everyone; dials from before keep what they do.
+            if (fresh) c.Settings["controls"] = "everyone";
             changed |= DialSize.EnsureId(c.Settings);
             changed |= TakeSharedLook(c);
         }
@@ -263,6 +299,26 @@ internal static partial class Program
         if (!c.RotatedWhilePressed && !c.HoldFired) await OnClick(c);
     }
 
+    /// <summary>
+    /// A tap beside the pictures. "Same as the dial" for both tap and double tap, or a tap like the dial without a double
+    /// tap: taps count as clicks. A double tap of its own wins over the dial's double-click.
+    /// </summary>
+    private static Task OnTap(Ctx c)
+    {
+        string tap = Act(c, "tapAction"), twice = Act(c, "doubleTapAction");
+        if (tap == "dial" && twice is "dial" or "none") return OnClick(c);
+        if (tap == "dial") tap = Act(c, "singleAction");
+        if (twice == "dial") twice = Act(c, "doubleAction");
+        return c.Taps.Tap(() => Perform(c, tap), twice == "none" ? null : () => Perform(c, twice), Locked);
+    }
+
+    /// <summary>A long touch, or the dial went away: a tap that still waits for a second one does nothing.</summary>
+    private static void DropTap(Ctx c)
+    {
+        c.Taps.Cancel();
+        c.TapTimer?.Cancel(); c.TapTimer = null; c.LastTapId = null;
+    }
+
     private static async Task OnClick(Ctx c)
     {
         var actions = new[] { Act(c, "singleAction"), Act(c, "doubleAction"), c.Encoder ? Act(c, "tripleAction") : "none" };
@@ -303,6 +359,7 @@ internal static partial class Program
     private static async Task RenderAll()
     {
         foreach (var c in Contexts.Values.ToList()) await Render(c);
+        RenderPeople();
     }
 
     private static Task Render(Ctx c) => !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : c.Encoder ? RenderDial(c) : RenderKey(c);

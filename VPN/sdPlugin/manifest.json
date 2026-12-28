@@ -3,7 +3,7 @@
   "Name": "VPN Control",
   "Author": "Stan",
   "Description": "NordVPN for Chrome on a key or a dial: on, off and the country. Only Chrome goes through the VPN; games and other apps keep their normal connection.",
-  "Version": "1.6.1.0",
+  "Version": "1.9.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "VPN Control",
@@ -16,20 +16,20 @@
     {
       "UUID": "com.stan.vpn.dial",
       "Name": "VPN Dial",
-      "Tooltip": "Turn: choose a country. Click: connect Chrome to it, or disconnect. Hold: VPN off.",
+      "Tooltip": "Turn: choose a country. Click: connect Chrome to it, or disconnect. Tap: the countries on all dials. Hold: VPN off.",
       "Icon": "images/action",
       "Controllers": ["Encoder"],
-      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "States": [{ "Image": "images/dial/dial", "ShowTitle": false }],
       "Encoder": {
         "layout": "layouts/vpn-flag.json",
-        "Icon": "images/action",
-        "TriggerDescription": { "Rotate": "Choose a country", "Push": "Connect or disconnect", "Touch": "Connect or disconnect", "LongTouch": "Hold" }
+        "Icon": "images/dial/dial",
+        "TriggerDescription": { "Rotate": "Choose a country", "Push": "Connect or disconnect", "Touch": "Countries on the dials", "LongTouch": "Hold" }
       }
     },
     {
       "UUID": "com.stan.vpn.key",
       "Name": "VPN Key",
-      "Tooltip": "Chrome's VPN on or off, with the flag of the country: bright while connected. Hold: another server.",
+      "Tooltip": "Chrome's VPN on or off, with the flag of the country: bright while connected. Hold: another server. Or choose a country on the dials with it.",
       "Icon": "images/action",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,

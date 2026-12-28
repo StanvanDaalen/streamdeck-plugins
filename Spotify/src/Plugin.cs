@@ -52,6 +52,24 @@ internal sealed class Ctx
     public string? Layout;
     /// <summary>The dial's place on the touch strip (0–3), for the Look window's previews on your own background.</summary>
     public int Column;
+
+    /// <summary>The key's row on the device; -1: none (in a multi action).</summary>
+    public int Row = -1;
+    /// <summary>It came without any setting; perhaps it was added just now.</summary>
+    public bool Blank;
+    public DateTime CameAt = DateTime.UtcNow;
+    /// <summary>The place in a row of Title and Artist keys, and how many there are.</summary>
+    public int PlaceColumn, PlaceCount = 1;
+    /// <summary>The piece of the cover this key shows; anything else is sent.</summary>
+    public volatile string Picture = "";
+    /// <summary>The page went away: nothing is sent to it any more.</summary>
+    public volatile bool Gone;
+    /// <summary>The pictures of a key, with their movement.</summary>
+    public KeyMotion? Motion;
+
+    /// <summary>Volume dial: pressed and turned, the next songs go by; letting go plays <see cref="PickUri"/>.</summary>
+    public bool Picking;
+    public string PickUri = "";
 }
 
 internal sealed partial class Plugin
@@ -148,11 +166,13 @@ internal sealed partial class Plugin
     private bool _likedWasPlaying;
 
     private readonly DialStack.StackLink _stack;
+    private readonly StanDialCover.CoverHost _cover;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.spotify", m => WithGate(() => HandleAsync(m)), Log.Write);
+        _cover = new("com.stan.spotify", SendAsync, Log.Write);
     }
 
     public async Task RunAsync()
@@ -163,6 +183,9 @@ internal sealed partial class Plugin
         _ = Task.Run(TickLoop);
         _ = Task.Run(LyricsLoop);
         _ = _stack.RunAsync();
+        _ = _cover.RunAsync();
+        _ = Task.Run(SonosLoop);
+        _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -177,7 +200,9 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var m = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(m)) continue; // the dial is lent to another plugin
+            await WithGate(() => HandleAsync(m));
         }
     }
 
@@ -196,6 +221,7 @@ internal sealed partial class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
+        if (_cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -218,7 +244,7 @@ internal sealed partial class Plugin
                     if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil)
                     {
                         // A dial that always shows a list goes back to its start; the others back to the player.
-                        if (FixedList(c) != null) { if (c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1; }
+                        if (FixedList(c) != null) { if (c.BrowseKind is "queue" or "devices" || c.BrowseKind == "library" && _api.PlayingFrom != null) c.BrowseIndex = -1; }
                         else { c.Browse = false; c.Seq++; }
                     }
                 foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
@@ -303,6 +329,8 @@ internal sealed partial class Plugin
                     Log.Write($"liked: playing on Spotify's servers: {name ?? "-"} {u ?? "-"} (linked {linked ?? "-"}, status {_api.LastStatus})");
                     if (u != null && SpotifyApi.Same(name, title))
                     {
+                        // The same answer has a sharper cover, for the cover over several keys.
+                        if (_api.PlayingCover is { } picture) _sharp = (key, picture);
                         uris.Add(u);
                         if (linked != null && linked != u) uris.Add(linked);
                         isrc = _api.PlayingIsrc;
@@ -467,8 +495,13 @@ internal sealed partial class Plugin
                 break;
             case "devices":
                 var devices = new JsonArray();
-                foreach (var d in (ApiOn ? await _api.Devices() : null) ?? new()) devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name });
+                var found = ApiOn ? await AllDevices() : null;
+                foreach (var d in found ?? new()) devices.Add(new JsonObject { ["id"] = d.Uri, ["name"] = d.Name });
                 await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context, ["payload"] = new JsonObject { ["devices"] = devices } });
+                if (found != null) await SendTvs(context);
+                break;
+            case "tvConnect" or "tvCode" or "tvForget":
+                await OnTvMessage(context, p);
                 break;
             case "sizeAll":
                 if (_contexts.TryGetValue(context, out var from))
@@ -530,25 +563,40 @@ internal sealed partial class Plugin
     private int _appVolumeBeforeMute = 50;
     private int? _appVolumeWanted;
     private bool _appVolumeSending, _appVolumeLoading;
+    private int _slack;
+    private DateTime _slackAt = DateTime.MinValue;
     private readonly object _appVolumeLock = new();
     private static readonly TimeSpan AppVolumeFresh = TimeSpan.FromSeconds(30);
 
     /// <summary>"Volume of: Spotify app" needs the account; without it the dial uses the Windows mixer.</summary>
-    private bool UsesAppVolume(Ctx c) => ApiOn && Str(c, "volumeOf") == "spotify";
+    private bool UsesAppVolume(Ctx c) => ApiOn && (Str(c, "volumeOf") == "spotify" || _api.Restricted); // the mixer of this PC does nothing for a speaker elsewhere
 
     private async Task<int?> ChangeVolume(Ctx c, int delta)
     {
+        if (Direct(c) && await OnSonos() && await AskSonos(new JsonObject { ["cmd"] = "turn", ["by"] = delta / Step(c) * SonosStep(c) })) return _sonos?.Level;
         if (!UsesAppVolume(c)) return SpotifyAudio.Change(delta);
-        int? now = _appVolumeWanted ?? (DateTime.UtcNow - _appVolumeAt < AppVolumeFresh ? _appVolume : null);
+        int? now = _appVolumeWanted ?? (DateTime.UtcNow - _appVolumeAt < (_api.Restricted ? TimeSpan.FromSeconds(3) : AppVolumeFresh) ? _appVolume : null);
         now ??= await _api.PlayerVolume();
         if (now == null) return null; // no active Spotify device
         int target = Math.Clamp(now.Value + delta, 0, 100);
+        if (_api.Restricted)
+        {
+            // Spotify's own slider goes per 10%: smaller steps add up until there is one, and the dial shows what it really is.
+            if (Math.Sign(delta) != Math.Sign(_slack) || DateTime.UtcNow - _slackAt > TimeSpan.FromSeconds(2)) _slack = 0;
+            _slackAt = DateTime.UtcNow;
+            _slack += delta;
+            if (Math.Abs(_slack) < 10) return now;
+            int steps = _slack / 10;
+            _slack %= 10;
+            target = Math.Clamp(((int)Math.Round(now.Value / 10.0) + steps) * 10, 0, 100);
+        }
         SetAppVolume(target);
         return target;
     }
 
     private async Task ToggleMute(Ctx c)
     {
+        if (Direct(c) && await OnSonos() && await AskSonos(new JsonObject { ["cmd"] = "mute" })) return;
         if (!UsesAppVolume(c)) { SpotifyAudio.ToggleMute(); return; }
         var now = _appVolumeWanted ?? _appVolume ?? await _api.PlayerVolume();
         if (now == null) return;
@@ -578,7 +626,29 @@ internal sealed partial class Plugin
                     v = w;
                     _appVolumeWanted = null;
                 }
-                if (!await _api.SetPlayerVolume(v)) Log.Write("spotify volume: not set (status " + _api.LastStatus + ")");
+                bool set = !_api.Restricted && await _api.SetPlayerVolume(v);
+                if (!set && !_api.Restricted && _api.LastStatus == 403)
+                {
+                    // The music went to such a speaker. This number was meant for where it played before, and could be far too loud there.
+                    _api.Restricted = true;
+                    lock (_appVolumeLock) _appVolumeWanted = null;
+                    _appVolume = await _api.PlayerVolume();
+                    _api.Restricted = true;
+                    _appVolumeAt = DateTime.UtcNow;
+                    await WithGate(RenderAll);
+                    continue;
+                }
+                if (!set && _api.Restricted)
+                {
+                    int ten = (int)Math.Round(v / 10.0, MidpointRounding.AwayFromZero) * 10;
+                    set = Slider.Set(ten);
+                    if (_appVolumeWanted == null) _appVolume = ten;
+                }
+                if (!set)
+                {
+                    Log.Write("spotify volume: not set (status " + _api.LastStatus + (_api.Restricted ? ", and the Spotify window is not open" : "") + ")");
+                    if (_appVolumeWanted == null) { _appVolume = null; _appVolumeAt = DateTime.MinValue; } // not a number that is not true
+                }
                 _appVolumeAt = DateTime.UtcNow;
             }
         });
@@ -633,7 +703,7 @@ internal sealed partial class Plugin
         var list = ListOf(c).Items;
         int index = IndexOf(c, list);
         if (FixedList(c) == null) c.Browse = false;
-        else if (!play || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
+        else if (!play && c.BrowseKind != "library" || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
         await RenderAsync(c);
         if (!play) return;
         if (!SpotifyMedia.IsRunning && c.BrowseKind != "devices")
@@ -650,6 +720,7 @@ internal sealed partial class Plugin
 
     private async Task BrowseRotate(Ctx c, int ticks)
     {
+        if (c.BrowseKind == "devices") _devicesUsed = DateTime.UtcNow;
         var list = ListOf(c).Items;
         if (list.Count == 0) return;
         c.BrowseIndex = Math.Clamp(IndexOf(c, list) + ticks, 0, list.Count - 1);
@@ -832,7 +903,8 @@ internal sealed partial class Plugin
                 if (payload != null) _ = Task.Run(() => OnPropertyInspectorMessage(context, payload));
                 return;
             case "propertyInspectorDidAppear":
-                _piContext = context;
+                (_piContext, _piAt) = (context, DateTime.UtcNow);
+                if (_contexts.TryGetValue(context, out var shown)) await TakeNew(shown);
                 return;
             // The settings of a dial in a Hold Dial Stack: Stream Deck keeps the account settings for this plugin only,
             // so they are read and saved here. Nothing is sent before Stream Deck gave them.
@@ -846,16 +918,28 @@ internal sealed partial class Plugin
             case "willAppear":
                 if ((string?)msg["action"] is not { } action || !action.StartsWith(Prefix, StringComparison.Ordinal)) return;
                 bool key = (string?)payload?["controller"] == "Keypad";
-                var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
+                var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0, Row = (int?)payload?["coordinates"]?["row"] ?? -1 };
+                if (_contexts.TryGetValue(context, out var before)) { before.Gone = true; before.Motion?.Stop(); }
                 _contexts[context] = c;
+                c.Blank = c.Settings.Count == 0;
+                Moved(context, PlaceOf(c));
                 if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
                 if (Prepare(c) | (!key && TakeLook(c)))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
+                await SendDialIcon(c);
+                if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
                 await _media.RefreshAsync();
                 await RenderAsync(c);
+                await TakeNew(c);
                 return;
             case "willDisappear":
-                if (_contexts.Remove(context, out var gone)) { gone.Seq++; gone.Pressed = false; } // cancels pending clicks/holds
+                if (_contexts.Remove(context, out var gone))
+                {
+                    gone.Seq++; gone.TapSeq++; gone.Pressed = false; gone.Gone = true; // cancels pending clicks/holds
+                    gone.Motion?.Stop();
+                    Moved(context, PlaceOf(gone));
+                    if (InBlock(gone)) LayoutSoon();
+                }
                 return;
         }
 
@@ -863,23 +947,29 @@ internal sealed partial class Plugin
         switch (ev)
         {
             case "didReceiveSettings":
+                int size = CoverSize(ctx);
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
                 if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
                 if (Prepare(ctx))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
                 ctx.Sent.Clear();
-                await RenderAsync(ctx);
+                ctx.Picture = "";
+                ctx.Motion?.Forget();
+                if (InBlock(ctx)) { await ShareWithBlock(ctx, size); await LayoutBlocks(); }
+                else await RenderAsync(ctx);
                 if (context == _piContext) await SendSizeAsync(context);
                 break;
             case "keyDown": await KeyDown(ctx); break;
             case "keyUp": await KeyUp(ctx); break;
             case "dialDown": if (ctx.Browse) BrowseDown(ctx); else OnDown(ctx); break;
-            case "dialUp": if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
+            case "dialUp": if (ctx.Picking) await PlayPick(ctx); else if (ctx.Browse) await BrowseUp(ctx); else await OnUp(ctx); break;
             case "stackCancel":
                 // In a Hold Dial Stack: this press became the hold that goes to the next dial.
+                if (ctx.Picking) EndPick(ctx);
                 ctx.Pressed = false; ctx.HoldFired = false; ctx.Turned = false; ctx.Count = 0; ctx.Seq++;
                 break;
             case "dialRotate":
+                if (await PickSong(ctx, (int?)payload?["ticks"] ?? 0)) break;
                 if (ctx.Browse) await BrowseRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 else await OnRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 break;
@@ -889,6 +979,7 @@ internal sealed partial class Plugin
             case "touchTap":
                 bool hold = (bool?)payload?["hold"] ?? false;
                 int x = (int?)payload?["tapPos"]?[0] ?? 0;
+                if (hold) { ctx.Taps = 0; ctx.TapSeq++; } // a tap that still waits for a second one does nothing
                 if (!hold) await OnTap(ctx);
                 else if (Str(ctx, "touchHold") == "sides") await RunAsync(ctx, x > 100 ? "next" : "previous");
                 else await RunAsync(ctx, Str(ctx, "touchHold"), "touchHold");
@@ -975,9 +1066,9 @@ internal sealed partial class Plugin
             if (c.VolumeUntil == DateTime.MaxValue) c.VolumeUntil = DateTime.UtcNow;
         }
         if (c.Pressed) c.Turned = true;
-        var turn = c.Action == LyricsAction && !c.Pressed ? Str(c, "turn") : "";
+        var turn = c.Action == LyricsAction && !c.Pressed ? TurnOf(c) : "";
         if (turn == "scroll") { await ScrollLyrics(c, ticks); return; }
-        if (c.Pressed && PressSeeks(c))
+        if (turn == "seek" || c.Pressed && (IsVolumeDial(c) ? Str(c, "pressTurn") == "seek" : PressSeeks(c)))
         {
             var s = _media.State;
             if (!SpotifyMedia.IsRunning || !s.HasSession || !s.CanSeek || s.Duration <= TimeSpan.Zero) return;
@@ -987,9 +1078,11 @@ internal sealed partial class Plugin
             if (target > s.Duration) target = s.Duration - TimeSpan.FromSeconds(1);
             c.SeekTarget = target;
             c.SeekUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.5);
+            var row = ShowsSeek(c) ? LyricsRow(c) : new() { c };
+            if (ShowsSeek(c)) foreach (var o in row) (o.SeekTarget, o.SeekUntil, o.ScrollLine) = (c.SeekTarget, c.SeekUntil, null);
             Log.Write($"seek: {Clock(from)} -> {Clock(target)}");
             try { await _media.Seek(target); } catch (Exception e) { Log.Write("seek: " + e.Message); }
-            await RenderAsync(c);
+            await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
             return;
         }
         bool volume = turn.Length > 0 ? turn == "volume" : PreferVolume(c) != c.Pressed;
@@ -1089,9 +1182,10 @@ internal sealed partial class Plugin
                 await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
                 break;
         }
+        if (c.IsKey) await RenderAll(); // the press shows at once on every key
         await Task.Delay(150);
         await _media.RefreshAsync();
-        await RenderAsync(c);
+        await RenderAll();
         if (c.VolumeUntil > DateTime.UtcNow && c.VolumeUntil != DateTime.MaxValue)
             _ = Task.Delay(VolumeShown + TimeSpan.FromMilliseconds(50)).ContinueWith(_ => WithGate(() => RenderAsync(c)));
     }
@@ -1109,7 +1203,8 @@ internal sealed partial class Plugin
         Func<Task> loaded = () => WithGate(async () => { if (c.Browse) await RenderAsync(c); });
         string Cover(int n) => c.BrowseKind == "devices" ? "imgs/glyphs/device.svg" : PlaylistCovers.Get(list[n], loaded) ?? Icons.Get("noArtwork");
         string sub = list.Count == 0 ? c.BrowseKind == "songs" ? Str(c, "uriName") : ""
-            : c.BrowseKind == "queue" && i == 0 ? "Playing now"
+            : c.BrowseKind == "queue" && i == 0 ? c.Picking ? "Keep playing" : "Playing now"
+            : c.BrowseKind == "devices" && DeviceSub(list[i]) is { Length: > 0 } about ? about
             : list[i].Sub.Length > 0 ? list[i].Sub : $"{i + 1} / {list.Count}";
         // A wheel: the previous one small above, the chosen one larger in the middle, the next one small below.
         bool hasPrev = i > 0, hasNext = i < list.Count - 1;
@@ -1209,15 +1304,16 @@ internal sealed partial class Plugin
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
         if (c.IsKey) { await RenderKey(c); return; }
-        if (c.Browse) { await RenderBrowse(c); return; }
+        if (c.Browse) { await (c.BrowseKind == "library" ? RenderLibrary(c) : RenderBrowse(c)); return; }
+        if (IsVolumeDial(c)) { await RenderVolumeDial(c); return; }
         if (ShowsLyrics(c)) { await RenderLyrics(c); return; }
         var s = _media.State;
         bool running = SpotifyRuns();
         bool showVolume = running && DateTime.UtcNow < c.VolumeUntil;
         bool appVolume = UsesAppVolume(c);
-        if (showVolume && appVolume && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
-        int? volume = !showVolume ? null : appVolume ? _appVolume : SpotifyAudio.Volume();
-        bool muted = showVolume && (appVolume ? _appVolume == 0 : SpotifyAudio.Muted());
+        if (showVolume && appVolume && !(Direct(c) && _sonos != null) && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
+        int? volume = !showVolume ? null : VolumeNow(c);
+        bool muted = showVolume && MutedNow(c);
         showVolume &= volume != null;
         bool seeking = DateTime.UtcNow < c.SeekUntil;
         if (seeking) showVolume = false;

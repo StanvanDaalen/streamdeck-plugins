@@ -1,12 +1,12 @@
 {
   "UUID": "com.stan.spotify",
-  "Name": "Better Spotify Dial",
+  "Name": "Better Spotify",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
-  "Version": "2.1.1.0",
+  "Version": "2.4.6.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
-  "Category": "Better Spotify Dial",
+  "Category": "Better Spotify",
   "CategoryIcon": "imgs/category",
   "CodePathWin": "bin/StanSpotify.exe",
   "PropertyInspectorPath": "pi.html",
@@ -27,7 +27,7 @@
   "Actions": [
     {
       "UUID": "com.stan.spotify.player",
-      "Name": "Better Spotify Dial",
+      "Name": "Player",
       "Tooltip": "Track, cover and progress. Turn for volume or skip, hold and turn to seek. Choose what click, double-click, triple-click and hold do.",
       "Icon": "imgs/action",
       "Controllers": [
@@ -35,12 +35,12 @@
       ],
       "States": [
         {
-          "Image": "imgs/action"
+          "Image": "imgs/dial/player"
         }
       ],
       "Encoder": {
         "layout": "layouts/player.json",
-        "Icon": "imgs/action",
+        "Icon": "imgs/dial/player",
         "TriggerDescription": {
           "Rotate": "Volume / Skip",
           "Push": "Click, double, triple, hold",
@@ -68,9 +68,9 @@
       ],
       "Encoder": {
         "layout": "layouts/lyrics.json",
-        "Icon": "imgs/glyphs/lyrics",
+        "Icon": "imgs/dial/lyrics",
         "TriggerDescription": {
-          "Rotate": "Scroll the lyrics",
+          "Rotate": "Scroll the lyrics, or go through the song",
           "Push": "Play / pause, or go to the line",
           "Touch": "Play / pause",
           "LongTouch": "Add to Liked Songs"
@@ -96,7 +96,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/queue",
+        "Icon": "imgs/dial/queue",
         "TriggerDescription": {
           "Rotate": "Scroll the queue",
           "Push": "Play from here",
@@ -118,6 +118,40 @@
       "States": [
         {
           "Image": "imgs/keys/nowPlaying",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.cover",
+      "Name": "Album Cover",
+      "Tooltip": "The cover of the song over 4, 9 or 16 keys: put 2x2, 3x3 or 4x4 of these keys together. Every key finds its own piece. Press to play or pause.",
+      "Icon": "imgs/glyphs/cover",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/cover",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.spotify.title",
+      "Name": "Title and Artist",
+      "Tooltip": "The song that plays with its timeline, over all of these keys next to each other (three works well). Press to play or pause.",
+      "Icon": "imgs/glyphs/title",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/keys/title",
           "ShowTitle": false
         }
       ]
@@ -174,6 +208,31 @@
       ]
     },
     {
+      "UUID": "com.stan.spotify.playlists",
+      "Name": "Playlists",
+      "Tooltip": "All your playlists on a dial: turn to choose, press to play.",
+      "Icon": "imgs/glyphs/playlist",
+      "PropertyInspectorPath": "extra.html",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/dial/playlists"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/playlists.json",
+        "Icon": "imgs/dial/playlists",
+        "TriggerDescription": {
+          "Rotate": "Choose a playlist",
+          "Push": "Play",
+          "Touch": "Play",
+          "LongTouch": "Back to the one that plays"
+        }
+      }
+    },
+    {
       "UUID": "com.stan.spotify.collection",
       "Name": "Play Playlist",
       "Tooltip": "Plays a playlist, album, artist, podcast or your Liked Songs. Dial: turn through its songs and press to play one.",
@@ -192,7 +251,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/playlist",
+        "Icon": "imgs/dial/collection",
         "TriggerDescription": {
           "Rotate": "Scroll the songs",
           "Push": "Play",
@@ -220,7 +279,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/search",
+        "Icon": "imgs/dial/search",
         "TriggerDescription": {
           "Rotate": "Scroll the results",
           "Push": "Play",
@@ -266,11 +325,12 @@
     {
       "UUID": "com.stan.spotify.volume",
       "Name": "Volume",
-      "Tooltip": "Spotify louder, softer or muted. Hold to keep going.",
+      "Tooltip": "Key: Spotify louder, softer or muted, hold to keep going. Dial: turn for the volume, press to mute, press and turn to choose the next song.",
       "Icon": "imgs/glyphs/volumeUp",
       "PropertyInspectorPath": "extra.html",
       "Controllers": [
-        "Keypad"
+        "Keypad",
+        "Encoder"
       ],
       "DisableAutomaticStates": true,
       "States": [
@@ -278,7 +338,16 @@
           "Image": "imgs/keys/volumeUp",
           "ShowTitle": false
         }
-      ]
+      ],
+      "Encoder": {
+        "layout": "layouts/volume.json",
+        "Icon": "imgs/dial/volume",
+        "TriggerDescription": {
+          "Rotate": "Spotify volume",
+          "Push": "Mute; press and turn: next songs",
+          "Touch": "Play / pause"
+        }
+      }
     },
     {
       "UUID": "com.stan.spotify.sleep",
@@ -300,7 +369,7 @@
     {
       "UUID": "com.stan.spotify.device",
       "Name": "Play on Device",
-      "Tooltip": "Moves the music to another device, such as a speaker or your phone. Dial: turn to choose, press to move.",
+      "Tooltip": "Moves the music to another device, such as a TV, a speaker or your phone. It can turn on a Google TV and open Spotify on it. Dial: turn to choose, press to move.",
       "Icon": "imgs/glyphs/device",
       "PropertyInspectorPath": "extra.html",
       "Controllers": [
@@ -316,7 +385,7 @@
       ],
       "Encoder": {
         "layout": "layouts/browse.json",
-        "Icon": "imgs/glyphs/device",
+        "Icon": "imgs/dial/device",
         "TriggerDescription": {
           "Rotate": "Choose a device",
           "Push": "Play there",

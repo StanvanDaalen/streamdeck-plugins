@@ -97,6 +97,7 @@ internal sealed class Ctx
     // Click, double-click and hold detection
     public bool Pressed, HoldFired;
     public int Count, Seq;
+    public readonly DialStack.DoubleTap Taps = new();
     public DateTime LastUp = DateTime.MinValue;
 
     // Tiles: how far the tiles have slid up (0 at rest, 1 while turning), where they are going, and until when they stay up.
@@ -109,6 +110,9 @@ internal sealed class Ctx
     public float? Side;
     public float SideTarget;
     public int SideSeq;
+
+    /// <summary>A key that came without any settings, and when: perhaps just placed (see NewKey).</summary>
+    public DateTime? Empty;
 }
 
 /// <summary>
@@ -139,11 +143,13 @@ internal sealed partial class Plugin
     private LinkStatus? _loggedStatus;
     private bool _masterBound;
     private readonly DialStack.StackLink _stack;
+    private readonly StanDialCover.CoverHost _cover;
 
     public Plugin(int port, string uuid, string register)
     {
         _port = port; _uuid = uuid; _register = register;
         _stack = new("com.stan.scarlett", m => WithGate(() => HandleAsync(m)), SettingsStore.Log);
+        _cover = new("com.stan.scarlett", SendAsync, SettingsStore.Log);
     }
 
     private void EnsureStarted()
@@ -163,6 +169,7 @@ internal sealed partial class Plugin
         _ = WatchDialSize();
         _ = StanRemote.Remote.Serve("scarlett", OnRemote, SettingsStore.Log);
         _ = _stack.RunAsync();
+        _ = _cover.RunAsync();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -177,7 +184,9 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-            await WithGate(() => HandleAsync(JsonNode.Parse(text)!.AsObject()));
+            var m = JsonNode.Parse(text)!.AsObject();
+            if (_cover.Take(m)) continue; // for the plugin that borrowed the dial
+            await WithGate(() => HandleAsync(m));
         }
     }
 
@@ -216,7 +225,7 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg) || _stack.Route(msg)) return;
+        if (Captured(msg) || _stack.Route(msg) || _cover.Holds(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -244,13 +253,16 @@ internal sealed partial class Plugin
                 Column = (int?)payload?["coordinates"]?["column"] ?? 0,
             };
             _contexts[id] = c;
+            if (!c.Encoder && c.Settings.Count == 0) c.Empty = DateTime.UtcNow;
             if (Upgrade(c) | DialSize.EnsureId(c.Settings) | (c.Encoder && TakeLook(c))) await SaveSettings(c);
             EnsureStarted();
             if (c.Encoder && !_masterBound) { _masterVolume.Bind(); _masterBound = true; }
+            // The action's own picture is a key's; in the round under a dial the plain white icon belongs. Not in a stack: there it would land on the screen.
+            if (c.Encoder && !DialStack.StackLink.Stacked(id)) await SendImage(c, "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(Path.Combine(PluginDir, "images", "dial", "dial@2x.png"))));
             await RenderAsync(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { _contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (_contexts.Remove(id, out var gone)) gone.Taps.Cancel(); return; }
 
         // Keys inside a Multi Action fire keyDown without ever sending willAppear: those simply switch.
         if (ev == "keyDown" && id != null && action != null && (action != SwitchAction || !_contexts.ContainsKey(id)))
@@ -283,18 +295,16 @@ internal sealed partial class Plugin
                 ctx.Pressed = false; ctx.HoldFired = false; ctx.Count = 0; ctx.Seq++;
                 break;
             case "touchTap":
-                bool held = payload?["hold"]?.GetValue<bool>() == true;
+                if (payload?["hold"]?.GetValue<bool>() == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold")); break; }
                 // Side by side: tapping a side makes that output the active one.
-                if (!held && ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
-                {
-                    _outputs.Set(pos[0]!.GetValue<int>() < 100 ? Output.Headphones : Output.Speakers);
-                    if (_outputs.Status != LinkStatus.Ready) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = ctx.Id });
-                    break;
-                }
-                await Do(ctx, Gesture(ctx, held ? "touchHold" : "tap"));
+                var tap = Gesture(ctx, "tap");
+                if (ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
+                    tap = pos[0]!.GetValue<int>() < 100 ? "headphones" : "speakers";
+                await ctx.Taps.Tap(() => Do(ctx, tap), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2")), WithGate);
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;
+                await NewKey(ctx);
                 await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear":
@@ -323,6 +333,23 @@ internal sealed partial class Plugin
         c.Settings["v"] = SettingsVersion;
         return true;
     }
+
+    /// <summary>
+    /// A key you just placed gets the Border look, written into its settings. Stream Deck opens the settings of an action
+    /// the moment you place it; a key from before without settings only appears, and keeps the look it had.
+    /// </summary>
+    private async Task NewKey(Ctx c)
+    {
+        var placed = c.Empty;
+        c.Empty = null;
+        if (placed is not { } at || DateTime.UtcNow - at > TimeSpan.FromSeconds(2) || c.Settings.ContainsKey("look")) return;
+        c.Settings["look"] = "border";
+        await SaveSettings(c);
+        await RenderAsync(c);
+    }
+
+    /// <summary>The look of a key; null for the look from before 1.7, also when "look" is a word of the dial (picture, player, classic).</summary>
+    private static KeyLook? LookOf(Ctx c) => c.Encoder ? null : KeyLook.Of(Str(c, "look", ""), Str(c, "color", ""));
 
     private Task SaveSettings(Ctx c) => SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
 
@@ -493,6 +520,7 @@ internal sealed partial class Plugin
     {
         bool ready = Ready(c);
         bool hp = Hp(c);
+        if (LookOf(c) is { } look) { await RenderLook(c, look, hp, ready); return; }
         int state = c.Action == SpeakersAction ? (hp ? 0 : 1) : (hp ? 1 : 0);
         var custom = c.Action == SwitchAction ? IconFile(c, hp) : null;
         // An icon of your own comes first, else your logo.
@@ -518,6 +546,32 @@ internal sealed partial class Plugin
         var image = !ready ? OfflineKey(c.Action switch { SpeakersAction => false, HeadphonesAction => true, _ => hp })
             : custom != null ? ArtworkService.FileImage(custom) : null;
         await SendImage(c, image);
+    }
+
+    /// <summary>A key in the Border, Icon or Color look: your own icon, else your logo, else the plain icon.</summary>
+    private async Task RenderLook(Ctx c, KeyLook look, bool hp, bool ready)
+    {
+        bool shown = c.Action switch { SpeakersAction => false, HeadphonesAction => true, _ => hp };
+        var hash = $"{look}|{ready}|{hp}|{IconFile(c, true)}|{IconFile(c, false)}|{LogoFile(c, true)}|{LogoFile(c, false)}";
+        if (hash == c.KeyHash) return;
+        c.KeyHash = hash;
+        c.SideSeq++;
+        int state = c.Action == SpeakersAction ? (hp ? 0 : 1) : (hp ? 1 : 0);
+        await SendAsync(new JsonObject { ["event"] = "setState", ["context"] = c.Id, ["payload"] = new JsonObject { ["state"] = state } });
+        float side = shown ? 0 : 1;
+        if (ready && c.Side is { } from && from != side) { SlideKey(c, from, side); return; }
+        c.Side = side;
+        await SendImage(c, KeyFrame(c, side, ready));
+    }
+
+    /// <summary>What a key with pictures shows at rest or while sliding.</summary>
+    private string KeyFrame(Ctx c, float side, bool ready)
+    {
+        if (LookOf(c) is not { } look) return LogoKey(c, side, ready);
+        (Bitmap, bool) Picture(bool headphones) => c.Action != SwitchAction ? (DeviceLook.Glyph(headphones), true)
+            : KeyArt.Logo(IconFile(c, headphones)) is { } own ? (own, KeyArt.OneGrey(own)) : (KeyArt.Logo(LogoFile(c, headphones)) ?? DeviceLook.Glyph(headphones), true);
+        bool on = c.Action switch { SpeakersAction => !Hp(c), HeadphonesAction => Hp(c), _ => true };
+        return KeyArt.Draw(look, Picture(true), Picture(false), side, on, ready);
     }
 
     private Task SendImage(Ctx c, string? image)
@@ -548,7 +602,7 @@ internal sealed partial class Plugin
                 {
                     if (c.SideSeq != seq || _contexts.GetValueOrDefault(c.Id) != c) { stop = true; return; }
                     c.Side = k == Frames ? to : from + (to - from) * k / Frames;
-                    await SendImage(c, LogoKey(c, c.Side.Value, true));
+                    await SendImage(c, KeyFrame(c, c.Side.Value, true));
                 });
                 if (stop) return;
                 await Task.Delay(40);
@@ -935,14 +989,17 @@ internal sealed partial class Plugin
         // Controls also puts the shared volume step back; the Focusrite settings (mixes, start mode, MIDI) never reset.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "press1", "press2", "hold", "tap", "touchHold" };
+            var keyLook = LookOf(c);
+            string[] controls = { "press1", "press2", "hold", "tap", "tap2", "touchHold" };
             string[] look = { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 perAction |= c.Settings.Remove(key);
+            // A key in one of the new looks goes back to their default, not to the look from before.
+            if (keyLook != null && part is ("look" or "all")) { c.Settings.Remove("color"); c.Settings["look"] = "border"; }
             if (part is "controls" or "all") { s.VolumeStep = new Settings().VolumeStep; s.Save(); }
         }
         if (p[DialSize.AllKey]?.GetValue<string>() is { } all) { DialSize.SetAll(all, (string?)p[DialSize.ScopeKey], c.Settings, SharedLook(c)); await SaveSettings(c); _dialSizeSeen = DialSize.Version; await RenderAll(); }
-        foreach (var key in new[] { "look", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "touchHold" })
+        foreach (var key in new[] { "look", "color", "pictureLayout", "size", "sizeAt", "speakersName", "headphonesName", "iconSpeakers", "iconHeadphones", "logoSpeakers", "logoHeadphones", "glow", "glowLevel", "titleMode", "customTitle", "ring", "press1", "press2", "hold", "tap", "tap2", "touchHold" })
             if (p[key] is { } value) { c.Settings[key] = value.DeepClone(); perAction = true; }
         if (perAction)
         {
@@ -973,6 +1030,8 @@ internal sealed partial class Plugin
             {
                 ["encoder"] = c.Encoder,
                 ["look"] = Look(c),
+                ["keyLook"] = LookOf(c)?.Style ?? "classic",
+                ["keyColor"] = KeyLook.Of("color", Str(c, "color", ""))!.Color,
                 ["pictureLayout"] = Str(c, DeviceLook.LayoutKey, "one") is "both" or "tiles" ? Str(c, DeviceLook.LayoutKey, "one") : "one",
                 ["glowLevel"] = Str(c, PictureArt.GlowLevelKey, "medium"),
                 ["size"] = DialSize.Effective(c.Settings),
@@ -992,7 +1051,7 @@ internal sealed partial class Plugin
                 ["titleMode"] = Str(c, "titleMode", "app"),
                 ["customTitle"] = Str(c, "customTitle", ""),
                 ["press1"] = Gesture(c, "press1"), ["press2"] = Gesture(c, "press2"), ["hold"] = Gesture(c, "hold"),
-                ["tap"] = Gesture(c, "tap"), ["touchHold"] = Gesture(c, "touchHold"),
+                ["tap"] = Gesture(c, "tap"), ["tap2"] = Gesture(c, "tap2"), ["touchHold"] = Gesture(c, "touchHold"),
                 ["switchAction"] = c.Action == SwitchAction,
                 ["status"] = StatusText(_outputs.Status),
                 ["ready"] = _outputs.Status == LinkStatus.Ready,
