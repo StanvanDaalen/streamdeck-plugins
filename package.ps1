@@ -55,4 +55,8 @@ foreach ($p in $plugins) {
     if ($LASTEXITCODE -ne 0) { throw "zip failed: $($p.File)" }
     Move-Item "$dist\$($p.File).zip" "$dist\$($p.File).streamDeckPlugin"
 }
-Get-ChildItem $dist -Filter *.streamDeckPlugin | ForEach-Object { '{0}  {1:N0} MB' -f $_.Name, ($_.Length / 1MB) }
+# Video Snap is more than its keys: one installer with the Chrome extension, the helper and the keys, instead of the keys alone.
+& "$root\VideoSnap\build.ps1" -Keys "$dist\VideoSnap.streamDeckPlugin" -Out "$dist\Install-VideoSnap.exe"
+Remove-Item "$dist\VideoSnap.streamDeckPlugin"
+
+Get-ChildItem $dist -File | ForEach-Object { '{0}  {1:N0} MB' -f $_.Name, ($_.Length / 1MB) }

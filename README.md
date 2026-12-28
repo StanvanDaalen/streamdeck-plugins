@@ -46,13 +46,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 
 | Plugin | File | What it's for |
 |---|---|---|
-| [Video Snap keys](#video-snap-keys) | `VideoSnap.streamDeckPlugin` | Three keys for the video in Chrome: to one side, filling the screen, or in a small window on top |
-
-### Chrome extension, without Stream Deck
-
-| Plugin | File | What it's for |
-|---|---|---|
-| [Video Snap](#video-snap-chrome-extension) | [VideoSnap](VideoSnap) folder | Chrome extension: a video on one side of the screen, the rest free |
+| [Video Snap](#video-snap-chrome-extension) | `Install-VideoSnap.exe` | A video in Chrome on one side of the screen, the rest free. Works without Stream Deck too; with one you also get [three keys](#video-snap-keys) |
 
 What is new or improved in each version is listed in [CHANGELOG.md](CHANGELOG.md) and with every [release](https://github.com/StanvanDaalen/streamdeck-plugins/releases).
 
@@ -572,11 +566,12 @@ On Linux the plugin finds MultiViewer as .deb/.rpm (`multiviewer`), as Flatpak o
 
 A Chrome extension for Windows that snaps a video to one side of the screen, without black bars, and leaves the rest free for another app or a second video. On a wide monitor the video goes left or right, on a vertical one to the top or bottom, with up to three videos above each other. It adds its own button to the video player, and works on its own or from the **Video Snap on / off** gesture of App Volume and App Key in Volume & Launcher. Its own texts are in Dutch.
 
-**[Download Video Snap for Windows](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/videosnap-1.15.6/VideoSnap-installeren-1.15.6.exe)** (64-bit; no PowerShell or .NET needed)
+**[Download Video Snap for Windows](https://github.com/StanvanDaalen/streamdeck-plugins/releases/latest/download/Install-VideoSnap.exe)** (64-bit; no PowerShell or .NET needed)
 
 1. Double-click the file and choose **OK**. It installs the extension and the small Windows helper that places the windows, for your account only. The file is not signed, so Windows can warn about an unknown publisher.
 2. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `%LOCALAPPDATA%\VideoSnap\extension` (the installer copies this path).
 3. Refresh the tabs that were open.
+4. With a Stream Deck, the installer also offers the [three keys](#video-snap-keys). Choose **Yes** and confirm in Stream Deck.
 
 Loading only the extension is not enough: without the helper there is no choice of apps beside the video.
 
@@ -584,11 +579,11 @@ Loading only the extension is not enough: without the helper there is no choice 
 
 **Updating**: close Chrome and run the new file. **Removing**: run `"%LOCALAPPDATA%\VideoSnap\hulpprogramma\SideVideoHost.exe" --remove` and remove the extension in Chrome.
 
-**Building it yourself** (needs the .NET 10 SDK): run `VideoSnap\install.ps1` and load `VideoSnap\extension`. Run `install.ps1 -Remove` to undo it.
+**Building it yourself** (needs the .NET 10 SDK): run `VideoSnap\install.ps1` and load `VideoSnap\extension`. Run `install.ps1 -Remove` to undo it. `VideoSnap\build.ps1` makes the installer; `package.ps1` runs it.
 
 ## Video Snap keys
 
-Three keys for the video you watch in Chrome. A key shows whether it is on, and is dimmed without a video. Press again to go back.
+Three keys for the video you watch in Chrome. They are in the [Video Snap installer](#video-snap-chrome-extension). A key shows whether it is on, and is dimmed without a video. Press again to go back.
 
 - **Video Snap**: the video to one side of the screen, the rest free.
 - **Zoom to Fill**: fills a wide screen with the video. Presses the button of the separate Chrome extension **Zoom to Fill - Ultrawide Video** where that has one; on other services, such as SkyShowtime, or without that extension, Video Snap fills the screen itself.

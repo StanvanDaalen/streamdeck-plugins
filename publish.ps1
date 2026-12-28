@@ -63,7 +63,7 @@ try {
 
     $notesFile = Join-Path $env:TEMP 'streamdeck-release-notes.md'
     [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding $false))
-    $assets = Get-ChildItem "$root\dist" -Filter *.streamDeckPlugin | ForEach-Object FullName
+    $assets = Get-ChildItem "$root\dist" -File | ForEach-Object FullName
     & $gh release create $tag @assets --title "Stream Deck plugins $version" --notes-file $notesFile --latest
     if ($LASTEXITCODE -ne 0) { throw 'release failed' }
     Write-Output "Published: $tag"

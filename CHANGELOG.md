@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Video Snap**: one installer, `Install-VideoSnap.exe`, with the Chrome extension, its helper and the three Stream Deck keys. It takes the place of the separate file with only the keys
 
 ### Improved
 - **Video Snap extension 1.15.6**: the button grows under the mouse like the site's own buttons, and in Netflix all icons on the right are the same distance apart

@@ -11,6 +11,7 @@ namespace SideVideo;
 /// Only in the build for other people (dotnet publish -p:ExtensionZip=...), which has the extension inside: opened with a
 /// double click it installs itself and tells Chrome about the helper, for this user only. No PowerShell or unpacking.
 /// Chrome itself always starts the helper with the id of the extension, so then this is not used.
+/// The keys for Stream Deck are behind the end of the program (build.ps1), so the helper that stays does not carry them.
 /// </summary>
 internal static class Setup
 {
@@ -37,26 +38,73 @@ internal static class Setup
         switch (args)
         {
             case ["--setup", var folder, var key]: Environment.ExitCode = Quiet(() => Install(folder, key)); return true;
+            case ["--keys", var folder]: Environment.ExitCode = Quiet(() => TakeKeys(folder)); return true;
             case ["--unsetup", var folder, var key]: Environment.ExitCode = Quiet(() => Remove(folder, key)); return true;
             case ["--remove"]:
                 if (Ask("Video Snap van deze pc verwijderen?")) Show(() => { Remove(Home, ChromeKey); return "Verwijderd. Haal Video Snap zelf nog weg in chrome://extensions. De map " + Home + " kun je daarna weggooien."; });
                 return true;
             case []:
                 if (Ask("Video Snap installeren?\n\nHet hulpprogramma en de extensie komen in " + Home + ", en het hulpprogramma wordt aangemeld bij Chrome. Alleen voor jouw account."))
+                {
+                    bool done = false;
                     Show(() =>
                     {
                         Install(Home, ChromeKey);
                         var extension = Path.Combine(Home, "extension");
                         try { Clipboard.SetText(extension); } catch { }
+                        done = true;
                         return "Gelukt: het hulpprogramma werkt.\n\nNu nog in Chrome:\n"
                             + "1. Haal een oude Video Snap weg in chrome://extensions.\n"
                             + "2. Zet daar rechtsboven de ontwikkelaarsmodus aan.\n"
                             + "3. Klik op 'Uitgepakte extensie laden', plak dit adres bij Map (het is al gekopieerd) en kies de map:\n\n" + extension + "\n\n"
                             + "4. Ververs de pagina met de video.\n\nVerwijderen kan later met:\n\"" + Path.Combine(Home, "hulpprogramma", "SideVideoHost.exe") + "\" --remove";
                     });
+                    if (done && Keys(Environment.ProcessPath!).Length > 0 && HasStreamDeck
+                        && MessageBox.Show("Je hebt een Stream Deck. Ook de drie knoppen van Video Snap installeren?\n\nVideo Snap, Zoom to Fill en Picture-in-Picture. Stream Deck vraagt het daarna zelf nog een keer.", "Video Snap", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                        try { Process.Start(new ProcessStartInfo(TakeKeys(Path.GetTempPath())) { UseShellExecute = true })?.Dispose(); }
+                        catch (Exception e) { MessageBox.Show("De knoppen zijn niet geïnstalleerd: " + e.Message, "Video Snap", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+                }
                 return true;
         }
         return false;
+    }
+
+    private static bool HasStreamDeck { get { using var k = Registry.ClassesRoot.OpenSubKey(".streamDeckPlugin"); return k != null; } }
+
+    private static readonly byte[] KeysMark = "VideoSnapKeys1"u8.ToArray();
+
+    /// <summary>Where the keys are in the file: the program, the keys, their length (8 bytes) and the mark. Length 0: there are none.</summary>
+    private static (long Start, long Length) Keys(string file)
+    {
+        using var f = File.OpenRead(file);
+        var end = new byte[8 + KeysMark.Length];
+        if (f.Length < end.Length) return (f.Length, 0);
+        f.Seek(-end.Length, SeekOrigin.End);
+        f.ReadExactly(end);
+        long length = BitConverter.ToInt64(end, 0), start = f.Length - end.Length - length;
+        return end.AsSpan(8).SequenceEqual(KeysMark) && length > 0 && start > 0 ? (start, length) : (f.Length, 0);
+    }
+
+    private static void Copy(string from, long start, long length, string to)
+    {
+        using var f = File.OpenRead(from);
+        using var t = File.Create(to);
+        f.Position = start;
+        var buffer = new byte[1 << 20];
+        for (int n; length > 0; length -= n)
+        {
+            f.ReadExactly(buffer, 0, n = (int)Math.Min(length, buffer.Length));
+            t.Write(buffer, 0, n);
+        }
+    }
+
+    private static string TakeKeys(string folder)
+    {
+        var (start, length) = Keys(Environment.ProcessPath!);
+        if (length == 0) throw new Exception("ze zitten niet in dit bestand.");
+        var file = Path.Combine(folder, "VideoSnap.streamDeckPlugin");
+        Copy(Environment.ProcessPath!, start, length, file);
+        return file;
     }
 
     private static bool Ask(string text) => MessageBox.Show(text, "Video Snap", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
@@ -82,7 +130,7 @@ internal static class Setup
             using (var inside = Inside!) ZipFile.ExtractToDirectory(inside, newExtension);
             if (!string.Equals(Path.GetFullPath(exe), Path.GetFullPath(me), StringComparison.OrdinalIgnoreCase))
             {
-                File.Copy(me, newExe, true);
+                Copy(me, 0, Keys(me).Start, newExe);
                 Try(newExe);
                 try { File.Move(newExe, exe, true); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new Exception("het hulpprogramma is niet te vervangen. Sluit Chrome helemaal en probeer het opnieuw. (" + e.Message + ")"); }
