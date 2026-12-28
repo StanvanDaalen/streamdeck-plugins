@@ -20,7 +20,7 @@ internal static class Program
         TouchStrip.Log = SettingsStore.Log;
         WindowPlacement.Logger = SettingsStore.Log;
         DialSize.Logger = SettingsStore.Log;
-        if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir); return 0; }
+        if (Arg("--assets") is { } dir) { Glyphs.WriteAssets(dir, SeriesArt.ListAssets); return 0; }
         if (args.Contains("--monitors")) // diagnostics: the monitors the Window setting offers
         {
             foreach (var m in WindowPlacement.Monitors())

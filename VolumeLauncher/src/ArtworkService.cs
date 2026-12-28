@@ -581,7 +581,7 @@ public static class Glyphs
         return b;
     }
 
-    public static void WriteAssets(string dir)
+    public static void WriteAssets(string dir, params (string Name, Func<int, Bitmap> Make, int Size)[] more)
     {
         Directory.CreateDirectory(dir);
         void Save(string name, Func<int, Bitmap> make, int s)
@@ -626,11 +626,7 @@ public static class Glyphs
             using var gr = Graphics.FromImage(k); gr.DrawImage(g, 0, 0, s, s);
             return k;
         }, 72);
-        foreach (var (name, svg) in SeriesArt.ListIcons)
-        {
-            Save("action-" + name, s => SeriesArt.ListIcon(svg, s, "#FFFFFF", null), 20);
-            Save("key-" + name, s => SeriesArt.ListIcon(svg, s, "#707070", "#000000"), 72);
-        }
+        foreach (var (name, make, size) in more) Save(name, make, size);
         Save("key-game", keyGame, 72);
         Save("key-app", keyApp, 72);
         Save("key-appkey", keyWindow, 72);

@@ -230,6 +230,12 @@ internal static class SeriesArt
         ("nowopen", "<path d=\"M8 8V4.500A1.500 1.500 0 0 1 9.500 3h10A1.500 1.500 0 0 1 21 4.500v8a1.500 1.500 0 0 1-1.500 1.500H17\"/><rect x=\"3\" y=\"9\" width=\"13\" height=\"11\" rx=\"1.500\"/><path d=\"M3 13h13\"/>"),
     };
 
+    public static (string, Func<int, Bitmap>, int)[] ListAssets => ListIcons.SelectMany(i => new (string, Func<int, Bitmap>, int)[]
+    {
+        ("action-" + i.Name, s => ListIcon(i.Svg, s, "#FFFFFF", null), 20),
+        ("key-" + i.Name, s => ListIcon(i.Svg, s, "#707070", "#000000"), 72),
+    }).ToArray();
+
     public static Bitmap ListIcon(string svg, int size, string color, string? back)
     {
         // On a key it is about half as wide as the key.
