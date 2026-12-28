@@ -87,7 +87,7 @@ public static partial class WindowMover
     private sealed class Goal
     {
         public required IntPtr H; public required uint Pid; public required string Display; public required Box At; public required Shape Shape;
-        public bool Moved; public int Tries; public DateTime Last; public DateTime? Wrong; public string Name = "";
+        public bool Moved, Tucked, Open; public int Rank; public DateTime Since = DateTime.UtcNow; public int Tries; public DateTime Last; public DateTime? Wrong; public string Name = "";
     }
     private static List<Goal> _goals = new();
     private static int _round;
@@ -135,8 +135,11 @@ public static partial class WindowMover
         return by.Count == before.Count && by.All(x => x != null && x == by[0]) && by[0] != (0, 0);
     }
 
-    /// <summary>Which windows go to another display on purpose: those of the monitor that shows a console, and later back again.</summary>
-    public sealed record Moving(List<Saved> Windows, string From, string To, bool Back);
+    /// <summary>
+    /// Which windows go to another display on purpose: those of the monitor that shows a console, and later back again. With
+    /// <paramref name="Tuck"/> they wait there minimized instead of on top of what is on that display.
+    /// </summary>
+    public sealed record Moving(List<Saved> Windows, string From, string To, bool Back, bool Tuck = false);
 
     /// <summary>The console comes on, or this PC is back.</summary>
     public enum Trip { None, Away, Back }
@@ -155,14 +158,17 @@ public static partial class WindowMover
             // Not there yet from the switch just before this one: what it was on its way to counts.
             var goal = before.FirstOrDefault(g => g.H == h && g.Pid == pid);
             var spotted = Spotting(h, pid, all, off);
+            int rank = moving?.Windows.FindIndex(w => (IntPtr)w.Hwnd == h && w.Pid == pid) ?? -1;
+            bool tucked = rank >= 0 && moving!.Windows[rank].Tuck, open = tucked && moving!.Back && IsIconic(h);
             if (trip == Trip.Away && (goal != null ? new Spotted(pid, goal.Display, goal.At, goal.Shape) : spotted) is { } first) Before[h] = first;
             if (trip == Trip.Back && Before.TryGetValue(h, out var old) && old.Pid == pid && all.Any(d => d.D.Key == old.Display))
             {
-                bool same = goal != null || spotted != null && After.TryGetValue(h, out var settled) && Untouched(settled, spotted, IsIconic(h));
+                bool same = goal != null || spotted != null && After.TryGetValue(h, out var settled)
+                    && (tucked ? settled.Pid == pid && settled.Display == spotted.Display : Untouched(settled, spotted, IsIconic(h))); // opening it is not moving it
                 if (!same) Log.Write($"windows: {AppName(pid)} stays where you put it");
-                if (same && (old.Shape != Shape.Full || spotted?.Shape == Shape.Full))
+                if (same && (old.Shape != Shape.Full || spotted?.Shape == Shape.Full || open && !HasTitleBar(h)))
                 {
-                    list.Add(new() { H = h, Pid = pid, Display = old.Display, At = old.At, Shape = old.Shape, Moved = spotted?.Display != old.Display, Name = AppName(pid) });
+                    list.Add(new() { H = h, Pid = pid, Display = old.Display, At = old.At, Shape = old.Shape, Moved = spotted?.Display != old.Display, Tucked = tucked, Open = open, Rank = rank, Name = AppName(pid) });
                     continue;
                 }
                 if (!same)
@@ -181,7 +187,7 @@ public static partial class WindowMover
             if (moving != null && goal.Display == moving.From && moving.Windows.FirstOrDefault(w => (IntPtr)w.Hwnd == h && w.Pid == pid) is { } saved
                 && all.FirstOrDefault(d => d.D.Key == moving.From).D is { } from && all.FirstOrDefault(d => d.D.Key == moving.To).D is { } to)
             {
-                goal.Display = to.Key; goal.Moved = true;
+                goal.Display = to.Key; goal.Moved = true; goal.Tucked = tucked; goal.Open = open; goal.Rank = rank;
                 var work = to.Work.Move(-to.Bounds.L, -to.Bounds.T);
                 if (moving.Back && !saved.Full) goal.At = Inside(new Box(saved.X, saved.Y, saved.X + saved.W, saved.Y + saved.H).Move(work.L, work.T), work);
                 else if (goal.Shape != Shape.Full)
@@ -199,16 +205,38 @@ public static partial class WindowMover
     }
 
     /// <summary>
+    /// A video in fullscreen gets the numbers its display will have, just before the change. Afterwards is too late: Chrome is busy for
+    /// a second then and first goes to another display. Until the change it is out of sight, a fraction of a second.
+    /// </summary>
+    private static void Ahead(List<Goal> goals, string main)
+    {
+        var displays = Displays().Select(d => d.D).ToList();
+        if (displays.FirstOrDefault(d => string.Equals(d.Key, main, StringComparison.OrdinalIgnoreCase)) is not { } to || to.Bounds is { L: 0, T: 0 }) return;
+        var sent = new List<(IntPtr H, Box To)>();
+        foreach (var g in goals.Where(g => g.Shape == Shape.Full && !g.Moved && !IsIconic(g.H) && !HasTitleBar(g.H)))
+        {
+            if (displays.FirstOrDefault(d => d.Key == g.Display) is not { } home) continue;
+            var next = home.Bounds.Move(-to.Bounds.L, -to.Bounds.T);
+            // Where another display is now Chrome would take the size of that one.
+            if (displays.Any(d => next.L < d.Bounds.R && next.R > d.Bounds.L && next.T < d.Bounds.B && next.B > d.Bounds.T)) continue;
+            SetWindowPos(g.H, IntPtr.Zero, next.L, next.T, next.W, next.H, PosNoZ | PosNoActivate | PosNoOwnerZ | PosAsync);
+            sent.Add((g.H, next));
+        }
+        for (int i = 0; i < 20 && sent.Any(s => GetWindowRect(s.H, out var r) && Of(r) != s.To); i++) Thread.Sleep(10);
+    }
+
+    /// <summary>
     /// Changes the main display with <paramref name="change"/> and sees to it that every window is on the display where it belongs.
     /// Windows and the apps themselves keep moving windows for seconds after a switch, so this keeps looking and corrects each time.
     /// </summary>
-    public static bool Keeping(Func<bool> change, Moving? moving = null, Trip trip = Trip.None, HashSet<uint>? only = null, bool wait = true)
+    public static bool Keeping(string main, Func<bool> change, Moving? moving = null, Trip trip = Trip.None, HashSet<uint>? only = null, bool wait = true)
     {
         var (before, goals) = Physical(() => { var all = Displays(); return (all.Select(x => x.D).ToList(), Goals(all, moving, only, trip)); });
         Physical(() => { Anchor(goals); return 0; });
         int round;
         // From here on nobody takes a video that Windows shoves aside for one that left fullscreen.
         lock (GoalsLock) { round = ++_round; _goals = goals; }
+        if (moving is { Tuck: true, Back: false }) Physical(() => { Tuck(goals); return 0; });
         bool? changed = null;
         Settled = Task.Run(async () =>
         {
@@ -245,8 +273,38 @@ public static partial class WindowMover
             catch (Exception e) { Log.Write("keeper: " + e.Message); }
             finally { lock (GoalsLock) if (round == _round) _goals = new(); }
         });
+        Physical(() => { Ahead(goals, main); return 0; });
         changed = change();
+        if (changed == false && moving is { Tuck: true, Back: false }) Physical(() => { foreach (var g in goals.Where(g => g.Tucked).OrderByDescending(g => g.Rank)) Open(g); return 0; });
+        if (changed == false) Physical(() => { var d = Displays(); foreach (var g in goals.Where(g => g.Shape == Shape.Full && !g.Moved && !IsIconic(g.H))) if (d.FirstOrDefault(x => x.D.Key == g.Display).D is { } home) Cover(g.H, home); return 0; });
         return changed == true;
+    }
+
+    /// <summary>Minimizes the windows of the monitor that shows the console, before anything moves.</summary>
+    private static void Tuck(List<Goal> goals)
+    {
+        var tuck = goals.Where(g => g.Tucked && !IsIconic(g.H)).ToList();
+        var front = GetForegroundWindow();
+        // The one in front last: that hands the keyboard to another window.
+        foreach (var g in tuck.OrderBy(g => g.H == front)) ShowWindowAsync(g.H, g.H == front ? SwMinimize : SwShowMinNoActive);
+        for (int i = 0; i < 40 && tuck.Any(g => !IsIconic(g.H)); i++) Thread.Sleep(10);
+    }
+
+    private static bool Opening(IntPtr h) { lock (GoalsLock) return _goals.Any(g => g.H == h && g.Open); }
+
+    /// <summary>Opens a minimized window as it was, on top of the others there.</summary>
+    private static void Open(Goal g)
+    {
+        g.Open = false;
+        if (!IsIconic(g.H)) return;
+        var p = Get(g.H);
+        p.ShowCmd = (p.Flags & WpfRestoreToMaximized) != 0 ? SwShowMaximized : SwShowNoActivate;
+        p.Flags = WpfAsync;
+        var focus = GetForegroundWindow();
+        SetWindowPlacement(g.H, ref p);
+        SetWindowPos(g.H, IntPtr.Zero, 0, 0, 0, 0, 1 | 2 | PosNoActivate | PosAsync); // no size, no move: only to the top
+        if (focus != IntPtr.Zero && GetForegroundWindow() != focus) SetForegroundWindow(focus);
+        g.Last = DateTime.UtcNow; g.Wrong = null; g.Tries = 0;
     }
 
     /// <summary>
@@ -309,6 +367,10 @@ public static partial class WindowMover
         var displays = Displays();
         var front = GetForegroundWindow();
         bool yours = GetAsyncKeyState(VkLeftButton) < 0 || GetAsyncKeyState(VkLeftWin) < 0 || GetAsyncKeyState(VkRightWin) < 0;
+        // The minimized ones open together, once they are on their own display again: so they lie on each other as before.
+        var closed = goals.Where(g => g.Open && IsWindow(g.H)).ToList();
+        if (closed.Count > 0 && closed.All(g => Right(g, displays, out _) || DateTime.UtcNow - g.Since > TimeSpan.FromSeconds(2.5)))
+            foreach (var g in closed.OrderByDescending(g => g.Rank)) Open(g);
         foreach (var g in goals.ToList())
         {
             if (!IsWindow(g.H) || GetWindowThreadProcessId(g.H, out var pid) == 0 || pid != g.Pid) { goals.Remove(g); continue; }
@@ -321,7 +383,7 @@ public static partial class WindowMover
             bool onlySpot = here && g.Shape == Shape.Maximized && IsZoomed(g.H) && !IsIconic(g.H);
             bool video = g.Shape == Shape.Full && !IsIconic(g.H);
             if (DateTime.UtcNow - g.Wrong < TimeSpan.FromMilliseconds(video ? 0 : onlySpot ? 2500 : g.Moved ? 100 : here ? 500 : 250)) continue;
-            if (g.Tries >= (video ? 30 : 8) || DateTime.UtcNow - g.Last < TimeSpan.FromMilliseconds(video ? 100 : 450)) continue; // give it a moment
+            if (g.Tries >= (video ? 30 : 8) || DateTime.UtcNow - g.Last < TimeSpan.FromMilliseconds(video ? 250 : g.Shape == Shape.Maximized ? 900 : 450)) continue; // give it a moment
             g.Tries++; g.Last = DateTime.UtcNow;
             if (onlySpot) Spot(g.H, g.At.Move(home.Bounds.L, home.Bounds.T));
             else if (g.Shape == Shape.Full && !IsIconic(g.H))
@@ -329,7 +391,8 @@ public static partial class WindowMover
                 if (IsZoomed(g.H) && !home.Bounds.HasCenter(BoxOf(g.H, Get(g.H), WorkspaceOffset()))) Spot(g.H, Middle(home));
                 Cover(g.H, home);
             }
-            else if (g.Tries == 1 && IsZoomed(g.H) && !IsIconic(g.H) && !here) Across(g.H, g.At.Move(home.Bounds.L, home.Bounds.T), home, displays);
+            else if (g.Tries <= 3 && IsZoomed(g.H) && !IsIconic(g.H) && !here) Across(g.H, g.At.Move(home.Bounds.L, home.Bounds.T), home, displays);
+            else if (g.Shape == Shape.Full) Place(g.H, (Get(g.H).Flags & WpfRestoreToMaximized) != 0 ? Middle(home) : home.Bounds);
             else Place(g.H, g.At.Move(home.Bounds.L, home.Bounds.T), g.Shape == Shape.Maximized);
             fixedNow.Add(g.Name);
         }
@@ -346,7 +409,7 @@ public static partial class WindowMover
         var key = home.Key;
         bool on = displays.FirstOrDefault(d => d.Handle == MonitorFromWindow(g.H, 2)).D?.Key == key;
         var box = BoxOf(g.H, Get(g.H), WorkspaceOffset());
-        if (IsIconic(g.H)) return g.Shape == Shape.Full || home.Bounds.HasCenter(box) && (g.Tries >= 4 || Math.Abs(box.W - g.At.W) <= 3 && Math.Abs(box.H - g.At.H) <= 3);
+        if (IsIconic(g.H)) return g.Shape == Shape.Full ? !g.Tucked || home.Bounds.HasCenter(box) : home.Bounds.HasCenter(box) && (g.Tries >= 4 || Math.Abs(box.W - g.At.W) <= 3 && Math.Abs(box.H - g.At.H) <= 3);
         if (g.Shape == Shape.Full) return on && IsFull(g.H, home.Bounds);
         if (IsZoomed(g.H)) return on && home.Bounds.HasCenter(box) && (g.Tries is 0 or >= 4 || GetWindowRect(g.H, out var seen) && Fills(Of(seen), home.Work));
         if (g.Shape == Shape.Maximized) return on; // you made it smaller yourself

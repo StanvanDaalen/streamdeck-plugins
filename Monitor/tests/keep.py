@@ -15,6 +15,7 @@ mons = []
 def each(h, d, r, l): mons.append((r[0].left, r[0].top, r[0].right, r[0].bottom)); return True
 u.EnumDisplayMonitors(0, None, each, 0)
 main = next(m for m in mons if m[:2] == (0, 0)); rest = sorted((m for m in mons if m != main), key=lambda m: m[0]); left, right = rest[0], rest[-1]
+u.GetWindow.restype = u.GetTopWindow.restype = W.HWND; u.GetTopWindow.argtypes = [W.HWND]; u.GetWindow.argtypes = [W.HWND, W.UINT]
 CAPTION, results = 0x00CF0000, []
 root = tk.Tk(); root.withdraw()
 class WP(C.Structure): _fields_ = [('n', W.UINT), ('f', W.UINT), ('s', W.UINT), ('a', W.POINT), ('b', W.POINT), ('r', W.RECT)]
@@ -75,4 +76,23 @@ p.stdin.write(b'go\n'); p.stdin.flush(); p.stdout.readline(); e.put(main[0] + 30
 check('a maximized window went there and back, and fills the display', m.rect() == big and not small, (m.rect(), big, small))
 check('back: exactly where it was', near(a.rect(), a.home) and near(e.rect(), e.home), (a.rect(), a.home, e.rect(), e.home)); check('a video in fullscreen too', c.fills(left), c.rect())
 check('what you moved meanwhile stays where you put it', near(b.rect(), mine[0]) and near(f.rect(), mine[1]), (b.rect(), f.rect(), mine)); p.wait(15)
+for w in (a, b, c, e, f, m): w.t.destroy()
+
+# The same, but minimized meanwhile: nothing on top of what is on the other display.
+e, a, m, c, d = Win('stays', right, 200, 900), Win('under', left, 60, 200), Win('maximized', left, 150, 400), Win('fullscreen', left), Win('was minimized', left, 200, 900)
+g = Win('on top', left, 100, 250); u.ShowWindow(m.h, 3); pump(.3); big = m.rect(); c.full(left); u.ShowWindow(d.h, 7); u.SetWindowPos(g.h, 0, 0, 0, 0, 0, 0x13); pump(.4); seen = []
+def order():
+    names = {a.h: 'a', m.h: 'm', c.h: 'c', g.h: 'g'}; got = []; h = u.GetTopWindow(None)
+    while h: got += [names[h]] if h in names else []; h = u.GetWindow(h, 2)
+    return ''.join(got)
+stack = order()
+p = subprocess.Popen([EXE, '--keep', f'{os.getpid()};{left[0]},{left[1]};{right[0]},{right[1]};tuck'], stdout=subprocess.PIPE, stdin=subprocess.PIPE, env=os.environ | {'STAN_MONITOR_TEST': tempfile.mkdtemp()}); p.stdout.readline()
+for _ in range(80): pump(.03); seen += [w for w in (a, m, c, d, g) if not u.IsIconic(w.h)]
+check('minimized: all of them, and never open on the other display', not seen and near(e.rect(), e.home), len(seen)); pump(6); p.stdout.readline()
+check('they belong to the other display now', all(right[0] <= w.normal()[0] + w.normal()[2] // 2 < right[2] for w in (a, m, g)), [w.normal() for w in (a, m, g)])
+u.ShowWindow(a.h, 9); pump(.4); check('one you open meanwhile opens on the other display', a.on(right), a.rect())
+p.stdin.write(b'go\n'); p.stdin.flush(); p.stdout.readline(); pump(2.5)
+check('back: open again, exactly where they were', near(a.rect(), a.home) and near(g.rect(), g.home) and not u.IsIconic(g.h), (a.rect(), a.home, g.rect(), g.home, u.IsIconic(g.h)))
+check('maximized again', m.rect() == big and u.IsZoomed(m.h), (m.rect(), big)); check('fullscreen again', c.fills(left), (c.rect(), u.IsIconic(c.h))); check('what was minimized stays minimized', u.IsIconic(d.h))
+check('on each other as before', order() == stack, (order(), stack)); p.wait(15)
 root.destroy(); print(f'{sum(results)} of {len(results)} ok'); sys.exit(0 if all(results) else 1)

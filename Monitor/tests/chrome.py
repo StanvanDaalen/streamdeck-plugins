@@ -47,6 +47,10 @@ async def go():
             u.SetWindowPos(h, 0, 0, 0, main[2], main[3], 0x14); t = time.time()
             while rect(h) != side and time.time() - t < 3: await asyncio.sleep(.01)
             took = time.time() - t; await asyncio.sleep(1); check(f'shoved to the main display: back in fullscreen, in {took:.2f} s', rect(h) == side and took < .4, (rect(h), took)); k.wait(15)
+            # Just before a change it already has the numbers from after it: same size, still fullscreen, on no display.
+            to = max((m for m in mons if m != main), key=lambda m: m[0]); ahead = side[0] - to[0], side[1] - to[1], side[2] - to[0], side[3] - to[1]
+            k = subprocess.Popen([EXE, '--keep', f'{pid(h)};{to[0]},{to[1]}'], stdout=subprocess.PIPE, env=os.environ | {'STAN_MONITOR_TEST': tempfile.mkdtemp()}); k.stdout.readline()
+            check('ready ahead of the change, with the numbers from after it', rect(h) == ahead, (rect(h), ahead)); await asyncio.sleep(1); check('no change after all: back', rect(h) == side, rect(h)); k.wait(15)
             await cmd('Browser.setWindowBounds', windowId=wid, bounds={'windowState': 'normal'}); await asyncio.sleep(1); check('leaving fullscreen works, on its own display', on(rect(h), side) and rect(h) != side, rect(h))
             await cmd('Browser.close')
     finally:

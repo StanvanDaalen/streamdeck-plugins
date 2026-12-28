@@ -80,18 +80,18 @@ internal static partial class Program
             await WindowMover.FollowOnly((IntPtr)n[0], (int)n[1], (int)n[2], (int)n[3]);
             return 0;
         }
-        if (Arg("--keep") is { } keep)   // test: keeps only the windows of these processes in place; pid,pid;x,y of a display;x,y of the one its windows go to. Says "ready" once it knows them
+        if (Arg("--keep") is { } keep)   // test: keeps only the windows of these processes in place; pid,pid;x,y of a display;x,y of the one its windows go to[;back or tuck], or pid;x,y of the new main display. Says "ready" once it knows them
         {
             var part = keep.Split(';');
             var pids = part[0].Split(',').Select(uint.Parse).ToHashSet();
             WindowMover.Moving? moving = null;
-            if (part.Length > 1) { string from = WindowMover.KeyAt(part[1]), to = WindowMover.KeyAt(part[2]); moving = new(WindowMover.Capture(from), from, to, false); }
-            WindowMover.Keeping(() => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, WindowMover.Trip.Away, pids, wait: false);
+            if (part.Length > 2) { string from = WindowMover.KeyAt(part[1]), to = WindowMover.KeyAt(part[2]); bool tuck = part.Length > 3 && part[3] == "tuck"; moving = new(WindowMover.Capture(from, tuck), from, to, false, tuck); }
+            WindowMover.Keeping(part.Length == 2 ? WindowMover.KeyAt(part[1]) : "", () => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, WindowMover.Trip.Away, pids, wait: false);
             await WindowMover.Settled;
             if (part.Length < 4) return 0;
             // And back again, once the test says so.
             Console.WriteLine("away"); Console.Out.Flush(); Console.ReadLine();
-            WindowMover.Keeping(() => { Console.WriteLine("back"); Console.Out.Flush(); return true; }, new(moving!.Windows, moving.To, moving.From, true), WindowMover.Trip.Back, pids, wait: false);
+            WindowMover.Keeping("", () => { Console.WriteLine("back"); Console.Out.Flush(); return true; }, new(moving!.Windows, moving.To, moving.From, true), WindowMover.Trip.Back, pids, wait: false);
             await WindowMover.Settled;
             return 0;
         }
@@ -280,7 +280,7 @@ internal static partial class Program
             .Where(c => Str(c, "primaryOnPs5", "").Length > 0 && Str(c, "monitor", "") is { Length: > 0 } key &&
                         _connected.Contains(key) && Current.TryGetValue(key, out _))
             .Select(c => (Target: Str(c, "primaryOnPs5", ""), Ps5: IsSecondDevice(c, Current[Str(c, "monitor", "")]),
-                          Monitor: Str(c, "monitor", ""), Move: Bool(c, "moveWindows", true)))
+                          Monitor: Str(c, "monitor", ""), Move: Bool(c, "moveWindows", true), Tuck: Bool(c, "minimizeWindows", false)))
             .ToList();
         var switched = readings.FirstOrDefault(r => r.Ps5);
         string want = switched.Target ?? "";
@@ -301,13 +301,13 @@ internal static partial class Program
                 // Windows on the monitor that now shows the other device would be out of sight: note them, to move them over.
                 bool move = switched.Move && switched.Monitor.Length > 0;
                 s.Source = move ? switched.Monitor : "";
-                s.Windows = move ? WindowMover.Capture(switched.Monitor) : new();
+                s.Windows = move ? WindowMover.Capture(switched.Monitor, switched.Tuck) : new();
             }
             bool first = s.Applied.Length == 0;
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (WindowMover.Keeping(() => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false) : null, first ? WindowMover.Trip.Away : WindowMover.Trip.None)) // on failure Applied stays set, so PC still restores
+            if (WindowMover.Keeping(want, () => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false, Tuck: switched.Tuck) : null, first ? WindowMover.Trip.Away : WindowMover.Trip.None)) // on failure Applied stays set, so PC still restores
                 RestoreIconsSoon(s.Icons);
         }
         else if (backOnPc && s.Applied.Length > 0)
@@ -315,7 +315,7 @@ internal static partial class Program
             if (s.Original.Length > 0 && !Primary.IsActive(s.Original)) return;   // original screen off: keep state, retry
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
             // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
-            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null, WindowMover.Trip.Back)) return;
+            if (s.Original.Length > 0 && !WindowMover.Keeping(s.Original, () => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null, WindowMover.Trip.Back)) return;
             var icons = s.Icons;
             s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
             if (Primary.Save(s)) RestoreIconsSoon(icons);
@@ -707,13 +707,13 @@ internal static partial class Program
         // so no old default is written back. The monitor and its inputs (enabled, names, icons, devices) stay.
         if (p["reset"]?.GetValue<string>() is { } part)
         {
-            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "detach", "pcInput", "side" };
+            string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "detach", "pcInput", "side" };
             string[] look = c.Kind == "side" ? new[] { "look", "color", "block" } : new[] { "style", "showText" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             c.Settings["defaults"] = PinDefaults;
         }
-        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows", "side", "look", "color", "block" })
+        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "side", "look", "color", "block" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
 
@@ -785,7 +785,7 @@ internal static partial class Program
                 ["style"] = Str(c, "style", DefaultStyle),
                 ["keepAwake"] = Bool(c, "keepAwake", true),
                 ["primaryOnPs5"] = Str(c, "primaryOnPs5", ""),
-                ["moveWindows"] = Bool(c, "moveWindows", true),
+                ["moveWindows"] = Bool(c, "moveWindows", true), ["minimizeWindows"] = Bool(c, "minimizeWindows", false),
                 ["monitorName"] = MonitorName(c, key),
                 ["model"] = Ddc.Known.GetValueOrDefault(key)?.Model ?? "",
                 ["side"] = Str(c, "side", "auto"), ["look"] = Str(c, "look", "border"), ["color"] = Str(c, "color", ""), ["block"] = Str(c, "block", "off"),

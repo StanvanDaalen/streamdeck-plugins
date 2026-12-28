@@ -23,6 +23,7 @@ public static partial class WindowMover
         public int SrcW { get; set; }   // size of the work area it came from
         public int SrcH { get; set; }
         public bool Full { get; set; }  // it was in fullscreen: that stays, on the other display
+        public bool Tuck { get; set; }  // it was open and waits minimized until this PC is back; then it opens again
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
@@ -45,6 +46,7 @@ public static partial class WindowMover
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
     [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -61,7 +63,7 @@ public static partial class WindowMover
     private const uint MonitorDefaultToNull = 0, MonitorDefaultToPrimary = 1, GwOwner = 4;
     private const int GwlStyle = -16, GwlExStyle = -20, DwmaCloaked = 14;
     private const long WsChild = 0x40000000, WsExToolWindow = 0x80, WsExAppWindow = 0x40000, WsExNoActivate = 0x08000000;
-    private const int SwShowNoActivate = 4, SwShowMaximized = 3, SwShowMinNoActive = 7, WpfAsync = 4;
+    private const int SwShowNoActivate = 4, SwShowMaximized = 3, SwShowMinNoActive = 7, SwMinimize = 6, WpfAsync = 4;
     private static readonly IntPtr PerMonitorAwareV2 = new(-4);
     private static readonly HashSet<string> ShellClasses = new(StringComparer.OrdinalIgnoreCase)
         { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow" };
@@ -150,7 +152,7 @@ public static partial class WindowMover
     private static Rect Shift(Rect r, int dx, int dy) => new() { Left = r.Left + dx, Top = r.Top + dy, Right = r.Right + dx, Bottom = r.Bottom + dy };
 
     /// <summary>Notes every app window on the monitor with this key, before the main display changes.</summary>
-    public static List<Saved> Capture(string sourceKey) => Physical(() =>
+    public static List<Saved> Capture(string sourceKey, bool tuck = false) => Physical(() =>
     {
         var result = new List<Saved>();
         if (Find(sourceKey) is not { } src) return result;
@@ -166,6 +168,7 @@ public static partial class WindowMover
                 Hwnd = (long)h, Pid = pid,
                 X = n.Left - src.Work.Left, Y = n.Top - src.Work.Top, W = n.Right - n.Left, H = n.Bottom - n.Top,
                 SrcW = src.Work.Right - src.Work.Left, SrcH = src.Work.Bottom - src.Work.Top,
+                Tuck = tuck && (!IsIconic(h) || Opening(h)),
                 Full = Displays().FirstOrDefault(d => d.Handle == src.Handle).D is { } on && IsFull(h, on.Bounds),
             });
         }

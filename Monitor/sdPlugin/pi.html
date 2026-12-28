@@ -87,11 +87,12 @@
   </div>
   </div>
 
-  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div><div><span>Move windows</span><span>App windows on this monitor (Steam, Spotify…) move along to the new main display, and go back to their old spot when you switch back to the PC</span></div></span></span></div>
+  <div class="grp">Second device<span class="info" tabindex="0">i<span class="tip"><div><span>Keep awake</span><span>The PC and the other displays stay awake while a second device is on screen, so OBS and Discord keep running</span></div><div><span>Main display</span><span>Becomes the main display (with the system tray) while a second device is on screen; switching back to the PC restores the old one. Desktop icons stay where they are</span></div><div><span>Move windows</span><span>App windows on this monitor (Steam, Spotify…) move along to the new main display, and go back to their old spot when you switch back to the PC</span></div><div><span>Keep minimized</span><span>They wait minimized instead of on top of your other windows, and open again when you are back on the PC</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label class="check"><input type="checkbox" id="keepAwake">Keep displays awake</label></div>
   <div class="row"><label for="primaryOnPs5">Main display</label><select id="primaryOnPs5"></select></div>
   <div class="row sub" id="moveRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="moveWindows">Move windows to the new main display</label></div>
+  <div class="row sub" id="minRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="minimizeWindows">Keep them minimized there</label></div>
   </div>
 
   <div class="grp">Windows <small>this PC only</small><span class="info" tabindex="0">i<span class="tip">When the monitor is on another input, Windows removes it from the display layout, so the mouse goes straight to the next display. Switching back to this PC restores everything.</span></span></div>
@@ -185,7 +186,8 @@ function apply(p) {
     p.monitors.filter(m => m.key !== p.monitor).map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('');
   $('primaryOnPs5').value = p.primaryOnPs5 || '';
   $('moveWindows').checked = p.moveWindows !== false;
-  $('moveRow').classList.toggle('hide', !p.primaryOnPs5);
+  $('minimizeWindows').checked = p.minimizeWindows === true;
+  moveRows();
   $('showTextRow').classList.toggle('hide', isSide || p.style !== 'basic' && p.style !== 'glow');
   for (const id of ['sideRows', 'lookRows']) $(id).classList.toggle('hide', !isSide);
   for (const id of ['pressRows', 'styleRow']) $(id).classList.toggle('hide', isSide);
@@ -261,8 +263,10 @@ $('color').addEventListener('change', () => send({ color: $('color').value }));
 $('block').addEventListener('change', () => send({ block: $('block').checked ? 'on' : 'off' }));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));
 $('keepAwake').addEventListener('change', () => send({ keepAwake: $('keepAwake').checked }));
-$('primaryOnPs5').addEventListener('change', () => { $('moveRow').classList.toggle('hide', !$('primaryOnPs5').value); send({ primaryOnPs5: $('primaryOnPs5').value }); });
-$('moveWindows').addEventListener('change', () => send({ moveWindows: $('moveWindows').checked }));
+$('primaryOnPs5').addEventListener('change', () => { moveRows(); send({ primaryOnPs5: $('primaryOnPs5').value }); });
+$('moveWindows').addEventListener('change', () => { moveRows(); send({ moveWindows: $('moveWindows').checked }); });
+$('minimizeWindows').addEventListener('change', () => send({ minimizeWindows: $('minimizeWindows').checked }));
+function moveRows() { const off = !$('primaryOnPs5').value; $('moveRow').classList.toggle('hide', off); $('minRow').classList.toggle('hide', off || !$('moveWindows').checked); }
 $('inputs').addEventListener('change', () => {
   send({ enabled: [...document.querySelectorAll('#inputs input:checked')].map(c => Number(c.dataset.code)) });
 });
