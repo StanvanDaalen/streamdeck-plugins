@@ -50,6 +50,7 @@
   .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px;
                color: #d8d8d8; font: 400 11px/1.45 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
   .info:hover .tip, .info:focus .tip { display: block; }
+  #helpControls { left: -60px; }
   /* One line per item, with a thin line between them so each explanation clearly belongs to its own item. */
   .tip div { display: flex; gap: 10px; padding: 4px 0; }
   .tip div + div { border-top: 1px solid #333; }
@@ -104,12 +105,6 @@
   .callsPrev .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .callsPrev small { color: #8a8a8a; font-size: 11px; }
   .callsPrev .more { color: #8a8a8a; padding-left: 18px; }
-  /* Recommended controls: what each gesture does, as plain lines (like the (i) pop-ups). */
-  .legend { margin: 2px 0 4px; font-size: 11px; line-height: 1.45; }
-  .legend div { display: flex; gap: 10px; padding: 3px 0; }
-  .legend div + div { border-top: 1px solid #383838; }
-  .legend div span:first-child { flex: 0 0 90px; color: #d8d8d8; }
-  .legend div span:last-child { color: #9a9a9a; }
 </style>
 </head>
 <body class="waiting">
@@ -129,45 +124,6 @@
     <div class="only dial">
       <div class="row" id="controlsRow"><span class="lbl">Controls</span><div class="seg" data-group="controls">
         <button value="recommended">Recommended</button><button value="custom">Custom</button></div></div>
-      <div id="everyoneBox">
-        <div class="grp">In a call</div>
-        <div class="legend">
-          <div><span>Turn</span><span>Everyone louder or quieter</span></div>
-          <div><span>Click or tap</span><span>All dials become the people in your call</span></div>
-          <div><span>Hold</span><span>Mute yourself. Long touch: leave the call</span></div>
-          <div><span>Press and turn</span><span>Your mic volume</span></div>
-        </div>
-        <div class="grp">People on the dials</div>
-        <div class="legend">
-          <div><span>Turn</span><span>How loud you hear that person (you: your mic)</span></div>
-          <div><span>Click or tap</span><span>Mute them for you (you: mute yourself)</span></div>
-          <div><span>Press and turn</span><span>More people, when there are more than dials</span></div>
-          <div><span>Everyone</span><span>Always on the far left. Click or tap to close; closes by itself after 12 seconds</span></div>
-        </div>
-        <div class="grp">Not in a call</div>
-        <div class="legend">
-          <div><span>Turn</span><span>Choose a call</span></div>
-          <div><span>Click or tap</span><span>Join it</span></div>
-        </div>
-      </div>
-      <div id="recoBox">
-        <div class="grp">In a call</div>
-        <div class="legend">
-          <div><span>Tap a person</span><span>Select them</span></div>
-          <div><span>Tap again</span><span>Mute them for you (you: mute yourself)</span></div>
-          <div><span>Double tap</span><span>Yourself: deafen. Someone else: back to 100%</span></div>
-          <div><span>Long touch</span><span>Leave the call</span></div>
-          <div><span>Turn</span><span>Volume of who is selected (you: your mic)</span></div>
-          <div><span>Press and turn</span><span>Discord volume</span></div>
-          <div><span>Click</span><span>Mute yourself. Double-click: deafen. Hold: leave the call</span></div>
-        </div>
-        <div class="grp">Not in a call</div>
-        <div class="legend">
-          <div><span>Turn</span><span>Choose a call</span></div>
-          <div><span>Click or tap</span><span>Join it</span></div>
-          <div><span>Discord closed</span><span>Click or tap opens Discord</span></div>
-        </div>
-      </div>
       <div class="grp">Turn the dial</div>
       <div class="grpbody">
       <div class="row"><label>Turn</label><span class="fixed">Volume</span><select id="step" class="step" title="Volume per step">
@@ -379,11 +335,9 @@ function apply(p) {
   if (!window.foldSet) { window.foldSet = true; if (!keys && (!d.clientId || !d.hasSecret)) $('loginFold').open = true; }
 
   const people = d.people || [];
-  // The dial is about everyone in your call; Recommended controls hide the gestures and show what they do.
+  // The dial is about everyone in your call; Recommended and Everyone have fixed gestures: no lists, only the (i) says what they do.
   const everyone = !!window.isDial;
   const reco = window.isDial && p.controls !== 'custom';
-  $('recoBox').classList.toggle('hide', p.controls !== 'recommended');
-  $('everyoneBox').classList.toggle('hide', p.controls !== 'everyone');
   $('controlsRow').classList.toggle('hide', p.controls === 'everyone');
   $('about').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'everyone') === (p.controls === 'everyone')));
   for (const id of ['pressRow', 'pressGrp', 'touchGrp']) $(id).classList.toggle('hide', reco);
@@ -402,8 +356,19 @@ function apply(p) {
     ['One person', 'Use the Person key for one person']]);
   $('helpControls').innerHTML = !window.isDial
     ? rows([['Click', 'Also sets what the key shows'], ['Hold', 'Press and keep it down for a second']])
-    : rows([['Recommended', 'The controls listed below; only the volume step and Volume via to set'], ['Custom', 'Choose every gesture yourself'],
-        ['Tap a picture', 'Always selects that person; tap again to mute, double tap to deafen yourself or put someone back to 100%'],
+    : p.controls === 'everyone'
+    ? rows([['Turn', 'Everyone louder or quieter'], ['Press and turn', 'Your mic volume'],
+        ['Click or tap', 'All dials become the people in your call. Again on Everyone, or 12 seconds without touching them, closes it'],
+        ['Hold', 'Mute yourself'], ['Long touch', 'Leave the call'],
+        ['On a person', 'Turn: their volume (you: your mic). Click or tap: mute them for you. Press and turn: more people'],
+        ['Not in a call', 'Turn to choose a call, click or tap to join']])
+    : p.controls === 'recommended'
+    ? rows([['Turn', 'Volume of who is selected (you: your mic)'], ['Press and turn', 'Discord volume'],
+        ['Click', 'Mute yourself. Double-click: deafen. Hold: leave the call'],
+        ['Tap a person', 'Select them; tap again to mute. Double tap: deafen yourself or put someone back to 100%'], ['Long touch', 'Leave the call'],
+        ['Not in a call', 'Turn to choose a call, click or tap to join. Discord closed: click or tap opens it'],
+        ['Custom', 'Choose every gesture yourself']])
+    : rows([['Tap a picture', 'Always selects that person; tap again to mute, double tap to deafen yourself or put someone back to 100%'],
         ['Switch call', 'Two calls: go to the other one. More: a list on the screen, turn and click to choose (or Leave call), hold to close'],
         ['Dial stack', 'Tap and long touch still work when pressing switches dials']]);
   $('helpLook').innerHTML = everyone
