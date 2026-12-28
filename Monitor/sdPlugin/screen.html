@@ -85,6 +85,8 @@
   <div class="forScreens" id="listBox">
   <div class="grp">All displays<span class="info" tabindex="0">i<span class="tip"><div><span>Ticked</span><span>Takes part when All displays is chosen</span></div><div><span>Name</span><span>Your own name for it, the same in every action of this plugin</span></div></span></span></div>
   <div class="grpbody" id="screens"></div>
+  <p class="warn hide" id="noControl">No control: turn on DDC/CI in the menu of the monitor itself.</p>
+  <p class="warn hide" id="hdrOn">HDR is on. Many monitors then keep their brightness fixed.</p>
   </div>
 
   <div class="dial">
@@ -169,6 +171,8 @@ function apply(p) {
     $('screens').innerHTML = list.map(s => `<div class="screen"><input type="checkbox" data-key="${esc(s.key)}" ${s.on ? 'checked' : ''} title="Takes part in All displays">`
       + `<input type="text" data-key="${esc(s.key)}" maxlength="16" value="${esc(s.name)}" placeholder="${esc(s.label)}" ${s.known ? '' : 'disabled'}>`
       + `<span class="now">${p.kind === 'hdr' ? (s.hdr ? 'has HDR' : 'no HDR') : s.brightness == null ? 'no control' : s.brightness + '%'}</span></div>`).join('');
+  $('noControl').classList.toggle('hide', p.kind !== 'screen' || !list.some(s => s.brightness == null));
+  $('hdrOn').classList.toggle('hide', p.kind !== 'screen' || !list.some(s => s.hdrOn));
   $('lock').checked = p.lock;
   $('pressTurn').textContent = p.lock ? 'Brightness, 1% at a time' : 'Choose the display';
   if (![...$('step').options].some(o => o.value === String(p.step))) $('step').add(new Option(p.step + '%', p.step));

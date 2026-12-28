@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.125 (2026-12-28)
+
+### Fixed
+- **Monitor**: the Screen Dial hardly worked with a monitor that does not tell which inputs it has: that monitor was asked again and again, and the dial stood still meanwhile. Such a monitor is now left alone, and a slow monitor no longer holds up the others
+- **Monitor**: a monitor that takes a brightness but does not tell it can now be turned too, and one missed answer no longer stops the dial
+- **Monitor**: turning all displays together goes on until every one is at its limit. One that was much darker than the others could not get to 100%
+- **Monitor**: the settings of the Screen Dial say when a monitor gives no control (DDC/CI is off) or when HDR is on, which keeps the brightness fixed on many monitors
+
 ## 1.1.124 (2026-12-28)
 
 ### New

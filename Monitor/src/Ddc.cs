@@ -14,16 +14,22 @@ public sealed class MonitorCaps
     public List<int> Inputs { get; set; } = new();
 }
 
-public sealed record OpenMonitor(string Key, int Display, string Description, IntPtr Handle);
+/// <param name="Screen">The key of its place on the desktop: the same for monitors that show the same picture.</param>
+public sealed record OpenMonitor(string Key, int Display, string Description, IntPtr Handle, string Screen);
 
 /// <summary>Monitor input control over DDC/CI (VCP code 0x60), the same channel PowerDisplay uses.</summary>
 public static class Ddc
 {
     private const byte InputSelect = 0x60, Luminance = 0x10;
-    /// <summary>One conversation with the monitors at a time: they get confused by two.</summary>
-    private static readonly object Bus = new();
+    /// <summary>One conversation with a monitor at a time: it gets confused by two. Each has its own, so a slow one does not hold up the others.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Bus = new();
+    private static object BusOf(OpenMonitor m) => Bus.GetOrAdd(m.Key, _ => new object());
+    private static readonly object CapsLock = new(), SaveLock = new();
+    /// <summary>Monitors that did not tell their inputs, and when to ask again: asking takes them seconds.</summary>
+    private static readonly Dictionary<string, DateTime> AskAgain = new();
     private static readonly string CachePath = Path.Combine(Log.Dir, "monitors.json");
 
+    /// <summary>Never changed, only replaced, so it can be read while the monitors are being asked.</summary>
     public static Dictionary<string, MonitorCaps> Known { get; private set; } = new();
 
     public static void LoadCache()
@@ -64,7 +70,7 @@ public static class Ddc
 
     private static void SaveCache()
     {
-        try { File.WriteAllText(CachePath, JsonSerializer.Serialize(Known, new JsonSerializerOptions { WriteIndented = true })); }
+        try { lock (SaveLock) File.WriteAllText(CachePath, JsonSerializer.Serialize(Known, new JsonSerializerOptions { WriteIndented = true })); }
         catch (Exception e) { Log.Write("cache save: " + e.Message); }
     }
 
@@ -87,8 +93,8 @@ public static class Ddc
     /// <summary>Opens every physical monitor for the duration of the callback.</summary>
     public static T WithMonitors<T>(Func<List<OpenMonitor>, T> use)
     {
-        if (Fake.On) return use(Fake.Placed().Select(p => new OpenMonitor(p.Key, p.Display, "test", IntPtr.Zero)).ToList());
-        lock (Bus) return Open(use);
+        if (Fake.On) return use(Fake.Placed().Select(p => new OpenMonitor(p.Key, p.Display, "test", IntPtr.Zero, p.Key)).ToList());
+        return Open(use);
     }
 
     private static T Open<T>(Func<List<OpenMonitor>, T> use)
@@ -103,7 +109,7 @@ public static class Ddc
             groups.Add((n, items));
             var (key, display) = Identify(hmon);
             for (int i = 0; i < n; i++)
-                open.Add(new OpenMonitor(n > 1 ? $"{key}#{i}" : key, display, items[i].Description, items[i].Handle));
+                open.Add(new OpenMonitor(n > 1 ? $"{key}#{i}" : key, display, items[i].Description, items[i].Handle, key));
             return true;
         }, IntPtr.Zero);
         try { return use(open); }
@@ -126,46 +132,81 @@ public static class Ddc
         return found;
     }
 
-    /// <summary>Brightness in percent of every monitor that tells it.</summary>
-    public static Dictionary<string, int> ReadBrightness() => WithMonitors(list =>
+    /// <summary>
+    /// Asks the displays for their brightness in percent, all at the same time, and says each answer as soon as it is there;
+    /// null for one that gives none. The keys are those of <see cref="Placed"/>.
+    /// </summary>
+    public static void ReadBrightness(Func<string, bool> wanted, Action<string, int?> answer) => WithMonitors(list =>
     {
-        var found = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
-        Parallel.ForEach(list, m =>
+        Parallel.ForEach(list.Where(m => wanted(m.Screen)).GroupBy(m => m.Screen), new ParallelOptions { MaxDegreeOfParallelism = 16 }, same =>
         {
-            if (Fake.On) { if (Fake.Light(m.Key) is { } light) found[m.Key] = light; return; }
-            // Some monitors (Alienware AW2521HFA) can answer with the reply to the question before this one, so the second answer counts.
-            int good = 0;
-            for (int attempt = 0; attempt < 4 && good < 2; attempt++)
-            {
-                if (GetVCPFeatureAndVCPFeatureReply(m.Handle, Luminance, IntPtr.Zero, out uint now, out uint max) && max > 0 && now <= max)
-                {
-                    good++;
-                    found[m.Key] = (int)Math.Round(100.0 * now / max);
-                    Max[m.Key] = max;
-                }
-                else Thread.Sleep(60);
-            }
+            int? level = null;
+            foreach (var m in same)
+                if ((level = ReadLight(m)) != null) break;
+            answer(same.Key, level);
         });
-        return new Dictionary<string, int>(found);
+        return true;
     });
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, uint> Max = new();
-
-    /// <summary>Sets brightness in percent; returns the monitors that did not take it.</summary>
-    public static List<string> SetBrightness(IReadOnlyDictionary<string, int> levels) => WithMonitors(list =>
+    private static int? ReadLight(OpenMonitor m)
     {
-        var done = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.ForEach(list.Where(m => levels.ContainsKey(m.Key)), m =>
+        if (Fake.On) return Fake.Light(m.Key);
+        int? level = null;
+        int good = 0, error = 0;
+        uint raw = 0, top = 0;
+        // Some monitors (Alienware AW2521HFA) can answer with the reply to the question before this one, so the second answer counts.
+        for (int attempt = 0; attempt < 4 && good < 2; attempt++)
         {
-            if (Fake.On) { if (Fake.SetLight(m.Key, levels[m.Key])) done.Add(m.Key); return; }
-            uint value = (uint)Math.Round(levels[m.Key] * Max.GetValueOrDefault(m.Key, 100u) / 100.0);
-            for (int attempt = 0; attempt < 2; attempt++)
+            bool answered;
+            uint now, max;
+            lock (BusOf(m))
             {
-                if (SetVCPFeature(m.Handle, Luminance, value)) { done.Add(m.Key); return; }
+                answered = GetVCPFeatureAndVCPFeatureReply(m.Handle, Luminance, IntPtr.Zero, out now, out max);
+                if (!answered) error = Marshal.GetLastWin32Error();
+            }
+            if (answered && max > 0 && now <= max)
+            {
+                good++;
+                level = (int)Math.Round(100.0 * now / max);
+                Max[m.Key] = top = max;
+                raw = now;
+            }
+            else
+            {
+                if (answered) (raw, top) = (now, max);
                 Thread.Sleep(60);
             }
-        });
-        return levels.Keys.Except(done).ToList();
+        }
+        Say(m, level != null ? $"works, 0 to {top}" : error != 0 ? $"no answer, error 0x{error:X8}" : $"wrong answer, {raw} of {top}");
+        return level;
+    }
+
+    /// <summary>What is known of the brightness of a monitor, in the log once and again when it changes.</summary>
+    private static void Say(OpenMonitor m, string state)
+    {
+        if (Said.TryGetValue(m.Key, out var before) && before == state) return;
+        Said[m.Key] = state;
+        Log.Write($"brightness of {EdidName(m.Screen) ?? m.Description} (display {m.Display}): {state}");
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Said = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, uint> Max = new();
+
+    /// <summary>Sets the brightness of one display in percent; false when it did not take it.</summary>
+    public static bool SetBrightness(string key, int level) => WithMonitors(list =>
+    {
+        bool done = false;
+        foreach (var m in list.Where(m => m.Screen == key))
+        {
+            if (Fake.On) { done |= Fake.SetLight(m.Key, level); continue; }
+            uint value = (uint)Math.Round(level * Max.GetValueOrDefault(m.Key, 100u) / 100.0);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                lock (BusOf(m)) if (SetVCPFeature(m.Handle, Luminance, value)) { done = true; break; }
+                Thread.Sleep(60);
+            }
+        }
+        return done;
     });
 
     // The device interface path stays the same across reboots and tells two identical models apart.
@@ -184,25 +225,34 @@ public static class Ddc
     /// <summary>Reads capabilities for monitors not seen before; this is slow, so results are cached on disk.</summary>
     public static void RefreshCaps(bool force = false)
     {
-        var changed = WithMonitors(list =>
+        lock (CapsLock)
         {
-            bool any = false;
-            foreach (var m in list)
+            bool changed = WithMonitors(list =>
             {
-                if (Known.TryGetValue(m.Key, out var old) && !force)
+                bool any = false;
+                foreach (var m in list)
                 {
-                    if (old.Display != m.Display) { old.Display = m.Display; any = true; }
-                    continue;
+                    if (Known.TryGetValue(m.Key, out var old) && !force)
+                    {
+                        if (old.Display != m.Display) { old.Display = m.Display; any = true; }
+                        continue;
+                    }
+                    if (!force && AskAgain.TryGetValue(m.Key, out var at) && DateTime.UtcNow < at) continue;
+                    var caps = ReadCaps(m);
+                    if (caps == null)
+                    {
+                        AskAgain[m.Key] = DateTime.UtcNow.AddMinutes(15);
+                        Log.Write($"no list of inputs from {EdidName(m.Screen) ?? m.Description} (display {m.Display})");
+                        continue;
+                    }
+                    caps.Name = Known.GetValueOrDefault(m.Key)?.Name ?? "";
+                    Known = new(Known) { [m.Key] = caps };
+                    any = true;
                 }
-                var caps = ReadCaps(m);
-                if (caps == null) { Log.Write("no capabilities: " + m.Description); continue; }
-                caps.Name = Known.GetValueOrDefault(m.Key)?.Name ?? "";
-                Known[m.Key] = caps;
-                any = true;
-            }
-            return any;
-        });
-        if (changed) SaveCache();
+                return any;
+            });
+            if (changed) SaveCache();
+        }
     }
 
     private static MonitorCaps? ReadCaps(OpenMonitor m)
@@ -210,9 +260,14 @@ public static class Ddc
         if (Fake.On) return Fake.Caps(m.Key);
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            if (!GetCapabilitiesStringLength(m.Handle, out uint len) || len == 0) { Thread.Sleep(100); continue; }
-            var sb = new StringBuilder((int)len + 1);
-            if (!CapabilitiesRequestAndCapabilitiesReply(m.Handle, sb, len)) { Thread.Sleep(100); continue; }
+            StringBuilder? sb = null;
+            lock (BusOf(m))
+                if (GetCapabilitiesStringLength(m.Handle, out uint len) && len > 0)
+                {
+                    sb = new StringBuilder((int)len + 1);
+                    if (!CapabilitiesRequestAndCapabilitiesReply(m.Handle, sb, len)) sb = null;
+                }
+            if (sb == null) { Thread.Sleep(100); continue; }
             var text = sb.ToString();
             var inputs = Regex.Match(text, @"\b60\s*\(([^)]*)\)").Groups[1].Value
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -246,8 +301,9 @@ public static class Ddc
         if (LgInput.IsLg(m.Key) && LgInput.Last.TryGetValue(m.Key, out int last)) return last;
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            if (GetVCPFeatureAndVCPFeatureReply(m.Handle, InputSelect, IntPtr.Zero, out uint current, out _))
-                return (int)(current & 0xFF);
+            lock (BusOf(m))
+                if (GetVCPFeatureAndVCPFeatureReply(m.Handle, InputSelect, IntPtr.Zero, out uint current, out _))
+                    return (int)(current & 0xFF);
             Thread.Sleep(60);
         }
         return -1; // connected, but no answer right now
@@ -258,12 +314,15 @@ public static class Ddc
         var m = list.FirstOrDefault(x => x.Key == key);
         if (m == null) return false;
         if (Fake.On) return Fake.SetInput(key, code);
-        if (LgInput.IsLg(key) && LgInput.TrySet(m.Display, code))
+        lock (BusOf(m))
         {
-            LgInput.Last[key] = code;
-            return true;
+            if (LgInput.IsLg(key) && LgInput.TrySet(m.Display, code))
+            {
+                LgInput.Last[key] = code;
+                return true;
+            }
+            return SetVCPFeature(m.Handle, InputSelect, (uint)code);
         }
-        return SetVCPFeature(m.Handle, InputSelect, (uint)code);
     });
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -297,7 +356,7 @@ public static class Ddc
     [DllImport("dxva2.dll")] private static extern bool DestroyPhysicalMonitors(uint count, PHYSICAL_MONITOR[] items);
     [DllImport("dxva2.dll")] private static extern bool GetCapabilitiesStringLength(IntPtr h, out uint length);
     [DllImport("dxva2.dll", CharSet = CharSet.Ansi)] private static extern bool CapabilitiesRequestAndCapabilitiesReply(IntPtr h, StringBuilder text, uint length);
-    [DllImport("dxva2.dll")] private static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr type, out uint current, out uint maximum);
+    [DllImport("dxva2.dll", SetLastError = true)] private static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr type, out uint current, out uint maximum);
     [DllImport("dxva2.dll")] private static extern bool SetVCPFeature(IntPtr h, byte code, uint value);
 }
 

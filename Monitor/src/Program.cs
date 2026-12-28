@@ -98,7 +98,8 @@ internal static partial class Program
         if (Arg("--screens-info") is { } sinfo)   // read-only: the displays, their brightness and HDR, and Night light
         {
             Ddc.LoadCache();
-            var light = Ddc.ReadBrightness();
+            var light = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+            Ddc.ReadBrightness(_ => true, (k, v) => { if (v is { } level) light[k] = level; });
             File.WriteAllText(sinfo, string.Join("\n", Screens.List().Select(s => $"display {s.Display}{(s.Primary ? " (main)" : "")} | {Ddc.EdidName(s.Key)} | at {s.X},{s.Y} | " +
                 $"brightness {(light.TryGetValue(s.Key, out var v) ? v + "%" : "-")} | HDR {(s.Hdr == null ? "not supported" : s.Hdr == true ? "on" : "off")} | {s.Key}")) + $"\nNight light: {NightLight.Read()?.ToString() ?? "unknown"}\n");
             return 0;
@@ -168,22 +169,35 @@ internal static partial class Program
 
     private static async Task PollLoop()
     {
-        await Locked(() => { Ddc.RefreshCaps(); return Task.CompletedTask; });
         while (Ws.State == WebSocketState.Open)
         {
-            await Locked(Poll);
+            try { await Poll(); } catch (Exception e) { Log.Write("poll: " + e.Message); }
             await Locked(PollScreens);
             await Task.Delay(5000);
         }
     }
 
+    /// <summary>Goes up with every switch and every new key: what the monitors said before that no longer counts.</summary>
+    private static int _changes;
+
+    /// <summary>Monitors can take seconds to answer. They are asked outside the plugin's own turn, so that dials and keys keep working.</summary>
     private static async Task Poll()
     {
         Ddc.RefreshCaps();
-        // Only monitors with a placed button are read, to keep DDC traffic low.
-        var used = Contexts.Values.Concat(Remembered.Values.Where(c => Bool(c, "keepAwake", true) || Str(c, "primaryOnPs5", "").Length > 0))
-            .Select(c => Str(c, "monitor", "")).Where(k => k.Length > 0).Distinct().ToList();
+        List<string> used = new();
+        int before = 0;
+        await Locked(() => { used = InUse(); before = _changes; return Task.CompletedTask; });
         var read = Ddc.ReadCurrent(used);
+        await Locked(() => before == _changes ? Polled(read) : Task.CompletedTask);
+    }
+
+    private static List<string> InUse() =>
+        // Only monitors with a placed button are read, to keep DDC traffic low.
+        Contexts.Values.Concat(Remembered.Values.Where(c => Bool(c, "keepAwake", true) || Str(c, "primaryOnPs5", "").Length > 0))
+            .Select(c => Str(c, "monitor", "")).Where(k => k.Length > 0).Distinct().ToList();
+
+    private static async Task Polled(Dictionary<string, int> read)
+    {
         _connected = read.Keys.ToHashSet();
         // A monitor Windows shows again (after a restart, or put back by hand) is no longer detached.
         if (_detached.RemoveWhere(read.ContainsKey) > 0) SaveDetached();
@@ -434,6 +448,7 @@ internal static partial class Program
             Contexts[id] = added;
             if (added.Kind is "hdr" or "night" or "screen") { await ScreenAppeared(added); return; }
             Remembered[id] = added;
+            _changes++;
             Log.Write($"button: {Str(added, "monitor", "(geen monitor)")}");
             await PinOldDefaults(added);
             await RefreshFor(added);
@@ -589,6 +604,7 @@ internal static partial class Program
     /// <param name="pressed">The key to warn when it fails, if that is another one.</param>
     private static async Task SwitchTo(Ctx c, int target, Ctx? pressed = null)
     {
+        _changes++;
         var key = Str(c, "monitor", "");
         var list = Enabled(c, key);
 

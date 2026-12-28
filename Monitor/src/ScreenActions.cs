@@ -31,7 +31,8 @@ internal static partial class Program
         _ = _cover.RunAsync();
         Brightness.Failed = failed => _ = Task.Run(async () =>
         {
-            Log.Write("brightness not taken by " + string.Join(", ", failed.Select(NameOf)));
+            Log.Write("brightness not taken by " + (Ddc.EdidName(failed) ?? failed));
+            await Locked(() => RenderAll("screen"));
             await Task.Delay(2100);
             Brightness.Refresh();
             await Locked(() => RenderAll("screen"));
@@ -212,7 +213,14 @@ internal static partial class Program
     {
         try { _screens = Screens.List(); } catch (Exception e) { Log.Write("displays: " + e.Message); }
         _night = NightLight.Read();
+        // For somebody else's log: which displays there are. With HDR on, many do not let their brightness be changed.
+        var now = string.Join(", ", _screens.Select(s => $"{Model(s.Key)} (display {s.Display}{(s.Primary ? ", main" : "")}, HDR {(s.Hdr == null ? "no" : s.Hdr == true ? "on" : "off")})"));
+        if (now == _screensSaid) return;
+        _screensSaid = now;
+        Log.Write("displays: " + now);
     }
+
+    private static string _screensSaid = "";
 
     private static async Task PollScreens()
     {
@@ -497,7 +505,7 @@ internal static partial class Program
         var screens = new JsonArray();
         foreach (var s in _screens)
             screens.Add(new JsonObject { ["key"] = s.Key, ["label"] = NameOf(s.Key), ["name"] = Ddc.Known.GetValueOrDefault(s.Key)?.Name ?? "", ["model"] = Model(s.Key),
-                ["known"] = Ddc.Known.ContainsKey(s.Key), ["hdr"] = s.Hdr != null, ["brightness"] = Brightness.Of(s.Key), ["on"] = !skip.Contains(s.Key) });
+                ["known"] = Ddc.Known.ContainsKey(s.Key), ["hdr"] = s.Hdr != null, ["hdrOn"] = s.Hdr == true, ["brightness"] = Brightness.Of(s.Key), ["on"] = !skip.Contains(s.Key) });
         var look = LookOf(c);
         await Send(new JsonObject
         {

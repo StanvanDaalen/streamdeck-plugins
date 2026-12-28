@@ -177,15 +177,15 @@ async def dial():
         n = len(d.pics('D'))
         for _ in range(30): await d.send('dialRotate', 'D', 'screen', {'ticks': 1, 'pressed': False}, .015)
         await asyncio.sleep(.5)
-        d.check('turning on to the end', d.lights()[3] == 100 and d.lights()[1] == 99, d.lights())
+        d.check('turning on to the end', set(d.lights().values()) == {100}, d.lights())
         d.check('at most about ten pictures a second', len(d.pics('D')) - n <= 12, len(d.pics('D')) - n)
         for _ in range(3): await d.send('dialRotate', 'D', 'screen', {'ticks': -4, 'pressed': False}, .1)
-        await asyncio.sleep(.4); d.check('back down: the same difference again', d.lights()[3] - d.lights()[1] == 5 and d.lights()[3] == 44, d.lights())
+        await asyncio.sleep(.4); d.check('back down: the same difference again', d.lights()[3] - d.lights()[1] == 5 and d.lights()[3] == 49, d.lights())
         # choose a display
         await d.send('dialDown', 'D', 'screen', wait=.05); await d.send('dialRotate', 'D', 'screen', {'ticks': 1, 'pressed': True}, .05); await d.send('dialUp', 'D', 'screen', wait=.7)
         d.check('press and turn chooses the main display, without a click', d.saved('D')[-1]['screen'] == MAIN and not any('hdr' in c for c in d.calls()), d.saved('D'))
         await d.send('dialRotate', 'D', 'screen', {'ticks': 2, 'pressed': False}, .4)
-        d.check('then only that one changes', d.lights()[3] == 50 and d.lights()[1] == 39, d.lights())
+        d.check('then only that one changes', d.lights()[3] == 55 and d.lights()[1] == 44, d.lights())
         names = []
         for _ in range(5): await d.send('touchTap', 'D', 'screen', {'hold': False}, .1); names.append(d.saved('D')[-1]['screen'])
         d.check('tap goes along all of them: left, top, edge, right, all', names == [LEFT, TOP, EDGE, RIGHT, 'all'], names)
@@ -206,6 +206,29 @@ async def dial():
         await d.appear('K', 'screen', {'screen': TOP, 'lock': True}, 1, wait=.3); t = d.lights()[2]
         await d.send('dialDown', 'K', 'screen', wait=.05); await d.send('dialRotate', 'K', 'screen', {'ticks': 1, 'pressed': True}, .05); await d.send('dialUp', 'K', 'screen', wait=.4)
         d.check('locked: press and turn is 1% on that display', d.lights()[2] == t + 1 and not d.saved('K'), (t, d.lights()))
+
+
+async def brands():
+    """Monitors of other brands: one that needs seconds to say nothing, one that takes a brightness but does not tell it."""
+    s = displays(); s['screens'][2]['slow'] = 1500; s['screens'][2]['mute'] = True
+    s['screens'][1]['mute'] = True; s['screens'][0]['brightness'] = 20
+    async with Deck('brands', state=s) as d:
+        await d.appear('D', 'screen', wait=2.5)
+        n = len(d.calls()); await d.send('dialRotate', 'D', 'screen', {'ticks': 1, 'pressed': False}, .3)
+        first = [c for c in d.calls()[n:] if c.startswith('brightness')]
+        d.check('turning works at once, also those that tell nothing', len(first) == 5, d.calls())
+        for _ in range(12): await d.send('dialRotate', 'D', 'screen', {'ticks': 2, 'pressed': False}, .05)
+        await asyncio.sleep(.4); d.check('the darkest one also gets to 100%', set(d.lights().values()) == {100}, d.lights())
+        late = 0
+        for _ in range(24):
+            n = len(d.calls()); await d.send('dialRotate', 'D', 'screen', {'ticks': -1 if _ % 2 == 0 else 1, 'pressed': False}, .5)
+            late += len(d.calls()) == n
+        d.check('it keeps up for 12 seconds', late == 0, late)
+        d.check('and the slow one is asked for its inputs once', d.calls().count('asked 1') == 1, d.calls().count('asked 1'))
+    async with Deck('missed') as d:
+        await d.appear('D', 'screen', wait=.8); (d.dir / 'missed').write_text('')
+        await d.appear('E', 'screen', col=1, wait=.8); await d.send('dialRotate', 'D', 'screen', {'ticks': 1, 'pressed': False}, .4)
+        d.check('a missed answer changes nothing', d.lights() == {3: 74, 2: 69, 1: 69, 6: 69, 5: 69}, d.lights())
 
 
 async def restart():
@@ -292,7 +315,7 @@ def night_light():
 async def main():
     look('border-pc-on')
     night_light()
-    parts = [side(), order(), switches(), broken(), dial(), restart(), lent(), bad()] + ([same()] if OLD else [])
+    parts = [side(), order(), switches(), broken(), dial(), brands(), restart(), lent(), bad()] + ([same()] if OLD else [])
     for r in await asyncio.gather(*parts, return_exceptions=True):
         if isinstance(r, BaseException): results.append(False); print('FAIL', repr(r))
     print(f'{sum(results)}/{len(results)}'); sys.exit(sum(results) != len(results))

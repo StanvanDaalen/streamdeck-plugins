@@ -199,19 +199,31 @@ public static class Brightness
 {
     private static readonly object Lock = new();
     private static readonly Dictionary<string, double> Level = new();
-    private static readonly Dictionary<string, int> Pending = new();
-    private static bool _writing;
-    private static DateTime _quietUntil;
+    private static readonly Dictionary<string, int> Pending = new(), Written = new();
+    /// <summary>Displays that are getting a value now, and until when their answer can still be the old one.</summary>
+    private static readonly HashSet<string> Writing = new();
+    private static readonly Dictionary<string, DateTime> QuietUntil = new();
+    /// <summary>Displays that do not tell their brightness. They can still take one, unless they refused that a moment ago.</summary>
+    private static readonly HashSet<string> Silent = new();
+    private static readonly Dictionary<string, DateTime> RefusedUntil = new();
+    private static bool _reading, _again;
 
-    /// <summary>Called (not on the plugin's own turn) after displays did not take a value.</summary>
-    public static Action<List<string>>? Failed;
+    /// <summary>Called (not on the plugin's own turn) after a display did not take a value.</summary>
+    public static Action<string>? Failed;
 
     private static int Clamp(double v) => (int)Math.Round(Math.Clamp(v, 0, 100), MidpointRounding.AwayFromZero);
 
     public static int? Of(string key) { lock (Lock) return Level.TryGetValue(key, out var v) ? Clamp(v) : null; }
 
-    /// <summary>One number for several displays: the average. Null when none is known.</summary>
-    public static int? Of(IEnumerable<string> keys) { lock (Lock) return Shared(keys) is { } v ? Clamp(v) : null; }
+    /// <summary>One number for several displays: the average of what they show. Null when none is known.</summary>
+    public static int? Of(IEnumerable<string> keys)
+    {
+        lock (Lock)
+        {
+            var all = keys.Where(Level.ContainsKey).Select(k => Math.Clamp(Level[k], 0, 100)).ToList();
+            return all.Count == 0 ? null : Clamp(all.Average());
+        }
+    }
 
     private static double? Shared(IEnumerable<string> keys)
     {
@@ -219,31 +231,48 @@ public static class Brightness
         return all.Count == 0 ? null : all.Average();
     }
 
-    /// <summary>Turns by steps, to whole steps: 66 goes to 70, then 75.</summary>
+    /// <summary>A display that does not tell its brightness joins at the level of the others, or halfway when it is alone.</summary>
+    private static void LetSilentJoin(IEnumerable<string> keys)
+    {
+        foreach (var k in keys.Where(k => !Level.ContainsKey(k) && Silent.Contains(k) && DateTime.UtcNow >= RefusedUntil.GetValueOrDefault(k)).ToList())
+            Level[k] = Math.Clamp(Shared(keys) ?? 50, 0, 100);
+    }
+
+    /// <summary>
+    /// Turns by steps, to whole steps: 66 goes to 70, then 75. Several displays go on until the last one is at its limit,
+    /// so also one that was much darker than the others gets all the way up.
+    /// </summary>
     public static bool Turn(IReadOnlyList<string> keys, int ticks, int step)
     {
-        double now;
         lock (Lock)
         {
-            if (Shared(keys) is not { } v) return false;
-            now = Math.Clamp(v, 0, 100);
+            LetSilentJoin(keys);
+            if (Shared(keys) is not { } now) return false;
+            var all = keys.Where(Level.ContainsKey).Select(k => Level[k]).ToList();
+            double low = now - all.Max(), high = now + 100 - all.Min();
+            double at = Math.Clamp(now, low, high) / step;
+            double next = ticks > 0 ? Math.Floor(at + 1e-6) + ticks : Math.Ceiling(at - 1e-6) + ticks;
+            Shift(keys, Math.Clamp(next * step, low, high) - now);
         }
-        double at = now / step;
-        double next = ticks > 0 ? Math.Floor(at + 1e-6) + ticks : Math.Ceiling(at - 1e-6) + ticks;
-        return Together(keys, next * step);
+        return true;
     }
 
     /// <summary>Several displays to one level, with the difference between them.</summary>
     public static bool Together(IReadOnlyList<string> keys, double level)
     {
-        level = Math.Clamp(level, 0, 100);
         lock (Lock)
         {
+            LetSilentJoin(keys);
             if (Shared(keys) is not { } now) return false;
-            foreach (var k in keys.Where(Level.ContainsKey)) Level[k] += level - now;
-            Queue(keys);
+            Shift(keys, Math.Clamp(level, 0, 100) - now);
         }
         return true;
+    }
+
+    private static void Shift(IReadOnlyList<string> keys, double by)
+    {
+        foreach (var k in keys.Where(Level.ContainsKey)) Level[k] += by;
+        Queue(keys);
     }
 
     /// <summary>Each display to its own level.</summary>
@@ -260,44 +289,79 @@ public static class Brightness
 
     private static void Queue(IEnumerable<string> keys)
     {
-        foreach (var k in keys.Where(Level.ContainsKey)) Pending[k] = Clamp(Level[k]);
-        if (_writing) return;
-        _writing = true;
-        _ = Task.Run(Write);
-    }
-
-    /// <summary>A display needs about 50 ms per value, so only the newest one is sent.</summary>
-    private static void Write()
-    {
-        while (true)
+        foreach (var k in keys.Where(Level.ContainsKey))
         {
-            Dictionary<string, int> now;
-            lock (Lock)
-            {
-                if (Pending.Count == 0) { _writing = false; _quietUntil = DateTime.UtcNow.AddSeconds(2); return; }
-                now = new(Pending);
-                Pending.Clear();
-            }
-            List<string> failed;
-            try { failed = Ddc.SetBrightness(now); }
-            catch (Exception e) { Log.Write("brightness: " + e.Message); failed = now.Keys.ToList(); }
-            if (failed.Count == 0) continue;
-            lock (Lock) failed.RemoveAll(Pending.ContainsKey); // a newer value is waiting: that one is tried first
-            if (failed.Count > 0) Failed?.Invoke(failed);
+            Pending[k] = Clamp(Level[k]);
+            if (Writing.Add(k)) _ = Task.Run(() => Write(k));
         }
     }
 
-    /// <summary>Asks the displays; also their own buttons can have changed it. Slow, so not on the plugin's own turn.</summary>
+    /// <summary>A display needs about 50 ms per value, some much more, so only the newest one is sent and none waits for another.</summary>
+    private static void Write(string key)
+    {
+        while (true)
+        {
+            int level;
+            lock (Lock)
+            {
+                if (!Pending.Remove(key, out level)) { Writing.Remove(key); QuietUntil[key] = DateTime.UtcNow.AddSeconds(2); return; }
+                Written[key] = level;
+            }
+            bool taken;
+            try { taken = Ddc.SetBrightness(key, level); }
+            catch (Exception e) { Log.Write("brightness: " + e.Message); taken = false; }
+            if (taken) continue;
+            lock (Lock)
+            {
+                if (Pending.ContainsKey(key)) continue; // a newer value is waiting: that one is tried first
+                RefusedUntil[key] = DateTime.UtcNow.AddMinutes(1);
+                if (Silent.Contains(key)) Level.Remove(key); // that level was only a guess
+            }
+            Failed?.Invoke(key);
+        }
+    }
+
+    /// <summary>
+    /// Asks the displays; also their own buttons can have changed it. Slow, so not on the plugin's own turn. A display that
+    /// misses a question keeps the level it had. While one round is busy, another call only makes it go round once more.
+    /// </summary>
     public static void Refresh()
     {
-        lock (Lock) if (_writing || DateTime.UtcNow < _quietUntil) return;
-        var read = Ddc.ReadBrightness();
+        lock (Lock) { if (_reading) { _again = true; return; } _reading = true; }
+        try
+        {
+            do
+            {
+                lock (Lock) _again = false;
+                var here = Ddc.Placed().Select(p => p.Key).ToHashSet();
+                lock (Lock) foreach (var gone in Level.Keys.Where(k => !here.Contains(k)).ToList()) Level.Remove(gone);
+                Ddc.ReadBrightness(k => { lock (Lock) return Settled(k); }, Answer);
+            }
+            while (GoRoundAgain());
+        }
+        finally { lock (Lock) _reading = false; }
+    }
+
+    /// <summary>In one go with ending the round, so that a call in between is never lost.</summary>
+    private static bool GoRoundAgain() { lock (Lock) { if (!_again) _reading = false; return _again; } }
+
+    private static bool Settled(string key) => !Writing.Contains(key) && DateTime.UtcNow >= QuietUntil.GetValueOrDefault(key);
+
+    private static void Answer(string key, int? read)
+    {
         lock (Lock)
         {
-            if (_writing || DateTime.UtcNow < _quietUntil) return; // turned in the meantime: that is newer
-            foreach (var gone in Level.Keys.Where(k => !read.ContainsKey(k)).ToList()) Level.Remove(gone);
-            foreach (var (k, v) in read)
-                if (!Level.TryGetValue(k, out var old) || Clamp(old) != v) Level[k] = v;
+            if (!Settled(key)) return; // turned in the meantime: that is newer
+            if (read is not { } v)
+            {
+                Silent.Add(key);
+                // It neither tells nor takes a brightness.
+                if (DateTime.UtcNow < RefusedUntil.GetValueOrDefault(key)) Level.Remove(key);
+                return;
+            }
+            Silent.Remove(key);
+            if (Written.Remove(key, out int sent) && Math.Abs(sent - v) > 1) Log.Write($"brightness of {Ddc.EdidName(key) ?? key}: sent {sent}%, but the display says {v}%");
+            if (!Level.TryGetValue(key, out var old) || Clamp(old) != v) Level[key] = v;
         }
     }
 }
@@ -324,7 +388,13 @@ public static class Fake
     { lock (Lock) return All.Select(s => ((string)s["key"]!, (int)s["display"]!, (bool?)s["primary"] ?? false, (int?)s["x"] ?? 0, (int?)s["y"] ?? 0)).ToList(); }
 
     public static MonitorCaps? Caps(string key)
-    { lock (Lock) return One(key) is { } s ? new MonitorCaps { Model = (string)s["model"]!, Display = (int)s["display"]!, Inputs = s["inputs"]!.AsArray().Select(i => (int)i!).ToList() } : null; }
+    {
+        if (Slow(key) is > 0 and var ms) { Call($"asked {Display(key)}"); Thread.Sleep(ms); return null; }
+        lock (Lock) return One(key) is { } s ? new MonitorCaps { Model = (string)s["model"]!, Display = (int)s["display"]!, Inputs = s["inputs"]!.AsArray().Select(i => (int)i!).ToList() } : null;
+    }
+
+    /// <summary>A monitor that needs this many ms to say nothing about its inputs.</summary>
+    private static int Slow(string key) { lock (Lock) return (int?)One(key)?["slow"] ?? 0; }
 
     public static int Input(string key) { lock (Lock) return One(key) is { } s ? (int)s["input"]! : -1; }
 
@@ -335,7 +405,12 @@ public static class Fake
         return true;
     }
 
-    public static int? Light(string key) { lock (Lock) return (int?)One(key)?["brightness"]; }
+    /// <summary>"mute": it takes a brightness but does not tell it; with "slow" that takes a while. "missed": the question goes wrong while the file missed is there.</summary>
+    public static int? Light(string key)
+    {
+        Thread.Sleep(Slow(key));
+        lock (Lock) return (bool?)One(key)?["mute"] == true || File.Exists(Path.Combine(Dir!, "missed")) ? null : (int?)One(key)?["brightness"];
+    }
 
     public static bool SetLight(string key, int value)
     {
