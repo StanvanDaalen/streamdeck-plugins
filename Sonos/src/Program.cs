@@ -602,7 +602,7 @@ internal sealed partial class Plugin
     {
         if (c.Action == OpenAction)
         {
-            await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, "#22252C"), Str(c, "logo", ""), _panel?.Device == c.Device, !_home.Online));
+            await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), Str(c, "logo", ""), _panel?.Device == c.Device, !_home.Online));
             return;
         }
         var now = _home.Now;
@@ -610,7 +610,7 @@ internal sealed partial class Plugin
         var look = c.Busy ? Look.Busy : c.Failed != null ? Look.Failed : !_home.Online ? Look.Offline : Active(c) != null ? Look.On : Look.Off;
         var text = c.Failed ?? (Str(c, "showName", "on") == "off" ? "" : NameOf(c, now, wanted));
         int rooms = Str(c, "rooms", "all") == "all" && now.Groups.Count == 0 ? 3 : wanted.Count;
-        await SendKey(c, Art.Key(Str(c, "style", "border"), OwnColor(c, Art.Teal), look, rooms, text));
+        await SendKey(c, Art.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), look, rooms, text));
     }
 
     private static Color OwnColor(Ctx c, string fallback)
@@ -654,7 +654,7 @@ internal sealed partial class Plugin
         {
             if (CoverOf(play) is { } bytes) cover = Art.Cover(bytes, play.Now);
         }
-        string? ring = Str(c, PanelArt.RingKey, "app") switch { "off" => null, { Length: 7 } hex when hex[0] == '#' => hex, _ => g == null ? "#777777" : Art.Teal };
+        string? ring = Str(c, PanelArt.RingKey, "app") switch { "off" => null, { Length: 7 } hex when hex[0] == '#' => hex, _ => g == null ? "#777777" : Art.Lit };
 
         var payload = new JsonObject();
         void Item(string key, JsonObject value)
@@ -670,7 +670,7 @@ internal sealed partial class Plugin
         Item("song", new() { ["value"] = second });
         Item("volumeIcon", new() { ["value"] = Art.VolumeIcon(level.Muted), ["opacity"] = g != null && !level.Muted ? 1 : 0.45 });
         Item("level", new() { ["value"] = known == null ? "" : $"{volume}%" });
-        Item("bar", new() { ["value"] = g == null ? 0 : volume, ["bar_fill_c"] = turning ? "#FFFFFF" : level.Muted ? "#777777" : Art.Teal });
+        Item("bar", new() { ["value"] = g == null ? 0 : volume, ["bar_fill_c"] = turning ? "#FFFFFF" : level.Muted ? "#777777" : Art.Lit });
         Item("ring", new() { ["value"] = PanelArt.Ring(ring, panel, play.Now ? 1f : 0.4f) });
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }

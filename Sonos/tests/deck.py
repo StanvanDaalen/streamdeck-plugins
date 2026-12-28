@@ -213,7 +213,7 @@ async def dial(d):
     for _ in range(10): await d.tell('dialRotate', 'd', ticks=-1, pressed=False); await asyncio.sleep(.03)
     check('turning shows at once', d.text('d', 'level') == '25%' and d.dials['d']['bar']['bar_fill_c'] == '#FFFFFF', d.dials['d']['bar']); await asyncio.sleep(1.2)
     n = len(h.did('SetGroupVolume')); check('few messages for many steps', 1 <= n <= 5, n); check('the balance stays', (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (34, 16), (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
-    await d.tell('dialRotate', 'desk', ticks=2, pressed=False); await asyncio.sleep(3); check('only that room', h.rooms['DESK']['vol'] == 26 and h.rooms['KAST']['vol'] == 34, h.rooms['DESK']['vol']); check('bar in color again', d.dials['d']['bar']['bar_fill_c'] == '#2EC4B6')
+    await d.tell('dialRotate', 'desk', ticks=2, pressed=False); await asyncio.sleep(3); check('only that room', h.rooms['DESK']['vol'] == 26 and h.rooms['KAST']['vol'] == 34, h.rooms['DESK']['vol']); check('bar stays white', d.dials['d']['bar']['bar_fill_c'] == '#FFFFFF')
     t = time.time(); await asyncio.sleep(3.2); check('still = nothing sent', not [m for m in d.sent if m['t'] > t and m['event'] in ('setFeedback', 'setImage')])
     await d.click('d'); check('click pauses', h.rooms['KAST']['state'] == 'PAUSED_PLAYBACK'); check('darker cover', d.text('d', 'cover') != cover); await d.click('d'); check('and plays', h.rooms['KAST']['state'] == 'PLAYING')
     await d.click('d', 2); check('double-click: next', h.rooms['KAST']['track'] == 2); await d.click('d', 3); check('triple-click: previous', h.rooms['KAST']['track'] == 1)
@@ -235,7 +235,7 @@ async def odd(d):
 
 
 async def six(d):
-    h = d.h; logo = DATA / 'logo.png'; im = Image.new('RGBA', (600, 560)); ImageDraw.Draw(im).rectangle((30, 100, 570, 200), fill='white'); im.save(logo)
+    h = d.h; logo = DATA / 'logo.png'; DATA.mkdir(parents=True, exist_ok=True); im = Image.new('RGBA', (600, 560)); ImageDraw.Draw(im).rectangle((30, 100, 570, 200), fill='white'); im.save(logo)
     h.play('KAST'); h.rooms['TV'].update(vol=35); h.rooms['KAST'].update(vol=25); h.rooms['DESK'].update(vol=20)
     for i in range(6): await d.add(f'd{i}', D, i)
     await d.add('o', O, logo=str(logo)); await d.add('own', O); await d.tell('propertyInspectorDidAppear', 'o'); await asyncio.sleep(1.5)

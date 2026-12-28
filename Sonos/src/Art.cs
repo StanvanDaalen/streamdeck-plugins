@@ -8,11 +8,11 @@ namespace SonosControl;
 
 internal enum Look { Off, On, Busy, Failed, Offline }
 
-/// <summary>The pictures of the key and the dial: flat speakers, one for each room up to three.</summary>
+/// <summary>The pictures of the setup key and the dial: the speakers of PanelTiles, one for each room up to three.</summary>
 internal static class Art
 {
-    public const string Teal = "#2EC4B6";
-    private static readonly Color Accent = ColorTranslator.FromHtml(Teal), Orange = Color.FromArgb(255, 160, 50), Red = Color.FromArgb(255, 92, 92), Grey = Color.FromArgb(119, 119, 119), Plane = Color.FromArgb(17, 19, 23);
+    public const string Lit = "#FFFFFF", Own = "#22252C";
+    private static readonly Color Orange = Color.FromArgb(255, 160, 50), Red = Color.FromArgb(255, 92, 92), Grey = Color.FromArgb(119, 119, 119);
     private const int K = 144;
     private static readonly Dictionary<string, string> Cache = new();
 
@@ -43,69 +43,39 @@ internal static class Art
         return url;
     }
 
-    private static Color Mix(Color a, Color b, float t) => Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
     private static Color Ink(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 135 ? Color.FromArgb(16, 18, 22) : Color.White;
 
-    /// <param name="style">border (dark with a rim, filled when on), icon (only the icon) or color (your own background).</param>
+    /// <param name="style">border (dark with a rim, white when on), icon (only the speakers) or color (your own background).</param>
     /// <param name="text">Below the speakers: the name, or what went wrong.</param>
     public static string Key(string style, Color own, Look look, int rooms, string text) => Cached($"{style}|{own.ToArgb()}|{look}|{Math.Min(rooms, 3)}|{text}", K, K, g =>
     {
-        bool on = look == Look.On;
-        var state = look switch { Look.Busy => Orange, Look.Failed => Red, Look.Offline => Grey, _ => Accent };
-        Color back, ink;
-        if (style == "color")
-        {
-            back = on || look == Look.Busy ? own : Mix(own, Color.Black, .62f);
-            ink = Ink(back);
-            if (!on && look != Look.Busy) ink = Mix(ink, back, .3f);
-        }
-        else if (style == "icon") (back, ink) = (Color.Black, look == Look.Off ? Color.FromArgb(150, 156, 168) : state);
-        else (back, ink) = on ? (Accent, Ink(Accent)) : (Plane, look is Look.Offline ? Grey : Color.FromArgb(200, 204, 212));
         g.Clear(Color.Black);
-        if (style != "icon")
-        {
-            using var tile = PanelArt.Rounded(new RectangleF(3, 3, K - 6, K - 6), 18);
-            using var fill = new SolidBrush(back);
-            g.FillPath(fill, tile);
-            var rim = style == "color" ? (look is Look.Busy or Look.Failed ? state : (Color?)null) : look == Look.Off ? Mix(Accent, Plane, .25f) : state;
-            if (rim is { } c) using (var pen = new Pen(c, 5)) g.DrawPath(pen, tile);
-        }
-        Speakers(g, new RectangleF(24, text.Length > 0 || look == Look.Busy ? 20 : 34, 96, 76), Math.Clamp(rooms, 1, 3), ink, back);
-        if (look == Look.Busy) foreach (int x in new[] { -18, 0, 18 }) using (var dot = new SolidBrush(ink)) g.FillEllipse(dot, 72 + x - 5, 112 - 5, 10, 10);
-        else if (text.Length > 0) Text(g, text, new RectangleF(10, 98, K - 20, 32), 23, look == Look.Failed && style != "color" ? Red : ink);
+        var state = look switch { Look.On => Color.White, Look.Busy => Orange, Look.Failed => Red, Look.Offline => Grey, _ => PanelTiles.Quiet };
+        PanelTiles.Ground(g, style, own, state, style != "color" || look != Look.Off);
+        bool below = text.Length > 0 || look == Look.Busy;
+        Speakers(g, new RectangleF(20, below ? 17 : 29, 104, below ? 74 : 86), Math.Clamp(rooms, 1, 3), look is Look.On or Look.Busy || (look == Look.Off && style != "icon"));
+        var ink = look == Look.Failed ? Red : style == "color" ? Ink(own) : look is Look.On ? Color.White : look == Look.Offline ? Grey : Color.FromArgb(200, 204, 212);
+        if (look == Look.Busy) foreach (int x in new[] { -18, 0, 18 }) using (var dot = new SolidBrush(Orange)) g.FillEllipse(dot, 72 + x - 5, 112 - 5, 10, 10);
+        else if (text.Length > 0) Text(g, text, new RectangleF(10, 98, K - 20, 32), 23, ink);
     });
 
     /// <summary>One speaker, or two or three beside each other with the middle one in front.</summary>
-    private static void Speakers(Graphics g, RectangleF r, int count, Color ink, Color back)
+    private static void Speakers(Graphics g, RectangleF r, int count, bool on)
     {
-        float h = r.Height, w = h * .6f, mid = r.X + r.Width / 2;
-        void One(float x, float scale)
-        {
-            float hh = h * scale, ww = w * scale;
-            var box = new RectangleF(x - ww / 2, r.Bottom - hh, ww, hh);
-            using var body = PanelArt.Rounded(box, ww * .2f);
-            using var fill = new SolidBrush(ink);
-            using var hole = new SolidBrush(back);
-            using (var gap = new Pen(back, h * .1f)) g.DrawPath(gap, body);
-            g.FillPath(fill, body);
-            float small = ww * .2f, large = ww * .56f;
-            g.FillEllipse(hole, x - small / 2, box.Y + hh * .15f, small, small);
-            g.FillEllipse(hole, x - large / 2, box.Y + hh * .42f, large, large);
-            g.FillEllipse(fill, x - large * .2f, box.Y + hh * .42f + large * .3f, large * .4f, large * .4f);
-        }
-        if (count == 2) { One(mid - w * .6f, .92f); One(mid + w * .6f, .92f); return; }
-        if (count >= 3) { One(mid - w * .82f, .72f); One(mid + w * .82f, .72f); }
-        One(mid, 1);
+        float mid = r.X + r.Width / 2;
+        void One(float x, float height) => PanelTiles.Speaker(g, x - height * .35f, r.Bottom - height, height / 40, on, height < 44);
+        if (count == 2) { float h = Math.Min(r.Height, r.Width / 1.52f); One(mid - h * .39f, h); One(mid + h * .39f, h); return; }
+        if (count >= 3) { One(mid - r.Height * .46f, r.Height * .74f); One(mid + r.Height * .46f, r.Height * .74f); }
+        One(mid, r.Height);
     }
 
     /// <summary>Where the cover is on the other dials, while there is no cover.</summary>
-    public static string Tile(int rooms, bool playing) => Cached($"tile{Math.Min(rooms, 3)}{playing}", 80, 80, g =>
+    public static string Tile(int rooms, bool playing) => Cached($"tile{Math.Min(rooms, 2)}{playing}", 160, 160, g =>
     {
-        var back = playing ? Accent : Color.FromArgb(0x33, 0x33, 0x33);
-        using var path = PanelArt.Rounded(new RectangleF(0, 0, 80, 80), 10);
-        using var fill = new SolidBrush(back);
+        using var path = PanelArt.Rounded(new RectangleF(0, 0, 160, 160), 18);
+        using var fill = new SolidBrush(ColorTranslator.FromHtml(playing ? "#4a4f5a" : "#2a2d34"));
         g.FillPath(fill, path);
-        Speakers(g, new RectangleF(14, 17, 52, 46), Math.Clamp(rooms, 1, 3), playing ? Ink(back) : Color.FromArgb(0x99, 0x99, 0x99), back);
+        Speakers(g, new RectangleF(14, 20, 132, 120), Math.Clamp(rooms, 1, 2), playing);
     });
 
     /// <summary>The cover with round corners, darker while paused.</summary>
@@ -170,29 +140,15 @@ internal static class Art
                 b.Save(Path.Combine(dir, name + end), ImageFormat.Png);
             }
         }
-        // The holes have to be see-through in the white icons: drawn in black first, and black becomes clear.
-        void White(Graphics g, int s, int count)
-        {
-            const int Large = 320;
-            using var big = new Bitmap(Large, Large, PixelFormat.Format32bppArgb);
-            using (var b = Canvas(big)) { b.Clear(Color.Black); Speakers(b, new RectangleF(10, count == 1 ? 20 : 50, 300, count == 1 ? 280 : 220), count, Color.White, Color.Black); }
-            using var a = new ImageAttributes();
-            a.SetColorMatrix(new ColorMatrix([[0, 0, 0, 1, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [1, 1, 1, 0, 1]]));
-            g.DrawImage(big, new Rectangle(0, 0, s, s), 0, 0, Large, Large, GraphicsUnit.Pixel, a);
-        }
-        Save("action-setup", 20, (g, s) => White(g, s, 3));
-        Save("action-dial", 20, (g, s) => White(g, s, 1));
-        Save("action-open", 20, (g, s) => White(g, s, 2));
-        Save("category", 28, (g, s) => White(g, s, 3));
+        // The white icons (menu, list and the round under the dial) are drawn files: dial-icons.py and docs/icons.
         void Full(Graphics g, int s, Look look)
         {
-            var url = Key("border", Accent, look, 3, "");
+            var url = Key("border", Color.Black, look, 3, "");
             using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
             using var b = new Bitmap(ms);
             g.DrawImage(b, 0, 0, s, s);
         }
         Save("key-open", 72, (g, s) => { var url = PanelTiles.Key("border", Color.Black, "", false, false); using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..])); using var b = new Bitmap(ms); g.DrawImage(b, 0, 0, s, s); });
         Save("key", 72, (g, s) => Full(g, s, Look.Off));
-        Save("plugin", 256, (g, s) => { using var p = PanelArt.Rounded(new RectangleF(0, 0, s, s), s * .18f); using var f = new SolidBrush(Accent); g.FillPath(f, p); Speakers(g, new RectangleF(s * .14f, s * .24f, s * .72f, s * .52f), 3, Ink(Accent), Accent); });
     }
 }

@@ -345,7 +345,7 @@ Sonos speakers, straight over your home network: no login and no cloud. It finds
   - **Volume per room**: set when you press the key. Empty keeps the volume a room has; **Use the volumes of now** fills them in.
   - **Music**: keep playing, press play, a **Sonos favorite**, or a **Spotify link** (playlist, album, song or podcast), with shuffle if you want. Spotify goes through the account that is linked in the Sonos app. It replaces the queue, but only once the new list is there: a list of 2000 songs takes Sonos about 13 seconds.
   - **Press again**: separate the rooms, pause, or set everything again.
-  - The key is filled while the rooms are together, has an orange border and three dots while it is working and a red border when something failed. **Style**: Border, Icon or a background color of your own.
+  - The key has a white border while the rooms are together, has an orange border and three dots while it is working and a red border when something failed. **Style**: Border, Icon or a background color of your own.
 - **Sonos Dial**: turn for the volume of a room or of its whole group (the difference between the rooms stays), press and turn for the next or previous song. Click: play or pause, double-click: next song, triple-click: previous song; every gesture can be changed, also to mute, all rooms together or separate the rooms. The TV cannot be paused, so there play and pause mutes. **Room** on Automatic follows the rooms that play.
 
 A soundbar with its Sub and surrounds, or a stereo pair, is one room and always stays whole. Favorites that only open a page in the Sonos app, such as those of Sonos Radio, cannot be started. Spotify has no share link for Liked Songs.

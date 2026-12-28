@@ -95,7 +95,7 @@ internal static class PanelTiles
     }
 
     /// <summary>A loose speaker, 28x40: a smooth top, the grille, and a thin smooth edge below.</summary>
-    private static void Speaker(Graphics g, float x, float y, float scale, bool on, bool small = false)
+    internal static void Speaker(Graphics g, float x, float y, float scale, bool on, bool small = false)
     {
         using var shape = new GraphicsPath();
         // Rounded corners as quadratic curves, drawn as the cubic ones Windows has.
@@ -108,7 +108,15 @@ internal static class PanelTiles
         Shape(g, x, y, scale, shape, on, () =>
         {
             using (var line = new Pen(on ? Dots : DotsOff, .6f)) { g.DrawLine(line, .4f, 7.5f, 27.6f, 7.5f); g.DrawLine(line, 0, 37, 28, 37); }
-            if (!small) Grille(g, 2, 26.3f, 9.5f, 35.8f, 1.9f, 1.75f, .85f, on);
+            if (small) return;
+            Grille(g, 2, 26.3f, 9.5f, 35.8f, 1.9f, 1.75f, .85f, on);
+            // The name on the top edge.
+            using var word = new GraphicsPath();
+            using var font = new FontFamily("Segoe UI Semibold");
+            using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            word.AddString("SONOS", font, 0, 4.4f, new PointF(14, 4.1f), middle);
+            using var ink = new SolidBrush(on ? White : Edge);
+            g.FillPath(ink, word);
         });
     }
 
@@ -221,27 +229,31 @@ internal static class PanelTiles
         return Logos[id] = made;
     }
 
-    /// <summary>The key that puts the speakers on the dials: your logo, or three speakers. A white rim while they are there.</summary>
+    internal static readonly Color Quiet = ColorTranslator.FromHtml("#8b93a3");
+
+    /// <summary>The background of a key: dark with a glow and a border, your own color, or nothing (icon).</summary>
+    internal static void Ground(Graphics g, string style, Color own, Color rim, bool edge)
+    {
+        if (style == "icon") return;
+        using var tile = PanelArt.Rounded(new RectangleF(3, 3, 138, 138), 18);
+        using (var fill = new SolidBrush(style == "color" ? own : Color.FromArgb(0x10, 0x10, 0x14))) g.FillPath(fill, tile);
+        if (style != "color")
+        {
+            using var round = new GraphicsPath();
+            round.AddEllipse(2, -4, 140, 140);
+            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(105, rim), SurroundColors = [Color.FromArgb(0, rim)] };
+            g.SetClip(tile);
+            g.FillPath(glow, round);
+            g.ResetClip();
+        }
+        if (edge) using (var pen = new Pen(rim, 5)) g.DrawPath(pen, tile);
+    }
+
+    /// <summary>The key that puts the speakers on the dials: your logo, or a speaker. A white rim while they are there.</summary>
     public static string Key(string style, Color own, string logo, bool open, bool offline) => Draw(144, 144, 1, g =>
     {
         g.Clear(Color.Black);
-        var rim = open ? White : ColorTranslator.FromHtml("#8b93a3");
-        var back = style == "color" ? own : Color.FromArgb(0x10, 0x10, 0x14);
-        using var tile = PanelArt.Rounded(new RectangleF(3, 3, 138, 138), 18);
-        if (style != "icon")
-        {
-            using (var fill = new SolidBrush(back)) g.FillPath(fill, tile);
-            if (style != "color")
-            {
-                using var round = new GraphicsPath();
-                round.AddEllipse(2, -4, 140, 140);
-                using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(105, rim), SurroundColors = [Color.FromArgb(0, rim)] };
-                g.SetClip(tile);
-                g.FillPath(glow, round);
-                g.ResetClip();
-            }
-            if (style != "color" || open) using (var pen = new Pen(rim, 5)) g.DrawPath(pen, tile);
-        }
+        Ground(g, style, own, open ? White : Quiet, style != "color" || open);
         float strength = offline ? .4f : style == "icon" && !open ? .6f : 1;
         if (Logo(logo) is { } picture)
         {
@@ -252,8 +264,6 @@ internal static class PanelTiles
             return;
         }
         bool on = !offline && (style != "icon" || open);
-        Speaker(g, 37, 32, 1.12f, on);
-        Speaker(g, 75.6f, 32, 1.12f, on);
-        Soundbar(g, 28, 88, .88f, on);
+        Speaker(g, 72 - 14 * 2.25f, 72 - 20 * 2.25f, 2.25f, on);
     });
 }
