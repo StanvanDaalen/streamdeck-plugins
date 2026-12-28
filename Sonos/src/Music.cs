@@ -75,7 +75,11 @@ internal static partial class Music
             {
                 if (first > 1) await Av(lead, "RemoveTrackRangeFromQueue", 20, ("UpdateID", 0), ("StartingIndex", 1), ("NumberOfTracks", first - 1));
                 foreach (var s in songs.Skip(1).Where(IsSpotify)) await Add(s);
-                if (from != null && IsSpotify(from)) await Add(from);
+                if (from == null || !IsSpotify(from)) return;
+                // A long list keeps the speaker busy for seconds, just when you turn the volume. The songs above last for more than an hour.
+                await Task.Delay(Finder.Testing ? 500 : 60_000);
+                var now = (await Av(lead, "GetPositionInfo", 5)).GetValueOrDefault("TrackURI") ?? "";
+                if (songs.Any(s => now.Contains(s.Replace(":", "%3a"), StringComparison.OrdinalIgnoreCase)) || Finder.Testing) await Add(from);
             }
             catch (Exception e) when (Soap.Expected(e)) { Log.Write("take, what comes next: " + e.Message); }
         });
