@@ -104,14 +104,15 @@ internal static class Runner
         && !Desk.Hidden(past.Windows.Where(m => m.Mine).Select(m => m.H).ToHashSet());
 
     /// <summary>Everything as it was before the press. Apps that were started for it are minimized, not closed.</summary>
-    public static async Task Undo(SavedSetup setup)
+    public static async Task Undo(SavedSetup setup, Progress? progress = null)
     {
         if (!Before.Remove(setup.Id, out var past)) return;
-        await Task.WhenAll(past.Windows.Where(Still).ToList().Select(m =>
+        var back = past.Windows.Where(Still).ToList();
+        progress?.Start(back.Select(m => ((object)m.H, (System.Drawing.RectangleF?)Desk.Of(m.Now))), true);
+        await Task.WhenAll(back.Select(async m =>
         {
-            if (m.Was != null) return Desk.Put(m.H, m.Was);
-            Desk.Minimize(m.H);
-            return Task.CompletedTask;
+            if (m.Was != null) await Desk.Put(m.H, m.Was); else Desk.Minimize(m.H);
+            progress?.Ready(m.H);
         }));
         Desk.Stack(past.Order);
         Log.Write($"put back {setup.Id}: {past.Windows.Count} windows");
@@ -166,8 +167,10 @@ internal static class Runner
     }
 
     /// <param name="only">Only put the windows that are open back in place: no devices, no starting, no tabs.</param>
-    public static async Task<Report> Apply(SavedSetup setup, bool only)
+    /// <param name="progress">Hears which windows are in place.</param>
+    public static async Task<Report> Apply(SavedSetup setup, bool only, Progress? progress = null)
     {
+        progress?.Start(setup.Windows.Where(w => w.On).Select(w => ((object)w, Desk.Spot(w.At))));
         var report = new Report();
         var problems = report.Problems;
         var before = setup.Back && !only ? Desk.Windows(true).Select(w => (W: w, P: Desk.Save(w).Place)).ToList() : new();
@@ -179,7 +182,7 @@ internal static class Runner
         bool start = !only && setup.Start;
         var wanted = setup.Windows.Where(w => w.On).ToList();
         var placed = new ConcurrentDictionary<SavedWindow, IntPtr>();
-        var settle = new Settler(wanted, placed, report);
+        var settle = new Settler(wanted, placed, report, progress);
 
         // Everything at the same time: windows that are there go to their places, closed apps start and Chrome opens its tabs.
         var apps = wanted.Where(w => w.Kind != "chrome").ToList();
@@ -204,7 +207,7 @@ internal static class Runner
             if (!windows.All(placed.ContainsKey)) unsure[profile] = true;
         }
         var busy = wanted.Where(w => w.Kind == "chrome").GroupBy(w => w.Profile).Select(g => Tabs(g.Key, g.ToList())).Append(first).ToList();
-        if (start && missing.Count > 0) busy.Add(WaitFor(missing, placed, settle, report));
+        if (start && missing.Count > 0) busy.Add(WaitFor(missing, placed, settle, report, progress));
         await Task.WhenAll(busy);
         // Some change their size once more after going to a monitor with another scale.
         await Task.Delay(500);
@@ -225,7 +228,7 @@ internal static class Runner
     }
 
     /// <summary>Puts the windows found so far in their places, together, with the sizes their apps allow.</summary>
-    private sealed class Settler(List<SavedWindow> wanted, ConcurrentDictionary<SavedWindow, IntPtr> placed, Report report)
+    private sealed class Settler(List<SavedWindow> wanted, ConcurrentDictionary<SavedWindow, IntPtr> placed, Report report, Progress? progress)
     {
         private readonly SemaphoreSlim _one = new(1, 1);
         private readonly Dictionary<IntPtr, Place> _was = new();
@@ -243,7 +246,7 @@ internal static class Runner
                     if (i == 0) Parallel.ForEach(now, p => Limits.Read(p.Value, Limits.Key(p.Key)));
                     var to = Desk.Places(wanted, placed);
                     var ok = await Task.WhenAll(now.Select(async p => (p.Key, Ok: await One(p.Key, p.Value, to[p.Key]))));
-                    foreach (var (s, good) in ok) if (good) _failed.Remove(s); else _failed.Add(s);
+                    foreach (var (s, good) in ok) if (good) { _failed.Remove(s); progress?.Ready(s); } else _failed.Add(s);
                     bool again = false;
                     foreach (var (s, h) in now)
                     {
@@ -282,7 +285,7 @@ internal static class Runner
     }
 
     /// <summary>Apps that were just started: each window goes to its place as it shows.</summary>
-    private static async Task WaitFor(List<SavedWindow> missing, ConcurrentDictionary<SavedWindow, IntPtr> placed, Settler settle, Report report)
+    private static async Task WaitFor(List<SavedWindow> missing, ConcurrentDictionary<SavedWindow, IntPtr> placed, Settler settle, Report report, Progress? progress)
     {
         var until = DateTime.UtcNow.AddSeconds(40);
         var again = new List<(DateTime At, SavedWindow S, IntPtr H)>();
@@ -296,6 +299,7 @@ internal static class Runner
                 again.Remove(a);
                 if (Win.IsWindow(a.H) || !placed.TryRemove(a.S, out _)) continue;
                 missing.Add(a.S); // that was its loading window
+                progress?.Lost(a.S);
                 again.RemoveAll(x => x.S == a.S);
             }
             if (missing.Count > 0)

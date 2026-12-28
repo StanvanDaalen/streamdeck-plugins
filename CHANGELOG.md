@@ -47,6 +47,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Monitor**: an **HDR** key and a **Night Light** key, dim while off.
 - **Monitor**: the **Screen Dial**. Turn for the brightness of all displays, with the difference between them, or of one. Press and turn to choose the display, click for HDR, double-click for your fixed brightness and hold for the evening: dim, with Night light. Hold again and everything goes back.
 - **Monitor**: these keys and the dial have a **Style** each: a border, only the icon, or a background color you pick. Monitor Input stays as it is.
+- **Setup**: animations while a setup opens, chosen per key in any mix. **Border**: a light runs along the border, which fills up with every window that is ready. **Icon**: the icon moves, such as a controller that shakes and a television that goes on. **Windows**: small windows fly to their places on your monitors. A key turns red when something went wrong. New keys start with Border and Icon; keys you already have keep the dots until you choose. **Off** turns it off, and **Show on key** plays it without opening anything.
+- **Setup**: the Be Right Back key changes smoothly: **Fade**, **Pour** or **Circle**, with a dip, a line around the border or steam from the cup as you like.
 
 ### Improved
 - **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards, or go round three steps with **Off, then away**: it follows you, stands still, looks away. **Hold** can look away too. Keys you already have work as before.
