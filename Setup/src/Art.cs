@@ -19,15 +19,15 @@ internal static class Art
     /// <param name="style">icon | name (the icon with the name below it) | screens (the icon with small monitors below it)</param>
     /// <param name="on">The setup is on and the next press puts it back: a brighter glow.</param>
     /// <param name="step">While it is being put back: which dot of the running light is lit; -1 = not busy.</param>
-    public static string Key(SavedSetup? setup, List<Screen> screens, string style, bool on, int step = -1)
+    public static string Key(SavedSetup? setup, List<Screen> screens, string style, bool on, int step = -1, Look? look = null)
     {
-        using var bmp = Draw(setup, screens, style, on, step);
+        using var bmp = Draw(setup, screens, style, on, step, look ?? Look.Border);
         using var ms = new MemoryStream();
         bmp.Save(ms, ImageFormat.Png);
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
-    private static Bitmap Draw(SavedSetup? setup, List<Screen> screens, string style, bool on, int step)
+    private static Bitmap Draw(SavedSetup? setup, List<Screen> screens, string style, bool on, int step, Look look)
     {
         var bmp = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -36,39 +36,73 @@ internal static class Art
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         Color accent;
         try { accent = ColorTranslator.FromHtml(setup?.Color ?? "#8A8F9C"); } catch { accent = Color.DodgerBlue; }
+        bool orange = look.Orange && setup != null;
+        if (orange) accent = Color.FromArgb(0xFF, 0x83, 0x30);
 
-        // The house key style: dark, a glow behind a white icon and a border in the setup's color.
+        var ink = Color.White;
+        if (look.Style == "border") Tile(g, accent, on || step >= 0 ? 190 : orange ? 107 : 100, orange);
+        else if (look.Style == "color")
+        {
+            var back = look.Color ?? accent;
+            ink = Look.Ink(back);
+            Plate(g, back, on ? ink : null);
+        }
+        // Only the icon: a line in the setup's color while it is on.
+        else if (on && step < 0)
+        {
+            using var line = new SolidBrush(accent);
+            using var bar = Rounded(new RectangleF(K / 2f - 30, 132, 60, 8), 4);
+            g.FillPath(line, bar);
+        }
+
+        string text = setup == null ? "Choose" : style == "name" ? setup.Name : "";
+        bool small = text.Length > 0 || style == "screens" && screens.Count > 0;
+        Icons.Draw(g, setup == null ? "desk" : Icons.Of(setup, orange), K / 2f, small ? 56 : step >= 0 ? 66 : 72, small ? 58 : 74, ink, setup, orange);
+        if (step >= 0)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                using var dot = new SolidBrush(i == step % 3 ? ink : Color.FromArgb(70, ink));
+                g.FillEllipse(dot, K / 2f - 24 + i * 20, 116, 8, 8);
+            }
+        }
+        else if (text.Length > 0) Text(g, text, new RectangleF(10, 97, K - 20, 32), ink);
+        else if (small) Monitors(g, setup!, screens, new RectangleF(32, 96, K - 64, 34), ink);
+        return bmp;
+    }
+
+    /// <summary>The house key style: dark, a glow behind the icon and a border, all around.</summary>
+    /// <param name="even">The glow fades evenly up to the border.</param>
+    public static void Tile(Graphics g, Color accent, int glowing, bool even = false)
+    {
         using (var tile = Rounded(new RectangleF(0, 0, K, K), 20))
         {
             using var back = new SolidBrush(Color.FromArgb(17, 17, 21));
             g.FillPath(back, tile);
             using var round = new GraphicsPath();
-            round.AddEllipse(-6, -6, K + 12, K + 12);
-            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(on || step >= 0 ? 190 : 100, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
-            glow.SetSigmaBellShape(1f);
-            g.FillPath(glow, tile);
+            if (even) round.AddEllipse(0, 0, K, K); else round.AddEllipse(-6, -6, K + 12, K + 12);
+            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(glowing, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
+            if (!even) glow.SetSigmaBellShape(1f);
+            g.FillPath(glow, even ? round : tile);
         }
         using (var path = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18))
         using (var border = new Pen(accent, 4f)) g.DrawPath(border, path);
-
-        string text = setup == null ? "Choose" : style == "name" ? setup.Name : "";
-        bool small = text.Length > 0 || style == "screens" && screens.Count > 0;
-        Icons.Draw(g, setup == null ? "desk" : Icons.Of(setup), K / 2f, small ? 56 : step >= 0 ? 66 : 72, small ? 58 : 74, Color.White, setup);
-        if (step >= 0)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                using var dot = new SolidBrush(i == step % 3 ? Color.White : Color.FromArgb(70, Color.White));
-                g.FillEllipse(dot, K / 2f - 24 + i * 20, 116, 8, 8);
-            }
-        }
-        else if (text.Length > 0) Text(g, text, new RectangleF(10, 97, K - 20, 32), Color.White);
-        else if (small) Monitors(g, setup!, screens, new RectangleF(32, 96, K - 64, 34));
-        return bmp;
     }
 
-    /// <summary>The monitors as they stand on the desk; white where the setup puts something.</summary>
-    private static void Monitors(Graphics g, SavedSetup setup, List<Screen> screens, RectangleF room)
+    /// <summary>A background of one color; a ring means on, which shows on every color.</summary>
+    public static void Plate(Graphics g, Color back, Color? ring)
+    {
+        using var brush = new SolidBrush(back);
+        using var tile = Rounded(new RectangleF(0, 0, K, K), 20);
+        g.FillPath(brush, tile);
+        if (ring is not { } color) return;
+        using var pen = new Pen(color, 7);
+        using var path = Rounded(new RectangleF(7, 7, K - 14, K - 14), 15);
+        g.DrawPath(pen, path);
+    }
+
+    /// <summary>The monitors as they stand on the desk; filled where the setup puts something.</summary>
+    private static void Monitors(Graphics g, SavedSetup setup, List<Screen> screens, RectangleF room, Color ink)
     {
         var all = screens.Select(s => s.Bounds).Aggregate(RectangleF.Union);
         float scale = Math.Min(room.Width / all.Width, room.Height / all.Height);
@@ -77,8 +111,8 @@ internal static class Art
         {
             using var frame = Rounded(new RectangleF(ox + (s.Bounds.X - all.X) * scale + 1, oy + (s.Bounds.Y - all.Y) * scale + 1, s.Bounds.Width * scale - 2, s.Bounds.Height * scale - 2), 2);
             bool used = setup.Windows.Any(w => w.On && w.At.State != "min" && On(w.At, s, screens));
-            using var white = new SolidBrush(Color.White);
-            using var line = new Pen(used ? Color.White : Color.FromArgb(120, 122, 132), 1.5f);
+            using var white = new SolidBrush(ink);
+            using var line = new Pen(used ? ink : ink == Color.White ? Color.FromArgb(120, 122, 132) : Color.FromArgb(130, ink), 1.5f);
             if (used) g.FillPath(white, frame);
             g.DrawPath(line, frame);
         }
@@ -143,7 +177,10 @@ internal static class Art
             }
         }
         Save("action", 20, (g, s) => Logo(g, s, Color.White));
+        Save("away", 20, (g, s) => { g.ScaleTransform(s / 72f, s / 72f); g.TranslateTransform(-36, -36); Away.Cup(g, Color.White); });
+        Save("awaykey", 72, (g, s) => Away.Draw(g, s, false, new(Look.Plain, null)));
+        Save("brbkey", 72, (g, s) => Away.Draw(g, s, false, Look.Border));
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
-Save("key", 72, (g, s) => { using var b = Draw(new SavedSetup { Icon = "desk", Color = "#8A8F9C" }, new(), "icon", false, -1); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, s, s); });
+Save("key", 72, (g, s) => { using var b = Draw(new SavedSetup { Icon = "desk", Color = "#8A8F9C" }, new(), "icon", false, -1, Look.Border); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, s, s); });
     }
 }

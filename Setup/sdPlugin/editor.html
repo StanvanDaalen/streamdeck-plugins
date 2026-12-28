@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Setup layout ·</title><!-- keep in step with Editor.Title -->
+<link rel="icon" href="icon.png">
+<style>
+  :root { --accent: #4C8DFF; --bg: #17181b; --panel: #1f2024; --field: #2b2d32; --line: #34363c; --text: #e4e5e8; --soft: #9a9da6; --screen: #0d0e10; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: grid; grid-template: 56px minmax(0, 1fr) / 264px minmax(0, 1fr) 304px; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #363941; } button:disabled { opacity: .4; cursor: default; }
+  button.main { background: #f0f1f3; border-color: #f0f1f3; color: #17181b; font-weight: 600; } button.main:hover:not(:disabled) { background: #fff; }
+  button.on { background: var(--text); color: #17181b; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input[type=text], select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-width: 0; }
+  .hide { display: none !important; }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 5px; border: 2px solid var(--panel); }
+
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+  #name { width: 190px; font-weight: 600; } header .space { flex: 1; } #saved { color: var(--soft); margin-right: 6px; }
+
+  aside { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  #left { border-right: 1px solid var(--line); } #right { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
+  .seg { display: flex; margin: 12px 12px 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; border-radius: 0; background: var(--field); } .seg button.on { background: var(--text); color: #17181b; font-weight: 600; }
+  #find { margin: 0 12px 8px; }
+  #list { overflow-y: auto; padding: 0 8px 12px; flex: 1; }
+  h3 { margin: 12px 4px 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
+  .item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: grab; touch-action: none; }
+  .item:hover { background: var(--field); }
+  .item .t, .win .t, .tab .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  small { display: block; color: var(--soft); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logo { width: 24px; height: 24px; flex: none; object-fit: contain; -webkit-user-drag: none; }
+  .fav { width: 16px; height: 16px; flex: none; border-radius: 3px; object-fit: contain; -webkit-user-drag: none; }
+  .letter { display: inline-flex; align-items: center; justify-content: center; background: #4a4e58; color: #fff; font-weight: 600; font-size: 10px; border-radius: 3px; }
+  .logo.letter { font-size: 13px; border-radius: 6px; }
+  .note { color: var(--soft); margin: 6px 4px; font-size: 12px; }
+
+  main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #desk { position: absolute; inset: 0; }
+  .screen { position: absolute; background: var(--screen); border: 2px solid #42454d; border-radius: 7px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .screen.over { border-color: var(--accent); }
+  .screen .label { position: absolute; left: 0; right: 0; text-align: center; color: var(--soft); font-size: 11px; white-space: nowrap; pointer-events: none; }
+  .screen .label.in { top: 50%; transform: translateY(-50%); }
+  .screen .bar { position: absolute; background: #24262b; }
+  .arrange .screen { cursor: move; touch-action: none; } .arrange .screen .label { pointer-events: auto; z-index: 3; }
+  .arrange .tile { display: none; }
+  .inch { width: 56px; text-align: center; padding: 2px 4px !important; }
+
+  .tile { position: absolute; container-type: size; background: #2c2f36; box-shadow: inset 0 0 0 1px #50545e; border-radius: 5px; overflow: hidden; cursor: grab; touch-action: none; transition: left .14s, top .14s, width .14s, height .14s; }
+  .tile.now { transition: none; }
+  .tile.sel { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 2px var(--accent); }
+  .tile.drag { opacity: .35; } .tile.into { box-shadow: 0 0 0 2px #fff; }
+  .tile .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 4px; text-align: center; pointer-events: none; }
+  .tile .mid .logo { width: 34px; height: 34px; }
+  .tile .mid b { max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .mid span { color: var(--soft); font-size: 11px; }
+  .tile .favs { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; max-width: 100%; }
+  .tile .x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; line-height: 1; border-radius: 4px; display: none; z-index: 3; }
+  .tile:hover .x { display: block; }
+  @container (max-height: 92px) { .mid span, .mid .favs { display: none !important; } }
+  @container (max-height: 58px) { .mid { flex-direction: row !important; } .mid .logo { width: 22px !important; height: 22px !important; } }
+  @container (max-width: 64px) { .mid b, .mid span { display: none; } }
+  .h { position: absolute; z-index: 2; touch-action: none; }
+  .h.l, .h.r { top: 0; bottom: 0; width: 9px; cursor: ew-resize; } .h.t, .h.b { left: 0; right: 0; height: 9px; cursor: ns-resize; }
+  .h.l { left: 0; } .h.r { right: 0; } .h.t { top: 0; } .h.b { bottom: 0; }
+  .h.tl, .h.tr, .h.bl, .h.br { width: 12px; height: 12px; } .h.tl, .h.br { cursor: nwse-resize; } .h.tr, .h.bl { cursor: nesw-resize; }
+  .h.tl { left: 0; top: 0; } .h.tr { right: 0; top: 0; } .h.bl { left: 0; bottom: 0; } .h.br { right: 0; bottom: 0; }
+  #drop { position: absolute; z-index: 400; background: color-mix(in srgb, var(--accent) 38%, transparent); border: 2px solid var(--accent); border-radius: 5px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-weight: 600; text-align: center; transition: left .1s, top .1s, width .1s, height .1s; overflow: hidden; }
+  #ghost { position: fixed; z-index: 500; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #33363e; border: 1px solid #5a5e69; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.5); max-width: 240px; white-space: nowrap; overflow: hidden; }
+  #shelf { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--soft); }
+  #shelf .item { background: var(--field); color: var(--text); padding: 4px 8px; max-width: 200px; } #shelf .item .logo { width: 18px; height: 18px; }
+  #tip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--soft); white-space: nowrap; pointer-events: none; }
+  #toast { position: absolute; z-index: 300; left: 50%; top: 14px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; background: #34373f; border: 1px solid #5a5e69; border-radius: 8px; white-space: pre-line; cursor: pointer; }
+
+  .win { border-radius: 8px; margin-bottom: 4px; }
+  .win > .item { cursor: pointer; } .win.sel { background: #282a30; box-shadow: inset 0 0 0 1px var(--line); }
+  .win.off .logo, .win.off .t { opacity: .45; }
+  .more { padding: 4px 10px 12px; } .more h3 { margin: 12px 0 6px; }
+  .parts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .parts button { padding: 5px; height: 32px; } .parts i { display: block; position: relative; width: 100%; height: 100%; border: 1px solid #6d717c; border-radius: 2px; }
+  .parts i::after { content: ''; position: absolute; inset: var(--in); background: #b9bcc5; } .parts button.on i { border-color: #17181b; } .parts button.on i::after { background: #17181b; }
+  .tab { display: flex; align-items: center; gap: 7px; padding: 4px 2px; border-radius: 5px; border-top: 2px solid transparent; cursor: grab; }
+  .tab.to { border-top-color: var(--accent); } .tab:hover { background: var(--field); } .tab .t { cursor: text; }
+  .tab button { border: 0; background: none; padding: 2px 5px; color: var(--soft); } .tab button:hover { color: #fff; } .tab button.front { color: #f3c14b; }
+  .tab input, #site { width: 100%; } .warn { color: #f0b34a; margin: 8px 0 0; font-size: 12px; }
+  .foot { display: flex; gap: 6px; margin-top: 12px; }
+  @media (prefers-reduced-motion: reduce) { .tile, #drop { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot"></span><select id="setups" aria-label="Setup"></select><input type="text" id="name" class="hide" maxlength="30" aria-label="Name of the setup"><button id="rename">Rename</button><button id="new">+ New</button>
+  <span class="space"></span><span id="saved"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
+  <button id="arrange" title="Put the screens the way they stand on your desk">Arrange screens</button><button id="reset" class="hide">Automatic</button>
+  <button class="main" id="try" title="Opens and places everything now">Open this setup</button>
+</header>
+<aside id="left">
+  <div class="seg" id="kind"><button value="apps" class="on">Apps</button><button value="sites">Websites</button></div>
+  <input type="text" id="find" placeholder="Find an app" spellcheck="false">
+  <div id="list"></div>
+</aside>
+<main><div id="desk"></div><div id="tip"></div><div id="shelf"></div><div id="toast" class="hide"></div></main>
+<aside id="right"></aside>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const T = 1 / 3, U = 2 / 3;
+// Keep in step with Desk.Parts.
+const PARTS = { max: ['Full screen', 0, 0, 1, 1], left: ['Left half', 0, 0, .5, 1], right: ['Right half', .5, 0, 1, 1], top: ['Top half', 0, 0, 1, .5], bottom: ['Bottom half', 0, .5, 1, 1], c3: ['Middle third', T, 0, U, 1],
+  l3: ['Left third', 0, 0, T, 1], r3: ['Right third', U, 0, 1, 1], t3: ['Top third', 0, 0, 1, T], b3: ['Bottom third', 0, U, 1, 1], l23: ['Left two thirds', 0, 0, U, 1], r23: ['Right two thirds', T, 0, 1, 1],
+  t23: ['Top two thirds', 0, 0, 1, U], b23: ['Bottom two thirds', 0, T, 1, 1], tl: ['Top left', 0, 0, .5, .5], tr: ['Top right', .5, 0, 1, .5], bl: ['Bottom left', 0, .5, .5, 1], br: ['Bottom right', .5, .5, 1, 1] };
+const GRID = [0, .25, T, .5, U, .75, 1], EPS = .006, GAP = 8, LOW = 34; // millimeters between screens; more below one, for its name
+const near = (a, b) => Math.abs(a - b) < EPS, same = (a, b) => a.every((v, i) => near(v, b[i]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const hits = (a, b) => a[0] < b[2] - EPS && a[2] > b[0] + EPS && a[1] < b[3] - EPS && a[3] > b[1] + EPS;
+const partOf = a => Object.keys(PARTS).find(p => same(PARTS[p].slice(1), a)) || 'free';
+
+let cur = sessionStorage.setup || '', rev = -1, S = null, wins = [], screens = [], open = [], apps = null, sites = null;
+let sel = null, tab = 'apps', arrange = false, scale = 1, geo = {}, drag = null, undo = [], redo = [], pending = 0, message = '';
+
+// ---------- talking to the plugin ----------
+
+async function post(path, body) {
+  try {
+    const r = await (await fetch(path, { method: 'POST', body: JSON.stringify({ setup: cur, ...body }) })).json();
+    if (r.error) toast(r.error);
+    return r;
+  } catch { toast('The Setup plugin does not answer. Is Stream Deck running?'); return { error: true }; }
+}
+
+let polling = false, naming = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  const asked = cur;
+  try {
+    const st = await (await fetch('state?setup=' + encodeURIComponent(asked))).json();
+    if (asked !== cur || drag || pending) return;
+    const other = st.setup?.id !== cur, first = !S;
+    if (JSON.stringify(st.screens) !== JSON.stringify(screens)) { screens = st.screens; place(); }
+    const changed = JSON.stringify(open) !== JSON.stringify(st.open);
+    open = st.open;
+    S = st;
+    if (other) { cur = st.setup?.id || ''; sessionStorage.setup = cur; undo = []; redo = []; sel = null; }
+    if (other || st.rev !== rev) { rev = st.rev; wins = st.setup?.windows || []; undo = []; redo = []; }
+    if (st.message !== message) { message = st.message; if (!first && message) toast(message); }
+    head();
+    if (!editing()) panel();
+    if (changed || first) list();
+    draw();
+  } catch { $('saved').textContent = 'No connection'; }
+  finally { polling = false; }
+}
+const editing = () => /INPUT/.test(document.activeElement?.tagName) && document.activeElement.closest('#right');
+
+const snap = () => JSON.stringify(wins);
+/** Runs a change you can undo, and saves it. */
+function change(f) { const was = snap(); f(); if (snap() === was) { draw(); return; } undo.push(was); if (undo.length > 100) undo.shift(); redo = []; save(); show(); }
+function step(from, to) { if (!from.length) return; to.push(snap()); wins = JSON.parse(from.pop()); if (!find(sel)) sel = null; save(); show(); }
+
+let saving = Promise.resolve();
+function save() {
+  pending++;
+  $('saved').textContent = 'Saving…';
+  const id = cur;
+  saving = saving.then(async () => {
+    // Only the newest state has to arrive.
+    const r = pending === 1 && id === cur ? await post('windows', { windows: wins.map(w => ({ id: w.id, on: w.on, spot: w.spot, tabs: w.tabs })) }) : null;
+    pending--;
+    if (!r || pending) return;
+    if (r.error) { rev = -1; $('saved').textContent = 'Not saved'; return; }
+    rev = r.rev;
+    for (const n of r.windows) { const w = find(n.id); if (w) Object.assign(w, { fit: n.fit, least: n.least, tabs: n.tabs, profileName: n.profileName, ready: n.ready }); }
+    $('saved').textContent = 'Saved';
+    if (!editing()) panel();
+  });
+}
+
+let toastOff;
+function toast(text) { $('toast').textContent = text; $('toast').classList.remove('hide'); clearTimeout(toastOff); toastOff = setTimeout(() => $('toast').classList.add('hide'), 7000); }
+$('toast').onclick = () => $('toast').classList.add('hide');
+
+// ---------- the screens, at their real size ----------
+
+/** Where each screen stands, in millimeters: as you put them, or worked out from how Windows has them side by side. */
+function place() {
+  const done = [], todo = screens.map(s => { const [l, t, r, b] = s.px; return { s, l, t, r, b, w: s.mm[0], h: s.mm[1] }; });
+  const f = g => g.w / (g.r - g.l), apart = (a, b) => [Math.max(a.l - b.r, b.l - a.r), Math.max(a.t - b.b, b.t - a.b)];
+  const add = g => { done.push(g); todo.splice(todo.indexOf(g), 1); };
+  for (const g of [...todo]) if (g.s.x != null && g.s.y != null) { g.x = g.s.x; g.y = g.s.y; add(g); }
+  if (!done.length && todo.length) { const m = todo.find(g => g.s.main) || todo[0]; m.x = m.y = 0; add(m); }
+  while (todo.length) {
+    // The one closest to those that stand already; above and below first, so they stay centered.
+    let best = null;
+    for (const g of todo) for (const p of done) { const [dx, dy] = apart(g, p), score = Math.max(dx, dy, 0) * 10 + (dx > dy ? 1 : 0); if (!best || score < best.score) best = { g, p, score, side: dx > dy }; }
+    const { g, p, side } = best, k = (f(g) + f(p)) / 2;
+    const dir = side ? (g.l >= p.r - 1 ? 1 : -1) : (g.t >= p.b - 1 ? 1 : -1);
+    if (side) { g.x = dir > 0 ? p.x + p.w + GAP : p.x - g.w - GAP; g.y = p.y + p.h / 2 + ((g.t + g.b) / 2 - (p.t + p.b) / 2) * k - g.h / 2; }
+    else { g.y = dir > 0 ? p.y + p.h + LOW : p.y - g.h - LOW; g.x = p.x + p.w / 2 + ((g.l + g.r) / 2 - (p.l + p.r) / 2) * k - g.w / 2; }
+    for (let n = 0; n < 20; n++) {
+      const q = done.find(q => g.x < q.x + q.w + GAP - .1 && g.x + g.w > q.x - GAP + .1 && g.y < q.y + q.h + GAP - .1 && g.y + g.h > q.y - GAP + .1);
+      if (!q) break;
+      if (side) g.x = dir > 0 ? q.x + q.w + GAP : q.x - g.w - GAP; else g.y = dir > 0 ? q.y + q.h + LOW : q.y - g.h - LOW;
+    }
+    add(g);
+  }
+  geo = Object.fromEntries(done.map(g => [g.s.id, { x: g.x, y: g.y, w: g.w, h: g.h, s: g.s }]));
+}
+
+let left = 0, top0 = 0;
+function fit() {
+  const all = Object.values(geo), box = $('desk').getBoundingClientRect();
+  if (!all.length) return;
+  const x0 = Math.min(...all.map(g => g.x)), y0 = Math.min(...all.map(g => g.y)), x1 = Math.max(...all.map(g => g.x + g.w)), y1 = Math.max(...all.map(g => g.y + g.h));
+  scale = Math.max(.05, Math.min((box.width - 48) / (x1 - x0), (box.height - 130) / (y1 - y0)));
+  left = (box.width - (x1 - x0) * scale) / 2 - x0 * scale;
+  top0 = (box.height - 20 - (y1 - y0) * scale) / 2 - y0 * scale;
+}
+/** The space of a screen without its taskbar, in pixels of this page. */
+function work(id) {
+  const g = geo[id], [l, t, r, b] = g.s.px, w = g.s.work, kx = g.w * scale / (r - l), ky = g.h * scale / (b - t);
+  return { x: left + g.x * scale + (w[0] - l) * kx, y: top0 + g.y * scale + (w[1] - t) * ky, w: (w[2] - w[0]) * kx, h: (w[3] - w[1]) * ky };
+}
+const inch = s => s.inch || Math.hypot(...s.mm) / 25.4;
+
+const find = id => wins.find(w => w.id === id);
+const on = (mon, but) => wins.filter(w => w.mon === mon && w.on && w.area && !w.min && geo[mon] && w.id !== but);
+const tiles = new Map(), monitors = new Map();
+
+function draw() {
+  const desk = $('desk');
+  fit();
+  desk.classList.toggle('arrange', arrange);
+  for (const [id, e] of monitors) if (!geo[id]) { e.remove(); monitors.delete(id); }
+  for (const [id, g] of Object.entries(geo)) {
+    let e = monitors.get(id);
+    if (!e) { e = el('div', { className: 'screen' }, el('div', { className: 'bar' }), el('div', { className: 'label' })); e.dataset.id = id; desk.prepend(e); monitors.set(id, e); e.addEventListener('pointerdown', ev => arrange && !ev.target.closest('input') && dragScreen(ev, id)); }
+    const x = left + g.x * scale, y = top0 + g.y * scale, w = work(id);
+    e.style.cssText = `left:${x - 2}px;top:${y - 2}px;width:${g.w * scale + 4}px;height:${g.h * scale + 4}px`;
+    const bar = e.firstChild, bh = g.h * scale - (w.y - y) - w.h;
+    bar.style.cssText = `left:0;right:0;bottom:0;height:${Math.max(0, bh)}px`;
+    const label = e.lastChild, empty = !on(id).length;
+    label.classList.toggle('in', empty || arrange);
+    label.style.top = empty || arrange ? '' : '100%';
+    const text = `${g.s.name}${g.s.main ? ' · main' : ''} · ${inch(g.s).toFixed(1).replace('.0', '')}"`;
+    if (arrange) {
+      if (!label.querySelector('input')) {
+        const i = el('input', { type: 'text', className: 'inch', value: inch(g.s).toFixed(1), title: 'Diagonal in inches' });
+        i.onchange = async () => { const v = parseFloat(i.value.replace(',', '.')); if (v > 3 && v < 200) { await keepScreens({ [id]: v }); } };
+        label.replaceChildren(g.s.name, el('br'), i, ' inch');
+      }
+    } else if (label.textContent !== text) label.textContent = text;
+    e.classList.toggle('over', drag?.plan?.mon === id && !arrange);
+  }
+
+  const over = drag?.plan ? Object.fromEntries((drag.plan.changes || []).map(c => [c.id, c.area])) : {};
+  for (const [id, e] of tiles) if (!find(id) || !find(id).on || find(id).min || !geo[find(id).mon]) { e.remove(); tiles.delete(id); }
+  wins.forEach((w, n) => {
+    if (!w.on || w.min || !w.area || !geo[w.mon]) return;
+    let e = tiles.get(w.id);
+    if (!e) { e = tile(w.id); tiles.set(w.id, e); desk.append(e); }
+    const a = over[w.id] || w.area, m = work(w.mon);
+    Object.assign(e.style, { left: m.x + a[0] * m.w + 'px', top: m.y + a[1] * m.h + 'px', width: Math.max(8, (a[2] - a[0]) * m.w) + 'px', height: Math.max(8, (a[3] - a[1]) * m.h) + 'px', zIndex: w.id === sel && !drag ? 200 : 100 - Math.min(n, 90) });
+    e.classList.toggle('sel', w.id === sel);
+    e.classList.toggle('drag', drag?.item?.id === w.id && !drag.size);
+    e.classList.toggle('into', drag?.plan?.addTo === w.id);
+    const key = JSON.stringify([w.name, w.logo, w.tabs.map(t => t.url), partOf(a), a]);
+    if (e.dataset.key !== key) {
+      e.dataset.key = key;
+      const p = partOf(a);
+      e.querySelector('.mid').replaceChildren(logo(w, 'logo'), el('b', { textContent: w.name }), ...(w.tabs.length ? [ el('div', { className: 'favs' }, ...w.tabs.slice(0, 8).map(t => fav(t)))] : []),
+        el('span', { textContent: p === 'free' ? size(a) : PARTS[p][0] }));
+    }
+  });
+
+  let d = $('drop');
+  const p = drag?.plan;
+  if (p?.area) {
+    if (!d) desk.append(d = el('div', { id: 'drop' }));
+    const m = work(p.mon), a = p.area;
+    Object.assign(d.style, { left: m.x + a[0] * m.w + 'px', top: m.y + a[1] * m.h + 'px', width: (a[2] - a[0]) * m.w + 'px', height: (a[3] - a[1]) * m.h + 'px' });
+    d.textContent = p.label;
+  } else d?.remove();
+  $('tip').textContent = arrange ? 'Drag the screens the way they stand on your desk' : drag?.item?.id && !drag.size ? 'Hold Alt to put it anywhere' : drag?.size ? drag.stop ? `${drag.stop} cannot get smaller` : 'Hold Alt to size it freely' : S?.setup && !wins.length ? 'Drag apps and websites from the left onto your screens' : '';
+
+  const away = drag ? null : wins.filter(w => w.on && (w.min || !geo[w.mon]));
+  if (away) $('shelf').replaceChildren(...(away.length ? ['Minimized or on a screen that is off:', ...away.map(w => source(el('div', { className: 'item', title: w.title }, logo(w, 'logo'), el('span', { className: 't', textContent: w.name })), () => ({ id: w.id, name: w.name, kind: w.kind, w })))] : []));
+}
+const size = a => `${Math.round((a[2] - a[0]) * 100)}% × ${Math.round((a[3] - a[1]) * 100)}%`;
+
+// ---------- pictures ----------
+
+const letter = (cls, text) => el('span', { className: cls + ' letter', textContent: (text || '?')[0].toUpperCase() });
+function logo(w, cls) { const i = el('img', { className: cls, src: w.logo, alt: '' }); i.onerror = () => i.replaceWith(letter(cls, w.name)); return i; }
+const host = url => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return url; } };
+const broken = new Set();
+/** The icon Chrome has for the page, else the usual address for it, else a letter. */
+function fav(t) {
+  const h = host(t.url), tries = [t.icon, /^https:/.test(t.url) && new URL(t.url).origin + '/favicon.ico'].filter(u => u && !broken.has(u));
+  if (!tries.length) return letter('fav', h);
+  const i = el('img', { className: 'fav', src: tries[0], alt: '', title: t.title || h });
+  i.onerror = () => { broken.add(tries.shift()); if (tries.length) i.src = tries[0]; else i.replaceWith(letter('fav', h)); };
+  return i;
+}
+
+// ---------- where something lands ----------
+
+/** The windows beside a place that is given up take that space, when they fit it exactly. */
+function release(a, others) {
+  for (const [s, o, p, q] of [[0, 2, 1, 3], [2, 0, 1, 3], [1, 3, 0, 2], [3, 1, 0, 2]]) {
+    const n = others.filter(w => near(w.area[o], a[s]) && w.area[p] >= a[p] - EPS && w.area[q] <= a[q] + EPS);
+    if (!n.length || !near(n.reduce((t, w) => t + w.area[q] - w.area[p], 0), a[q] - a[p])) continue;
+    return n.map(w => { const r = [...w.area]; r[o] = a[o]; return { id: w.id, area: r }; });
+  }
+  return [];
+}
+
+function largestFree(u, v, others) {
+  const lines = k => [...new Set([0, 1, ...others.flatMap(w => [w.area[k], w.area[k + 2]])])].sort((a, b) => a - b), X = lines(0), Y = lines(1);
+  let best = null, most = 0;
+  for (const l of X) for (const r of X) if (l <= u && r >= u && r - l > .04) for (const t of Y) for (const b of Y) if (t <= v && b >= v && b - t > .04) {
+    const a = [l, t, r, b], n = (r - l) * (b - t);
+    if (n > most && !others.some(w => hits(a, w.area))) { best = a; most = n; }
+  }
+  return best;
+}
+
+const half = (a, side) => { const r = [...a], m = side % 2 ? (a[1] + a[3]) / 2 : (a[0] + a[2]) / 2; r[(side + 2) % 4] = m; return r; };
+const label = a => { const p = partOf(a); return p === 'free' ? size(a) : PARTS[p][0]; };
+
+/** What happens when you let go here. */
+function planAt(x, y, item, free) {
+  const mon = Object.keys(geo).find(id => { const g = geo[id], l = left + g.x * scale, t = top0 + g.y * scale; return x >= l && x <= l + g.w * scale && y >= t && y <= t + g.h * scale; });
+  if (!mon) return null;
+  const m = work(mon), u = clamp((x - m.x) / m.w, 0, 1), v = clamp((y - m.y) / m.h, 0, 1);
+  const self = item.w?.mon === mon && !item.w.min && item.w.area ? item.w : null;
+  let others = on(mon, item.id), changes = [];
+  const moved = () => {
+    const [w, h] = [self.area[2] - self.area[0], self.area[3] - self.area[1]];
+    let l = clamp(u - item.u * w, 0, 1 - w), t = clamp(v - item.v * h, 0, 1 - h);
+    if (!free) {
+      const near1 = (at, len, k, px) => { let to = at, d = 12 / px; for (const g of [...GRID, ...others.flatMap(o => [o.area[k], o.area[k + 2]])]) for (const c of [g, g - len]) if (Math.abs(c - at) < d && c >= -.001 && c + len <= 1.001) { d = Math.abs(c - at); to = c; } return clamp(to, 0, 1 - len); };
+      l = near1(l, w, 0, m.w); t = near1(t, h, 1, m.h);
+    }
+    return [l, t, l + w, t + h];
+  };
+  if (self && free) { const a = moved(); return { mon, area: a, changes: [], label: label(a) }; }
+  if (self) {
+    const back = release(self.area, others);
+    if (back.length) { changes = back; others = others.map(o => { const c = back.find(b => b.id === o.id); return c ? { ...o, area: c.area } : o; }); }
+  }
+  const full = self && same(self.area, [0, 0, 1, 1]);
+  if (!others.length) {
+    if (self && !full) { const a = moved(); return { mon, area: a, changes, label: label(a) }; }
+    const L = u < .25, R = u > .75, O = v < .25, B = v > .75;
+    const p = (L || R) && (O || B) ? (O ? 't' : 'b') + (L ? 'l' : 'r') : L ? 'left' : R ? 'right' : O ? 'top' : B ? 'bottom' : 'max';
+    return { mon, area: PARTS[p].slice(1), changes, label: PARTS[p][0] };
+  }
+  const hit = others.find(o => u >= o.area[0] && u <= o.area[2] && v >= o.area[1] && v <= o.area[3]);
+  if (!hit) {
+    if (self) { const a = moved(); if (!others.some(o => hits(a, o.area))) return { mon, area: a, changes, label: label(a) }; }
+    const a = largestFree(u, v, others) || [0, 0, 1, 1];
+    return { mon, area: a, changes, label: label(a) };
+  }
+  const a = hit.area, r = [(u - a[0]) / (a[2] - a[0]), (v - a[1]) / (a[3] - a[1])], d = [r[0], r[1], 1 - r[0], 1 - r[1]], side = d.indexOf(Math.min(...d));
+  if (item.site && hit.kind === 'chrome' && d[side] > .2) return { mon, addTo: hit.id, changes: [] };
+  if (d[side] < .34) {
+    const mine = half(a, side), rest = half(a, (side + 2) % 4);
+    return { mon, area: mine, changes: [...changes.filter(c => c.id !== hit.id), { id: hit.id, area: rest }], label: label(mine) };
+  }
+  if (item.w?.area && geo[item.w.mon] && !item.w.min) {
+    const real = find(hit.id);
+    return { mon, area: real.area, changes: [], swap: { id: hit.id, mon: item.w.mon, area: item.w.area }, label: 'Swap places' };
+  }
+  return { mon, area: a, changes, label: 'In front of ' + hit.name };
+}
+
+function put(w, mon, area) {
+  area = area.map(v => Math.round(v * 1e5) / 1e5);
+  const part = partOf(area);
+  Object.assign(w, { mon, area: part === 'free' ? area : PARTS[part].slice(1), min: false, spot: { monitor: mon, part, area: part === 'free' ? area : null } });
+}
+const toFront = w => { wins = [w, ...wins.filter(x => x !== w)]; };
+
+/** An item from the lists as a window of this setup; it is only part of it once it has a place. */
+async function make(item) {
+  if (item.w) return item.w;
+  const r = await post('add', { source: item.source, profile: item.site?.profile || '' });
+  if (!r.window) return null;
+  if (item.site) r.window.tabs = [asTab(item.site, true)];
+  return r.window;
+}
+const asTab = (s, active = false) => ({ url: s.url, title: s.title || host(s.url), icon: s.icon || null, active, pinned: false, muted: false, group: -1, groupTitle: '', groupColor: '' });
+function addSite(id, site) {
+  const w = find(id);
+  if (w.tabs.some(t => t.url === site.url)) { toast(`${site.title || host(site.url)} is already in this window`); return; }
+  change(() => { w.tabs = [...w.tabs, asTab(site, !w.tabs.length)]; });
+}
+
+async function drop(item, plan) {
+  if (plan.addTo) { sel = plan.addTo; addSite(plan.addTo, item.site); return; }
+  const w = await make(item);
+  if (!w) return;
+  change(() => {
+    if (!find(w.id)) wins.unshift(w);
+    const from = item.w && geo[item.w.mon] && !item.w.min && item.w.mon !== plan.mon ? release(item.w.area, on(item.w.mon, w.id)) : [];
+    if (plan.swap) put(find(plan.swap.id), plan.swap.mon, plan.swap.area);
+    else for (const c of [...plan.changes, ...from]) { const o = find(c.id); put(o, o.mon, c.area); }
+    w.on = true;
+    put(w, plan.mon, plan.area);
+    toFront(w);
+    sel = w.id;
+  });
+  if (w.kind === 'chrome') side('sites');
+}
+
+// ---------- dragging ----------
+
+/** Makes something draggable onto the screens; a click without dragging does `click`. */
+function source(e, item, click) {
+  e.addEventListener('pointerdown', ev => {
+    if (ev.button || arrange || !cur || ev.target.closest('button, input, .h')) return;
+    ev.preventDefault();
+    document.activeElement?.blur?.();
+    const it = item(ev), x0 = ev.clientX, y0 = ev.clientY;
+    let ghost = null;
+    const at = m => { const b = $('desk').getBoundingClientRect(); drag.plan = m.clientX < b.left || m.clientX > b.right ? null : planAt(m.clientX - b.left, m.clientY - b.top, it, m.altKey); };
+    const move = m => {
+      if (!drag && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+      if (!drag) { drag = { item: it }; ghost = el('div', { id: 'ghost' }, it.site ? fav(it.site) : logo(it.w || it, 'logo'), it.name); document.body.append(ghost); }
+      ghost.style.left = m.clientX + 12 + 'px'; ghost.style.top = m.clientY + 12 + 'px';
+      at(m); draw();
+    };
+    const end = async (m, cancel) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', stop); removeEventListener('keydown', key);
+      ghost?.remove();
+      const was = drag, plan = drag?.plan;
+      drag = null;
+      if (!was && !cancel) click?.(it); else if (plan && !cancel) await drop(it, plan); else draw();
+    };
+    const up = m => end(m, false), stop = m => end(m, true), key = k => { if (k.key === 'Escape') { drag ??= {}; end(k, true); } };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', stop); addEventListener('keydown', key);
+  });
+  return e;
+}
+
+function tile(id) {
+  const e = el('div', { className: 'tile' }, el('div', { className: 'mid' }), ...['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'].map(h => { const g = el('div', { className: 'h ' + h }); g.addEventListener('pointerdown', ev => resize(ev, id, h)); return g; }),
+    el('button', { className: 'x', textContent: '✕', title: 'Take out of this setup', onclick: () => remove(id) }));
+  source(e, ev => { const w = find(id), b = e.getBoundingClientRect(); return { id, w, name: w.name, kind: w.kind, u: (ev.clientX - b.left) / b.width, v: (ev.clientY - b.top) / b.height }; }, () => { sel = id; if (find(id).kind === 'chrome') side('sites'); show(); });
+  e.addEventListener('dblclick', ev => { if (!ev.target.closest('button')) change(() => put(find(id), find(id).mon, [0, 0, 1, 1])); });
+  return e;
+}
+
+/** Dragging an edge: the windows that share it move along, so no gaps appear. */
+function resize(ev, id, how) {
+  if (ev.button || arrange) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const w = find(id), m = work(w.mon), before = snap(), x0 = ev.clientX, y0 = ev.clientY, others = on(w.mon, id), start = Object.fromEntries([w, ...others].map(o => [o.id, [...o.area]]));
+  const sides = [...how].map(c => 'ltrb'.indexOf(c));
+  sel = id;
+  /** Every edge on this line that is connected to the one you drag. */
+  const line = k => {
+    const p = (k + 1) % 2, q = p + 2, at = start[id][k], set = [[id, k]];
+    if (near(at, 0) || near(at, 1)) return set;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const o of others) for (const e of [k % 2, k % 2 + 2]) {
+        if (set.some(s => s[0] === o.id) || !near(start[o.id][e], at)) continue;
+        const a = start[o.id];
+        if (set.some(([i, j]) => j !== e && start[i][p] < a[q] - EPS && start[i][q] > a[p] + EPS) && !hits(a, start[id])) { set.push([o.id, e]); grew = true; }
+      }
+    }
+    return set;
+  };
+  const lines = sides.map(line);
+  drag = { item: { id }, size: true };
+  const move = e => {
+    for (const [i, o] of Object.entries(start)) find(i).area = [...o];
+    drag.stop = '';
+    sides.forEach((k, n) => {
+      const px = k % 2 ? m.h : m.w, set = e.altKey ? [[id, k]] : lines[n];
+      let at = start[id][k] + (k % 2 ? e.clientY - y0 : e.clientX - x0) / px;
+      if (!e.altKey) { let d = 10 / px; for (const g of [...GRID, ...others.filter(o => !set.some(s => s[0] === o.id)).flatMap(o => [start[o.id][k % 2], start[o.id][k % 2 + 2]])]) if (Math.abs(g - at) < d) { d = Math.abs(g - at); at = g; } }
+      let lo = 0, hi = 1, atLo = '', atHi = '';
+      for (const [i, j] of set) {
+        const min = Math.max(.06, find(i).least?.[w.mon]?.[k % 2] || 0), a = start[i], len = Math.min(min, a[k % 2 + 2] - a[k % 2]);
+        if (j < 2) { if (a[j + 2] - len < hi) { hi = a[j + 2] - len; atHi = find(i).name; } } else if (a[j - 2] + len > lo) { lo = a[j - 2] + len; atLo = find(i).name; }
+      }
+      if (at < lo - EPS) drag.stop = atLo; else if (at > hi + EPS) drag.stop = atHi;
+      at = clamp(at, lo, hi);
+      for (const [i, j] of set) find(i).area[j] = at;
+    });
+    for (const i in start) tiles.get(i)?.classList.add('now');
+    draw(); 
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    for (const i in start) tiles.get(i)?.classList.remove('now');
+    drag = null;
+    const areas = Object.keys(start).map(i => [i, find(i).area]).filter(([i, a]) => !a.every((v, n) => v === start[i][n]));
+    wins = JSON.parse(before);
+    change(() => { for (const [i, a] of areas) put(find(i), w.mon, a); });
+    show();
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+
+function remove(id) {
+  change(() => {
+    const w = find(id);
+    if (w.on && w.area && !w.min && geo[w.mon]) for (const c of release(w.area, on(w.mon, id))) put(find(c.id), w.mon, c.area);
+    wins = wins.filter(x => x !== w);
+    if (sel === id) sel = null;
+  });
+}
+
+// ---------- arranging the screens ----------
+
+async function keepScreens(inches = {}) {
+  const all = Object.fromEntries(Object.entries(geo).map(([id, g]) => [id, { x: g.x, y: g.y, inch: inches[id] ?? g.s.inch ?? null }]));
+  await post('screens', { screens: all });
+  for (const e of monitors.values()) e.lastChild.replaceChildren();
+  await poll();
+}
+function dragScreen(ev, id) {
+  ev.preventDefault();
+  document.activeElement?.blur?.();
+  const g = geo[id], x0 = ev.clientX, y0 = ev.clientY, was = { x: g.x, y: g.y }, k = scale, others = Object.values(geo).filter(o => o !== g);
+  drag = {};
+  const move = e => {
+    g.x = was.x + (e.clientX - x0) / k; g.y = was.y + (e.clientY - y0) / k;
+    if (!e.altKey) for (const [p, s] of [['x', 'w'], ['y', 'h']]) {
+      let d = 10 / k, to = g[p];
+      for (const o of others) for (const c of [o[p] + o[s] + (p === 'y' ? LOW : GAP), o[p] - g[s] - (p === 'y' ? LOW : GAP), o[p], o[p] + o[s] - g[s], o[p] + (o[s] - g[s]) / 2]) if (Math.abs(c - g[p]) < d) { d = Math.abs(c - g[p]); to = c; }
+      g[p] = to;
+    }
+    // The rest stays where it is while you drag.
+    monitors.get(id).style.left = left + g.x * k - 2 + 'px'; monitors.get(id).style.top = top0 + g.y * k - 2 + 'px';
+  };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); drag = null; if (g.x !== was.x || g.y !== was.y) keepScreens(); draw(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+
+// ---------- the lists on the left ----------
+
+function side(t) {
+  if (tab === t) { list(); return; }
+  tab = t;
+  for (const b of $('kind').children) b.classList.toggle('on', b.value === t);
+  $('find').value = '';
+  $('find').placeholder = t === 'apps' ? 'Find an app' : 'Find or type a website';
+  if (t === 'sites') loadSites();
+  list();
+}
+async function loadSites() { try { sites = await (await fetch('tabs')).json(); } catch { sites = { open: [], saved: [] }; } list(); }
+async function loadApps() { try { apps = await (await fetch('apps')).json(); } catch { apps = []; } list(); }
+
+/** "netflix" or "netflix.com/browse" as a page. */
+function typed(q) {
+  if (!q || /\s/.test(q)) return null;
+  const text = /[.:]/.test(q) ? q : q + '.com';
+  try { const u = new URL(/^https?:\/\//.test(text) ? text : 'https://' + text); return u.host.includes('.') ? { url: u.href, title: host(u.href) + (u.pathname === '/' ? '' : u.pathname) } : null; } catch { return null; }
+}
+
+function list() {
+  const q = $('find').value.trim().toLowerCase(), has = (...t) => !q || t.some(x => (x || '').toLowerCase().includes(q)), out = [];
+  const group = (name, rows) => { if (rows.length) out.push(el('h3', { textContent: name }), ...rows); };
+  if (tab === 'apps') {
+    const row = a => source(el('div', { className: 'item', title: a.title || a.name }, logo(a, 'logo'), el('span', { className: 't' }, a.name, a.title ? el('small', { textContent: a.title }) : null)), () => a, click);
+    if (has('chrome', 'browser', 'website')) out.push(row({ source: 'chrome', kind: 'chrome', name: 'Chrome', title: 'New window, with websites you choose', logo: chromeLogo() }));
+    group('Open now', open.filter(a => has(a.name, a.title)).map(row));
+    group('Installed', (apps || []).filter(a => has(a.name)).map(row));
+    if (!apps) out.push(el('p', { className: 'note', textContent: 'Looking for your apps…' }));
+  } else {
+    const w = find(sel), into = w?.kind === 'chrome';
+    out.push(el('p', { className: 'note', textContent: into ? 'Click to add to the chosen Chrome window, or drag onto a screen for a new one.' : 'Drag onto a screen for a new Chrome window, or onto a Chrome window to add it there.' }));
+    const row = (s, half) => { const item = { source: 'chrome', kind: 'chrome', name: s.title || host(s.url), site: s }; return source(el('div', { className: 'item', title: s.url }, half === true ? letter('fav', s.title) : fav(s), el('span', { className: 't' }, s.title || host(s.url), el('small', { textContent: s.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') }))), () => item, () => into ? addSite(sel, s) : toast('Drag it onto a screen, or choose a Chrome window first.')); };
+    const mine = typed(q);
+    if (mine) out.push(row(mine, true)); // no icon while you type: that would ask every address on the way
+    group('Open tabs', (sites?.open || []).filter(s => has(s.title, s.url)).map(s => row(s)));
+    const front = new Set((sites?.open || []).map(s => s.url));
+    group('In your setups', (sites?.saved || []).filter(s => !front.has(s.url) && has(s.title, s.url)).map(s => row(s)));
+    if (sites && !sites.connected) out.push(el('p', { className: 'note', textContent: 'Your open tabs show here once the Chrome extension is on: see Chrome tabs in the settings of the key.' }));
+  }
+  const at = $('list').scrollTop;
+  $('list').replaceChildren(...out);
+  $('list').scrollTop = at;
+}
+const chromeLogo = () => [...wins, ...open].find(a => a.kind === 'chrome')?.logo || 'logo?k=chrome';
+
+/** A click on an app: on an empty screen if there is one, else in the free space of the main screen. */
+async function click(item) {
+  const ids = Object.keys(geo), mon = ids.find(id => !on(id).length) || ids.find(id => geo[id].s.main) || ids[0];
+  if (!mon) return;
+  const m = work(mon);
+  for (const [u, v] of [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]]) if (!on(mon).some(o => u > o.area[0] && u < o.area[2] && v > o.area[1] && v < o.area[3])) return drop(item, planAt(m.x + u * m.w, m.y + v * m.h, item));
+  return drop(item, planAt(m.x + m.w * .95, m.y + m.h * .5, item));
+}
+
+// ---------- the windows on the right ----------
+
+function panel() {
+  if (!S?.setup) { $('right').replaceChildren(el('p', { className: 'note', textContent: 'Make a setup with + New.' })); return; }
+  const rows = wins.map(w => {
+    const where = w.min ? 'Minimized' : geo[w.mon] ? `${geo[w.mon].s.name} · ${label(w.area)}` : `${w.screenName || 'Screen'} (off)`;
+    const row = el('div', { className: 'item', title: w.title, onclick: () => { sel = sel === w.id ? null : w.id; if (sel && w.kind === 'chrome') side('sites'); show(); } }, logo(w, 'logo'),
+      el('span', { className: 't' }, w.name, el('small', { textContent: (w.on ? where : 'Not used') + (w.kind === 'chrome' ? ` · ${w.tabs.length} website${w.tabs.length === 1 ? '' : 's'}` : '') })));
+    return el('div', { className: 'win' + (w.id === sel ? ' sel' : '') + (w.on ? '' : ' off') }, row, w.id === sel ? more(w) : null);
+  });
+  $('right').replaceChildren(el('h3', { textContent: 'In this setup' }), ...(rows.length ? rows : [el('p', { className: 'note', textContent: 'Nothing yet.' })]));
+}
+
+function more(w) {
+  const box = el('div', { className: 'more' });
+  if (geo[w.mon] && w.on) box.append(el('div', { className: 'parts' }, ...Object.entries(PARTS).map(([p, [name, l, t, r, b]]) => {
+    const i = el('i');
+    i.style.setProperty('--in', `${t * 100}% ${(1 - r) * 100}% ${(1 - b) * 100}% ${l * 100}%`);
+    return el('button', { title: name, ariaLabel: name, className: !w.min && partOf(w.area) === p ? 'on' : '', onclick: () => change(() => put(w, w.mon, [l, t, r, b])) }, i);
+  })));
+  if (w.fit) box.append(el('p', { className: 'warn', textContent: w.fit }));
+  if (w.kind === 'chrome') {
+    let from = -1;
+    box.append(el('h3', { textContent: 'Websites' }), ...w.tabs.map((t, n) => {
+      const name = el('span', { className: 't', title: t.url + '\nClick to change the address' }, t.title || host(t.url), el('small', { textContent: t.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') }));
+      const row = el('div', { className: 'tab', draggable: true }, fav(t), name,
+        el('button', { className: t.active ? 'front' : '', textContent: t.active ? '★' : '☆', title: 'The tab in front', onclick: () => change(() => { w.tabs.forEach((x, i) => { x.active = i === n; }); }) }),
+        el('button', { textContent: '✕', title: 'Take out', onclick: () => change(() => { w.tabs = w.tabs.filter(x => x !== t); if (t.active && w.tabs.length) w.tabs[0].active = true; }) }));
+      name.onclick = () => {
+        const i = el('input', { type: 'text', value: t.url, spellcheck: false });
+        let done = false;
+        const finish = ok => { if (done) return; done = true; const p = ok && i.value.trim() !== t.url && (typed(i.value.trim()) || (toast('That is not a web address'), null)); i.blur(); if (p) change(() => { t.url = p.url; t.title = p.title; t.icon = null; }); else panel(); };
+        i.onkeydown = e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+        i.onblur = () => finish(true);
+        row.draggable = false; name.replaceWith(i); i.focus(); i.select();
+      };
+      row.ondragstart = e => { from = n; e.dataTransfer.effectAllowed = 'move'; };
+      row.ondragover = e => { if (from >= 0) { e.preventDefault(); row.classList.add('to'); } };
+      row.ondragleave = () => row.classList.remove('to');
+      row.ondrop = e => { e.preventDefault(); const f = from; from = -1; if (f !== n && f >= 0) change(() => { const [x] = w.tabs.splice(f, 1); w.tabs.splice(f < n ? n - 1 : n, 0, x); }); else panel(); };
+      return row;
+    }));
+    const add = el('input', { type: 'text', id: 'site', placeholder: '+ Add a website, such as netflix.com', spellcheck: false });
+    add.onkeydown = e => { if (e.key !== 'Enter') return; const p = typed(add.value.trim()); if (!p) { toast('That is not a web address'); return; } add.blur(); addSite(w.id, p); $('site')?.focus(); };
+    box.append(add);
+    if (!w.tabs.length) box.append(el('p', { className: 'warn', textContent: 'Choose at least one website, on the left or here.' }));
+    if (!w.ready) box.append(el('p', { className: 'warn', textContent: `Websites open once the Chrome extension is on in ${w.profileName}: see Chrome tabs in the settings of the key.` }));
+    else box.append(el('p', { className: 'note', textContent: `Opens in Chrome profile ${w.profileName}` }));
+  }
+  box.append(el('div', { className: 'foot' }, w.on ? null : el('button', { textContent: 'Use again', onclick: () => change(() => { w.on = true; }) }), el('button', { textContent: 'Take out', onclick: () => remove(w.id) })));
+  return box;
+}
+
+function head() {
+  const list = S?.setups || [], s = list.find(x => x.id === cur);
+  if (document.activeElement !== $('setups')) { $('setups').replaceChildren(...list.map(x => el('option', { value: x.id, textContent: x.name }))); $('setups').value = cur; }
+  if (document.activeElement !== $('name')) $('name').value = s?.name || '';
+  document.documentElement.style.setProperty('--accent', s?.color || '#4C8DFF');
+  $('setups').classList.toggle('hide', !list.length || naming); $('name').classList.toggle('hide', !naming); $('rename').classList.toggle('hide', !s || naming);
+  $('try').disabled = !s || !wins.length || !!S?.busy; $('try').textContent = S?.busy ? 'Opening…' : 'Open this setup';
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  $('arrange').textContent = arrange ? 'Done' : 'Arrange screens'; $('arrange').classList.toggle('on', arrange); $('reset').classList.toggle('hide', !arrange);
+  document.title = 'Setup layout · ' + (s?.name || '');
+}
+function show() { head(); panel(); draw(); if (tab === 'sites') list(); }
+
+// ---------- buttons and keys ----------
+
+$('kind').onclick = e => e.target.value && side(e.target.value);
+$('find').oninput = list;
+$('find').onkeydown = e => { if (e.key === 'Enter' && tab === 'sites' && find(sel)?.kind === 'chrome') { const p = typed($('find').value.trim()); if (p) { addSite(sel, p); $('find').value = ''; list(); } } };
+$('setups').onchange = async e => { await saving; cur = e.target.value; sessionStorage.setup = cur; rev = -1; undo = []; redo = []; sel = null; e.target.blur(); await poll(); };
+$('new').onclick = async () => { await saving; const r = await post('new', {}); if (r.id) { cur = r.id; sessionStorage.setup = cur; rev = -1; sel = null; await poll(); rename(); } };
+function rename() { naming = true; head(); $('name').focus(); $('name').select(); }
+$('rename').onclick = rename;
+$('name').onblur = () => { naming = false; setTimeout(head); };
+$('name').onchange = async e => { const name = e.target.value.trim(); if (!name) { head(); return; } await saving; const r = await post('name', { name }); if (r.rev) { rev = r.rev; S.setup.name = S.setups.find(x => x.id === cur).name = name; } head(); };
+$('name').onkeydown = e => { if (e.key === 'Escape') e.target.value = S.setup.name; if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); };
+$('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
+$('try').onclick = async () => { await saving; message = ''; const r = await post('try', {}); if (r.ok) { S.busy = true; head(); } };
+$('arrange').onclick = () => { arrange = !arrange; for (const e of monitors.values()) e.lastChild.replaceChildren(); show(); };
+$('reset').onclick = async () => { await post('screens', { screens: Object.fromEntries(Object.keys(geo).map(id => [id, {}])) }); for (const e of monitors.values()) e.lastChild.replaceChildren(); await poll(); };
+$('desk').addEventListener('pointerdown', e => { if ((e.target.id === 'desk' || e.target.classList.contains('screen')) && !arrange) { sel = null; show(); } });
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT/.test(document.activeElement?.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); e.shiftKey ? step(redo, undo) : step(undo, redo); }
+  else if (e.ctrlKey && k === 'y') { e.preventDefault(); step(redo, undo); }
+  else if (k === 'delete' && find(sel)) remove(sel);
+  else if (k === 'escape' && sel) { sel = null; show(); }
+  else if (k === 'alt') e.preventDefault(); // it would open the menu of the window
+});
+addEventListener('resize', () => { for (const e of tiles.values()) e.classList.add('now'); draw(); requestAnimationFrame(() => { for (const e of tiles.values()) e.classList.remove('now'); }); });
+addEventListener('focus', () => { poll(); if (tab === 'sites') loadSites(); });
+poll().then(loadApps);
+setInterval(poll, 2500);
+</script>
+</body>
+</html>

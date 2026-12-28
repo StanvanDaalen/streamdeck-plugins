@@ -392,18 +392,26 @@ Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses 
 
 One key for a whole setup, such as Gaming, Series or Work, or for one app or a few that each get their own place.
 
-1. Put your windows and Chrome tabs the way you want them.
-2. Drag **Setup** onto a key and choose **Whole desk** in its settings for everything that is open, or **Choose apps** and add the windows you want under **Opens**.
+1. Drag **Setup** onto a key.
+2. Choose **Make a layout** in its settings and drag apps and websites onto your screens. Or put your windows and Chrome tabs the way you want them and choose **Save what is open now**.
 3. Choose lights, sound and a monitor input if you want those to change too.
 
 - **Click**: starts apps that are closed, opens missing Chrome windows and tabs, and puts every window back on its monitor. Windows and tabs that are already open are used again. Nothing is ever closed.
+- **Edit layout**: a window with your monitors at their real size, as the monitors themselves report it.
+  - Drag an app from the left onto a monitor: near the side of a window that is there, the two share its space; in the middle it goes in front of it. A window you drag onto the middle of another one swaps places with it.
+  - Drag an edge for the size; it sticks to halves, thirds and quarters, and the window beside it moves along. Hold **Alt** to place or size freely. Or choose a part on the right.
+  - Under **Websites**, drag a site onto a screen for a new Chrome window, or onto a Chrome window to add it there. Type an address, or choose from your open tabs. Click an address on the right to change it, drag to change the order, ★ is the tab in front.
+  - Changes are saved at once; **Undo** or Ctrl+Z takes them back. **Open this setup** tries it.
+  - **Arrange screens**: drag the monitors the way they stand on your desk, and correct a size if a monitor reports a wrong one.
 - **Place**: a window goes back to where it was when you saved it. Or click it under **Opens** and choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
 - **Chrome window**: when the tabs are not open yet and Chrome is already open on that monitor, they are added to that window. The tabs of the setup go first, in their order; the page with extensions goes last.
 - **Chrome profile**: under **Chrome tabs**, choose the profile a setup opens in. **Automatic** uses the profile you chose last, with a separate one for setups that have Work in their name. Your choice stays on your PC.
 - **Size**: the plugin asks each app how small and large its window may be. An app that needs more than its part gets it, and the windows beside it make room. One that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is; the settings show **too small** at that monitor. MultiViewer and Ultimate F1 Viewer windows are left alone, because F1 Race Control places those.
 - **Pages**: click a Chrome window under **Opens** to add a page or take one out. A tab saved as the front page of a site, such as `netflix.com`, counts as open on every page of that site, also in another Chrome window: an episode you are watching stays where it is.
 - **Other windows**: what happens to windows that are not in the setup. **Leave**, **Make room** (windows in the way move beside it and get smaller if they must; without room they stay behind it) or **Minimize**. On a monitor with a game in fullscreen nothing moves aside.
-- **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New setups with **Choose apps** start with **Make room** and **Put back**.
+- **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New layouts start with **Make room** and **Put back**.
+- **Style**: for each key, **Border** (dark with a border in the color of the setup), **Icon** (only the icon) or **Color** (a background you choose). While the setup is on the key glows, or shows a line or a ring.
+- **Theme**: **Orange** (the same on every key with this theme; new keys start with it) or **Per setup** (the color you choose for the setup). With Orange you can use your own picture for AI and for the controller: `ai.png` and `pad.png` in `%APPDATA%\StanSetup\look`, a square picture of the whole key with a see-through background.
 - **Name and look**: an icon, an icon with the name, or an icon with small monitors (white where something goes). Choose the icon yourself, or the logo of the app.
 - A warning on the key means something went wrong; the settings say what, and also have the smaller notes of the last press.
 - **Hold**: only puts the windows that are open back in place.
@@ -411,6 +419,14 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - Untick windows of a whole desk that you do not want in the setup, take apps you chose out with ✕, and do the same with tabs.
 - Games and videos in fullscreen, MultiViewer and Video Snap are never saved or moved.
 - Windows of apps that run as administrator cannot be moved.
+
+**Be Right Back** is a second key, for when you walk away. It mutes your mic, deafens you, pauses the music and the series or video in Chrome and turns the camera away. The key is orange while you are away.
+
+- **Press again**: everything goes back as it was. What was already off stays off.
+- **Parts**: turn off what the key should leave alone.
+- **Style**: **Border**, **Icon** or **Color**, as on the Setup key.
+- It asks the other plugins to do this: Discord Control (logged in to Discord), Spotify, Volume & Launcher and Camera Control. One that is not there is skipped.
+- If something could not be put back, for example because Discord is closed, the key stays orange and the settings say why. Press once more to try again.
 
 **Chrome tabs** need the extension that comes with the plugin, once in every Chrome profile you use: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings shows. The extension only talks to the plugin on your PC. Your setups, with the addresses of your tabs, stay in `%APPDATA%\StanSetup`. Incognito windows get no tabs saved.
 

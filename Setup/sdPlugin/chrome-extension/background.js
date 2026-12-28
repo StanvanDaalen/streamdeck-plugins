@@ -34,6 +34,7 @@ const commands = {
       tabs: w.tabs.map(t => ({
         url: t.pendingUrl || t.url || '', title: t.title || '', pinned: t.pinned, active: t.active, muted: !!t.mutedInfo?.muted,
         group: t.groupId ?? -1, groupTitle: groups.get(t.groupId)?.title || '', groupColor: groups.get(t.groupId)?.color || '',
+        ...(/^https:.{1,300}$/.test(t.favIconUrl || '') && { icon: t.favIconUrl }),
       })),
     }));
   },
