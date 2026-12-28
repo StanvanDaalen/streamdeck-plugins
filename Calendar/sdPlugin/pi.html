@@ -101,8 +101,8 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Countdown</span><span>The minutes as large as possible</span></div><div><span>Ring</span><span>A ring that empties during the last hour</span></div><div><span>Card</span><span>The name first</span></div></span></span></span><div class="seg" id="style"><button value="countdown">Countdown</button><button value="ring">Ring</button><button value="card">Card</button></div></div>
-  <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim in the color of the moment</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim; the number takes the color</span></div><div><span>Color</span><span>A background of your own; a rim shows when it is almost time</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Calendar</span><span>An icon with the time left below it</span></div><div><span>Countdown</span><span>The minutes as large as possible</span></div><div><span>Ring</span><span>A ring that empties during the last hour</span></div><div><span>Card</span><span>The name first</span></div></span></span></span><div class="seg" id="style"><button value="calendar">Calendar</button><button value="countdown">Countdown</button><button value="ring">Ring</button><button value="card">Card</button></div></div>
+  <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim in the color of the moment</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim; the icon or number takes the color</span></div><div><span>Color</span><span>A background of your own; a rim shows when it is almost time</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row notDial" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
   <div class="row"><label for="orange">Orange from</label><select id="orange"></select></div>
   <div class="row"><label for="red">Red from</label><select id="red"></select></div>
@@ -123,7 +123,8 @@ const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, Orange, Red, ItemsOf and RenderAsync in Plugin.cs.
 const DEFAULTS = { calendar: 'all', allDay: 'off', free: 'on', press1: 'open', press2: 'none', hold: 'list', tap: 'open', touchHold: 'list',
                    style: 'countdown', orange: '15', red: '5', ring: 'app', color: '#2b4a7a',
-                   look: 'plain' }; // a key without a look is one from 1.0.0; new keys get 'border' from the plugin
+                   look: 'plain' }; // what an older key without these settings has; a new key gets NEW from the plugin
+const NEW = { style: 'calendar', look: 'border' };
 const PARTS = { calendars: ['calendar', 'allDay', 'free'], controls: GESTURES, look: ['style', 'look', 'color', 'orange', 'red', 'ring', 'size', 'sizeAt'] };
 const SEGMENTS = ['allDay', 'free', 'style', 'look', 'ring'];
 let ws, uuid, settings = {}, dialSize = 'panel', onYes = null;
@@ -220,7 +221,7 @@ const CONFIRM = { controls: 'Put every gesture back to the defaults?', look: 'Pu
 document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => ask(CONFIRM[b.dataset.part], 'Reset', () => {
   const keys = b.dataset.part === 'all' ? Object.values(PARTS).flat() : PARTS[b.dataset.part];
   for (const k of keys) delete settings[k];
-  if (keys.includes('look') && kind === 'key') settings.look = 'border'; // what a new key starts with
+  if (keys.includes('look') && kind === 'key') Object.assign(settings, NEW);
   if (keys.includes('size')) dialSize = 'panel';
   save();
 }, b.parentElement)));

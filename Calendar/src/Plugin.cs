@@ -187,9 +187,9 @@ internal sealed class Plugin
             case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
             case "propertyInspectorDidAppear":
                 _pi = id;
-                // Stream Deck opens the settings of a key at the moment you drop it on the deck. Only a key that is new and empty gets the border;
+                // Stream Deck opens the settings of a key at the moment you drop it on the deck. Only a key that is new and empty gets the style and border of now;
                 // what is there right after starting was there already, also when its settings are open.
-                if (!ctx.Dial && ctx.Settings.Count == 0 && DateTime.UtcNow - ctx.Appeared < NewKey && ctx.Appeared - _started > TimeSpan.FromSeconds(3)) { ctx.Settings["look"] = "border"; await SaveAsync(ctx); await RenderAsync(ctx); }
+                if (!ctx.Dial && ctx.Settings.Count == 0 && DateTime.UtcNow - ctx.Appeared < NewKey && ctx.Appeared - _started > TimeSpan.FromSeconds(3)) { ctx.Settings["look"] = "border"; ctx.Settings["style"] = "calendar"; await SaveAsync(ctx); await RenderAsync(ctx); }
                 await SendPi(ctx);
                 break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
@@ -337,7 +337,7 @@ internal sealed class Plugin
             int more = Math.Max(0, items.Count - (c.Page + 1) * per);
             ring = "#5B8DEF";
             sign = "list|" + panel + day + more + string.Join('|', rows);
-            draw = () => c.Dial ? Art.DialList(day, rows, more, panel) : Art.KeyList(day, rows, more, look);
+            draw = () => c.Dial ? Art.DialList(day, rows, more, panel) : Art.KeyList(day, rows, more, look, style == "calendar");
         }
         else
         {
@@ -350,12 +350,13 @@ internal sealed class Plugin
                 ring = v.Color;
                 sign = $"{style}|{panel}|{stale}|{dot}|{v.Phase}|{v.Big}|{v.Sub}|{v.Minutes}|{v.Color}|{v.More}|{v.Item.Title}|{v.Item.Call != null}";
                 draw = () => c.Dial ? Art.Dial(v, dot, stale, panel) : Art.Key(style, v, dot, stale, look);
+                if (style == "calendar") { sign = $"{style}|{stale}|{v.Phase}|{Art.Label(v)}|{v.Color}|{v.Other}"; draw = () => Art.KeyCalendar(v, stale, look); }
             }
         }
 
         if (!c.Dial)
         {
-            sign += "|" + look;
+            sign += "|" + style + look;
             if (c.Drawn == sign) return;
             c.Drawn = sign;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
@@ -374,7 +375,12 @@ internal sealed class Plugin
     }
 
     private static (string, Func<string>) Message(Ctx c, bool panel, string first, string second) =>
-        ($"message|{panel}|{first}|{second}", () => c.Dial ? Art.DialMessage(first, second, panel) : Art.KeyMessage(first, second, Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""))));
+        ($"message|{panel}|{first}|{second}", () =>
+        {
+            if (c.Dial) return Art.DialMessage(first, second, panel);
+            var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
+            return Str(c.Settings, "style", "") == "calendar" ? Art.KeyCalendarMessage(first == "Nothing" ? "Free" : first, look) : Art.KeyMessage(first, second, look);
+        });
 
     /// <summary>The settings get names, colors and states; never a link.</summary>
     private Task SendPi(Ctx c) => _pi != c.Id ? Task.CompletedTask : SendAsync(new JsonObject

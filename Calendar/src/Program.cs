@@ -36,8 +36,10 @@ internal static class Test
         var moments = new[] { At("Dentist", 145, 30), At("Project review", 25, 60, true), At("Project review", 12, 60, true), At("Haircut", 3, 30), At("Team call", 0, 30, true), At("Team call", -15, 60, true), At("Dinner", 60 * 24, 90) };
         var looks = new (string Name, Look Look)[] { ("no look (1.0.0)", Look.Plain), ("border", Look.Of("border", null)), ("icon", Look.Of("icon", null)), ("color #2b4a7a", Look.Of("color", null)), ("color #f2d15c", Look.Of("color", "#f2d15c")), ("color #ff4545", Look.Of("color", "#ff4545")) };
         var rows = new[] { new Row("14:00", "Project review", "#B07BE8"), new Row("16:00", "Dentist", "#5B8DEF"), new Row("19:30", "Dinner", "#5B8DEF") };
-        const int cell = 152, left = 120, head = 26;
-        int columns = moments.Length + 4;
+        looks = looks.Skip(1).Append(("plain", Look.Plain)).Select(l => ("calendar, " + l.Item1, l.Item2)).Concat(looks).ToArray();
+        int own = looks.Length - 6;
+        const int cell = 152, left = 170, head = 26;
+        int columns = moments.Length + 5;
         using var sheet = new System.Drawing.Bitmap(left + columns * cell, looks.Length * (cell + head));
         using var g = System.Drawing.Graphics.FromImage(sheet);
         g.Clear(System.Drawing.Color.Black);
@@ -50,6 +52,10 @@ internal static class Test
             var pictures = moments.Select((m, x) => Art.Key("countdown", V(m), x % 2 == 0 ? null : "#B07BE8", false, look))
                 .Append(Art.Key("ring", V(moments[3]), null, false, look)).Append(Art.Key("card", V(moments[2]), "#B07BE8", true, look))
                 .Append(Art.KeyList(null, rows, 5, look)).Append(Art.KeyMessage("Add calendar", "in the settings", look)).ToList();
+            if (y < own)
+                pictures = moments.Select(m => Art.KeyCalendar(V(m), false, look))
+                    .Append(Art.KeyCalendar(V(At("Workshop", -30, 200)), false, look)).Append(Art.KeyCalendar(V(moments[1]), true, look))
+                    .Append(Art.KeyList(null, rows, 5, look, true)).Append(Art.KeyCalendarMessage("Free", look)).Append(Art.KeyCalendarMessage("No connection", look)).ToList();
             for (int x = 0; x < pictures.Count; x++)
             {
                 using var ms = new MemoryStream(Convert.FromBase64String(pictures[x][(pictures[x].IndexOf(',') + 1)..]));
