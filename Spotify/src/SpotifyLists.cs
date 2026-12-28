@@ -80,10 +80,20 @@ internal sealed partial class SpotifyApi
 
     /// <summary>Moves the music to a device; a song that plays keeps playing, a paused one stays paused.</summary>
     public async Task<bool> Transfer(string id) =>
-        await Send(HttpMethod.Put, "/me/player", new JsonObject { ["device_ids"] = new JsonArray(id) }) != null;
+        await Send(HttpMethod.Put, "/me/player", new JsonObject { ["device_ids"] = new JsonArray(id) }) != null || Refused();
 
-    /// <summary>Music plays on one of the devices of this account.</summary>
-    public async Task<bool> PlaysNow() => (bool?)(await Get("/me/player"))?["is_playing"] == true;
+    private bool Refused() { Restricting |= LastStatus == 403; return false; }
+
+    /// <summary>Spotify refused to move music to a speaker for a program: no use asking again.</summary>
+    public bool Restricting { get; private set; }
+
+    /// <summary>Music plays on one of the devices of this account, and whether that is a speaker such as Sonos.</summary>
+    public async Task<(bool Playing, bool OnSpeaker)> PlaysNow()
+    {
+        var n = await Get("/me/player");
+        if (n?["device"] != null) Restricted = (bool?)n["device"]!["is_restricted"] == true;
+        return ((bool?)n?["is_playing"] == true, Restricted);
+    }
 
     /// <summary>Plays these songs one after the other.</summary>
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>

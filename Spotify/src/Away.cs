@@ -18,9 +18,9 @@ internal sealed partial class Plugin
         if ((string?)m["cmd"] is "playing" or "moveTo")
         {
             if (!_api.LoggedIn) return new JsonObject { ["error"] = "Connect Spotify in the settings of Better Spotify first" };
-            if ((string?)m["cmd"] == "playing") return new JsonObject { ["playing"] = await _api.PlaysNow() };
-            if ((string?)m["device"] is { Length: > 0 } device && await _api.Transfer(device)) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
-            return new JsonObject { ["error"] = $"Spotify did not move the music ({_api.LastStatus})" };
+            if ((string?)m["cmd"] == "playing") { var (playing, speaker) = await _api.PlaysNow(); return new JsonObject { ["playing"] = playing, ["speaker"] = speaker }; }
+            if ((string?)m["device"] is { Length: > 0 } device && (!_api.Restricting && await _api.Transfer(device) || (string?)m["name"] is { Length: > 0 } name && await Task.Run(() => Slider.Choose(name)))) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
+            return new JsonObject { ["error"] = $"Spotify did not move the music ({_api.LastStatus}); is its window open?" };
         }
         await WithGate(async () =>
         {

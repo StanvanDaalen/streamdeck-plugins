@@ -309,7 +309,7 @@ async def sonos(d):
     def serve():
         k = ctypes.windll.kernel32; k.CreateNamedPipeW.restype = ctypes.c_void_p
         while level:
-            h = k.CreateNamedPipeW(r'\\.\pipe\StanRemote.sonos-test', 3, 0, 255, 4096, 4096, 0, None)
+            h = k.CreateNamedPipeW(rf'\\.\pipe\StanRemote.sonos-test{os.getpid()}', 3, 0, 255, 4096, 4096, 0, None)
             k.ConnectNamedPipe(ctypes.c_void_p(h), None); b = ctypes.create_string_buffer(4096); n = ctypes.c_ulong()
             if k.ReadFile(ctypes.c_void_p(h), b, 4096, ctypes.byref(n), None) and n.value and level:
                 q = json.loads(b.raw[:n.value].decode('utf-8-sig')); said.append(q); level[0] += q.get('by', 0)
@@ -390,7 +390,7 @@ async def main():
     d = Deck()
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
         port = d.port = srv.sockets[0].getsockname()[1]
-        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STANSPOTIFY_TEST_SONOS': 'sonos-test', 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
+        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STANSPOTIFY_TEST_SONOS': f'sonos-test{os.getpid()}', 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
         if tvset.port: env |= {'STANSPOTIFY_TEST_TV': str(tvset.port), 'STANSPOTIFY_TEST_TVPAIR': str(tvset.pair), 'STANSPOTIFY_TEST_NEARBY': json.dumps([{'id': 'tvid', 'name': 'Living room', 'tv': True}])}
         start = lambda: subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         plugin = start()

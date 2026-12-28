@@ -8,7 +8,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 - **Sonos Control**: a balance between your speakers: say how far each one is from where you sit, and the ones close by play softer, so the sound comes from everywhere. Turning the group keeps it
-- **Sonos Control**: putting rooms together brings the music along when Spotify still plays on your PC or headset (needs Better Spotify)
+- **Sonos Control**: putting rooms together brings the song along that you are playing in Spotify on your PC or headset, also when the speakers still had an old queue of their own (needs Better Spotify, and the Spotify window open)
 - **Better Spotify**: while Spotify plays on Sonos, the volume dials and keys change the volume of those speakers, with a step of its own (2% unless you choose another)
 - **OBS Control**: choose what holding the clip key does: clips on / off, or nothing
 - **Hue Control**: **Sleep** key: dims the lights to off in 30 minutes, or another time. Press again to stop. The Hue bridge does the dimming, so it goes on when the PC is off.
@@ -99,6 +99,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
 
 ### Fixed
+- **Sonos Control**: the key of a single room was lit while nothing played in that room
 - **Sonos Control**: "Failed" although the rooms did go together, when a speaker answered late
 - **Better Spotify**: the volume did nothing while Spotify played on Sonos
 - **Setup**: a window that was still busy starting was remembered as unable to fill its place, and stayed too narrow from then on

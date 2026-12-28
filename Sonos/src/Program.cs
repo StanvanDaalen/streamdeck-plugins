@@ -215,7 +215,7 @@ internal sealed partial class Plugin
     /// <summary>These rooms together, with your balance, and with the music that plays there or else on Spotify somewhere.</summary>
     private async Task<Room> TogetherWithMusic(HashSet<string> rooms)
     {
-        bool bring = !HasMusic(rooms) && await Follow.Elsewhere();
+        bool bring = await Follow.Elsewhere(HasMusic(rooms));
         var lead = await _home.Together(rooms, Balanced(_home.Now.Rooms.Select(r => r.Id).Where(rooms.Contains).ToList()), bring);
         if (bring) await Bring(lead);
         return lead;
@@ -393,6 +393,9 @@ internal sealed partial class Plugin
         return _started.TryGetValue(g.Lead.Id, out var s) && s.What == starts && s.Uri == play.Uri && s.Tracks == play.Tracks ? g : null;
     }
 
+    /// <summary>One room is always "together" with itself: its key is only on while something plays there.</summary>
+    private bool Lit(Group g) => g.Rooms.Count > 1 || _home.Now.PlayOf(g).Now;
+
     private void OnKey(Ctx c)
     {
         if (c.Busy) return;
@@ -406,10 +409,10 @@ internal sealed partial class Plugin
                 await WithGate(() => RenderAsync(c));
                 await _home.Refresh(true);
                 if (!_home.Online) failed = "No speakers";
-                else if (Active(c) is { } g)
+                else if (Active(c) is { } g && (Lit(g) || Str(c, "again", "") == "playPause"))
                 {
                     // Together already, but the music is still on your headphones: that is what this press is for.
-                    if (Follows(c) && !HasMusic(Wanted(c, _home.Now)) && await Follow.Elsewhere()) await Bring(g.Lead);
+                    if (Follows(c) && await Follow.Elsewhere(HasMusic(Wanted(c, _home.Now)))) await Bring(g.Lead);
                     else await Again(c, g);
                 }
                 else failed = await Start(c);
@@ -455,7 +458,7 @@ internal sealed partial class Plugin
         }
         if (start == "spotify" && !Music.IsSpotify(Str(c, "link", ""))) throw new FormatException("no Spotify link");
 
-        bool bring = Follows(c) && !HasMusic(wanted) && await Follow.Elsewhere();
+        bool bring = Follows(c) && await Follow.Elsewhere(HasMusic(wanted));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var lead = await _home.Together(wanted, VolumesFor(c, wanted), fresh: bring || favorite != null || start == "spotify");
         long grouped = clock.ElapsedMilliseconds;
@@ -569,8 +572,8 @@ internal sealed partial class Plugin
 
     private async Task PlayPause(Group g, Playing play)
     {
-        // Nothing of its own to go on with: then the music you hear somewhere else is what you mean.
-        if (!play.Now && play.Uri.Length == 0 && await Follow.Elsewhere()) { await Bring(g.Lead); return; }
+        // The music you hear somewhere else is what you mean, not what these speakers once played.
+        if (!play.Now && !play.OnTv && await Follow.Elsewhere(false)) { await Bring(g.Lead); return; }
         // The TV cannot be paused: silence is what comes closest.
         if (play.OnTv) { await Home.SetGroupMute(g.Lead, (await Soap.Call(g.Lead.Host, "GroupRenderingControl", "GetGroupMute", 4, ("InstanceID", 0))).GetValueOrDefault("CurrentMute") != "1"); return; }
         await (play.Now ? Home.Pause(g.Lead) : Home.Play(g.Lead));
@@ -678,7 +681,7 @@ internal sealed partial class Plugin
         }
         var now = _home.Now;
         var wanted = Wanted(c, now);
-        var look = c.Busy ? Look.Busy : c.Failed != null ? Look.Failed : !_home.Online ? Look.Offline : Active(c) != null ? Look.On : Look.Off;
+        var look = c.Busy ? Look.Busy : c.Failed != null ? Look.Failed : !_home.Online ? Look.Offline : Active(c) is { } on && Lit(on) ? Look.On : Look.Off;
         var text = c.Failed ?? (Str(c, "showName", "on") == "off" ? "" : NameOf(c, now, wanted));
         int rooms = Str(c, "rooms", "all") == "all" && now.Groups.Count == 0 ? 3 : wanted.Count;
         await SendKey(c, Art.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), look, rooms, text));

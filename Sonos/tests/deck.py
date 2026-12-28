@@ -182,7 +182,7 @@ class App(asyncio.Protocol):
         self.b += b
         if not self.b.endswith(b'\n'): return
         m = json.loads(self.b); self.h.asked.append(m)
-        if m['cmd'] == 'playing': r = {'playing': self.h.app is not None}
+        if m['cmd'] == 'playing': r = {'playing': self.h.app is not None, 'speaker': (self.h.app or '').startswith('dev')}
         elif self.h.refuse: r = {'error': 'no'}
         else:
             self.h.app = m['device']; room = m['device'][3:]; r = {'ok': True}
@@ -212,6 +212,8 @@ async def together(d):
     # One room out of a group.
     await d.clear(); h.play('KAST'); h.groups = [['KAST', 'DESK', 'TV']]; await d.add('one', S, rooms='some', picked=['KAST']); await asyncio.sleep(1); await d.press('one', 2.5)
     check('one room by itself', ['KAST'] in h.sets() and h.rooms['KAST']['state'] == 'PLAYING', h.sets()); d.shot('one')
+    await d.clear(); h.groups = [['KAST'], ['DESK'], ['TV']]; h.play('TV'); await d.add('kast', S, rooms='some', picked=['KAST']); await d.add('tv', S, rooms='some', picked=['TV']); await asyncio.sleep(1.5)
+    check('one silent room: its key is off, the one that plays is on', d.keys['kast'] == off and d.keys['tv'] != off or d.keys['kast'] != d.keys['tv'])
 
 
 async def follow(d):
@@ -220,7 +222,10 @@ async def follow(d):
     on = d.keys['all']; await d.press('all', 2.5); check('again: separate', len(h.groups) == 3, h.sets())
     # Together already, the music still elsewhere: this press brings it instead of separating.
     await d.clear(); h.groups = [['DESK', 'KAST', 'TV']]; h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1.5); await d.press('all', 2.5); check('together already: the music comes', h.sets() == [ALL] and h.app == 'devDESK', (h.groups, h.app))
-    await d.clear(); h.play('KAST'); h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('speakers that play keep their own music', h.app == 'pc' and h.rooms['KAST']['queue'][0] == 'Old song' and h.sets() == [ALL])
+    await d.clear(); h.play('KAST'); h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); lead = h.groups[0][0]; check('what you play on Spotify wins from an old queue on the speakers', h.app == 'dev' + lead and h.rooms[lead]['queue'] == ['Headphone song'] and h.sets() == [ALL], (h.app, h.rooms[lead]['queue']))
+    await d.clear(); h.play('KAST'); h.app = None; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('without Spotify playing the speakers keep their own music', h.rooms['KAST']['queue'][0] == 'Old song' and h.groups[0][0] == 'KAST' and h.sets() == [ALL])
+    await d.clear(); h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', state='PLAYING', queue=['Same song'], track=1); h.app = 'devKAST'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('Spotify that is on one of the speakers just goes on there', h.app == 'devKAST' and h.groups[0][0] == 'KAST' and h.sets() == [ALL], (h.app, h.groups))
+    await d.clear(); h.play('KAST'); h.rooms['KAST']['state'] = 'PAUSED_PLAYBACK'; h.app = 'pc'; await d.add('d', D); await asyncio.sleep(2); await d.click('d'); check('play on a dial with an old queue: Spotify comes', h.app.startswith('dev'), h.app)
     await d.clear(); h.app = 'pc'; await d.add('all', S, follow='off'); await asyncio.sleep(1); await d.press('all', 2.5); check('stays when you want that', h.app == 'pc' and h.sets() == [ALL] and not h.asked, h.asked)
     await d.clear(); h.app = 'pc'; h.rooms['TV'].update(uri='x-sonos-htastream:TV:spdif', state='PLAYING'); await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('the silence of a TV does not hold it back', h.app in ('devKAST', 'devDESK'), h.app)
     await d.clear(); h.app = 'pc'; await d.add('d', D); await asyncio.sleep(2); await d.click('d'); check('play on a dial with nothing on it: Spotify comes', h.app.startswith('dev'), h.app)
