@@ -4,7 +4,7 @@ const HOST = 'nl.stan.sidevideo';
 const videos = new Map(); // tab id -> { port, back, side, whole, own }. own: our button made it fullscreen. back: { id, place }, Chrome's window as it was before fullscreen
 const wanted = new Map(); // tab id -> timer: where the button was clicked: also when "automatically" is off
 
-const settings = () => chrome.storage.local.get({ auto: false, side: 'left', tall: 'top', bars: 'black', taskbar: false }); // tall: on a monitor on its side. bars: what comes between three videos there; taskbar: whether it also stays with three; it does with one or two
+const settings = () => chrome.storage.local.get({ auto: false, side: 'left', tall: 'top', bars: 'black', taskbar: false, shrink: false }); // tall: on a monitor on its side. bars: what comes between three videos there; taskbar: whether it also stays with three; it does with one or two. shrink: the video gets smaller for an app that is too wide
 const kind = side => /top|bottom|middle/.test(side) ? 'tall' : 'side';
 const video = tab => videos.get(tab) || videos.set(tab, {}).get(tab);
 
@@ -87,7 +87,7 @@ const runs = v => v.port && v.used === v.port;
 const pin = (tab, side) => chrome.tabs.sendMessage(tab, { pin: side }, { frameId: 0 }).catch(() => false);
 
 async function turnOn(tab) {
-  const { bars, taskbar } = await settings();
+  const { bars, taskbar, shrink } = await settings();
   const v = video(tab);
   let was = null;
   for (let i = 0; i < 10 && v.back?.place && !(was = await before(tab)); i++) await new Promise(r => setTimeout(r, 30));
@@ -106,7 +106,7 @@ async function turnOn(tab) {
   let fits = null;
   for (let i = 0; i < 12 && (fits = await pin(tab, place ? { [kind(place)]: place } : { side, tall })) === null; i++) await new Promise(r => setTimeout(r, 60));
   const p = v.used = connect(tab);
-  say(p, { cmd: 'on', side, tall: tall.split('-')[0], bars, taskbar, fits: fits === true, was: was || await before(tab) });
+  say(p, { cmd: 'on', side, tall: tall.split('-')[0], bars, taskbar, shrink, fits: fits === true, was: was || await before(tab) });
   sendTabs(tab, p);
   tellSound(tab);
 }
@@ -333,8 +333,8 @@ const BARS = { black: 'Alleen zwarte balken', controls: 'Zwarte balken, met bedi
 
 async function setBars(change) {
   await chrome.storage.local.set(change);
-  const { bars, taskbar } = await settings();
-  for (const v of videos.values()) if (v.port) say(v.port, { cmd: 'bars', bars, taskbar });
+  const { bars, taskbar, shrink } = await settings();
+  for (const v of videos.values()) if (v.port) say(v.port, { cmd: 'bars', bars, taskbar, shrink });
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -342,9 +342,10 @@ chrome.runtime.onInstalled.addListener(async () => {
   const old = await chrome.storage.local.get({ bars: '', plain: false, foot: false });
   if (!old.foot) await chrome.storage.local.set({ foot: true, taskbar: false }); // the taskbar goes with the third video
   if (!old.plain) await chrome.storage.local.set({ plain: true, ...old.bars === 'controls' && { bars: 'black' } });
-  const { auto, bars, taskbar } = await settings();
+  const { auto, bars, taskbar, shrink } = await settings();
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'auto', title: 'Ook bij de gewone knop voor volledig scherm', type: 'checkbox', checked: auto, contexts: ['action'] });
+  chrome.contextMenus.create({ id: 'shrink', title: 'Video kleiner maken als een app niet past', type: 'checkbox', checked: shrink, contexts: ['action'] });
   chrome.contextMenus.create({ id: 'bars', title: "Tussen drie video's boven elkaar", contexts: ['action'] });
   for (const id in BARS) chrome.contextMenus.create({ id, parentId: 'bars', title: BARS[id], type: 'radio', checked: id === bars, contexts: ['action'] });
   chrome.contextMenus.create({ id: 'taskbar', title: "Taakbalk ook weergeven bij drie video's", type: 'checkbox', checked: taskbar, contexts: ['action'] });
@@ -352,7 +353,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
 });
-chrome.contextMenus.onClicked.addListener(i => { if (i.menuItemId === 'auto') chrome.storage.local.set({ auto: i.checked }); else if (i.menuItemId === 'taskbar') setBars({ taskbar: i.checked }); else if (i.menuItemId in BARS) setBars({ bars: i.menuItemId }); });
+chrome.contextMenus.onClicked.addListener(i => { if (i.menuItemId === 'auto') chrome.storage.local.set({ auto: i.checked }); else if (i.menuItemId === 'shrink') setBars({ shrink: i.checked }); else if (i.menuItemId === 'taskbar') setBars({ taskbar: i.checked }); else if (i.menuItemId in BARS) setBars({ bars: i.menuItemId }); });
 
 importScripts('deck.js');
 

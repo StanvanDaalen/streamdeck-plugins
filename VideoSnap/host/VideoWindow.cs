@@ -56,7 +56,22 @@ internal static class VideoWindow
     private static string _told = "";
     private static void Tell(string state) { _told = Side; Changed?.Invoke(state, _told); }
     private static string Side => Three ? (_slot == 0 ? "top" : _slot == 1 ? "bottom" : "middle") + (AsUsual ? "" : "-at" + (Video().Top - _whole.Top)) + (_bars == "controls" ? "-c" + Gap : "")
-        : _tall ? (_slot == 2 ? OtherSlot() switch { 0 => "middle-top", 1 => "middle-bottom", _ => "middle" } : _far ? "bottom" : "top") : _far ? "right" : "left";
+        : _tall ? (_slot == 2 ? OtherSlot() switch { 0 => "middle-top", 1 => "middle-bottom", _ => "middle" } : _far ? "bottom" : "top") : (_far ? "right" : "left") + (_need > 0 && Alone ? "-w" + (Video().Right - Video().Left) : "");
+
+    // ---------- an app that needs more than the free space ----------
+
+    private static bool _shrink; // the choice in the menu of the extension: then the video gets smaller for such an app
+    private static int _need;    // how wide the app beside the video has to be; 0: it fits beside a video of the full height
+
+    public static void SetShrink(bool? on) { lock (Lock) _shrink = on ?? _shrink; } // counts from the next app on
+
+    private static int Usual => _whole.Right - _whole.Left - (int)Math.Round((_whole.Bottom - _whole.Top) * 16 / 9.0);
+
+    /// <summary>Whether the video makes room for an app this wide: only a single one, on a wide monitor, and it keeps almost half of that.</summary>
+    public static bool MakesRoom(int width) => _shrink && _mode == Mode.Side && !_tall && Alone && width <= (_whole.Right - _whole.Left) * .55;
+
+    /// <summary>Whether the video is not at its full height with an app this wide beside it.</summary>
+    public static bool Smaller(int width) => MakesRoom(width) && width > Usual + 24;
 
     private static RECT Video() => VideoAt(_slot, OtherSlot());
 
@@ -113,6 +128,7 @@ internal static class VideoWindow
             return r;
         }
         int w = (int)Math.Round((r.Bottom - r.Top) * 16 / 9.0);
+        if (_need > 0 && Alone) w = Math.Min(w, r.Right - r.Left - _need);
         if (slot == 1) r.Left = r.Right - w; else r.Right = r.Left + w;
         return r;
     }
@@ -200,6 +216,7 @@ internal static class VideoWindow
             bool fewer = partners.Length < _partners.Length;
             int before = _partners.Length;
             _partners = partners;
+            _need = 0;
             if (fewer && _mode == Mode.Side && !Three) _still = true;
             _filled = fewer && (before == 2 || _filled); // what was empty already, stays that way without asking again
             _empty = 0; _calm = fewer ? Environment.TickCount64 + 2000 : 0; // its window comes there
@@ -280,7 +297,7 @@ internal static class VideoWindow
             if (shape is > 1.37 and < 1.9) { Curtain.Drop(); Program.Log("monitor is about 16:9"); Tell("none"); return; } // the same limits as in content.js
             _tall = shape < 1.5;
             _window = h; _slot = _tall ? tall == "bottom" ? 1 : tall == "middle" ? 2 : 0 : side == "right" ? 1 : 0; _fits = fits; _over = []; _still = _filled = false; _gone = IntPtr.Zero; _group = []; _tiled = ""; _mode = Mode.Side;
-            _cut = false;
+            _cut = false; _need = 0;
             _taskbar = Taskbar.Height(_monitor);
             _partners = FindPartners();
             if (_partners.Length > 0 && !RoomFor(_partners.Length + 1)) { Program.Log("no room for another video"); _mode = Mode.Off; _window = IntPtr.Zero; _partners = []; Curtain.Drop(); Tell("none"); return; }
@@ -439,7 +456,7 @@ internal static class VideoWindow
                 if (_tall && Math.Abs(middle - .5) < .125 && now.Bottom - now.Top < height * .7) _slot = 2;
                 else if (Math.Abs(middle - .5) >= .05) _slot = middle < .5 ? 0 : 1;
             }
-            _window = window; _still = false;
+            _window = window; _still = false; _need = 0;
             _taskbar = Taskbar.Height(_monitor);
             _partners = FindPartners();
             _slot = FreeSlot(_slot);
@@ -636,7 +653,7 @@ internal static class VideoWindow
     private static bool Take(IntPtr h, RECT part)
     {
         if (Near(Seen(h), part)) { _beside = h; GetWindowRect(h, out _besideAt); Square(h); }
-        else if (Picker.Obstacle(h, part, _window) is { } why) { Program.Log("not beside it: " + why.ToLower()); return false; }
+        else if (Picker.Obstacle(h, part, _window, out _) is { } why) { Program.Log("not beside it: " + why.ToLower()); return false; }
         else if (!Fill(h, part)) return false;
         Raise(h);
         Picker.CloseOpen();
@@ -649,8 +666,21 @@ internal static class VideoWindow
         bool small = IsIconic(h), large = IsZoomed(h);
         GetWindowRect(h, out var old);
         var before = _beside; var beforeAt = _besideAt;
-        if (Beside(h, part)) { Square(h); return true; } // at once, not only when Neat comes by
+        int need = _need;
+        bool all = _mode == Mode.Side && !_tall && Alone && part.Equals(Free()); // not the half of it
+        if (all)
+        {
+            Picker.Obstacle(h, part, _window, out int least);
+            _need = Smaller(least) ? least : 0;
+            part = Free();
+        }
+        bool fits = Beside(h, part);
+        // It did not tell how wide it has to be, but it is wider now.
+        if (!fits && all && _besideAt.Right - _besideAt.Left is var wide && wide > part.Right - part.Left && Smaller(wide)) { _need = wide; fits = Beside(h, Free()); }
+        if (_need != need) Program.Log(_need == 0 ? "the video at its full height" : $"the video makes room: {_need} beside it");
+        if (fits) { Square(h); return true; } // at once, not only when Neat comes by
         Program.Log("it does not fit there");
+        _need = need;
         (_beside, _besideAt) = (before, beforeAt);
         if (small) ShowWindow(h, 7); // minimized, without the focus
         else if (large) ShowWindow(h, 3);
@@ -857,7 +887,8 @@ internal static class VideoWindow
             // Back from the taskbar: exactly in its place again, and over the video's window. Some apps come back a little larger.
             var back = _gone;
             _gone = IntPtr.Zero; _filled = true; _empty = 0;
-            Beside(back, _goneHalf && Hole(part, back) is { } half ? half : part);
+            if (_goneHalf && Hole(part, back) is { } half) Beside(back, half);
+            else if (!_shrink || !Fill(back, part)) Beside(back, part);
             Raise(back);
             return;
         }
@@ -871,7 +902,7 @@ internal static class VideoWindow
         _filled = false; _empty = 0;
         _gone = _beside != IntPtr.Zero && IsWindow(_beside) && (IsIconic(_beside) || !IsWindowVisible(_beside)) ? _beside : IntPtr.Zero;
         _goneHalf = !hole!.Value.Equals(part);
-        _beside = IntPtr.Zero;
+        _beside = IntPtr.Zero; _need = 0;
         if (_partner != IntPtr.Zero && _window > _partner) return; // the other video's helper does it
         Program.Log("nothing beside it any more");
         ThreadPool.QueueUserWorkItem(_ => ChooseAgain());

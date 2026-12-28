@@ -26,6 +26,7 @@ internal sealed class Picker : Form
         public IntPtr Window, Thumb;
         public string Title = "";
         public string? Why;             // it will not fit, or cannot be moved
+        public string? Note;            // it can, but the video gets smaller
         public Bitmap? Icon, Image;
         public bool Minimized;
         public int Tab;
@@ -120,7 +121,8 @@ internal sealed class Picker : Form
         var title = Title(h);
         const string chrome = " - Google Chrome"; // its icon says so
         if (title.EndsWith(chrome)) title = title[..^chrome.Length];
-        return new Card { Window = h, Title = title, Icon = IconOf(h), Minimized = IsIconic(h), Why = Obstacle(h, part, video) };
+        var why = Obstacle(h, part, video, out int least);
+        return new Card { Window = h, Title = title, Icon = IconOf(h), Minimized = IsIconic(h), Why = why, Note = why == null && VideoWindow.Smaller(least) ? "Video wordt kleiner" : null };
     }
 
     private static Card Make(Tab t) => new() { Title = t.Title, Tab = t.Id, Image = Decode(t.Image) };
@@ -141,9 +143,10 @@ internal sealed class Picker : Form
         return IsIconic(h) || (GetWindowRect(h, out var r) && r.Right - r.Left >= 120 && r.Bottom - r.Top >= 80);
     }
 
-    /// <summary>Why this window cannot fill that part, as far as it tells; nothing when it can. there: a window on that monitor.</summary>
-    public static string? Obstacle(IntPtr h, RECT part, IntPtr there)
+    /// <summary>Why this window cannot fill that part, as far as it tells; nothing when it can. there: a window on that monitor. least: how wide it has to be there, or 0.</summary>
+    public static string? Obstacle(IntPtr h, RECT part, IntPtr there, out int least)
     {
+        least = 0;
         if (IsHungAppWindow(h)) return "Reageert niet";
         if (!SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NoMove | NoSize | NoZOrder | NoActivate | 0x4000)) return "Draait als beheerder"; // Windows does not let us move it
         var m = new MINMAXINFO();
@@ -151,7 +154,8 @@ internal sealed class Picker : Form
         // In the dots of the monitor it is on now; on one with another scale it grows or shrinks along.
         uint dots = GetDpiForWindow(there);
         double scale = dots == 0 ? 1 : dots / (double)Math.Max(1, GetDpiForWindow(h));
-        if (m.MinTrack.X * scale > part.Right - part.Left + 24) return "Te breed voor deze plek";
+        least = (int)Math.Ceiling(m.MinTrack.X * scale);
+        if (least > part.Right - part.Left + 24 && !VideoWindow.MakesRoom(least)) return "Te breed voor deze plek";
         if (m.MinTrack.Y * scale > part.Bottom - part.Top + 24) return "Te hoog voor deze plek";
         return null;
     }
@@ -528,11 +532,11 @@ internal sealed class Picker : Form
         if (text > .02f)
         {
             int right = box.Right - S(10);
-            if (c.Why != null)
+            if ((c.Why ?? c.Note) is { } note)
             {
-                var size = TextRenderer.MeasureText(g, c.Why, font);
+                var size = TextRenderer.MeasureText(g, note, font);
                 int from = Math.Max(x + S(40), right - size.Width);
-                Words(c.Why, new Rectangle(from, box.Y, right - from, _head), Color.FromArgb(255, 180, 90));
+                Words(note, new Rectangle(from, box.Y, right - from, _head), c.Why != null ? Color.FromArgb(255, 180, 90) : Color.FromArgb(170, 170, 170));
                 right = from - S(8);
             }
             Words(c.Title, new Rectangle(x, box.Y, right - x, _head), Color.White);

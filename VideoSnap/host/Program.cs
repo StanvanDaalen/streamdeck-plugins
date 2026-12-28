@@ -73,8 +73,8 @@ internal static class Program
                 var m = JsonNode.Parse(body);
                 switch ((string?)m?["cmd"])
                 {
-                    case "bars": VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); break;
-                    case "on": VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); VideoWindow.TakeOver((string?)m["side"], (string?)m["tall"], (bool?)m["fits"] == true, (m["was"] as JsonArray)?.Select(x => (double)x!).ToArray()); break;
+                    case "bars": VideoWindow.SetShrink((bool?)m["shrink"]); VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); break;
+                    case "on": VideoWindow.SetShrink((bool?)m["shrink"]); VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]); VideoWindow.TakeOver((string?)m["side"], (string?)m["tall"], (bool?)m["fits"] == true, (m["was"] as JsonArray)?.Select(x => (double)x!).ToArray()); break;
                     case "cover":
                         VideoWindow.SetBars((string?)m["bars"], (bool?)m["taskbar"]);
                         VideoWindow.Cover(m["video"], (string?)m["side"], (string?)m["tall"], (bool?)m["chosen"] == true);

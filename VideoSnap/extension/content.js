@@ -563,13 +563,14 @@ if (!self.sideVideoStart) {
   };
   // The page is clearly wider than 16:9 (left or right), clearly taller (top or bottom), or neither.
   const shape = () => { const r = innerWidth / innerHeight; return r >= 1.9 ? 'side' : r <= 1.37 ? 'tall' : ''; };
+  // "left-w2200": not the full height, but this wide, since the app beside it needs the rest.
   // "middle-at640-c32": the place, how far from the top, and how high the controls below it are, in dots of the monitor.
-  const parse = side => { const [, base, at, bar] = /^([a-z]+(?:-top|-bottom)?)(?:-at(\d+))?(?:-c(\d+))?$/.exec(side) || [, side]; return { base, at: at ? at / devicePixelRatio : null, bar: bar ? bar / devicePixelRatio : 0 }; };
+  const parse = side => { const [, base, at, bar, wide] = /^([a-z]+(?:-top|-bottom)?)(?:-at(\d+))?(?:-c(\d+))?(?:-w(\d+))?$/.exec(side) || [, side]; return { base, at: at ? at / devicePixelRatio : null, bar: bar ? bar / devicePixelRatio : 0, wide: wide ? wide / devicePixelRatio : 0 }; };
   const inPlace = (video, side) => {
     const r = video.getBoundingClientRect();
-    const tall = /top|bottom|middle/.test(side), { base, at } = parse(side);
+    const tall = /top|bottom|middle/.test(side), { base, at, wide } = parse(side);
     const [start, length, page, part] = tall ? [r.y + video.clientTop, video.clientHeight, innerHeight, innerWidth * 9 / 16]
-      : [r.x + video.clientLeft, video.clientWidth, innerWidth, innerHeight * 16 / 9];
+      : [r.x + video.clientLeft, video.clientWidth, innerWidth, wide || innerHeight * 16 / 9];
     return Math.abs(start + length / 2 - (at !== null ? at + part / 2 : base === 'middle' ? page / 2 : base === 'middle-top' ? part * 1.5 : base === 'middle-bottom' ? page - part * 1.5 : /left|top/.test(base) ? part / 2 : page - part / 2)) < 4 && length <= part + 4 && length > part / 3;
   };
   /** Whether the video is on that side now; null when there is no room beside it on this page. */
@@ -591,8 +592,8 @@ if (!self.sideVideoStart) {
     // The one that was right the last time first: each wrong one takes a tenth of a second.
     const name = b => b.tagName + '#' + b.id, way = shape(), good = boxes.findIndex(b => name(b) === (right[way] || (way === 'tall' ? 'DIV#full-bleed-container' : '')));
     if (good > 0) boxes.unshift(...boxes.splice(good, 1));
-    const { base, at, bar } = parse(side);
-    const tall = /top|bottom|middle/.test(side), part = tall ? '100vw * 9 / 16' : '100vh * 16 / 9', rest = tall ? `100vh - ${part}` : `100vw - ${part}`;
+    const { base, at, bar, wide } = parse(side);
+    const tall = /top|bottom|middle/.test(side), part = tall ? '100vw * 9 / 16' : wide ? wide + 'px' : '100vh * 16 / 9', rest = tall ? `100vh - ${part}` : `100vw - ${part}`;
     // The middle one of three; or of two, right below the one at the top, or right above the one at the bottom.
     const borders = { left: { right: rest }, right: { left: rest }, top: { bottom: rest }, bottom: { top: rest },
       middle: { top: `(${rest}) / 2`, bottom: `(${rest}) / 2` }, 'middle-top': { top: part, bottom: `${rest} - ${part}` }, 'middle-bottom': { top: `${rest} - ${part}`, bottom: part } }[base];
