@@ -135,6 +135,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         new("com.stan.hue.white", "com.stan.hue", "Hue White Dial", "layouts/slider.json"),
         new("com.stan.sonos.dial", "com.stan.sonos", "Sonos Dial", "layouts/player.json"),
         new("com.stan.vpn.dial", "com.stan.vpn", "VPN Dial", "layouts/vpn-flag.json"),
+        new("com.stan.pullrequests.dial", "com.stan.pullrequests", "Pull Requests Dial", "layouts/canvas.json"),
         new("com.stan.ps5.audio", "com.stan.ps5", "Console Volume", "layouts/ps5.json"),
         new("com.stan.f1.volume", "com.stan.f1", "F1 Volume", "layouts/f1.json", "images/action-volume.svg"),
         new("com.stan.f1.latency", "com.stan.f1", "F1 Live delay", "layouts/f1.json", "images/action-latency.svg"),

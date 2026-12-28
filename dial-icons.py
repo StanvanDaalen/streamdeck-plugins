@@ -37,6 +37,7 @@ ICONS = {
     'PcStats/dial': P('M4.600 18.500a9.200 9.200 0 1 1 14.800 0M12 13.500l4-4.500') + '<circle cx="12" cy="13.500" r="2" fill="#fff"/>',
     'PcStats/history': P('M4 4v16h16M8 15.500l3.500-4.500 3 2.500L20 7'),
     'PcStats/programs': P('M4 6h16M4 12h11M4 18h6'),
+    'PullRequests/dial': S('<circle cx="6" cy="5" r="2.6"/><circle cx="6" cy="19" r="2.6"/><path d="M6 7.6v8.8M18 15V8.700A3.500 3.500 0 0 0 14.500 5.200H11.500M14.600 2.100L11.500 5.200L14.600 8.300"/>') + '<circle cx="18" cy="17.500" r="3.700" fill="#fff"/>',
     'Scarlett/dial': P('M4 15.500V12a8 8 0 0 1 16 0v3.500') + '<rect x="3" y="13.500" width="4.600" height="7.500" rx="1.800" fill="#fff"/><rect x="16.400" y="13.500" width="4.600" height="7.500" rx="1.800" fill="#fff"/>',
     'Sonos/dial': ONE,
     'Spotify/player': CUT('<circle cx="12" cy="12" r="11" fill="#fff"/>', '<path d="M6.200 9.200c3.900-1.200 8.300-.9 11.700 1.100M6.800 12.400c3.200-.9 6.800-.6 9.700 1M7.400 15.400c2.600-.7 5.300-.4 7.600.8" fill="none" stroke-width="1.700"/>'),

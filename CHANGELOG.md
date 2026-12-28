@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.132 (2026-12-28)
+
+### New
+- **Pull Requests**: a new plugin. The open pull requests of your GitHub repositories, as a number on a key and as a list on a dial, with who approved them and who still has to
+
+### Improved
+- **Hold Dial Stack**: the new Pull Requests Dial can be in a stack
+
 ## 1.1.131 (2026-12-28)
 
 ### Fixed

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=password], textarea { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474747; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid #4a4a4a; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .hide { display: none !important; }
+  select.step { flex: 0 0 74px !important; margin-left: 6px; }
+  .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
+  .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: #43C463; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; padding: 2px 0; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: #43C463; }
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { color: #b8b8b8; }
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .hint { color: #8a8a8a; font-size: 11px; }
+  .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
+  /* One panel for the dial and the key: each shows only what it has. */
+  body[data-kind=dial] .notDial, body[data-kind=key] .notKey, body.stacked .notStacked { display: none !important; }
+  .confirmBox p { margin: 0 0 8px; }
+  .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+  input::placeholder, textarea::placeholder { color: #8a8a8a; }
+  input[type=color] { flex: none; width: 30px; height: 22px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; white-space: pre; overflow-x: auto; line-height: 1.5; }
+  .wrong { color: #ff7a7a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  ol { margin: 6px 0 4px; padding-left: 18px; color: #b8b8b8; font-size: 11px; line-height: 1.5; } ol b { color: #fff; font-weight: 600; }
+  .how { margin: 4px 0; } .how summary { font-size: 11px; }
+</style>
+</head>
+<body>
+  <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
+  <div class="grp notKey">Turning</div>
+  <div class="grpbody notKey"><div class="row"><span class="lbl">Turn</span><span class="fixed">Choose a pull request</span></div></div>
+  <div class="grp" id="pressTitle">Pressing the dial</div>
+  <div class="grpbody">
+  <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
+  <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Leave this on Nothing and a click reacts at once: it does not wait for a second one.</span></span></label><select id="press2" class="action"></select></div>
+  <div class="row notStacked"><label for="hold">Hold</label><select id="hold" class="action"></select></div>
+  </div>
+  <div class="grp notKey">Touch screen</div>
+  <div class="grpbody notKey">
+  <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
+  </div>
+  </details>
+
+  <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Icon</span><span>The icon with the number below it</span></div><div><span>Count</span><span>The number as large as possible</span></div></span></span></span><div class="seg" id="style"><button value="icon">Icon</button><button value="count">Count</button></div></div>
+  <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim: green when something is open</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim</span></div><div><span>Color</span><span>A background of your own</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row notDial" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
+  <div class="row notKey"><span class="lbl">Color ring<span class="info" tabindex="0">i<span class="tip">A line on the edge of the dial: green when something is open, gray when nothing is, yellow when something is wrong.</span></span></span><div class="seg" id="ring"><button value="off">Off</button><button value="app">On</button></div></div>
+  <div class="row notKey"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+
+  <details class="section" id="secRepos" open><summary><span class="sumTitle">Repositories<span class="info" tabindex="0">i<span class="tip">The same for every key and dial. One on each line:<div><span>owner/repo</span><span>As in the address on GitHub</span></div><div><span>| LABEL</span><span>The name on the dial</span></div><div><span>| dev, test</span><span>The teams that have to approve. Without it: test</span></div></span></span></span></summary>
+  <textarea id="repos" class="data" rows="4" spellcheck="false" placeholder="owner/repo | LABEL | dev, test" aria-label="Repositories"></textarea>
+  <div class="wrong hide" id="wrong"></div>
+  <div class="row"><label for="ticket">Ticket prefix<span class="info" tabindex="0">i<span class="tip">For Jira and the like. With ABC, the dial shows ABC123 when ABC-123 is in the title, the branch or the description. Without a ticket it shows the title.</span></span></label><input type="text" id="ticket" class="data" placeholder="ABC" maxlength="20" spellcheck="false"></div>
+  <div class="row"><span class="lbl">Drafts</span><div class="seg" id="drafts"><button value="off">Hide</button><button value="on">Show</button></div></div>
+  <div class="row"><label for="seconds">Refresh</label><select id="seconds"><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option><option value="900">Every 15 minutes</option></select></div>
+  <div class="row"><label for="listUrl">List opens<span class="info left up" tabindex="0">i<span class="tip">The page for Open the list. Empty: the open pull requests of your organization, or of the repositories above.</span></span></label><input type="text" id="listUrl" class="data" placeholder="https://github.com/pulls" spellcheck="false"></div>
+  <div class="grp">Teams<span class="info up" tabindex="0" style="margin-left:-3px">i<span class="tip">The dial shows T for the test team and D for the dev team, each with its own verdict. Use the names from the address of the team on GitHub. Without teams, or when the token may not see them, all reviews count together.</span></span></div>
+  <div class="grpbody">
+  <div class="row"><label for="org">Organization</label><input type="text" id="org" class="data" placeholder="The owner of the repository" spellcheck="false"></div>
+  <div class="row"><label for="testTeam">Test team</label><input type="text" id="testTeam" class="data" placeholder="None" spellcheck="false"></div>
+  <div class="row"><label for="devTeam">Dev team</label><input type="text" id="devTeam" class="data" placeholder="None" spellcheck="false"></div>
+  </div>
+  </details>
+
+  <details class="section" id="secReset"><summary><span class="sumTitle">Reset to defaults</span></summary>
+  <div class="resetRow"><button data-part="controls">Controls</button><button data-part="look">Look</button><button data-part="all">All</button><span class="info up" tabindex="0">i<span class="tip">Only this key or dial. Your repositories and login stay.</span></span></div>
+  </details>
+
+  <details class="section" id="secLogin"><summary><span class="sumTitle">GitHub login</span><span class="sumState" id="loginState"></span></summary>
+  <div class="row" id="tokenRow"><input type="password" id="token" placeholder="Paste a GitHub token" autocomplete="off" spellcheck="false" aria-label="GitHub token"><button id="logIn">Log in</button></div>
+  <div class="row hide" id="outRow"><span class="status">The token is on this PC</span><button id="logOut">Log out</button></div>
+  <details class="how" id="how"><summary>How to get a token</summary><ol>
+    <li>On GitHub, open <b>Settings</b>, <b>Developer settings</b>, <b>Fine-grained tokens</b>, and click <b>Generate new token</b>.</li>
+    <li>Choose who owns the repositories as <b>Resource owner</b>, then the repositories.</li>
+    <li>Under <b>Permissions</b>, set <b>Pull requests</b> to read-only. For teams, also set <b>Members</b> of the organization to read-only.</li>
+    <li>Generate it and paste it here. An organization may have to approve it first.</li></ol></details>
+  <div class="muted">Kept in Windows Credential Manager and only sent to GitHub.</div>
+  </details>
+  <div class="confirmBox hide" id="confirm"><p id="confirmText"></p><button class="danger" id="confirmYes">Reset</button> <button id="confirmNo">Cancel</button></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ACTION_UUID = 'com.stan.pullrequests.dial', kind = 'dial';
+const ACTIONS = { none: 'Nothing', open: 'Open the pull request', list: 'Open the list', refresh: 'Refresh now' };
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+// Keep in step with Gesture and RenderAsync in Plugin.cs.
+const DEFAULTS = { press1: 'open', press2: 'none', hold: 'list', tap: 'refresh', touchHold: 'list', style: 'icon', look: 'border', color: '#2b4a7a', ring: 'app' };
+const KEY = { press1: 'list', hold: 'refresh' };
+const PARTS = { controls: GESTURES, look: ['style', 'look', 'color', 'ring', 'size', 'sizeAt'] };
+const SEGMENTS = ['style', 'look', 'ring'];
+let ws, uuid, settings = {}, dialSize = 'panel', onYes = null, first = true;
+let state = { data: null, token: null, wrong: null, ok: false, stacked: false };
+
+const value = k => settings[k] ?? (kind === 'key' ? KEY[k] : null) ?? DEFAULTS[k];
+
+for (const k of SEGMENTS) $(k).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[k] = b.value; save(); }));
+$('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();
+}));
+$('color').addEventListener('change', () => { settings.color = $('color').value; save(); });
+
+// The same for every key and dial: the plugin keeps these.
+const change = (k, v) => { (state.data ??= {})[k] = v; toPlugin({ cmd: 'save', [k]: v }); render(); };
+document.querySelectorAll('.data').forEach(el => {
+  el.addEventListener('change', () => change(el.id, el.value.trim()));
+  if (el.tagName === 'INPUT') el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); });
+});
+$('drafts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => change('drafts', b.value)));
+$('seconds').addEventListener('change', () => change('seconds', $('seconds').value));
+
+function logIn() {
+  const token = $('token').value.trim();
+  if (!token) return;
+  $('token').value = '';
+  toPlugin({ cmd: 'token', token });
+}
+$('logIn').addEventListener('click', logIn);
+$('token').addEventListener('keydown', e => { if (e.key === 'Enter') logIn(); });
+$('logOut').addEventListener('click', () => ask('Remove the token from this PC? Every key and dial stops until you log in again.', 'Log out', () => toPlugin({ cmd: 'forget' }), $('outRow')));
+
+function render() {
+  for (const k of GESTURES) $(k).value = value(k);
+  for (const [id, v] of [...SEGMENTS.map(k => [k, value(k)]), ['size', dialSize], ['drafts', state.data?.drafts ?? 'off']])
+    $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
+  $('color').value = value('color');
+  $('colorRow').classList.toggle('hide', value('look') !== 'color');
+  document.body.classList.toggle('stacked', !!state.stacked);
+  // Not while you type in it: the box would lose what you typed.
+  if (state.data) document.querySelectorAll('.data').forEach(el => { if (el !== document.activeElement) el.value = state.data[el.id] ?? ''; });
+  $('seconds').value = state.data?.seconds ?? '60';
+  $('wrong').textContent = state.wrong ?? '';
+  $('wrong').classList.toggle('hide', !state.wrong);
+  const known = state.token != null;
+  $('loginState').textContent = !known ? '' : !state.token ? '\u00b7 not logged in' : state.ok ? '\u00b7 connected' : state.wrong === 'Token not valid' ? '\u00b7 token not valid' : '\u00b7 on';
+  $('loginState').className = 'sumState' + (state.ok ? ' ok' : '');
+  $('tokenRow').classList.toggle('hide', !!state.token);
+  $('how').classList.toggle('hide', !!state.token);
+  $('outRow').classList.toggle('hide', !state.token);
+  if (known && first) { first = false; if (!state.token) $('secLogin').open = true; }
+}
+
+function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
+function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
+
+/** A question right below what it is about. */
+function ask(text, yes, then, below) {
+  $('confirmText').textContent = text; $('confirmYes').textContent = yes;
+  onYes = then;
+  below.after($('confirm'));
+  $('confirm').classList.remove('hide');
+}
+const CONFIRM = { controls: 'Put every gesture back to the defaults?', look: 'Put everything under Look back to the defaults?', all: 'Put everything of this key or dial back to the defaults? Your repositories and login stay.' };
+document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('click', () => ask(CONFIRM[b.dataset.part], 'Reset', () => {
+  const keys = b.dataset.part === 'all' ? Object.values(PARTS).flat() : PARTS[b.dataset.part];
+  for (const k of keys) delete settings[k];
+  if (keys.includes('size')) dialSize = 'panel';
+  save();
+}, b.parentElement)));
+const closeAsk = () => { $('confirm').classList.add('hide'); document.body.append($('confirm')); };
+$('confirmNo').addEventListener('click', closeAsk);
+$('confirmYes').addEventListener('click', () => { closeAsk(); onYes?.(); });
+
+// Info icons: hover shows the tip, a click keeps it open until you click elsewhere.
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  document.querySelectorAll('.info.open').forEach(i => { if (i !== icon) i.classList.remove('open'); });
+  if (icon) { e.preventDefault(); if (!e.target.closest('.tip')) icon.classList.toggle('open'); }
+});
+
+// Open and closed sections are remembered on this computer.
+const SECTIONS = ['secControls', 'secLook', 'secRepos'];
+try {
+  const open = JSON.parse(localStorage.getItem('pullRequestsSections') || '{}');
+  for (const id of SECTIONS) if (typeof open[id] === 'boolean') $(id).open = open[id];
+} catch { }
+for (const id of SECTIONS) $(id).addEventListener('toggle', () => {
+  try { localStorage.setItem('pullRequestsSections', JSON.stringify(Object.fromEntries(SECTIONS.map(k => [k, $(k).open])))); } catch { }
+});
+
+function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+  uuid = inUuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    ACTION_UUID = a.action; settings = a.payload.settings || {};
+  } catch { settings = {}; }
+  kind = ACTION_UUID.split('.').pop();
+  document.body.dataset.kind = kind;
+  if (kind === 'key') $('pressTitle').textContent = 'Pressing the key';
+  for (const sel of document.querySelectorAll('select.action')) {
+    // A key has no chosen pull request.
+    for (const [v, t] of Object.entries(ACTIONS)) if (v !== 'open' || kind === 'dial') sel.add(new Option(t, v));
+    sel.addEventListener('change', () => { settings[sel.id] = sel.value; save(); });
+  }
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    toPlugin({ cmd: 'status' });
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event !== 'sendToPropertyInspector') return;
+    Object.assign(state, m.payload || {});
+    if (m.payload?.size) dialSize = m.payload.size;
+    render();
+  };
+}
+</script>
+</body>
+</html>

@@ -33,6 +33,7 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
 | [OBS Control](#obs-control) | `ObsControl.streamDeckPlugin` | Scenes, sources, going live, recording and clips in OBS Studio on keys |
 | [Calendar](#calendar) | `Calendar.streamDeckPlugin` | Your next appointment from Google Calendar or Outlook, counting down on a key or a dial |
+| [Pull Requests](#pull-requests) | `PullRequests.streamDeckPlugin` | The open pull requests of your GitHub repositories and their reviews, on a key or a dial |
 | [VPN Control](#vpn-control) | `Install-VPNControl.exe` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
@@ -483,6 +484,19 @@ Your next appointment on a key or a Stream Deck + dial, counting down in minutes
 **Adding a calendar**: paste its iCal link under **Calendars** in the settings, which also show where to find it. For Google that is the *Secret address in iCal format*, for Outlook the *ICS* link under *Publish a calendar*. Whoever has that link can read your calendar, so it is kept in Windows Credential Manager on your PC and nowhere else. For a work calendar, check first that your employer allows it.
 
 The plugin reads your calendars every five minutes while a key or dial is in sight. How soon a change is in the link is up to Google or Microsoft. Without internet it goes on with what it knew; a yellow triangle appears when that is over an hour old.
+
+## Pull Requests
+
+The open pull requests of your GitHub repositories, on a key or a Stream Deck + dial.
+
+- **Pull Requests Key**: how many are open. **Click** opens the list on GitHub, **hold** refreshes. As **Icon** or **Count**, with a **Border**, **Plain**, as **Icon** only or on a **Color** of your own.
+- **Pull Requests Dial**: a list for each repository, the newest on top. **Turn** to choose one, **click** to open it, **tap** to refresh. Each gesture can be changed.
+- **Reviews**: a check is approved, a cross is changes requested and three dots is still waiting. With teams, **T** (test) and **D** (dev) each have their own verdict: one person who asks for changes is enough for a cross.
+- **Ticket**: with a prefix such as ABC, the dial shows the ticket from the title, the branch or the description. Without one it shows the title.
+
+**Setting it up**: paste a fine-grained GitHub token under **GitHub login** in the settings, with read-only access to *Pull requests*, and to *Members* of the organization when you use teams. Then add your repositories, one on each line: `owner/repo | LABEL | dev, test`. Label and teams can be left out. The token is kept in Windows Credential Manager and only sent to GitHub.
+
+GitHub is asked every minute, or as often as you choose, and only while a key or dial is in sight. Without internet the list stays, with a yellow triangle.
 
 ## Camera Control
 
