@@ -111,6 +111,7 @@ internal sealed partial class Plugin
         _ = PollLoop();
         _ = _stack.RunAsync();
         _ = _cover.RunAsync();
+        if (RemoteName != null) _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
         _ = WatchDialSize();
 
         var buffer = new byte[1 << 16];
@@ -178,8 +179,60 @@ internal sealed partial class Plugin
     private static Dictionary<string, int> Volumes(Ctx c)
     {
         var volumes = new Dictionary<string, int>();
+        if (Mode(c) != "rooms") return volumes;
         foreach (var (id, n) in c.Settings["volumes"] as JsonObject ?? []) if (Number(n) is { } v and >= 0 and <= 100) volumes[id] = v;
         return volumes;
+    }
+
+    /// <summary>What a key does with the volumes: keep (with your balance, when that is on), one volume for all, or one per room. Keys from before there was a choice have a volume per room when one was filled in.</summary>
+    private static string Mode(Ctx c) => Str(c, "volumeMode", c.Settings["volumes"] is JsonObject { Count: > 0 } ? "rooms" : "keep");
+
+    /// <summary>The volumes for the rooms of a key, all known before anything changes.</summary>
+    private Dictionary<string, int> VolumesFor(Ctx c, HashSet<string> wanted)
+    {
+        var here = _home.Now.Rooms.Select(r => r.Id).Where(wanted.Contains).ToList();
+        if (Mode(c) == "one") return Balance.On ? Balance.At(here, Level(c)) : here.ToDictionary(r => r, _ => Level(c));
+        return Mode(c) == "keep" ? Balanced(here) : Volumes(c);
+    }
+
+    private static int Level(Ctx c) => Math.Clamp(Number(c.Settings["level"]) ?? 15, 0, 100);
+
+    /// <summary>The balance over these rooms, together as loud as they are now. Empty when it is off or a volume is not known.</summary>
+    private Dictionary<string, int> Balanced(List<string> rooms)
+    {
+        var levels = rooms.Select(r => _home.Now.RoomLevels.GetValueOrDefault(r)).ToList();
+        if (!Balance.On || rooms.Count < 2 || levels.Any(l => l == null || l.Muted)) return [];
+        // A room that was turned off completely says nothing about how loud you want it.
+        var on = levels.Where(l => l!.Volume > 0).ToList();
+        return on.Count == 0 ? [] : Balance.Average(rooms, on.Average(l => l!.Volume));
+    }
+
+    private static bool Follows(Ctx c) => Str(c, "start", "keep") is "keep" or "resume" && Str(c, "follow", "on") == "on";
+
+    /// <summary>Music plays in one of these rooms; the sound of a TV does not count.</summary>
+    private bool HasMusic(HashSet<string> rooms) => _home.Now.Groups.Any(g => g.Rooms.Any(r => rooms.Contains(r.Id)) && _home.Now.PlayOf(g) is { Now: true, OnTv: false });
+
+    /// <summary>These rooms together, with your balance, and with the music that plays there or else on Spotify somewhere.</summary>
+    private async Task<Room> TogetherWithMusic(HashSet<string> rooms)
+    {
+        bool bring = !HasMusic(rooms) && await Follow.Elsewhere();
+        var lead = await _home.Together(rooms, Balanced(_home.Now.Rooms.Select(r => r.Id).Where(rooms.Contains).ToList()), bring);
+        if (bring) await Bring(lead);
+        return lead;
+    }
+
+    /// <summary>Spotify that plays somewhere else comes to this group.</summary>
+    private async Task Bring(Room lead)
+    {
+        if (await Follow.Bring(lead) is { } wrong) throw new SpotifyException(wrong);
+        // Spotify said yes; the speakers have it a moment later.
+        for (int i = 0; i < 16; i++)
+        {
+            if (await Home.Plays(lead)) return;
+            if (i == 9) try { await Home.Play(lead); } catch (Exception e) when (Soap.Expected(e)) { }
+            await Task.Delay(300);
+        }
+        throw new SpotifyException("the speakers did not start");
     }
 
     /// <summary>What the key starts, as one text; empty when it starts nothing of its own.</summary>
@@ -268,6 +321,7 @@ internal sealed partial class Plugin
                     await RenderAll();
                     await SendPi(ctx);
                 }
+                else if ((string?)payload?["cmd"] == "balance") { SetBalance(payload); await SendPi(ctx); }
                 else if ((string?)payload?["cmd"] == "status") { await SendPi(ctx); _ = LoadForPi(ctx); }
                 break;
         }
@@ -294,7 +348,8 @@ internal sealed partial class Plugin
 
     private async Task Update()
     {
-        await _home.Refresh(true);
+        // While rooms are being put together the speakers get no other questions; whoever does that looks afterwards.
+        if (_work.CurrentCount > 0) await _home.Refresh(true);
         await WithGate(async () =>
         {
             foreach (var (id, t) in _turning.ToList()) if (!t.Sending && DateTime.UtcNow > t.Until) _turning.Remove(id);
@@ -351,9 +406,15 @@ internal sealed partial class Plugin
                 await WithGate(() => RenderAsync(c));
                 await _home.Refresh(true);
                 if (!_home.Online) failed = "No speakers";
-                else if (Active(c) is { } g) await Again(c, g);
+                else if (Active(c) is { } g)
+                {
+                    // Together already, but the music is still on your headphones: that is what this press is for.
+                    if (Follows(c) && !HasMusic(Wanted(c, _home.Now)) && await Follow.Elsewhere()) await Bring(g.Lead);
+                    else await Again(c, g);
+                }
                 else failed = await Start(c);
             }
+            catch (SpotifyException e) { Log.Write("spotify: " + e.Message); failed = "No Spotify"; }
             catch (FormatException e) { Log.Write("setup: " + e.Message); failed = "Can't start"; }
             catch (SonosException e) { Log.Write("setup: " + e.Message); failed = e.Message.StartsWith("AddURIToQueue") || e.Message.StartsWith("Play") ? "Can't start" : "Failed"; }
             catch (Exception e) { Log.Write("setup: " + (Soap.Expected(e) ? e.Message : e.ToString())); failed = "Failed"; }
@@ -394,15 +455,20 @@ internal sealed partial class Plugin
         }
         if (start == "spotify" && !Music.IsSpotify(Str(c, "link", ""))) throw new FormatException("no Spotify link");
 
-        var lead = await _home.Together(wanted, Volumes(c), fresh: favorite != null || start == "spotify");
+        bool bring = Follows(c) && !HasMusic(wanted) && await Follow.Elsewhere();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var lead = await _home.Together(wanted, VolumesFor(c, wanted), fresh: bring || favorite != null || start == "spotify");
+        long grouped = clock.ElapsedMilliseconds;
         if (favorite != null) await Music.PlayFavorite(lead, favorite, shuffle);
         else if (start == "spotify") await Music.PlaySpotify(lead, Str(c, "link", ""), shuffle);
+        else if (bring) await Bring(lead);
+        Log.Write($"setup: {wanted.Count} rooms together in {grouped} ms, {(bring ? "Spotify moved" : start)} in {clock.ElapsedMilliseconds - grouped} ms");
         await _home.Refresh(true);
         if (_home.Now.GroupOf(lead.Id) is { } g)
         {
             var play = _home.Now.PlayOf(g);
             if (Starts(c) is { Length: > 0 } what) _started[lead.Id] = (what, play.Uri, play.Tracks);
-            else if (start == "resume" && !play.Now) await Home.Play(lead);
+            else if (start == "resume" && !bring && !play.Now) await Home.Play(lead);
         }
         int missing = wanted.Count(id => _home.Now.Rooms.All(r => r.Id != id));
         return missing > 0 ? $"{missing} not found" : null;
@@ -479,7 +545,8 @@ internal sealed partial class Plugin
         try
         {
             // Once per turn: a balance taken halfway would add up small roundings.
-            if (only == null && !t.Balanced) { await Home.KeepBalance(g.Lead); t.Balanced = true; }
+            bool own = only == null && Balance.On && g.Rooms.Count > 1; // your balance instead of the difference there is now
+            if (only == null && !own && !t.Balanced) { await Home.KeepBalance(g.Lead); t.Balanced = true; }
             if (unmute) await (only != null ? Home.SetMute(only, false) : Home.SetGroupMute(g.Lead, false));
             while (true)
             {
@@ -487,7 +554,9 @@ internal sealed partial class Plugin
                 await _gate.WaitAsync();
                 try { if (!t.Changed) { t.Sending = false; Wake(); return; } t.Changed = false; volume = t.Volume; }
                 finally { _gate.Release(); }
-                await (only != null ? Home.SetVolume(only, volume) : Home.SetGroupVolume(g.Lead, volume));
+                try { await Set(); }
+                catch (Exception e) when (Soap.Expected(e)) { Log.Write($"volume: {e.Message}; once more"); await Set(); }
+                Task Set() => own ? Home.SetVolumes(g.Rooms, Balance.Average(g.Rooms.Select(r => r.Id).ToList(), volume)) : only != null ? Home.SetVolume(only, volume) : Home.SetGroupVolume(g.Lead, volume);
                 await Task.Delay(140);
             }
         }
@@ -498,8 +567,10 @@ internal sealed partial class Plugin
         }
     }
 
-    private static async Task PlayPause(Group g, Playing play)
+    private async Task PlayPause(Group g, Playing play)
     {
+        // Nothing of its own to go on with: then the music you hear somewhere else is what you mean.
+        if (!play.Now && play.Uri.Length == 0 && await Follow.Elsewhere()) { await Bring(g.Lead); return; }
         // The TV cannot be paused: silence is what comes closest.
         if (play.OnTv) { await Home.SetGroupMute(g.Lead, (await Soap.Call(g.Lead.Host, "GroupRenderingControl", "GetGroupMute", 4, ("InstanceID", 0))).GetValueOrDefault("CurrentMute") != "1"); return; }
         await (play.Now ? Home.Pause(g.Lead) : Home.Play(g.Lead));
@@ -527,7 +598,7 @@ internal sealed partial class Plugin
                         try
                         {
                             if (what == "separate") await _home.Separate(g);
-                            else await _home.Together(_home.Now.Rooms.Select(r => r.Id).ToHashSet(), [], false);
+                            else await TogetherWithMusic(_home.Now.Rooms.Select(r => r.Id).ToHashSet());
                         }
                         finally { _work.Release(); }
                         break;
@@ -725,6 +796,23 @@ internal sealed partial class Plugin
         Wake();
     }
 
+    private void SetBalance(JsonObject p)
+    {
+        _message = "";
+        double? value = p["value"] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
+        if ((string?)p["what"] == "on") Balance.Switch(value > 0);
+        else if ((string?)p["what"] == "learn") { if (!Balance.Learn(_home.Now.RoomLevels.Select(l => (l.Key, l.Value.Volume)))) _message = "Set the volume of two or more rooms first."; }
+        else if (value is { } n && (string?)p["room"] is { Length: > 0 } room) { if ((string?)p["what"] == "meters") Balance.SetMeters(room, n); else Balance.SetPercent(room, (int)n); }
+        else return;
+        if (!Balance.On || !_home.Online) return;
+        // Heard at once, on the rooms that play together now.
+        foreach (var g in _home.Now.Groups.Where(g => g.Rooms.Count > 1))
+        {
+            var to = Balanced(g.Rooms.Select(r => r.Id).ToList());
+            _ = Task.Run(async () => { try { await Home.SetVolumes(g.Rooms, to); await _home.Refresh(true); await WithGate(RenderAll); } catch (Exception e) { Log.Write("balance: " + e.Message); } });
+        }
+    }
+
     private async Task SendPi(Ctx c)
     {
         if (_pi != c.Id) return;
@@ -736,8 +824,9 @@ internal sealed partial class Plugin
             {
                 ["online"] = _home.Online,
                 ["message"] = _message,
-                ["rooms"] = new JsonArray(now.Rooms.OrderBy(r => r.Name).Select(r => (JsonNode)new JsonObject { ["id"] = r.Id, ["name"] = Names.Of(r, now), ["sonos"] = r.Name, ["own"] = Names.Own(r.Id) ?? "", ["volume"] = now.RoomLevels.GetValueOrDefault(r.Id)?.Volume }).ToArray()),
+                ["rooms"] = new JsonArray(now.Rooms.OrderBy(r => r.Name).Select(r => (JsonNode)new JsonObject { ["id"] = r.Id, ["name"] = Names.Of(r, now), ["sonos"] = r.Name, ["own"] = Names.Own(r.Id) ?? "", ["volume"] = now.RoomLevels.GetValueOrDefault(r.Id)?.Volume, ["meters"] = Balance.Of(r.Id).Meters, ["percent"] = Balance.Of(r.Id).Percent }).ToArray()),
                 ["favorites"] = new JsonArray(_favorites.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["ok"] = f.Uri.Length > 0 }).ToArray()),
+                ["balance"] = Balance.On,
                 ["dialSize"] = DialSize.Effective(c.Settings),
             },
         });

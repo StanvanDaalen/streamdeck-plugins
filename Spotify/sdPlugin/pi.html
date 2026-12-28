@@ -79,6 +79,9 @@
     <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   <div class="row" id="volumeOfRow"><span class="lbl">Volume via<span class="info" tabindex="0">i<span class="tip"><div><span>Windows mixer</span><span>Spotify's volume in the Windows mixer</span></div><div><span>Spotify app</span><span>The volume slider in Spotify itself, so the mixer can stay at 100%</span></div></span></span></span><div class="seg" id="volumeOf">
     <button value="windows">Windows mixer</button><button value="spotify">Spotify app</button></div></div>
+  <div class="row" id="sonosRow"><span class="lbl">On Sonos<span class="info" tabindex="0">i<span class="tip"><div><span>Speakers</span><span>Straight to the speakers, with a step of its own. Needs the Sonos Control plugin</span></div><div><span>Spotify's slider</span><span>Moves the volume bar in the Spotify app. That only goes per 10%, and the Spotify window has to be open</span></div></span></span></span><div class="seg" id="sonosVolume">
+    <button value="direct">Speakers</button><button value="spotify">Spotify's slider</button></div>
+    <select id="sonosStep" class="step" title="Volume per step on Sonos"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select>
   <p class="muted hide" id="volumeOfNote">Log in under Spotify login first; until then the Windows mixer is used.</p>
   </div>
@@ -160,7 +163,7 @@ const GESTURES = ['press1', 'press2', 'press3', 'pressHold', 'pressClickHold', '
 // Keep in step with Defaults in Plugin.cs. Dials set up before settings version 2 got the old values written in.
 const DEFAULTS = { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'repeat', pressClickHold: 'none',
                    touch: 'shuffle', touch2: 'like', touchHold: 'showPlaylists',
-                   preferVolume: true, volumeOf: 'spotify', volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'picture', likedMark: 'ring', ring: 'app' };
+                   preferVolume: true, volumeOf: 'spotify', sonosVolume: 'direct', sonosStep: 2, volumeStep: 5, seekStep: 5, pressRotate: 'seek', look: 'picture', likedMark: 'ring', ring: 'app' };
 // Look → Size comes from the plugin: this dial's own choice, or the one set with All dials (shared by your plugins).
 let dialSize = 'panel';
 // Older versions stored one choice in "accent"; it is the starting point until a box is ticked. New dials: all on.
@@ -244,7 +247,7 @@ function render() {
   $('preferVolume').value = value('preferVolume') ? '1' : '0';
   $('pressRotate').value = value('pressRotate');
   $('volumeStep').value = String(value('volumeStep'));
-  $('volumeOfRow').classList.toggle('hide', !accountOn());
+  $('volumeOfRow').classList.toggle('hide', !accountOn()); $('sonosRow').classList.toggle('hide', !accountOn()); $('sonosStep').classList.toggle('hide', value('sonosVolume') === 'spotify');
   $('volumeOfNote').classList.toggle('hide', value('volumeOf') !== 'spotify' || !accountOn() || apiOn());
   $('seekStep').value = String(value('seekStep'));
   // One line per turn, with its step next to it; the volume step goes to the turn that changes the volume.
@@ -252,7 +255,7 @@ function render() {
   $('pressOther').text = turnVol ? 'Previous / next' : 'Volume';
   $('seekStep').classList.toggle('hide', value('pressRotate') !== 'seek');
   (turnVol ? $('turnRow') : holdVol ? $('holdRow') : $('volumeOfRow')).append($('volumeStep'));
-  $('volumeOf').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value('volumeOf')));
+  for (const id of ['volumeOf', 'sonosVolume']) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === value(id)));
   LookWindow.settings(lookSettings());
 
   // Account
@@ -324,7 +327,7 @@ for (const k of GESTURES)
   $(k).addEventListener('change', e => { settings[k] = e.target.value; save(); });
 $('preferVolume').addEventListener('change', e => { settings.preferVolume = e.target.value === '1'; save(); });
 $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.target.value; save(); });
-$('volumeOf').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings.volumeOf = b.value; save(); }));
+for (const id of ['volumeOf', 'sonosVolume']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[id] = b.value; save(); }));
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
 

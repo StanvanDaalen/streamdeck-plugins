@@ -328,15 +328,15 @@ internal sealed partial class Plugin
     {
         var s = _media.State;
         bool running = SpotifyRuns(), track = running && s.HasSession && s.Title.Length > 0, app = UsesAppVolume(c);
-        if (running && app && !_api.RateLimited)
+        if (running && app && !(Direct(c) && _sonos != null) && !_api.RateLimited)
         {
             // Turned here it is known at once. For the slider in the Spotify app itself: soon after that was in front, else now and then.
             var age = _appVolume == null ? TimeSpan.FromMinutes(1) : DateTime.UtcNow - _spotifyFrontAt < SpotifyFrontRecent ? LikedRecheck : TimeSpan.FromMinutes(5);
             var last = _appVolumeAt > _appVolumeTried ? _appVolumeAt : _appVolumeTried;
             if ((s.Playing || _appVolume == null) && DateTime.UtcNow - last > age) { _appVolumeTried = DateTime.UtcNow; RefreshAppVolume(); }
         }
-        int? volume = !running ? null : app ? _appVolume : SpotifyAudio.Volume();
-        bool muted = running && (app ? _appVolume == 0 : SpotifyAudio.Muted());
+        int? volume = !running ? null : VolumeNow(c);
+        bool muted = running && MutedNow(c);
         string below;
         if (!running) below = "Spotify is closed";
         else if (DateTime.UtcNow < c.SeekUntil) below = Clock(c.SeekTarget) + " / " + Clock(s.Duration);

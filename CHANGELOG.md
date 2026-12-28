@@ -7,6 +7,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Sonos Control**: a balance between your speakers: say how far each one is from where you sit, and the ones close by play softer, so the sound comes from everywhere. Turning the group keeps it
+- **Sonos Control**: putting rooms together brings the music along when Spotify still plays on your PC or headset (needs Better Spotify)
+- **Better Spotify**: while Spotify plays on Sonos, the volume dials and keys change the volume of those speakers, with a step of its own (2% unless you choose another)
+- **OBS Control**: choose what holding the clip key does: clips on / off, or nothing
 - **Hue Control**: **Sleep** key: dims the lights to off in 30 minutes, or another time. Press again to stop. The Hue bridge does the dimming, so it goes on when the PC is off.
 - **Hue Control**: **Color Dial**: turn through every color for the lights that are on, click to save it as a scene of your own.
 - **Hue Control**: **White Dial**: turn from warm to cool white, click to go back to the scene.
@@ -52,6 +56,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Setup**: the Be Right Back key changes smoothly: **Fade**, **Pour** or **Circle**, with a dip, a line around the border or steam from the cup as you like.
 
 ### Improved
+- **Setup**: keeps looking for a while whether every window is still in its place, and puts back what an app moved by itself while it was starting. Windows you move yourself stay where you put them
+- **Setup**: waits until the monitors stay as they are after one changed its input, instead of a fixed time
+- **OBS Control**: the clip key says "Clips off" while OBS is not remembering anything
 - **Camera Control**: a setup key can look away. Set **Press again** to **Look away**, press the setup you are in once more and the camera turns aside; the icon turns red with a line through it. Another press goes back to exactly that setup. The AI Tracking Key can do the same and follows you again afterwards, or go round three steps with **Off, then away**: it follows you, stands still, looks away. **Hold** can look away too. Keys you already have work as before.
 - **Camera Control**: the **Setup** plugin can make the camera look away and go back.
 - **Camera Control**: choose a **Style** for each key: the look you know (**Classic**), a pink **Border**, only the **Icon**, or a background **Color** of your own. **Name** hides the name under the icon. Keys you already have keep their look.
@@ -92,6 +99,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **All plugins with a dial**: the round under a dial in the Stream Deck app has a sharp white icon without a background, all about the same size.
 
 ### Fixed
+- **Sonos Control**: "Failed" although the rooms did go together, when a speaker answered late
+- **Better Spotify**: the volume did nothing while Spotify played on Sonos
+- **Setup**: a window that was still busy starting was remembered as unable to fill its place, and stayed too narrow from then on
+- **Monitor**: a video in fullscreen jumped to another screen when you left fullscreen after the main display had changed. Windows in fullscreen now also stay in fullscreen when they move to another display
 - **Spotify**: a long touch right after a tap no longer does the tap as well.
 - **Volume & Launcher**: MotoGP's Race Centre could show *Undefined* on the App Volume dial. The dial now takes the race from the page (for example *Valencia GP* with *Race* below, and the Spanish flag) and the session from the schedule. Reload the extension in `chrome://extensions` after the update.
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).

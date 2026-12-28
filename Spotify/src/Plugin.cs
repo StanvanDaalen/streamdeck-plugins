@@ -184,6 +184,7 @@ internal sealed partial class Plugin
         _ = Task.Run(LyricsLoop);
         _ = _stack.RunAsync();
         _ = _cover.RunAsync();
+        _ = Task.Run(SonosLoop);
         _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
         var buffer = new byte[1 << 16];
@@ -562,25 +563,40 @@ internal sealed partial class Plugin
     private int _appVolumeBeforeMute = 50;
     private int? _appVolumeWanted;
     private bool _appVolumeSending, _appVolumeLoading;
+    private int _slack;
+    private DateTime _slackAt = DateTime.MinValue;
     private readonly object _appVolumeLock = new();
     private static readonly TimeSpan AppVolumeFresh = TimeSpan.FromSeconds(30);
 
     /// <summary>"Volume of: Spotify app" needs the account; without it the dial uses the Windows mixer.</summary>
-    private bool UsesAppVolume(Ctx c) => ApiOn && Str(c, "volumeOf") == "spotify";
+    private bool UsesAppVolume(Ctx c) => ApiOn && (Str(c, "volumeOf") == "spotify" || _api.Restricted); // the mixer of this PC does nothing for a speaker elsewhere
 
     private async Task<int?> ChangeVolume(Ctx c, int delta)
     {
+        if (Direct(c) && await OnSonos() && await AskSonos(new JsonObject { ["cmd"] = "turn", ["by"] = delta / Step(c) * SonosStep(c) })) return _sonos?.Level;
         if (!UsesAppVolume(c)) return SpotifyAudio.Change(delta);
-        int? now = _appVolumeWanted ?? (DateTime.UtcNow - _appVolumeAt < AppVolumeFresh ? _appVolume : null);
+        int? now = _appVolumeWanted ?? (DateTime.UtcNow - _appVolumeAt < (_api.Restricted ? TimeSpan.FromSeconds(3) : AppVolumeFresh) ? _appVolume : null);
         now ??= await _api.PlayerVolume();
         if (now == null) return null; // no active Spotify device
         int target = Math.Clamp(now.Value + delta, 0, 100);
+        if (_api.Restricted)
+        {
+            // Spotify's own slider goes per 10%: smaller steps add up until there is one, and the dial shows what it really is.
+            if (Math.Sign(delta) != Math.Sign(_slack) || DateTime.UtcNow - _slackAt > TimeSpan.FromSeconds(2)) _slack = 0;
+            _slackAt = DateTime.UtcNow;
+            _slack += delta;
+            if (Math.Abs(_slack) < 10) return now;
+            int steps = _slack / 10;
+            _slack %= 10;
+            target = Math.Clamp(((int)Math.Round(now.Value / 10.0) + steps) * 10, 0, 100);
+        }
         SetAppVolume(target);
         return target;
     }
 
     private async Task ToggleMute(Ctx c)
     {
+        if (Direct(c) && await OnSonos() && await AskSonos(new JsonObject { ["cmd"] = "mute" })) return;
         if (!UsesAppVolume(c)) { SpotifyAudio.ToggleMute(); return; }
         var now = _appVolumeWanted ?? _appVolume ?? await _api.PlayerVolume();
         if (now == null) return;
@@ -610,7 +626,29 @@ internal sealed partial class Plugin
                     v = w;
                     _appVolumeWanted = null;
                 }
-                if (!await _api.SetPlayerVolume(v)) Log.Write("spotify volume: not set (status " + _api.LastStatus + ")");
+                bool set = !_api.Restricted && await _api.SetPlayerVolume(v);
+                if (!set && !_api.Restricted && _api.LastStatus == 403)
+                {
+                    // The music went to such a speaker. This number was meant for where it played before, and could be far too loud there.
+                    _api.Restricted = true;
+                    lock (_appVolumeLock) _appVolumeWanted = null;
+                    _appVolume = await _api.PlayerVolume();
+                    _api.Restricted = true;
+                    _appVolumeAt = DateTime.UtcNow;
+                    await WithGate(RenderAll);
+                    continue;
+                }
+                if (!set && _api.Restricted)
+                {
+                    int ten = (int)Math.Round(v / 10.0, MidpointRounding.AwayFromZero) * 10;
+                    set = Slider.Set(ten);
+                    if (_appVolumeWanted == null) _appVolume = ten;
+                }
+                if (!set)
+                {
+                    Log.Write("spotify volume: not set (status " + _api.LastStatus + (_api.Restricted ? ", and the Spotify window is not open" : "") + ")");
+                    if (_appVolumeWanted == null) { _appVolume = null; _appVolumeAt = DateTime.MinValue; } // not a number that is not true
+                }
                 _appVolumeAt = DateTime.UtcNow;
             }
         });
@@ -1273,9 +1311,9 @@ internal sealed partial class Plugin
         bool running = SpotifyRuns();
         bool showVolume = running && DateTime.UtcNow < c.VolumeUntil;
         bool appVolume = UsesAppVolume(c);
-        if (showVolume && appVolume && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
-        int? volume = !showVolume ? null : appVolume ? _appVolume : SpotifyAudio.Volume();
-        bool muted = showVolume && (appVolume ? _appVolume == 0 : SpotifyAudio.Muted());
+        if (showVolume && appVolume && !(Direct(c) && _sonos != null) && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
+        int? volume = !showVolume ? null : VolumeNow(c);
+        bool muted = showVolume && MutedNow(c);
         showVolume &= volume != null;
         bool seeking = DateTime.UtcNow < c.SeekUntil;
         if (seeking) showVolume = false;

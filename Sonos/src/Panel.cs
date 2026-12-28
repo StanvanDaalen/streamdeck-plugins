@@ -131,7 +131,7 @@ internal sealed partial class Plugin
             {
                 var wanted = Setups(now)[SetupOf(p, now, g)].Rooms;
                 foreach (var r in rooms) p.Wish[r.Id] = wanted.Contains(r.Id);
-                PanelDo(p, "setup", async () => { var lead = await _home.Together(wanted, [], false); p.Room = lead.Id; });
+                PanelDo(p, "setup", async () => { var lead = await TogetherWithMusic(wanted); p.Room = lead.Id; });
             }
             else if (room != null) PanelToggle(p, room);
             RenderPanel();

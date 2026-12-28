@@ -125,7 +125,8 @@ internal sealed class Home
     private static async Task<Level?> ReadLevel(Func<Task<Dictionary<string, string>>> volume, Func<Task<Dictionary<string, string>>> mute)
     {
         try { return new Level(int.TryParse((await volume()).GetValueOrDefault("CurrentVolume"), out var v) ? Math.Clamp(v, 0, 100) : 0, (await mute()).GetValueOrDefault("CurrentMute") == "1"); }
-        catch (Exception e) when (Soap.Expected(e)) { Log.Write("volume: " + e.Message + " | " + e.InnerException?.Message); return null; }
+        // 701 or 800: it just joined another group, the next look has the right one.
+        catch (Exception e) when (Soap.Expected(e)) { if (e is not SonosException { Code: 701 or 800 }) Log.Write("volume: " + e.Message); return null; }
     }
 
     private static async Task<Playing?> ReadPlay(Room lead)
@@ -193,6 +194,11 @@ internal sealed class Home
     public static Task SetGroupVolume(Room lead, int volume) => GroupRender(lead, "SetGroupVolume", ("DesiredVolume", Math.Clamp(volume, 0, 100)));
     public static Task SetGroupMute(Room lead, bool on) => GroupRender(lead, "SetGroupMute", ("DesiredMute", on ? 1 : 0));
 
+    public static async Task<bool> Plays(Room lead)
+    {
+        try { return (await Av(lead, "GetTransportInfo")).GetValueOrDefault("CurrentTransportState") == "PLAYING"; }
+        catch (Exception e) when (Soap.Expected(e)) { return false; }
+    }
     public static Task Play(Room lead) => Av(lead, "Play", ("Speed", 1));
     public static Task Skip(Room lead, bool next) => Av(lead, next ? "Next" : "Previous");
     public static async Task Pause(Room lead)
@@ -202,6 +208,16 @@ internal sealed class Home
     }
 
     // ---------- grouping ----------
+
+    /// <summary>
+    /// An order the speaker may carry out while its answer gets lost or comes late: no reason to give up. What the speakers say
+    /// about their groups afterwards tells whether it worked.
+    /// </summary>
+    private static async Task Try(string what, Func<Task> order)
+    {
+        try { await order(); }
+        catch (Exception e) when (Soap.Expected(e)) { Log.Write($"{what}: {e.Message}; looking whether it worked"); }
+    }
 
     private static Task Leave(Room r) => Av(r, "BecomeCoordinatorOfStandaloneGroup");
     private static Task Join(Room r, Room lead) => Av(r, "SetAVTransportURI", ("CurrentURI", "x-rincon:" + lead.Id), ("CurrentURIMetaData", ""));
@@ -219,7 +235,18 @@ internal sealed class Home
     /// <summary>Every room by itself. The room with the music keeps playing.</summary>
     public async Task Separate(Group g)
     {
-        foreach (var r in g.Rooms.Where(r => r.Id != g.Lead.Id)) await Leave(r);
+        for (int i = 0; ; i++)
+        {
+            await Task.WhenAll(g.Rooms.Where(r => r.Id != g.Lead.Id).Select(r => Try("leave", () => Leave(r))));
+            for (int k = 0; k < 8; k++)
+            {
+                if ((await ReadGroups())?.FirstOrDefault(x => x.Rooms.Any(r => r.Id == g.Lead.Id)) is not { } now) { await Task.Delay(300); continue; }
+                if (now.Rooms.Count == 1) return;
+                g = now;
+                await Task.Delay(300);
+            }
+            if (i == 2) throw new HttpRequestException("separating did not work");
+        }
     }
 
     /// <summary>
@@ -234,34 +261,46 @@ internal sealed class Home
         if (rooms.Count == 0) throw new HttpRequestException("none of the rooms found");
 
         // Volumes first: nothing gets loud for a moment.
-        await Task.WhenAll(rooms.Where(r => volumes.ContainsKey(r.Id)).Select(async r =>
-        {
-            await SetVolume(r, volumes[r.Id]);
-            if (volumes[r.Id] > 0) await SetMute(r, false);
-        }));
+        await SetVolumes(rooms, volumes);
 
         var lead = await PickLead(groups, ids, rooms, fresh);
+        var until = DateTime.UtcNow.AddSeconds(20);
+        var lost = DateTime.UtcNow.AddSeconds(20);
         for (int attempt = 0; ; attempt++)
         {
             groups = await ReadGroups() ?? throw new HttpRequestException("no speakers found");
-            var mine = groups.First(g => g.Rooms.Any(r => r.Id == lead.Id));
+            if (groups.FirstOrDefault(g => g.Rooms.Any(r => r.Id == lead.Id)) is not { } mine)
+            {
+                if (DateTime.UtcNow > lost) throw new HttpRequestException($"{lead.Name} is gone");
+                await Task.Delay(400);
+                continue;
+            }
             if (mine.Lead.Id == lead.Id && mine.Is(rooms.Select(r => r.Id))) return lead;
-            if (attempt == 4) throw new HttpRequestException("grouping did not work");
-            if (attempt > 0) await Task.Delay(400); // the speakers need a moment to tell each other
-            if (attempt is 1 or 3) continue;
+            if (DateTime.UtcNow > until) throw new HttpRequestException("grouping did not work");
+            if (attempt > 0) await Task.Delay(300); // the speakers need a moment to tell each other
+            if (attempt % 4 != 0) continue;
+            if (attempt > 0) Log.Write("grouping: once more");
 
-            if (mine.Lead.Id != lead.Id) await Leave(lead);
-            else foreach (var r in mine.Rooms.Where(r => !ids.Contains(r.Id))) await Leave(r);
+            if (mine.Lead.Id != lead.Id) await Try("leave", () => Leave(lead));
+            else foreach (var r in mine.Rooms.Where(r => !ids.Contains(r.Id))) await Try("leave", () => Leave(r));
             await Task.WhenAll(rooms.Where(r => r.Id != lead.Id).Select(async r =>
             {
-                var from = groups.First(g => g.Rooms.Any(x => x.Id == r.Id));
-                if (from.Lead.Id == lead.Id) return;
+                if (groups.FirstOrDefault(g => g.Rooms.Any(x => x.Id == r.Id)) is not { } from || from.Lead.Id == lead.Id) return;
                 // It leads a group with rooms that stay behind: hand the music over to those first.
-                if (from.Lead.Id == r.Id && from.Rooms.Any(x => !ids.Contains(x.Id))) await Leave(r);
-                await Join(r, lead);
+                if (from.Lead.Id == r.Id && from.Rooms.Any(x => !ids.Contains(x.Id))) await Try("leave", () => Leave(r));
+                await Try("join", () => Join(r, lead));
             }));
         }
     }
+
+    /// <summary>Each room its own volume; a volume above 0 also ends its mute.</summary>
+    public static Task SetVolumes(IEnumerable<Room> rooms, Dictionary<string, int> volumes) => Task.WhenAll(rooms.Where(r => volumes.ContainsKey(r.Id)).Select(async r =>
+    {
+        // Setting it twice does no harm, so a lost answer is asked again.
+        for (int i = 0; ; i++)
+            try { await SetVolume(r, volumes[r.Id]); if (volumes[r.Id] > 0) await SetMute(r, false); return; }
+            catch (Exception e) when (i == 0 && Soap.Expected(e)) { Log.Write($"volume of {r.Name}: {e.Message}; once more"); }
+    }));
 
     private async Task<Room> PickLead(List<Group> groups, HashSet<string> ids, List<Room> rooms, bool fresh)
     {
@@ -275,14 +314,14 @@ internal sealed class Home
             {
                 if (ids.Contains(source.Lead.Id)) return source.Lead;
                 // The room with the music is not one of these: it leaves, and Sonos hands the music to a room that stays.
-                await Leave(source.Lead);
+                await Try("leave", () => Leave(source.Lead));
                 for (int i = 0; i < 6; i++)
                 {
                     await Task.Delay(300);
                     var now = (await ReadGroups())?.FirstOrDefault(g => g.Lead.Id != source.Lead.Id && g.Rooms.Any(r => ids.Contains(r.Id) && source.Rooms.Any(s => s.Id == r.Id)));
                     if (now == null) continue;
                     if (ids.Contains(now.Lead.Id)) return now.Lead;
-                    await Leave(now.Lead);
+                    await Try("leave", () => Leave(now.Lead));
                 }
             }
         }

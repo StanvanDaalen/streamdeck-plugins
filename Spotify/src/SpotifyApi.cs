@@ -334,6 +334,7 @@ internal sealed partial class SpotifyApi
         var n = await Get("/me/player?market=from_token");
         PlayingIsrc = (string?)n?["item"]?["external_ids"]?["isrc"];
         PlayerVolumeSeen = (int?)n?["device"]?["volume_percent"];
+        if (n?["device"] != null) Restricted = (bool?)n["device"]!["is_restricted"] == true;
         PlayingCover = (string?)((n?["item"]?["album"]?["images"] ?? n?["item"]?["images"]) as JsonArray)?.FirstOrDefault()?["url"];
         if (n?["item"] != null) PlayingFrom = (string?)n["context"]?["uri"];
         return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
@@ -376,8 +377,12 @@ internal sealed partial class SpotifyApi
     public async Task<int?> PlayerVolume()
     {
         var n = await Get("/me/player");
+        if (n?["device"] != null) Restricted = (bool?)n["device"]!["is_restricted"] == true;
         return (int?)n?["device"]?["volume_percent"];
     }
+
+    /// <summary>The music plays on a speaker that Spotify lets no other program control, such as Sonos.</summary>
+    public bool Restricted { get; set; }
 
     public async Task<bool> SetPlayerVolume(int percent) =>
         await Send(HttpMethod.Put, "/me/player/volume?volume_percent=" + Math.Clamp(percent, 0, 100)) != null;

@@ -5,7 +5,7 @@
 
 Pictures go to Spotify/tests/out/shots; the checks are printed.
 """
-import asyncio, base64, hashlib, io, json, math, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
+import ctypes, asyncio, base64, hashlib, io, json, math, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import websockets
@@ -19,7 +19,7 @@ SONGS = [('Africa', 'TOTO', 295), ('Bohemian Rhapsody - Remastered 2011', 'Queen
          ('Take On Me', 'a-ha', 225), ('Everybody Wants to Rule the World', 'Tears for Fears', 251), ('Running Up That Hill', 'Kate Bush', 298)]
 LISTS = ['Road trip', 'Late night drive through the whole city', 'Rock', 'Focus', "80's"] + [f'Playlist {i}' for i in range(6, 56)]
 LRC = [(0, 'I hear the drums echoing tonight'), (68, 'But she hears only whispers of some quiet conversation'), (74, "She's coming in"), (80, 'The moonlit wings reflect the stars that guide me'), (200, 'Last line')]
-asked, volume, checks = [], [65], []
+asked, volume, checks, restricted = [], [65], [], [False]
 
 
 def cover(i, size=640):
@@ -48,6 +48,7 @@ class Web(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0); self.rfile.read(n)
         asked.append(('PUT', self.path))
         if self.path == '/me/player' and not tvset.takes: self.send_response(404); self.end_headers(); return
+        if 'volume_percent=' in self.path and restricted[0]: self.send_response(403); self.end_headers(); return
         if 'volume_percent=' in self.path: volume[0] = int(self.path.split('volume_percent=')[1].split('&')[0])
         self.send_response(204); self.end_headers()
     do_POST = do_DELETE = do_PUT
@@ -60,7 +61,7 @@ class Web(BaseHTTPRequestHandler):
         pic = lambda i: [{'url': f'{base}/cover/{i}', 'width': 640}]
         track = lambda i: {'uri': f'spotify:track:{i}', 'type': 'track', 'name': SONGS[i][0], 'artists': [{'name': SONGS[i][1]}], 'album': {'images': pic(i)}, 'external_ids': {}, 'duration_ms': SONGS[i][2] * 1000}
         s = song()
-        if p == '/me/player': r = {'device': {'volume_percent': volume[0]}, 'item': track(s), 'context': {'uri': 'spotify:playlist:2'}}
+        if p == '/me/player': r = {'device': {'volume_percent': volume[0], 'is_restricted': restricted[0]}, 'item': track(s), 'context': {'uri': 'spotify:playlist:2'}}
         elif p == '/me/player/queue': r = {'currently_playing': track(s), 'queue': [track((s + i) % len(SONGS)) for i in range(1, 6)]}
         elif p == '/me/playlists':
             o = int(q.get('offset', 0)); r = {'items': [{'uri': f'spotify:playlist:{i}', 'name': n, 'images': pic(i), 'owner': {'id': 'me'}} for i, n in list(enumerate(LISTS))[o:o + 50]]}
@@ -294,6 +295,32 @@ async def dials(d):
     check('playlists dial plays', any('/me/player/play' in p for _, p in asked[n:]), asked[n:])
 
 
+async def sonos(d):
+    """Spotify plays on Sonos: it refuses the volume, so its own slider goes, per 10%."""
+    await d.clear(); restricted[0] = True; volume[0] = 30 # it was much louder where it played before
+    slid = lambda: [int(l.split()[-1]) for l in (LOG / 'plugin.log').read_text('utf-8', 'replace').splitlines() if 'fake: slider' in l]
+    n = len(slid()); await d.add('v', 'volume', 0, 0, {'volumeOf': 'spotify', 'volumeStep': 5}, 'layouts/volume.json'); await asyncio.sleep(2)
+    await d.turn('v', 1); await asyncio.sleep(1); check('the volume from before the move is never used', slid()[n:] == [], slid()[n:]); await asyncio.sleep(1.5)
+    await d.turn('v', 2); await asyncio.sleep(.6); check('on Sonos the slider of Spotify goes up', slid()[n:][-1:] == [40], slid()[n:]); volume[0] = 40; await asyncio.sleep(2.2)
+    k = len(slid()); await d.turn('v', 1); await asyncio.sleep(.3); check('half a step waits', len(slid()) == k); await d.turn('v', 1); await asyncio.sleep(.6); check('and adds up', slid()[k:] == [50], slid()[k:])
+    await d.turn('v', -2); await asyncio.sleep(.6); check('down', slid()[-1] == 40, slid()[-3:]); await d.press('v'); await asyncio.sleep(.6); check('mute', slid()[-1] == 0); await d.press('v'); await asyncio.sleep(.6); check('and back', slid()[-1] == 40, slid()[-3:])
+    # With Sonos Control beside it: straight to the speakers, with its own step.
+    said, level = [], [20]
+    def serve():
+        k = ctypes.windll.kernel32; k.CreateNamedPipeW.restype = ctypes.c_void_p
+        while level:
+            h = k.CreateNamedPipeW(r'\\.\pipe\StanRemote.sonos-test', 3, 0, 255, 4096, 4096, 0, None)
+            k.ConnectNamedPipe(ctypes.c_void_p(h), None); b = ctypes.create_string_buffer(4096); n = ctypes.c_ulong()
+            if k.ReadFile(ctypes.c_void_p(h), b, 4096, ctypes.byref(n), None) and n.value and level:
+                q = json.loads(b.raw[:n.value].decode('utf-8-sig')); said.append(q); level[0] += q.get('by', 0)
+                r = (json.dumps({'volume': level[0], 'muted': False}) + '\n').encode(); k.WriteFile(ctypes.c_void_p(h), r, len(r), ctypes.byref(n), None); k.FlushFileBuffers(ctypes.c_void_p(h))
+            k.DisconnectNamedPipe(ctypes.c_void_p(h)); k.CloseHandle(ctypes.c_void_p(h))
+    threading.Thread(target=serve, daemon=True).start(); await asyncio.sleep(4); k = len(slid())
+    await d.turn('v', 2); await asyncio.sleep(1); check('with Sonos Control: 2% per step on the speakers', level[0] == 24 and len(slid()) == k, (level, said[-3:]))
+    await d.add('w', 'volume', 1, 0, {'volumeOf': 'spotify', 'volumeStep': 5, 'sonosStep': '1'}, 'layouts/volume.json'); await asyncio.sleep(1); await d.turn('w', -3); await asyncio.sleep(1); check('or 1%', level[0] == 21, level)
+    d.strip('sonos', ['v', 'w']); restricted[0] = False; volume[0] = 65; level.clear(); await d.clear()
+
+
 async def away(d):
     name = r'\\.\pipe\StanRemote.spotify-test'
     def ask(q):
@@ -363,7 +390,7 @@ async def main():
     d = Deck()
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
         port = d.port = srv.sockets[0].getsockname()[1]
-        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
+        env = os.environ | {'STANSPOTIFY_TEST_API': f'http://127.0.0.1:{web.server_port}', 'STANSPOTIFY_TEST_COVERS': str(pics), 'STANSPOTIFY_TEST_SONOS': 'sonos-test', 'STAN_DIALSTACK_PIPE': f'StanSpotifyTestStack{port}', 'STAN_COVER_PIPE': f'StanSpotifyTestCover{port}.'}
         if tvset.port: env |= {'STANSPOTIFY_TEST_TV': str(tvset.port), 'STANSPOTIFY_TEST_TVPAIR': str(tvset.pair), 'STANSPOTIFY_TEST_NEARBY': json.dumps([{'id': 'tvid', 'name': 'Living room', 'tv': True}])}
         start = lambda: subprocess.Popen([OUT / 'bin/StanSpotify.exe', '-port', str(port), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         plugin = start()
@@ -379,7 +406,7 @@ async def main():
             await asyncio.sleep(1)
             if sys.argv[1:2] == ['record']: await record(d, sys.argv[2])
             else:
-                for part in (covers, keys, looks, dials, away, lend, devices):
+                for part in (covers, keys, looks, dials, sonos, away, lend, devices):
                     if len(sys.argv) < 2 or part.__name__ in sys.argv[1:]: await part(d)
         finally: plugin.kill()
     log = (LOG / 'plugin.log').read_text('utf-8', 'replace') if (LOG / 'plugin.log').exists() else ''

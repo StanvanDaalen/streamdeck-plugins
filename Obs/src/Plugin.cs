@@ -172,7 +172,7 @@ internal sealed class Plugin
     // ---------- pressing ----------
 
     /// <summary>What holding this key does; null when a press works at once.</summary>
-    private static string? Hold(Ctx c) => c.Kind == "clip" ? "buffer" : c.Kind == "live" && c.Str("press", "hold") == "hold" ? "live" : null;
+    private static string? Hold(Ctx c) => c.Kind == "clip" ? c.Str("hold", "buffer") == "buffer" ? "buffer" : null : c.Kind == "live" && c.Str("press", "hold") == "hold" ? "live" : null;
 
     private void OnDown(Ctx c)
     {
@@ -186,7 +186,12 @@ internal sealed class Plugin
             c.HoldFired = true;
             if (!_state.Ready) return;
             if (hold == "live") await Live(c);
-            else if (!_state.HasReplay || await _obs.Request(_state.Replay ? "StopReplayBuffer" : "StartReplayBuffer") == null) await Alert(c);
+            else
+            {
+                bool stop = _state.Replay;
+                if (!_state.HasReplay || await _obs.Request(stop ? "StopReplayBuffer" : "StartReplayBuffer") == null) await Alert(c);
+                else Note(c, stop ? "Clips off" : "Clips on");
+            }
             await RenderAllAsync();
         }));
     }
@@ -290,7 +295,8 @@ internal sealed class Plugin
             default:
                 var b = Make(Icon("clip"), Label("OBS clip"), Art.Purple, _state.HasReplay);
                 if (b.Mode == Mode.Grey) return b;
-                return c.Note == "Saved" ? b with { Icon = "check", Mode = Mode.Lit } : _state.Replay ? b : b with { Mode = Mode.Dim };
+                // Whether OBS is remembering the last part is what you need to know before something happens.
+                return c.Note == "Saved" ? b with { Icon = "check", Mode = Mode.Lit } : _state.Replay ? b : b with { Mode = Mode.Dim, Label = c.Note ?? "Clips off" };
         }
     }
 
@@ -310,7 +316,7 @@ internal sealed class Plugin
                 ["ready"] = _state.Ready, ["running"] = Obs.Running, ["error"] = _obs.LastError,
                 ["scenes"] = List(_state.Scenes), ["sounds"] = List(_state.Muted.Keys.Order()),
                 ["pictures"] = List(_state.Items.Where(i => i.Picture).Select(i => i.Source).Distinct().Order()),
-                ["mic"] = (string?)_memory["mic"] ?? "", ["micFound"] = _state.Mic ?? "", ["replay"] = _state.HasReplay,
+                ["mic"] = (string?)_memory["mic"] ?? "", ["micFound"] = _state.Mic ?? "", ["replay"] = _state.HasReplay, ["replayOn"] = _state.Replay,
                 ["micOff"] = TurnsMicOff(c),
                 ["label"] = c.Kind switch { "scene" => scene.Length > 0 ? Names.SceneLabel(scene) : "", "source" => Names.SourceLabel(source), "live" => "Go live", "record" => "OBS record", _ => "OBS clip" },
             },

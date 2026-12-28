@@ -411,10 +411,28 @@ internal static class Desk
         Win.Show(h, 3, p.Frame || p.Part.Length > 0 ? new Rect { Left = work.Left + work.W / 6, Top = work.Top + work.H / 6, Right = work.Right - work.W / 6, Bottom = work.Bottom - work.H / 6 } : t.R);
     }
 
-    /// <summary>The window kept another size than it got, and that will not change.</summary>
-    public static bool Refused(IntPtr h, Place p, string key) => p.State == "normal" && Win.Pixels(() =>
-        !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p) is { } t && (p.Frame || p.Part.Length > 0) && Win.MonitorFromWindow(h, 2) == t.Monitor
-        && Win.FrameOf(h) is { } f && Limits.Learn(h, key, t.R, f));
+    /// <summary>
+    /// The window keeps another size than it got, and that will not change. An app that is still starting, or that just went to a
+    /// monitor with another scale, has a wrong size for a moment: so it is asked again, and only the same answer three times counts.
+    /// </summary>
+    public static async Task<bool> Refused(IntPtr h, Place p, string key)
+    {
+        (Rect Wanted, Rect Got)? Off() => p.State != "normal" ? null : Win.Pixels(() =>
+            !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p) is { } t && (p.Frame || p.Part.Length > 0) && Win.MonitorFromWindow(h, 2) == t.Monitor
+            && Win.FrameOf(h) is { } f && Limits.Differs(t.R, f) ? (t.R, f) : ((Rect, Rect)?)null);
+        if (Off() is not { } first) return false;
+        foreach (int wait in new[] { 300, 700 })
+        {
+            Win.Pixels(() => { Move(h, p); return true; });
+            await Task.Delay(wait);
+            if (Off() is not { } now || now.Got.W != first.Got.W || now.Got.H != first.Got.H) return false;
+        }
+        return Limits.Learn(h, key, first.Wanted, first.Got);
+    }
+
+    /// <summary>As far as the app allows: at its corner, or exactly there.</summary>
+    public static bool Settled(IntPtr h, Place p) => InPlace(h, p) || Near(h, p);
+    public static bool Full(IntPtr h) => Win.Pixels(() => Win.Fullscreen(h));
 
     /// <summary>Puts a window in its place. False when it did not get there (its monitor is off, or the app runs as administrator).</summary>
     public static async Task<bool> Put(IntPtr h, Place p)

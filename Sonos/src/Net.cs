@@ -67,9 +67,16 @@ internal static class Soap
         body.Append($"</u:{action}></s:Body></s:Envelope>");
         using var request = new HttpRequestMessage(HttpMethod.Post, $"http://{host}{PathOf(service)}/Control") { Content = new StringContent(body.ToString(), Encoding.UTF8, "text/xml") };
         request.Headers.TryAddWithoutValidation("SOAPACTION", $"\"{urn}#{action}\"");
+        // A connection of its own each time: a speaker that just changed its group may never answer on an old one.
+        request.Headers.ConnectionClose = true;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-        using var answer = await Http.SendAsync(request, cancel.Token);
-        var text = await answer.Content.ReadAsStringAsync(cancel.Token);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        HttpResponseMessage sent;
+        string text;
+        try { sent = await Http.SendAsync(request, cancel.Token); text = await sent.Content.ReadAsStringAsync(cancel.Token); }
+        catch (OperationCanceledException) { throw new TimeoutException($"{action}: {host} did not answer in {clock.ElapsedMilliseconds} ms"); }
+        if (clock.ElapsedMilliseconds > 2000) Log.Write($"slow: {action} on {host} took {clock.ElapsedMilliseconds} ms");
+        using var answer = sent;
         if (!answer.IsSuccessStatusCode)
         {
             int code = (int)answer.StatusCode;
@@ -100,7 +107,7 @@ internal static class Soap
     }
 
     /// <summary>True for an ordinary failure of the network or a speaker, which a caller can live with.</summary>
-    public static bool Expected(Exception e) => e is SonosException or HttpRequestException or OperationCanceledException or IOException or SocketException or System.Xml.XmlException;
+    public static bool Expected(Exception e) => e is SonosException or TimeoutException or HttpRequestException or OperationCanceledException or IOException or SocketException or System.Xml.XmlException;
 }
 
 /// <summary>
@@ -110,6 +117,7 @@ internal static class Soap
 internal static class Finder
 {
     private static readonly string File_ = Path.Combine(Log.Dir, "speakers.json");
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("STAN_SONOS_HOSTS") is { Length: > 0 };
     private static readonly string? Fixed = Environment.GetEnvironmentVariable("STAN_SONOS_HOSTS"); // tests: host:port, no searching
 
     public static List<string> Saved()

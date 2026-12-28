@@ -162,6 +162,8 @@ const SCHEMA = {
   volume: { groups: [['Press', [{ key: 'command', label: 'Click', type: 'select', options: [['volumeUp', 'Volume up'], ['volumeDown', 'Volume down'], ['mute', 'Mute']], tip: 'Hold to keep going.', only: 'key' },
     { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => dial || s.command !== 'mute' },
     { key: 'volumeOf', label: 'Volume via', type: 'seg', options: [['windows', 'Windows mixer'], ['spotify', 'Spotify app']], when: () => apiOn() },
+    { key: 'sonosVolume', label: 'On Sonos', type: 'seg', options: [['direct', 'Speakers'], ['spotify', 'Spotify\'s slider']], when: () => apiOn(), tip: 'Speakers: straight to the speakers, with a step of its own; needs the Sonos Control plugin. Spotify\'s slider: moves the volume bar in the Spotify app, which only goes per 10%; the Spotify window has to be open.' },
+    { key: 'sonosStep', label: 'Step on Sonos', type: 'select', number: true, options: STEPS, when: s => apiOn() && s.sonosVolume !== 'spotify' && (dial || s.command !== 'mute') },
     { key: 'pressTurn', label: 'Press and turn', type: 'select', only: 'dial', options: [['queue', 'Choose the next song'], ['seek', 'Seek'], ['skip', 'Previous / next']],
       tip: 'Choose the next song: the songs in the queue go by, letting go plays the one you see. Needs the Spotify login; without it this is previous / next.' },
     { key: 'seekStep', label: 'Step', type: 'select', number: true, only: 'dial', options: SEEK, when: s => s.pressTurn === 'seek' },
@@ -177,7 +179,7 @@ const SCHEMA = {
 // Keep in step with ActionDefaults and Defaults in the plugin. These are for keys and dials from before 2.2;
 // what a new one starts with is written in its settings (Newest in Wide.cs).
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, look: 'icon', color: '#14623A', moves: false, showNext: true },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', sonosVolume: 'direct', sonosStep: 2, ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, look: 'icon', color: '#14623A', moves: false, showNext: true },
   lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touch2: 'none', touchHold: 'like', turn: 'scroll', align: 'left', lines: 'all' },
   cover: { coverSize: '3', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
   title: { look: 'border', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },

@@ -74,6 +74,12 @@ internal static partial class Program
             })));
             return 0;
         }
+        if (Arg("--follow") is { } follow)   // test: a window in fullscreen whose own numbers are off by dx,dy; the displays stay as they are
+        {
+            var n = follow.Split(',').Select(long.Parse).ToArray();
+            await WindowMover.FollowOnly((IntPtr)n[0], (int)n[1], (int)n[2], (int)n[3]);
+            return 0;
+        }
         if (Arg("--screens-info") is { } sinfo)   // read-only: the displays, their brightness and HDR, and Night light
         {
             Ddc.LoadCache();
@@ -286,7 +292,7 @@ internal static partial class Program
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (Primary.MakeMain(want))                                // on failure Applied stays set, so PC still restores
+            if (WindowMover.Keeping(() => Primary.MakeMain(want)))                                // on failure Applied stays set, so PC still restores
             {
                 RestoreIconsSoon(s.Icons);
                 if (first) MoveWindowsSoon(s.Windows, s.Source, want, back: false);
@@ -296,7 +302,7 @@ internal static partial class Program
         {
             if (s.Original.Length > 0 && !Primary.IsActive(s.Original)) return;   // original screen off: keep state, retry
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (s.Original.Length > 0 && !Primary.MakeMain(s.Original)) return;
+            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original))) return;
             var icons = s.Icons;
             var (windows, source, applied) = (s.Windows, s.Source, s.Applied);
             s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
@@ -315,7 +321,7 @@ internal static partial class Program
         if (windows.Count == 0 || from.Length == 0 || to.Length == 0) return;
         _ = Task.Run(async () =>
         {
-            await Task.Delay(1200);
+            await Task.WhenAll(Task.Delay(1200), WindowMover.Settled);
             try { WindowMover.Move(windows, from, to, back); } catch (Exception e) { Log.Write("windows: " + e.Message); }
         });
     }

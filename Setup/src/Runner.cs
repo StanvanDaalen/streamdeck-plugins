@@ -106,6 +106,7 @@ internal static class Runner
     /// <summary>Everything as it was before the press. Apps that were started for it are minimized, not closed.</summary>
     public static async Task Undo(SavedSetup setup, Progress? progress = null)
     {
+        Interlocked.Increment(ref _press);
         if (!Before.Remove(setup.Id, out var past)) return;
         var back = past.Windows.Where(Still).ToList();
         progress?.Start(back.Select(m => ((object)m.H, (System.Drawing.RectangleF?)Desk.Of(m.Now))), true);
@@ -170,6 +171,7 @@ internal static class Runner
     /// <param name="progress">Hears which windows are in place.</param>
     public static async Task<Report> Apply(SavedSetup setup, bool only, Progress? progress = null)
     {
+        int press = Interlocked.Increment(ref _press);
         progress?.Start(setup.Windows.Where(w => w.On).Select(w => ((object)w, Desk.Spot(w.At))));
         var report = new Report();
         var problems = report.Problems;
@@ -188,7 +190,9 @@ internal static class Runner
         var apps = wanted.Where(w => w.Kind != "chrome").ToList();
         var match = Desk.Match(apps, Desk.Windows());
         foreach (var (s, w) in match) placed[s] = w.H;
+        Limits.Retry(match.Values.Select(w => w.H));
         var missing = apps.Where(s => !match.ContainsKey(s)).ToList();
+        var started = missing.ToHashSet();
         var first = settle.Go();
         if (start)
             foreach (var g in missing.GroupBy(Desk.StartKey).ToList())
@@ -223,8 +227,68 @@ internal static class Runner
         Desk.Stack(setup.Windows.Where(placed.ContainsKey).Select(s => placed[s]).ToList());
         if (setup.Back && !only) Remember(setup, before, earlier, placed.Values.ToHashSet(), aside);
         problems.AddRange(await devices);
+        _ = Task.Run(async () =>
+        {
+            try { await Watch(press, setup, wanted, placed, start ? started : new(), settle); }
+            catch (Exception e) { Log.Write("watch: " + e); }
+        });
         Log.Write($"applied {setup.Id}{(only ? " (windows only)" : "")}: {placed.Count} of {wanted.Count} windows" + string.Concat(report.All.Select(p => "; " + p)));
         return report;
+    }
+
+    /// <summary>The newest press of any setup; an older one stops looking after its windows.</summary>
+    private static int _press;
+
+    /// <summary>
+    /// Looks a while longer whether every window is still where it belongs, and puts back what an app moved by itself: many go to
+    /// their own last place, or open their real window after an update window, only seconds after they started. What you move,
+    /// minimize or make fullscreen yourself is yours from then on.
+    /// </summary>
+    private static async Task Watch(int press, SavedSetup setup, List<SavedWindow> wanted, ConcurrentDictionary<SavedWindow, IntPtr> placed, HashSet<SavedWindow> started, Settler settle)
+    {
+        var from = DateTime.UtcNow;
+        var yours = new HashSet<SavedWindow>();
+        var off = new Dictionary<SavedWindow, int>();
+        var again = new Dictionary<SavedWindow, int>();
+        var looked = DateTime.MinValue;
+        while (_press == press && placed.Keys.Any(s => !yours.Contains(s) && Left(s)))
+        {
+            await Task.Delay(250);
+            var to = Desk.Places(wanted, placed);
+            foreach (var (s, h) in placed.ToList())
+            {
+                if (_press != press) return;
+                if (yours.Contains(s) || !Left(s)) continue;
+                if (!Win.IsWindow(h))
+                {
+                    if (!started.Contains(s)) { yours.Add(s); continue; } // you closed it
+                    if (DateTime.UtcNow - looked < TimeSpan.FromSeconds(1)) continue;
+                    looked = DateTime.UtcNow;
+                    if (!Desk.Match(new[] { s }, Desk.Windows().Where(w => !placed.Values.Contains(w.H))).TryGetValue(s, out var next)) continue;
+                    placed[s] = next.H;
+                    Log.Write($"watch: {s.Name} opened its real window");
+                    await settle.Go();
+                    Again(h, next.H);
+                    continue;
+                }
+                if (Win.InYourHands(h) || Win.IsIconic(h) && to[s]?.State != "min" || Desk.Full(h)) { yours.Add(s); continue; }
+                if (to[s] is not { } place || !Desk.HasMonitor(place) || Desk.Settled(h, place)) { off[s] = 0; continue; }
+                if ((off[s] = off.GetValueOrDefault(s) + 1) < 3) continue; // moving right now, perhaps
+                off[s] = 0;
+                if ((again[s] = again.GetValueOrDefault(s) + 1) > 4) { yours.Add(s); Log.Write($"watch: {s.Name} keeps going somewhere else"); continue; }
+                bool ok = await Desk.Put(h, place);
+                Log.Write($"watch: {s.Name} had moved, {(ok ? "put back" : "could not be put back")}");
+                Again(h, h);
+            }
+        }
+
+        bool Left(SavedWindow s) => DateTime.UtcNow - from < TimeSpan.FromSeconds(started.Contains(s) ? 30 : 8);
+        // The key knows this place too, or it would think that you moved the window.
+        void Again(IntPtr was, IntPtr now)
+        {
+            if (!Before.TryGetValue(setup.Id, out var past) || past.Windows.FindIndex(m => m.H == was) is not (>= 0 and var i)) return;
+            Win.Pixels(() => { Win.GetWindowRect(now, out var r); past.Windows[i] = past.Windows[i] with { H = now, Now = r, Max = Win.IsZoomed(now) }; return true; });
+        }
     }
 
     /// <summary>Puts the windows found so far in their places, together, with the sizes their apps allow.</summary>
@@ -248,11 +312,9 @@ internal static class Runner
                     var ok = await Task.WhenAll(now.Select(async p => (p.Key, Ok: await One(p.Key, p.Value, to[p.Key]))));
                     foreach (var (s, good) in ok) if (good) { _failed.Remove(s); progress?.Ready(s); } else _failed.Add(s);
                     bool again = false;
-                    foreach (var (s, h) in now)
-                    {
-                        again |= Limits.Read(h, Limits.Key(s));
-                        if (to[s] is { } p) again |= Desk.Refused(h, p, Limits.Key(s));
-                    }
+                    foreach (var (s, h) in now) again |= Limits.Read(h, Limits.Key(s));
+                    var refused = await Task.WhenAll(now.Select(p => to[p.Key] is { } place ? Desk.Refused(p.Value, place, Limits.Key(p.Key)) : Task.FromResult(false)));
+                    again |= refused.Any(r => r);
                     if (!again) break;
                 }
             }
@@ -330,8 +392,21 @@ internal static class Runner
     {
         if (d.Monitor.Length == 0 || d.Input <= 0) return new();
         var (reply, problem) = await Ask("monitor", "Monitor", new JsonObject { ["cmd"] = "set", ["monitor"] = d.Monitor, ["input"] = d.Input });
-        if ((bool?)reply?["switched"] == true) await Task.Delay(2000); // Windows, and the Monitor plugin, move windows now
+        if ((bool?)reply?["switched"] == true) await Quiet(); // Windows, and the Monitor plugin, move windows now
         return problem == null ? new() : new() { problem };
+    }
+
+    /// <summary>Until the monitors stay as they are: one that changed its input can leave Windows and come back seconds later.</summary>
+    private static async Task Quiet()
+    {
+        static string Now() => string.Join("|", WindowPlacement.Monitors().Select(m => $"{m.Id} {m.Bounds.Left},{m.Bounds.Top},{m.Bounds.Right},{m.Bounds.Bottom}").Order());
+        await Task.Delay(1000);
+        var (was, since, until) = (Now(), DateTime.UtcNow, DateTime.UtcNow.AddSeconds(8));
+        while (DateTime.UtcNow < until && DateTime.UtcNow - since < TimeSpan.FromSeconds(1.5))
+        {
+            await Task.Delay(200);
+            if (Now() is var now && now != was) (was, since) = (now, DateTime.UtcNow);
+        }
     }
 
     private static async Task<List<string>> SetDevices(Devices d)

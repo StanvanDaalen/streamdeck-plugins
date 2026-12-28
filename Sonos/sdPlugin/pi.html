@@ -54,7 +54,7 @@
   .room label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
   .room label span { overflow: hidden; text-overflow: ellipsis; }
   .room input[type=checkbox] { margin: 0; flex: none; }
-  .room input[type=number] { width: 52px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 2px 4px; font: inherit; }
+  .room input[type=number], #level { width: 52px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 2px 4px; font: inherit; }
   .error { color: #ff8a80; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -74,9 +74,10 @@
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle" id="generalTitle">Rooms</span></summary>
   <div class="forKey">
   <div class="row"><span class="lbl">Together<span class="info" tabindex="0">i<span class="tip"><div><span>All rooms</span><span>Every Sonos room there is, also one you add later</span></div><div><span>Choose</span><span>Only the rooms you tick. Other rooms are left alone, unless they were grouped with these</span></div></span></span></span><div class="seg" id="rooms"><button value="all">All rooms</button><button value="some">Choose</button></div></div>
-  <div class="grp">Volume per room<span class="info" tabindex="0">i<span class="tip">Set when you press the key. Leave it empty to keep the volume a room has.</span></span></div>
+  <div class="row"><span class="lbl">Volume<span class="info" tabindex="0">i<span class="tip"><div><span>Keep</span><span>As loud as it is now. With a balance the rooms get that, together as loud as before</span></div><div><span>One</span><span>One volume for all rooms. With a balance that is the loudest room, and the others get their part of it</span></div><div><span>Per room</span><span>A volume of its own for every room. Empty: as it is</span></div></span></span></span><div class="seg" id="volumeMode"><button value="keep">Keep</button><button value="one">One</button><button value="rooms">Per room</button></div></div>
+  <div class="row sub" id="levelRow"><label for="level">Loudness</label><input type="number" id="level" min="0" max="100"><span class="hint">%</span></div>
   <div id="roomList"></div>
-  <div class="row"><button id="volumesNow">Use the volumes of now</button><button id="volumesClear">Clear</button></div>
+  <div class="row" id="volumesRow"><button id="volumesNow">Use the volumes of now</button><button id="volumesClear">Clear</button></div>
   </div>
   <div class="forDial">
   <div class="row"><label for="room">Room<span class="info" tabindex="0">i<span class="tip">Automatic: the rooms that are playing.</span></span></label><select id="room"></select></div>
@@ -86,6 +87,7 @@
 
   <details class="section forKey" id="secMusic" open><summary><span class="sumTitle">Music</span><span class="info" tabindex="0">i<span class="tip"><div><span>Keep playing</span><span>What plays in one of the rooms goes on in all of them</span></div><div><span>Play</span><span>The same, and presses play when it is quiet</span></div><div><span>Sonos favorite</span><span>One of the favorites in your Sonos app</span></div><div><span>Spotify link</span><span>A playlist, album, song or podcast, through the Spotify account in your Sonos app</span></div></span></span></summary>
   <div class="row"><label for="start">Start</label><select id="start"><option value="keep">Keep playing</option><option value="resume">Play</option><option value="favorite">Sonos favorite</option><option value="spotify">Spotify link</option></select></div>
+  <div class="row sub" id="followRow"><span class="lbl">Spotify<span class="info" tabindex="0">i<span class="tip">When these rooms are quiet and Spotify plays somewhere else, such as on your headphones, it goes on here. Needs the Better Spotify plugin with your account.</span></span></span><div class="seg" id="follow"><button value="on">Comes along</button><button value="off">Stays</button></div></div>
   <div class="row sub" id="favoriteRow"><label for="favorite">Favorite</label><select id="favorite"></select></div>
   <div class="row sub" id="linkRow"><label for="link">Link<span class="info" tabindex="0">i<span class="tip">In Spotify: right-click, Share, Copy link. A list of 2000 songs takes Sonos about 13 seconds; what plays goes on until then. It replaces the queue.</span></span></label><input type="text" id="link" placeholder="https://open.spotify.com/…" spellcheck="false"></div>
   <p class="error hide" id="linkError">This is not a link to a Spotify playlist, album, song or podcast.</p>
@@ -133,6 +135,12 @@
   </div>
   </details>
 
+  <details class="section" id="secBalance"><summary><span class="sumTitle">Balance</span><small class="sumState">all keys and dials</small><span class="info" tabindex="0">i<span class="tip">Makes the music come from all sides where you sit: a speaker close by plays softer. Fill in how far each one is from you, or set them by ear and press <b>Use the balance of now</b>. Changing the volume of a group keeps this balance.</span></span></summary>
+  <div class="row"><span class="lbl">Balance</span><div class="seg" id="balance"><button value="0">Off</button><button value="1">On</button></div></div>
+  <div id="balanceList"></div>
+  <div class="row"><button id="balanceNow">Use the balance of now</button></div>
+  </details>
+
   <details class="section" id="secNames"><summary><span class="sumTitle">Names</span><small class="sumState">all keys and dials</small><span class="info" tabindex="0">i<span class="tip">How the rooms are called on your Stream Deck. The Sonos app keeps its own names.</span></span></summary>
   <div id="nameList"></div>
   </details>
@@ -154,20 +162,21 @@ let ACTION_UUID = 'com.stan.sonos.setup', kind = 'setup';
 const ACTIONS = [['none', 'Nothing'], ['playPause', 'Play / pause'], ['next', 'Next song'], ['previous', 'Previous song'], ['mute', 'Mute'], ['together', 'All rooms together'], ['separate', 'Separate the rooms']];
 const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, Step and the Str(...) fallbacks in Program.cs.
-const DEFAULTS = { rooms: 'all', start: 'keep', shuffle: 'off', again: 'separate', style: 'border', color: '#22252c', showName: 'on', name: '', link: '',
+const DEFAULTS = { rooms: 'all', start: 'keep', shuffle: 'off', again: 'separate', style: 'border', color: '#22252c', showName: 'on', name: '', link: '', follow: 'on', level: 15,
                    room: 'auto', volumeOf: 'group', step: 2, pressTurn: 'songs', press1: 'playPause', press2: 'next', press3: 'previous', hold: 'none', tap: 'playPause', touchHold: 'none', ring: 'app' };
-const SEGS = ['rooms', 'shuffle', 'again', 'style', 'showName', 'volumeOf', 'ring'];
+const SEGS = ['rooms', 'volumeMode', 'follow', 'shuffle', 'again', 'style', 'showName', 'volumeOf', 'ring'];
 const SELECTS = ['start', 'room', 'pressTurn', ...GESTURES];
 const PARTS = {
-  rooms: ['rooms', 'picked', 'volumes', 'room', 'volumeOf'],
-  music: ['start', 'favorite', 'favoriteName', 'link', 'shuffle'],
+  rooms: ['rooms', 'picked', 'volumes', 'volumeMode', 'level', 'room', 'volumeOf'],
+  music: ['start', 'follow', 'favorite', 'favoriteName', 'link', 'shuffle'],
   controls: ['again', 'step', 'pressTurn', ...GESTURES],
   look: ['logo', 'style', 'color', 'showName', 'name', 'ring', 'size', 'sizeAt'],
 };
 let ws, uuid, settings = {}, state = { online: false, message: '', rooms: [], favorites: [] }, dialSize = 'panel', confirmPart = null;
 
 for (const sel of document.querySelectorAll('select.action')) for (const [v, t] of ACTIONS) sel.add(new Option(t, v));
-const value = k => settings[k] ?? DEFAULTS[k];
+// Keys from before there was a choice: a volume per room when one was filled in.
+const value = k => settings[k] ?? (k === 'volumeMode' ? (Object.keys(volumes()).length ? 'rooms' : 'keep') : DEFAULTS[k]);
 const picked = () => Array.isArray(settings.picked) ? settings.picked : [];
 const volumes = () => settings.volumes && typeof settings.volumes === 'object' ? settings.volumes : {};
 const isSpotify = t => /(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?|spotify:)(playlist|album|track|show|episode)[/:][A-Za-z0-9]{10,40}/.test(t);
@@ -198,6 +207,11 @@ function render() {
   $('logoName').title = settings.logo || '';
   $('logoClear').classList.toggle('hide', !settings.logo);
   renderNames();
+  renderBalance();
+  $('levelRow').classList.toggle('hide', value('volumeMode') !== 'one');
+  $('volumesRow').classList.toggle('hide', value('volumeMode') !== 'rooms');
+  if (document.activeElement !== $('level')) $('level').value = value('level');
+  $('followRow').classList.toggle('hide', !['keep', 'resume'].includes(value('start')));
   $('favoriteRow').classList.toggle('hide', value('start') !== 'favorite');
   $('linkRow').classList.toggle('hide', value('start') !== 'spotify');
   $('shuffleRow').classList.toggle('hide', !['favorite', 'spotify'].includes(value('start')));
@@ -234,7 +248,7 @@ function renderRooms() {
     label.append(name);
     vol.type = 'number'; vol.min = 0; vol.max = 100; vol.placeholder = 'keep'; vol.title = 'Volume, 0 to 100';
     vol.value = volumes()[r.id] ?? '';
-    vol.classList.toggle('hide', some && !picked().includes(r.id));
+    vol.classList.toggle('hide', value('volumeMode') !== 'rooms' || some && !picked().includes(r.id));
     vol.addEventListener('change', () => {
       const all = { ...volumes() };
       if (vol.value === '') delete all[r.id]; else all[r.id] = vol.value = Math.min(100, Math.max(0, Math.round(Number(vol.value))));
@@ -244,6 +258,25 @@ function renderRooms() {
     box.append(row);
   }
   if (!list.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No speakers found yet. See Speakers below.'; box.append(p); }
+}
+
+function renderBalance() {
+  $('balance').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === '1') === !!state.balance));
+  const box = $('balanceList');
+  if (box.contains(document.activeElement)) return; // you are typing
+  box.innerHTML = '';
+  for (const r of state.rooms) {
+    const row = document.createElement('div'), label = document.createElement('label'), name = document.createElement('span');
+    row.className = 'room'; name.textContent = r.name; name.title = r.name; label.append(name); row.append(label);
+    for (const [what, unit, val, step, max, title] of [['meters', 'm', r.meters || '', .1, 50, 'How far from you, in meters'], ['percent', '%', r.percent ?? 100, 1, 100, 'How loud, compared with the others']]) {
+      const input = document.createElement('input'), u = document.createElement('span');
+      input.type = 'number'; input.min = what === 'percent' ? 5 : 0; input.max = max; input.step = step; input.value = val; input.placeholder = '–'; input.title = title;
+      u.className = 'hint'; u.textContent = unit;
+      input.addEventListener('change', () => { input.blur(); toPlugin({ cmd: 'balance', what, room: r.id, value: Number(input.value) || 0 }); });
+      row.append(input, u);
+    }
+    box.append(row);
+  }
 }
 
 function renderNames() {
@@ -286,6 +319,9 @@ $('volumesNow').addEventListener('click', () => {
   save();
 });
 $('volumesClear').addEventListener('click', () => { delete settings.volumes; save(); });
+$('level').addEventListener('change', e => { settings.level = e.target.value = Math.min(100, Math.max(0, Math.round(Number(e.target.value)))); save(); });
+$('balance').querySelectorAll('button').forEach(b => b.addEventListener('click', () => toPlugin({ cmd: 'balance', what: 'on', value: Number(b.value) })));
+$('balanceNow').addEventListener('click', () => toPlugin({ cmd: 'balance', what: 'learn' }));
 $('search').addEventListener('click', () => toPlugin({ cmd: 'search', address: $('address').value.trim() }));
 
 // Reset to defaults: a small box asks first.

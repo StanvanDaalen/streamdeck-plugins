@@ -14,6 +14,14 @@ internal sealed partial class Plugin
     private async Task<JsonObject> OnRemote(JsonObject m)
     {
         var reply = new JsonObject();
+        // For Sonos Control: only questions to Spotify's servers, so the dials do not have to wait for it.
+        if ((string?)m["cmd"] is "playing" or "moveTo")
+        {
+            if (!_api.LoggedIn) return new JsonObject { ["error"] = "Connect Spotify in the settings of Better Spotify first" };
+            if ((string?)m["cmd"] == "playing") return new JsonObject { ["playing"] = await _api.PlaysNow() };
+            if ((string?)m["device"] is { Length: > 0 } device && await _api.Transfer(device)) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
+            return new JsonObject { ["error"] = $"Spotify did not move the music ({_api.LastStatus})" };
+        }
         await WithGate(async () =>
         {
             switch ((string?)m["cmd"])

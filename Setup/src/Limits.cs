@@ -37,7 +37,12 @@ internal static class Limits
 
     private static Dictionary<string, Dictionary<int, Known>> Load()
     {
-        try { return JsonSerializer.Deserialize<Dictionary<string, Dictionary<int, Known>>>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            var all = JsonSerializer.Deserialize<Dictionary<string, Dictionary<int, Known>>>(File.ReadAllText(FilePath)) ?? new();
+            foreach (var k in all.Values.SelectMany(s => s.Values)) k.Found = k.Found with { MaxW = 0, MaxH = 0 };
+            return all;
+        }
         catch { return new(); } // not there yet; it is only measured again
     }
 
@@ -111,10 +116,22 @@ internal static class Limits
         }
     });
 
+    /// <summary>
+    /// "Cannot get that large" was measured, not told: with every press the app gets the chance to fill its place again. It may
+    /// have been busy starting, and a window that once stayed small would never get its full size any more.
+    /// </summary>
+    public static void Retry(IEnumerable<IntPtr> windows)
+    {
+        var all = windows.ToHashSet();
+        lock (Lock) foreach (var l in Live.Where(l => all.Contains(l.Key.H))) l.Value.K.Found = l.Value.K.Found with { MaxW = 0, MaxH = 0 };
+    }
+
+    private const int Some = 16; // a terminal goes per letter
+    public static bool Differs(Rect wanted, Rect got) => Math.Abs(got.W - wanted.W) > Some || Math.Abs(got.H - wanted.H) > Some;
+
     /// <summary>A window did not take the size it got. True when that was new.</summary>
     public static bool Learn(IntPtr h, string key, Rect wanted, Rect got)
     {
-        const int Some = 16; // a terminal goes per letter
         int dpi = Win.DpiOf(h);
         lock (Lock)
         {

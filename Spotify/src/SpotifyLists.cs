@@ -82,6 +82,9 @@ internal sealed partial class SpotifyApi
     public async Task<bool> Transfer(string id) =>
         await Send(HttpMethod.Put, "/me/player", new JsonObject { ["device_ids"] = new JsonArray(id) }) != null;
 
+    /// <summary>Music plays on one of the devices of this account.</summary>
+    public async Task<bool> PlaysNow() => (bool?)(await Get("/me/player"))?["is_playing"] == true;
+
     /// <summary>Plays these songs one after the other.</summary>
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>
         PlayBody(new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()) });

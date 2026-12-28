@@ -460,9 +460,9 @@ internal sealed partial class Plugin
         if (running && DateTime.UtcNow < c.VolumeUntil)
         {
             bool app = UsesAppVolume(c);
-            if (app && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
-            volume = app ? _appVolume : SpotifyAudio.Volume();
-            muted = app ? _appVolume == 0 : SpotifyAudio.Muted();
+            if (app && !(Direct(c) && _sonos != null) && DateTime.UtcNow - _appVolumeAt > AppVolumeFresh) RefreshAppVolume();
+            volume = VolumeNow(c);
+            muted = MutedNow(c);
         }
 
         // Another song, or the lyrics just came on or were found: they fade in.
@@ -643,8 +643,8 @@ internal sealed partial class Plugin
                     dot: s.Repeat is Windows.Media.MediaPlaybackAutoRepeatMode.Track or Windows.Media.MediaPlaybackAutoRepeatMode.List);
                 break;
             case VolumeAction:
-                var volume = !running ? null : UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume();
-                bool muted = running && (UsesAppVolume(c) ? _appVolume == 0 : SpotifyAudio.Muted());
+                var volume = !running ? null : VolumeNow(c);
+                bool muted = running && MutedNow(c);
                 bool mute = Str(c, "command") == "mute";
                 Icon(mute ? muted ? "volumeOff" : "volumeUp" : Str(c, "command") == "volumeDown" ? "softer" : "louder", mute && muted ? KeyArt.Dim : white,
                     DateTime.UtcNow < c.VolumeUntil && volume != null && !(framed && mute) ? muted ? "Mute" : volume + "%" : "", dot: mute ? false : null);

@@ -9,7 +9,7 @@ namespace MonitorPlugin;
 /// nothing on another virtual desktop. Position and size are kept relative to the work area, maximized windows stay
 /// maximized and minimized windows stay minimized (they restore on the new display).
 /// </summary>
-public static class WindowMover
+public static partial class WindowMover
 {
     /// <summary>A window that was moved: where it was on the monitor it came from, relative to that monitor's work area.</summary>
     public sealed class Saved
@@ -22,6 +22,7 @@ public static class WindowMover
         public int H { get; set; }
         public int SrcW { get; set; }   // size of the work area it came from
         public int SrcH { get; set; }
+        public bool Full { get; set; }  // it was in fullscreen: that stays, on the other display
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
@@ -165,6 +166,7 @@ public static class WindowMover
                 Hwnd = (long)h, Pid = pid,
                 X = n.Left - src.Work.Left, Y = n.Top - src.Work.Top, W = n.Right - n.Left, H = n.Bottom - n.Top,
                 SrcW = src.Work.Right - src.Work.Left, SrcH = src.Work.Bottom - src.Work.Top,
+                Full = Displays().FirstOrDefault(d => d.Handle == src.Handle).D is { } on && IsFull(h, on.Bounds),
             });
         }
         Log.Write($"windows: {result.Count} on the switched monitor");
@@ -188,9 +190,24 @@ public static class WindowMover
             var p = Get(h);
             if (MonitorOf(h, p, off) != from.Handle) continue;   // the user moved it elsewhere already
 
+            if (Displays() is var all && all.FirstOrDefault(d => d.Handle == from.Handle).D is { } was && IsFull(h, was.Bounds)
+                && all.FirstOrDefault(d => d.Handle == to.Handle).D is { } next)
+            {
+                // Leaving fullscreen later, it still knows its old spot: the keeper sees to that.
+                if (Cover(h, next)) moved++;
+                continue;
+            }
+
             int tw = to.Work.Right - to.Work.Left, th = to.Work.Bottom - to.Work.Top;
             int x, y, width, height;
-            if (back) (x, y, width, height) = (w.X, w.Y, w.W, w.H);
+            if (back && !w.Full) (x, y, width, height) = (w.X, w.Y, w.W, w.H);
+            else if (back)
+            {
+                // It went over in fullscreen and left that there: the spot it has now, in proportion.
+                var n = Shift(p.Normal, off.X, off.Y);
+                double fx = (double)tw / Math.Max(1, from.Work.Right - from.Work.Left), fy = (double)th / Math.Max(1, from.Work.Bottom - from.Work.Top);
+                (x, y, width, height) = ((int)Math.Round((n.Left - from.Work.Left) * fx), (int)Math.Round((n.Top - from.Work.Top) * fy), (int)Math.Round((n.Right - n.Left) * fx), (int)Math.Round((n.Bottom - n.Top) * fy));
+            }
             else
             {
                 double fx = w.SrcW > 0 ? (double)tw / w.SrcW : 1, fy = w.SrcH > 0 ? (double)th / w.SrcH : 1;

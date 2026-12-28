@@ -67,7 +67,9 @@
   <div class="row forSource" id="withRow"><label for="with">Together with<span class="info" tabindex="0">i<span class="tip">A second picture that goes on and off with it, such as the frame around your camera.</span></span></label><select id="with"></select></div>
   <div class="muted forSource" id="everywhere">Goes on and off in every scene it is in.</div>
   <div class="row forLive"><span class="lbl">Start and stop<span class="info" tabindex="0">i<span class="tip">With Hold you cannot go live, or stop, by accident.</span></span></span><div class="seg" id="press"><button value="hold">Hold</button><button value="press">Press</button></div></div>
-  <div class="muted forClip">Press: save a clip. Hold: replay buffer on or off. While it is off, a press switches it on.</div>
+  <div class="row forClip"><span class="lbl">Press</span><span style="flex:1">Save a clip</span></div>
+  <div class="row forClip"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip"><div><span>Clips on / off</span><span>OBS stops remembering, or starts again. Clips you saved stay; the part that was not saved is gone</span></div><div><span>Nothing</span><span>Holding saves a clip too, so you never switch it off by accident</span></div></span></span></span><div class="seg" id="hold"><button value="buffer">Clips on / off</button><button value="none">Nothing</button></div></div>
+  <div class="muted forClip">OBS keeps the last part in memory (the replay buffer) and a press saves it. While the key says <b>Clips off</b> it does not remember anything: press once to switch it on.</div>
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
@@ -119,6 +121,7 @@ function render() {
   $('micOff').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'on') === !!state.micOff));
   $('press').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (settings.press || 'hold')));
   if (document.activeElement !== $('label')) $('label').value = settings.label || '';
+  $('hold').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (settings.hold || 'buffer')));
   $('label').placeholder = state.label || '';
   const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border';
   $('look').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === look));
@@ -144,7 +147,7 @@ $('with').addEventListener('change', () => set('with', $('with').value));
 $('icon').addEventListener('change', () => set('icon', $('icon').value === 'auto' ? '' : $('icon').value));
 $('label').addEventListener('input', () => set('label', $('label').value.trim()));
 $('mic').addEventListener('change', () => { state.mic = $('mic').value; toPlugin({ mic: state.mic }); });
-for (const id of ['micOff', 'press', 'look']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (id === 'micOff') state.micOff = b.value === 'on'; set(id, b.value); }));
+for (const id of ['micOff', 'press', 'hold', 'look']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (id === 'micOff') state.micOff = b.value === 'on'; set(id, b.value); }));
 $('colorMode').querySelectorAll('button').forEach(b => b.addEventListener('click', () => set('color', b.value === 'own' ? settings.color || $('color').value : '')));
 $('color').addEventListener('change', () => set('color', $('color').value));
 

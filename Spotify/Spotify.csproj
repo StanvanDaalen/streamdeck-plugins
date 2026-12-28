@@ -32,6 +32,8 @@
     <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
     <!-- Lets the Setup plugin pause and resume the music ("Be right back"). -->
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
+    <!-- Spotify's own volume slider, for speakers whose volume Spotify keeps to itself (Sonos). -->
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />

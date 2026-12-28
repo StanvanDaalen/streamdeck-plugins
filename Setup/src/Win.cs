@@ -181,6 +181,18 @@ internal static class Win
         return new(Math.Max(0, m.MinX - bw), Math.Max(0, m.MinY - bh), Math.Max(0, Max(m.MaxX) - bw), Math.Max(0, Max(m.MaxY) - bh), noMax);
     }
 
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo i);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)] private struct GuiInfo { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, MoveSize, Caret; public Rect CaretRect; }
+
+    /// <summary>You are moving this window yourself: dragging it, clicking in it, or with a Windows key shortcut.</summary>
+    public static bool InYourHands(IntPtr h)
+    {
+        var i = new GuiInfo { Size = Marshal.SizeOf<GuiInfo>() };
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(h, out _), ref i) && (i.Flags & 2) != 0) return true;
+        return GetForegroundWindow() == h && (GetAsyncKeyState(1) != 0 || GetAsyncKeyState(0x5B) != 0 || GetAsyncKeyState(0x5C) != 0);
+    }
+
     public static IntPtr MonitorAt(Rect r) => MonitorFromRect(ref r, 2);
 
     /// <summary>A window over the whole monitor without a title bar: a game, a video or a presentation in fullscreen.</summary>

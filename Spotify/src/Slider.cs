@@ -1,0 +1,63 @@
+using System.Runtime.InteropServices;
+using Interop.UIAutomationClient;
+
+namespace StanSpotify;
+
+/// <summary>
+/// The volume slider in the window of the Spotify app, moved the way a screen reader does it: no mouse, no window in front.
+/// Spotify refuses the volume of some speakers (Sonos: "Restricted device") to other programs, but its own slider changes
+/// them. That slider goes in steps of 10%.
+/// </summary>
+internal static class Slider
+{
+    private const int ControlType = 30003, SliderControl = 50015, RangeValue = 10003;
+    private static CUIAutomation? _uia;
+    private static IUIAutomationRangeValuePattern? _found;
+
+#if TEST
+    public static int? Made; // the slider of the made up Spotify
+    public static bool Set(int percent) { Made = percent; Log.Write("fake: slider " + percent); return true; }
+#else
+    /// <summary>False when the Spotify window is not open (only in the tray), or shows no slider.</summary>
+    public static bool Set(int percent)
+    {
+        var task = Task.Run(() =>
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    _found ??= Find();
+                    if (_found == null) return false;
+                    _found.SetValue(Math.Clamp(percent, 0, 100) / 100.0);
+                    return true;
+                }
+                catch (Exception e) when (e is COMException or InvalidOperationException) { _found = null; } // Spotify drew its bar anew
+            }
+            return false;
+        });
+        try { return task.Wait(TimeSpan.FromSeconds(3)) && task.Result; }
+        catch (Exception e) { Log.Write("slider: " + e.GetBaseException().Message); return false; }
+    }
+#endif
+
+    private static IUIAutomationRangeValuePattern? Find()
+    {
+        _uia ??= new CUIAutomation();
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify"))
+            using (p)
+            {
+                if (p.MainWindowHandle == IntPtr.Zero) continue;
+                // The page only tells what is in it after it was asked once.
+                for (int i = 0; i < 4; i++)
+                {
+                    var all = _uia.ElementFromHandle(p.MainWindowHandle).FindAll(TreeScope.TreeScope_Descendants, _uia.CreatePropertyCondition(ControlType, SliderControl));
+                    // In any language: the timeline goes to the length of the song and the sidebar to its width, only the volume from 0 to 1.
+                    for (int k = 0; k < all.Length; k++)
+                        if (all.GetElement(k).GetCurrentPattern(RangeValue) is IUIAutomationRangeValuePattern r && r.CurrentMinimum == 0 && r.CurrentMaximum == 1 && r.CurrentIsReadOnly == 0) return r;
+                    Thread.Sleep(300);
+                }
+            }
+        return null;
+    }
+}

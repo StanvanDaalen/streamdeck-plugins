@@ -26,12 +26,12 @@ def check(name, ok, more=''):
 class House:
     """Three rooms; the first is a soundbar with a Sub and two surrounds that must never be touched by themselves."""
     def __init__(self):
-        self.lock, self.calls, self.down, self.slow, self.refuse = threading.RLock(), [], False, 0, False
+        self.lock, self.calls, self.down, self.slow, self.refuse, self.hang, self.app, self.asked = threading.RLock(), [], False, 0, False, {}, None, []
         self.rooms = {k: {'name': n, 'tv': k == 'TV'} for k, n in (('TV', 'Living room'), ('KAST', 'Bedroom'), ('DESK', 'Desk'), ('SUB', 'Living room'))}
         self.reset()
     def reset(self):
         with self.lock:
-            self.groups = [['TV'], ['KAST'], ['DESK']]; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False
+            self.groups = [['TV'], ['KAST'], ['DESK']]; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False; self.hang, self.app = {}, None; self.asked.clear()
             for r, v in (('TV', 38), ('KAST', 61), ('DESK', 60)): self.rooms[r].update(vol=v, mute=0, state='STOPPED', uri='', meta='', queue=[], track=0, mode='NORMAL')
     def group(self, r): return next(g for g in self.groups if r in g)
     def leave(self, r):
@@ -110,6 +110,7 @@ class Speaker(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, b, kind='text/xml'): self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
+        if 'spotifyzc' in self.path: lead = self.house.group(self.room)[0] == self.room; return self.reply(200, json.dumps({'deviceID': 'dev' + self.room} if lead else {}).encode(), 'application/json')
         if 'description' in self.path: return self.reply(200, f'<root><device><displayName>{"Arc" if self.room == "TV" else "One SL"}</displayName></device></root>'.encode())
         im = Image.new('RGB', (300, 300), (224, 92, 48)); ImageDraw.Draw(im).ellipse((50, 50, 250, 250), fill='white'); b = io.BytesIO(); im.save(b, 'PNG'); self.reply(200, b.getvalue(), 'image/png')
     def do_POST(self):
@@ -118,6 +119,8 @@ class Speaker(BaseHTTPRequestHandler):
         service, action = re.search(r'service:(\w+):1#(\w+)', self.headers['SOAPACTION']).groups()
         args = {k: html.unescape(v) for k, v in re.findall(r'<(\w+)>([^<]*)</\1>', body)}
         if action == 'AddURIToQueue': time.sleep(self.house.slow)
+        n = self.house.hang.get((self.room, action), 0)  # does it, but the answer comes far too late
+        if n: self.house.hang[(self.room, action)] = n - 1; self.house.lock.acquire(); self.house.call(self.room, service, action, args); self.house.lock.release(); time.sleep(7); self.close_connection = True; return
         try:
             with self.house.lock: r = self.house.call(self.room, service, action, args)
             x = f'<s:Envelope xmlns:s="e"><s:Body><u:{action}Response xmlns:u="x">' + ''.join(f'<{k}>{html.escape(str(v))}</{k}>' for k, v in r.items()) + f'</u:{action}Response></s:Body></s:Envelope>'; self.reply(200, x.encode())
@@ -171,6 +174,24 @@ class Deck:
 ALL = ['DESK', 'KAST', 'TV']
 
 
+class App(asyncio.Protocol):
+    """Better Spotify, made up: house.app is the device that plays, None when it is quiet."""
+    def __init__(self, house): self.h, self.b = house, b''
+    def connection_made(self, t): self.t = t
+    def data_received(self, b):
+        self.b += b
+        if not self.b.endswith(b'\n'): return
+        m = json.loads(self.b); self.h.asked.append(m)
+        if m['cmd'] == 'playing': r = {'playing': self.h.app is not None}
+        elif self.h.refuse: r = {'error': 'no'}
+        else:
+            self.h.app = m['device']; room = m['device'][3:]; r = {'ok': True}
+            with self.h.lock:
+                self.h.rooms[room].update(uri=f'x-sonos-vli:{room}:2,spotify:1', queue=['Headphone song'], track=1)
+                for x in self.h.group(room): self.h.rooms[x]['state'] = 'PLAYING'
+        self.t.write(json.dumps(r).encode() + b'\n')
+
+
 async def together(d):
     h = d.h
     await d.add('all', S); await asyncio.sleep(1); check('an empty new key works', d.info['all'][1] == {'v': 1}, d.info['all'][1]); off = d.keys['all']; d.shot('off')
@@ -191,6 +212,46 @@ async def together(d):
     # One room out of a group.
     await d.clear(); h.play('KAST'); h.groups = [['KAST', 'DESK', 'TV']]; await d.add('one', S, rooms='some', picked=['KAST']); await asyncio.sleep(1); await d.press('one', 2.5)
     check('one room by itself', ['KAST'] in h.sets() and h.rooms['KAST']['state'] == 'PLAYING', h.sets()); d.shot('one')
+
+
+async def follow(d):
+    h = d.h; h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); lead = h.groups[0][0]
+    check('Spotify on the headphones goes to the speakers', h.sets() == [ALL] and h.app == 'dev' + lead and h.rooms[lead]['queue'] == ['Headphone song'], (h.groups, h.app)); check('the soundbar does not lead it', lead != 'TV')
+    on = d.keys['all']; await d.press('all', 2.5); check('again: separate', len(h.groups) == 3, h.sets())
+    # Together already, the music still elsewhere: this press brings it instead of separating.
+    await d.clear(); h.groups = [['DESK', 'KAST', 'TV']]; h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1.5); await d.press('all', 2.5); check('together already: the music comes', h.sets() == [ALL] and h.app == 'devDESK', (h.groups, h.app))
+    await d.clear(); h.play('KAST'); h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('speakers that play keep their own music', h.app == 'pc' and h.rooms['KAST']['queue'][0] == 'Old song' and h.sets() == [ALL])
+    await d.clear(); h.app = 'pc'; await d.add('all', S, follow='off'); await asyncio.sleep(1); await d.press('all', 2.5); check('stays when you want that', h.app == 'pc' and h.sets() == [ALL] and not h.asked, h.asked)
+    await d.clear(); h.app = 'pc'; h.rooms['TV'].update(uri='x-sonos-htastream:TV:spdif', state='PLAYING'); await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('the silence of a TV does not hold it back', h.app in ('devKAST', 'devDESK'), h.app)
+    await d.clear(); h.app = 'pc'; await d.add('d', D); await asyncio.sleep(2); await d.click('d'); check('play on a dial with nothing on it: Spotify comes', h.app.startswith('dev'), h.app)
+    # A speaker that does it but answers too late: 5 of the 7 seconds are waited for, and it is not a failure.
+    await d.clear(); h.play('DESK'); h.hang = {('KAST', 'SetAVTransportURI'): 1}; await d.add('all', S); await asyncio.sleep(1); off = d.keys['all']; await d.press('all', 7.5); check('an answer that is late is not a failure', h.sets() == [ALL] and d.keys['all'] == on, h.sets()); d.shot('late')
+
+
+def ask(part, **q):
+    """What Better Spotify asks for its volume dials."""
+    with open(rf'\\.\pipe\StanRemote.sonosserve{part}', 'r+b', buffering=0) as p: p.write(json.dumps(q).encode() + b'\n'); return json.loads(p.readline())
+
+
+async def spotify(d):
+    h = d.h; q = lambda **k: asyncio.to_thread(ask, 'spotify', **k); await asyncio.sleep(1)
+    check('no Spotify on the speakers: no volume', await q(cmd='volume') == {'volume': None}); h.play('KAST'); await d.add('d', D); await asyncio.sleep(2); check('music of its own neither', await q(cmd='volume') == {'volume': None})
+    h.groups = [['KAST', 'DESK'], ['TV']]; h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', vol=40); h.rooms['DESK'].update(vol=20, state='PLAYING'); await asyncio.sleep(2)
+    check('Spotify Connect: the volume of the group', await q(cmd='volume') == {'volume': 30, 'muted': False}); r = [await q(cmd='turn', by=2) for _ in range(5)][-1]; await asyncio.sleep(1); check('turning', r['volume'] == 40 and (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (53, 27), (r, h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
+    check('mute', (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 1); await asyncio.sleep(2); check('and back', not (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 0); await q(cmd='turn', by='x'); await q(cmd=5); await q(cmd='turn', by=-4); await asyncio.sleep(.3); check('the dial shows it too', d.text('d', 'level') == '36%', d.dials['d'])
+
+
+async def balance(d):
+    h = d.h; await d.add('k', S); await d.tell('propertyInspectorDidAppear', 'k'); await asyncio.sleep(1.5); vols = lambda: [h.rooms[r]['vol'] for r in ALL]
+    async def say(**p): await d.ws.send(json.dumps({'event': 'sendToPlugin', 'action': S, 'context': 'k', 'payload': {'cmd': 'balance'} | p})); await asyncio.sleep(.5)
+    for r, m in (('DESK', .6), ('TV', 3.5), ('KAST', 2.5)): await say(what='meters', room=r, value=m)
+    p = [m for m in d.sent if m['event'] == 'sendToPropertyInspector'][-1]['payload']; part = {r['id']: r['percent'] for r in p['rooms']}; check('close by is softer', p['balance'] and part == {'DESK': 54, 'KAST': 89, 'TV': 100}, part); check('rooms by themselves are left alone', vols() == [60, 61, 38], vols())
+    await d.press('k', 2); check('together: balanced, as loud as before', h.sets() == [ALL] and vols() == [35, 58, 65], vols())
+    await d.add('dial', D); await asyncio.sleep(2); await d.tell('dialRotate', 'dial', ticks=-10, pressed=False); await asyncio.sleep(1.5); check('turning the group keeps the balance', vols() == [22, 36, 40], vols())
+    await d.add('one', S, volumeMode='one', level=20, again='set'); await asyncio.sleep(1); await d.press('one', 2); check('one volume: the loudest room gets it', vols() == [11, 18, 20], vols())
+    h.rooms['DESK']['vol'] = 10; h.rooms['TV']['vol'] = 40; h.rooms['KAST']['vol'] = 20; await asyncio.sleep(3.5); await say(what='learn'); await asyncio.sleep(1); check('by ear', json.loads((DATA / 'balance/balance.json').read_text())['Rooms']['DESK']['Percent'] == 25 and vols() == [10, 20, 40], vols())
+    await say(what='on', value=0); await asyncio.sleep(.5); await d.tell('dialRotate', 'dial', ticks=5, pressed=False); await asyncio.sleep(1.5); check('off: Sonos keeps the difference', 'SetGroupVolume' in [x for _, x, _ in h.calls])
+    await say(what='percent', room='TV', value='x'); await say(what='meters'); await say(what='?', room='TV', value=1e300); await say(what='meters', room='TV', value=-4); check('strange values do no harm', (await asyncio.sleep(.3)) is None)
 
 
 async def music(d):
@@ -293,8 +354,9 @@ async def four(d):
 async def one(part, data):
     """Every part has its own speakers, Stream Deck and plugin, so they can run at the same time."""
     h = House(); h.serve(); d = Deck(h); shutil.rmtree(data, ignore_errors=True)
+    await asyncio.get_running_loop().start_serving_pipe(lambda: App(h), rf'\\.\pipe\StanRemote.sonostest{part.__name__}')
     async with websockets.serve(d.on, '127.0.0.1', 0, max_size=None) as srv:
-        env = os.environ | {'STAN_SONOS_HOSTS': ','.join(f'127.0.0.1:{h.rooms[r]["port"]}' for r in ('TV', 'KAST', 'DESK')), 'STAN_SONOS_DATA': str(data), 'STAN_DIALSTACK_PIPE': 'StanSonosTestStack', 'STAN_COVER_PIPE': f'StanSonosTestCover{part.__name__}.'}
+        env = os.environ | {'STAN_SONOS_HOSTS': ','.join(f'127.0.0.1:{h.rooms[r]["port"]}' for r in ('TV', 'KAST', 'DESK')), 'STAN_SONOS_DATA': str(data), 'STAN_SONOS_SPOTIFY': f'sonostest{part.__name__}', 'STAN_SONOS_REMOTE': f'sonosserve{part.__name__}', 'STAN_DIALSTACK_PIPE': 'StanSonosTestStack', 'STAN_COVER_PIPE': f'StanSonosTestCover{part.__name__}.'}
         plugin = subprocess.Popen([OUT / 'bin/StanSonos.exe', '-port', str(srv.sockets[0].getsockname()[1]), '-pluginUUID', 'x', '-registerEvent', 'registerPlugin', '-info', '{}'], env=env)
         try:
             while d.ws is None: await asyncio.sleep(.1)
@@ -307,7 +369,7 @@ async def one(part, data):
 
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
-    parts = [p for p in (together, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
+    parts = [p for p in (together, follow, balance, spotify, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
     await asyncio.gather(*(one(p, DATA / p.__name__) for p in parts))
     print(f'{sum(checks)} of {len(checks)} ok'); sys.exit(0 if all(checks) else 1)
 
