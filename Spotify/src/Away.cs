@@ -15,14 +15,13 @@ internal sealed partial class Plugin
     {
         var reply = new JsonObject();
         // For Sonos Control: only questions to Spotify's servers, so the dials do not have to wait for it.
-        if ((string?)m["cmd"] is "playing" or "moveTo" or "song" or "pause")
+        if ((string?)m["cmd"] is "playing" or "song" or "pause")
         {
             if (!_api.LoggedIn) return new JsonObject { ["error"] = "Connect Spotify in the settings of Better Spotify first" };
             if ((string?)m["cmd"] == "playing") { var (playing, speaker) = await _api.PlaysNow(); return new JsonObject { ["playing"] = playing, ["speaker"] = speaker }; }
             if ((string?)m["cmd"] == "song") return await _api.PlayingSong() ?? new JsonObject { ["error"] = $"Spotify did not tell what plays ({_api.LastStatus})" };
-            if ((string?)m["cmd"] == "pause") { _sonosAt = DateTime.MinValue; return new JsonObject { ["ok"] = await _api.PausePlaying() }; }
-            if ((string?)m["device"] is { Length: > 0 } device && (!_api.Restricting && await _api.Transfer(device) || await Task.Run(() => Slider.Choose(device, (string?)m["host"], (string?)m["name"])))) { _sonosAt = _appVolumeAt = DateTime.MinValue; await WithGate(() => PlaysOn(device)); return new JsonObject { ["ok"] = true }; }
-            return new JsonObject { ["error"] = $"Spotify did not move the music ({_api.LastStatus})" };
+            _sonosAt = DateTime.MinValue;
+            return new JsonObject { ["ok"] = await _api.PausePlaying() };
         }
         await WithGate(async () =>
         {

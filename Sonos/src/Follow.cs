@@ -25,41 +25,24 @@ internal static class Follow
         Plugin != null && await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "playing" }, 5) is { } r && (bool?)r["playing"] == true
         && (!music || (bool?)r["speaker"] == false);
 
-    /// <summary>Spotify said yes; the speakers have it a moment later.</summary>
-    private static async Task<bool> Arrived(Room lead)
-    {
-        for (int i = 0; i < 16; i++)
-        {
-            var at = await Home.Source(lead);
-            if (at is { Connect: true, Now: true }) return true;
-            if (i == 9 && at.Connect) try { await Home.Play(lead); } catch (Exception e) when (Soap.Expected(e)) { }
-            await Task.Delay(300);
-        }
-        return false;
-    }
-
-    /// <summary>What the speaker is called on the network: RINCON_38420B16DF9C01400 is Sonos-38420B16DF9C.</summary>
-    private static string? Host(string id) => id.StartsWith("RINCON_", StringComparison.Ordinal) && id.Length >= 19 ? "Sonos-" + id.Substring(7, 12) : null;
-
     /// <summary>
-    /// Brings it to the group of this speaker. When Spotify can choose the speakers it moves there; when it cannot (its
-    /// window is closed, or it does not see them) the speakers take over the same song at the same place. A message when that did not work.
+    /// Brings it to the group of this speaker. The speaker fetches it itself: pressing play on a speaker that was last used by
+    /// Spotify makes it continue there what your account plays anywhere, and Spotify stays in control. When that does not work the
+    /// speakers take over the same song at the same place, from a queue of their own. A message when nothing worked.
     /// </summary>
     public static async Task<string?> Bring(Room lead)
     {
         if (Plugin == null) return "no Spotify";
-        // The number and name Spotify knows the group by; only the speaker that leads it answers.
-        string? id = null, name = null;
-        try { if (await Soap.Picture($"http://{lead.Host}/spotifyzc?action=getInfo") is { } json) { var info = JsonNode.Parse(json); id = (string?)info?["deviceID"]; name = (string?)info?["remoteName"]; } }
-        catch (Exception e) when (Soap.Expected(e) || e is JsonException or InvalidOperationException) { }
-        // Their own music first quiet: Spotify comes late, or not at all, to speakers that still play something else.
-        if (await Home.Source(lead) is { Queue: true, Now: true }) try { await Home.Pause(lead); } catch (Exception e) when (Soap.Expected(e)) { }
-        for (int i = 0; i < 2 && id is { Length: > 0 }; i++)
+        for (int i = 0; i < 2; i++)
         {
-            if ((bool?)(await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "moveTo", ["device"] = id, ["name"] = name, ["host"] = Host(lead.Id) }, 15))?["ok"] != true) break;
-            if (await Arrived(lead)) return null;
-            Log.Write("spotify: said yes, but is not on the speakers" + (i == 0 ? "; once more" : ""));
+            try { await Home.Fetch(lead); } catch (Exception e) when (Soap.Expected(e)) { Log.Write("spotify: " + e.Message); }
+            for (int k = 0; k < 10; k++)
+            {
+                if (await Home.OnConnect(lead)) return null;
+                await Task.Delay(300);
+            }
         }
+        Log.Write("spotify: did not come by itself, the speakers take over");
 
         var song = await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "song" }, 10);
         var songs = (song?["songs"] as JsonArray)?.Select(x => (string?)x).OfType<string>().ToList() ?? [];

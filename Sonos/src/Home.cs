@@ -202,15 +202,17 @@ internal sealed class Home
         try { return (await Av(lead, "GetTransportInfo")).GetValueOrDefault("CurrentTransportState") == "PLAYING"; }
         catch (Exception e) when (Soap.Expected(e)) { return false; }
     }
-    /// <summary>What this group plays, asked now: Spotify that you control from its app, or a queue of the speakers themselves.</summary>
-    public static async Task<(bool Connect, bool Queue, bool Now)> Source(Room lead)
+    /// <summary>Spotify itself plays here now, asked to the speaker.</summary>
+    public static async Task<bool> OnConnect(Room lead)
     {
-        try
-        {
-            string uri = (await Av(lead, "GetMediaInfo")).GetValueOrDefault("CurrentURI") ?? "";
-            return (Playing.IsConnect(uri), uri.StartsWith("x-rincon-queue:", StringComparison.Ordinal), await Plays(lead));
-        }
-        catch (Exception e) when (Soap.Expected(e)) { return default; }
+        try { return Playing.IsConnect((await Av(lead, "GetMediaInfo")).GetValueOrDefault("CurrentURI") ?? "") && await Plays(lead); }
+        catch (Exception e) when (Soap.Expected(e)) { return false; }
+    }
+    /// <summary>Lets this speaker fetch what your Spotify plays on another device.</summary>
+    public static async Task Fetch(Room lead)
+    {
+        await Av(lead, "SetAVTransportURI", ("CurrentURI", $"x-sonos-vli:{lead.Id}:2,spotify"), ("CurrentURIMetaData", ""));
+        await Play(lead);
     }
     public static Task Play(Room lead) => Av(lead, "Play", ("Speed", 1));
     public static Task Skip(Room lead, bool next) => Av(lead, next ? "Next" : "Previous");
