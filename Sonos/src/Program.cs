@@ -210,13 +210,22 @@ internal sealed partial class Plugin
     private static bool Follows(Ctx c) => Str(c, "start", "keep") is "keep" or "resume" && Str(c, "follow", "on") == "on";
 
     /// <summary>Music plays in one of these rooms; the sound of a TV does not count.</summary>
-    private bool HasMusic(HashSet<string> rooms) => _home.Now.Groups.Any(g => g.Rooms.Any(r => rooms.Contains(r.Id)) && _home.Now.PlayOf(g) is { Now: true, OnTv: false });
+    /// <remarks>
+    /// Spotify holds on to one speaker, the one that leads its group. Without that speaker the music does not go along to the others
+    /// (they would start an old queue of their own), so then Spotify has to be sent to the new group.
+    /// </remarks>
+    private bool HasMusic(HashSet<string> rooms)
+    {
+        var playing = _home.Now.Groups.Where(g => _home.Now.PlayOf(g) is { Now: true, OnTv: false }).ToList();
+        if (playing.FirstOrDefault(g => _home.Now.PlayOf(g).Connect) is { } spotify) return rooms.Contains(spotify.Lead.Id);
+        return playing.Any(g => g.Rooms.Any(r => rooms.Contains(r.Id)));
+    }
 
     /// <summary>These rooms together, with your balance, and with the music that plays there or else on Spotify somewhere.</summary>
-    private async Task<Room> TogetherWithMusic(HashSet<string> rooms)
+    private async Task<Room> TogetherWithMusic(HashSet<string> rooms, bool volumes = true)
     {
         bool bring = await Follow.Elsewhere(HasMusic(rooms));
-        var lead = await _home.Together(rooms, Balanced(_home.Now.Rooms.Select(r => r.Id).Where(rooms.Contains).ToList()), bring);
+        var lead = await _home.Together(rooms, volumes ? Balanced(_home.Now.Rooms.Select(r => r.Id).Where(rooms.Contains).ToList()) : [], bring);
         if (bring) await Bring(lead);
         return lead;
     }
@@ -225,7 +234,6 @@ internal sealed partial class Plugin
     private async Task Bring(Room lead)
     {
         if (await Follow.Bring(lead) is { } wrong) throw new SpotifyException(wrong);
-        // Spotify said yes; the speakers have it a moment later.
         for (int i = 0; i < 16; i++)
         {
             if (await Home.Plays(lead)) return;

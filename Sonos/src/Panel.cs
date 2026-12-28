@@ -163,7 +163,9 @@ internal sealed partial class Plugin
             if (on) { await _home.Add(r, main.Lead); return; }
             if (main.Rooms.FirstOrDefault(x => x.Id != r.Id) is not { } stays) { if (now.PlayOf(main).Now) await PlayPause(main, now.PlayOf(main)); return; }
             if (p.Room == r.Id || main.Lead.Id == r.Id) p.Room = stays.Id;
-            await _home.Drop(r);
+            // Spotify holds on to the speaker that leaves: it is sent to the ones that stay.
+            if (main.Lead.Id == r.Id && now.PlayOf(main) is { Now: true, Connect: true }) p.Room = (await TogetherWithMusic(main.Rooms.Where(x => x.Id != r.Id).Select(x => x.Id).ToHashSet(), volumes: false)).Id;
+            else await _home.Drop(r);
         });
     }
 

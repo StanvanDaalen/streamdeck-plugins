@@ -26,13 +26,14 @@ def check(name, ok, more=''):
 class House:
     """Three rooms; the first is a soundbar with a Sub and two surrounds that must never be touched by themselves."""
     def __init__(self):
+        self.late = 0  # says yes and does nothing
         self.unlisted = False  # Spotify does not see the speakers
         self.lock, self.calls, self.down, self.slow, self.refuse, self.hang, self.app, self.asked = threading.RLock(), [], False, 0, False, {}, None, []
         self.rooms = {k: {'name': n, 'tv': k == 'TV'} for k, n in (('TV', 'Living room'), ('KAST', 'Bedroom'), ('DESK', 'Desk'), ('SUB', 'Living room'))}
         self.reset()
     def reset(self):
         with self.lock:
-            self.groups = [['TV'], ['KAST'], ['DESK']]; self.unlisted = False; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False; self.hang, self.app = {}, None; self.asked.clear()
+            self.groups = [['TV'], ['KAST'], ['DESK']]; self.unlisted = False; self.late = 0; self.calls.clear(); self.down, self.slow, self.refuse = False, 0, False; self.hang, self.app = {}, None; self.asked.clear()
             for r, v in (('TV', 38), ('KAST', 61), ('DESK', 60)): self.rooms[r].update(vol=v, mute=0, state='STOPPED', uri='', meta='', queue=[], track=0, mode='NORMAL')
     def group(self, r): return next(g for g in self.groups if r in g)
     def leave(self, r):
@@ -40,7 +41,9 @@ class House:
         if len(g) == 1: return
         if g[0] == r:   # the music goes to the next room
             a, b = self.rooms[r], self.rooms[g[1]]
-            for k in ('state', 'uri', 'meta', 'queue', 'track', 'mode'): b[k] = a[k]
+            if a['uri'].startswith('x-sonos-vli'): b.update(state='PLAYING', uri=f'x-rincon-queue:{g[1]}#0', queue=['Old song'], track=1); self.app = None  # what the real ones do
+            else:
+             for k in ('state', 'uri', 'meta', 'queue', 'track', 'mode'): b[k] = a[k]
             a.update(state='STOPPED', uri='', queue=[], track=0)
         g.remove(r); self.groups.append([r]); self.rooms[r].update(state='STOPPED', uri='')
     def topology(self):
@@ -189,6 +192,8 @@ class App(asyncio.Protocol):
         elif m['cmd'] == 'pause': self.h.app = None; r = {'ok': True}
         elif self.h.refuse or self.h.unlisted: r = {'error': 'no'}
         else:
+            if self.h.late: self.h.late -= 1; self.t.write(b'{"ok": true}\n'); return
+            if (self.h.app or '').startswith('dev') and self.h.app != m['device']: self.h.rooms[self.h.app[3:]].update(state='STOPPED', uri='', queue=[], track=0)
             self.h.app = m['device']; room = m['device'][3:]; r = {'ok': True}
             with self.h.lock:
                 self.h.rooms[room].update(uri=f'x-sonos-vli:{room}:2,spotify:1', queue=['Headphone song'], track=1)
@@ -232,6 +237,12 @@ async def follow(d):
     check('and what comes next is in the queue', len(h.did('AddURIToQueue')) >= 4, len(h.did('AddURIToQueue')))
     await d.clear(); h.play('KAST'); h.app = None; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('without Spotify playing the speakers keep their own music', h.rooms['KAST']['queue'][0] == 'Old song' and h.groups[0][0] == 'KAST' and h.sets() == [ALL])
     await d.clear(); h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', state='PLAYING', queue=['Same song'], track=1); h.app = 'devKAST'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('Spotify that is on one of the speakers just goes on there', h.app == 'devKAST' and h.groups[0][0] == 'KAST' and h.sets() == [ALL], (h.app, h.groups))
+    spot = lambda r: (h.rooms[r].update(uri=f'x-sonos-vli:{r}:2,spotify:1', state='PLAYING', queue=['Same song'], track=1), setattr(h, 'app', 'dev' + r))
+    await d.clear(); h.groups = [['TV', 'KAST', 'DESK']]; spot('TV'); await d.add('two', S, rooms='some', picked=['KAST', 'DESK']); await asyncio.sleep(1.5); await d.press('two', 3.5); lead = h.group('KAST')[0]
+    check('without the soundbar Spotify was on: it goes along to the others', h.sets() == [['DESK', 'KAST'], ['TV']] and h.app == 'dev' + lead and h.rooms[lead]['queue'] == ['Headphone song'] and h.rooms['TV']['state'] == 'STOPPED', (h.groups, h.app, h.rooms[lead]))
+    await d.clear(); h.groups = [['TV', 'KAST'], ['DESK']]; spot('TV'); await d.add('desk', S, rooms='some', picked=['DESK']); await asyncio.sleep(1.5); await d.press('desk', 3.5); check('and to a speaker that was not with it', h.app == 'devDESK' and ['DESK'] in h.sets(), (h.groups, h.app))
+    await d.clear(); h.groups = [['KAST', 'TV', 'DESK']]; spot('KAST'); await d.add('two', S, rooms='some', picked=['KAST', 'DESK']); await asyncio.sleep(1.5); await d.press('two', 2.5); check('its speaker stays: nothing is moved', h.app == 'devKAST' and h.rooms['KAST']['queue'] == ['Same song'] and h.sets() == [['DESK', 'KAST'], ['TV']], (h.groups, h.app))
+    await d.clear(); h.groups = [['DESK', 'KAST', 'TV']]; h.play('DESK'); h.app = 'pc'; h.late = 1; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 8); check('Spotify said yes but did not come: asked again', (h.app or '').startswith('dev') and h.did('Pause') and h.sets() == [ALL], (h.app, h.groups))
     await d.clear(); h.play('KAST'); h.rooms['KAST']['state'] = 'PAUSED_PLAYBACK'; h.app = 'pc'; await d.add('d', D); await asyncio.sleep(2); await d.click('d'); check('play on a dial with an old queue: Spotify comes', h.app.startswith('dev'), h.app)
     await d.clear(); h.app = 'pc'; await d.add('all', S, follow='off'); await asyncio.sleep(1); await d.press('all', 2.5); check('stays when you want that', h.app == 'pc' and h.sets() == [ALL] and not h.asked, h.asked)
     await d.clear(); h.app = 'pc'; h.rooms['TV'].update(uri='x-sonos-htastream:TV:spdif', state='PLAYING'); await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); check('the silence of a TV does not hold it back', h.app in ('devKAST', 'devDESK'), h.app)

@@ -21,6 +21,9 @@ internal sealed record Playing(string State, string Uri, int Tracks, string Titl
 {
     public static readonly Playing Nothing = new("STOPPED", "", 0, "", "", null);
     public bool Now => State is "PLAYING" or "TRANSITIONING";
+    /// <summary>Spotify itself plays here and stays in control, unlike a queue of the speakers with Spotify songs.</summary>
+    public bool Connect => IsConnect(Uri);
+    public static bool IsConnect(string uri) => uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) && uri.Contains("spotify", StringComparison.Ordinal);
     public bool OnTv => Uri.StartsWith("x-sonos-htastream:", StringComparison.Ordinal);
 }
 
@@ -199,6 +202,16 @@ internal sealed class Home
         try { return (await Av(lead, "GetTransportInfo")).GetValueOrDefault("CurrentTransportState") == "PLAYING"; }
         catch (Exception e) when (Soap.Expected(e)) { return false; }
     }
+    /// <summary>What this group plays, asked now: Spotify that you control from its app, or a queue of the speakers themselves.</summary>
+    public static async Task<(bool Connect, bool Queue, bool Now)> Source(Room lead)
+    {
+        try
+        {
+            string uri = (await Av(lead, "GetMediaInfo")).GetValueOrDefault("CurrentURI") ?? "";
+            return (Playing.IsConnect(uri), uri.StartsWith("x-rincon-queue:", StringComparison.Ordinal), await Plays(lead));
+        }
+        catch (Exception e) when (Soap.Expected(e)) { return default; }
+    }
     public static Task Play(Room lead) => Av(lead, "Play", ("Speed", 1));
     public static Task Skip(Room lead, bool next) => Av(lead, next ? "Next" : "Previous");
     public static async Task Pause(Room lead)
@@ -308,7 +321,7 @@ internal sealed class Home
         {
             var plays = new List<(Group Group, Playing Play)>();
             foreach (var g in groups.Where(g => g.Rooms.Any(r => ids.Contains(r.Id)))) plays.Add((g, await ReadPlay(g.Lead) ?? Now.PlayOf(g)));
-            var source = plays.Where(p => p.Play.Now).Concat(plays.Where(p => p.Play.State == "PAUSED_PLAYBACK")).Concat(plays.Where(p => p.Play.Uri.Length > 0))
+            var source = plays.Where(p => p.Play.Now && p.Play.Connect).Concat(plays.Where(p => p.Play.Now)).Concat(plays.Where(p => p.Play.State == "PAUSED_PLAYBACK")).Concat(plays.Where(p => p.Play.Uri.Length > 0))
                 .Select(p => p.Group).FirstOrDefault();
             if (source != null)
             {
