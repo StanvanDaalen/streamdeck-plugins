@@ -86,7 +86,12 @@ internal static partial class Program
             var pids = part[0].Split(',').Select(uint.Parse).ToHashSet();
             WindowMover.Moving? moving = null;
             if (part.Length > 1) { string from = WindowMover.KeyAt(part[1]), to = WindowMover.KeyAt(part[2]); moving = new(WindowMover.Capture(from), from, to, false); }
-            WindowMover.Keeping(() => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, pids, wait: false);
+            WindowMover.Keeping(() => { Console.WriteLine("ready"); Console.Out.Flush(); return true; }, moving, WindowMover.Trip.Away, pids, wait: false);
+            await WindowMover.Settled;
+            if (part.Length < 4) return 0;
+            // And back again, once the test says so.
+            Console.WriteLine("away"); Console.Out.Flush(); Console.ReadLine();
+            WindowMover.Keeping(() => { Console.WriteLine("back"); Console.Out.Flush(); return true; }, new(moving!.Windows, moving.To, moving.From, true), WindowMover.Trip.Back, pids, wait: false);
             await WindowMover.Settled;
             return 0;
         }
@@ -302,7 +307,7 @@ internal static partial class Program
             s.Applied = want;
             if (!Primary.Save(s)) { s.Applied = ""; Log.Write("primary: state not saved, not switching"); return; }
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
-            if (WindowMover.Keeping(() => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false) : null)) // on failure Applied stays set, so PC still restores
+            if (WindowMover.Keeping(() => Primary.MakeMain(want), first && s.Source.Length > 0 ? new(s.Windows, s.Source, want, Back: false) : null, first ? WindowMover.Trip.Away : WindowMover.Trip.None)) // on failure Applied stays set, so PC still restores
                 RestoreIconsSoon(s.Icons);
         }
         else if (backOnPc && s.Applied.Length > 0)
@@ -310,7 +315,7 @@ internal static partial class Program
             if (s.Original.Length > 0 && !Primary.IsActive(s.Original)) return;   // original screen off: keep state, retry
             _primaryQuietUntil = DateTime.UtcNow.AddSeconds(8);
             // Back on the PC: the moved windows return to their old spot, unless the user moved them elsewhere meanwhile.
-            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null)) return;
+            if (s.Original.Length > 0 && !WindowMover.Keeping(() => Primary.MakeMain(s.Original), s.Source.Length > 0 ? new(s.Windows, s.Applied, s.Source, Back: true) : null, WindowMover.Trip.Back)) return;
             var icons = s.Icons;
             s.Applied = ""; s.Original = ""; s.Icons = new(); s.Source = ""; s.Windows = new();
             if (Primary.Save(s)) RestoreIconsSoon(icons);
