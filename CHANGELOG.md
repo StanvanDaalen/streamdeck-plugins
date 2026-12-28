@@ -7,6 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.124 (2026-12-28)
+
+### New
 - **Sonos Control**: a balance between your speakers: say how far each one is from where you sit, and the ones close by play softer, so the sound comes from everywhere. Turning the group keeps it
 - **Sonos Control**: putting rooms together brings the song along that you are playing in Spotify on your PC or headset, also when the speakers still had an old queue of their own (needs Better Spotify). Spotify stays in control and nothing happens on your screen. When it does not want to come, they take over the same song at the same place and your PC pauses. Choose other rooms without the speaker that Spotify was on, and Spotify is sent along to the new ones, where it used to stop or an old queue started
 - **Better Spotify**: while Spotify plays on Sonos, the volume dials and keys change the volume of those speakers, with a step of its own (2% unless you choose another)
