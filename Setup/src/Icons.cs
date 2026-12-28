@@ -120,6 +120,7 @@ internal static class Icons
     }
 
     private static readonly Dictionary<string, Bitmap?> Owned = new();
+    public static bool HasOwn(string icon) => Own(icon) != null;
 
     /// <summary>ai.png or pad.png in the folder "look" beside the setups: a square picture of the whole key, see-through around the icon.</summary>
     private static Bitmap? Own(string icon)

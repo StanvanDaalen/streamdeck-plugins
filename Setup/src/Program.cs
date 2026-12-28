@@ -74,6 +74,15 @@ internal sealed class Plugin(int port, string uuid, string register)
     private List<Art.Screen> _screens = new();
     private string? _pi, _busy;
     private bool _awayBusy;
+    /// <summary>What moves now, on the keys of its setup that want that. Stays a moment after the setup is ready, to finish.</summary>
+    private Motion? _motion;
+    /// <summary>One key that only shows how its animation looks.</summary>
+    private (string Key, Motion Motion)? _demo;
+    /// <summary>The change of the Be Right Back keys: from which share of away, to what, since when; Only = just this key, as an example.</summary>
+    private sealed record Turn(double From, bool To, System.Diagnostics.Stopwatch Clock, string? Only = null);
+    private Turn? _turn;
+    /// <summary>What the Be Right Back keys show, or are on their way to.</summary>
+    private bool _awayShown;
     private int _step;
     /// <summary>What the last save or press of each setup had to say, for the panel. Stays until the next one.</summary>
     private readonly Dictionary<string, string> _messages = new();
@@ -81,6 +90,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     public async Task RunAsync()
     {
         Away.Load();
+        _awayShown = Away.On;
         Chrome.Sync();
         _screens = Art.Screens();
         Chrome.Changed += () => _ = WithGate(SendPi);
@@ -89,7 +99,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         Editor.Busy = () => _busy != null;
         Editor.Message = s => _messages.GetValueOrDefault(s.Id, "");
         Editor.Changed = async () => { await RenderAll(); await SendPi(); };
-        Editor.Try = s => { _busy = s.Id; _ = Task.Run(() => Work(null, s, "try")); };
+        Editor.Try = s => Start(null, s, "try");
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = WatchScreens();
@@ -167,7 +177,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             await RenderAsync(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); return; }
+        if (ev == "willDisappear") { _contexts.Remove(id); if (_demo?.Key == id) EndDemo(); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -190,6 +200,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private void OnDown(Ctx c)
     {
+        if (_demo?.Key == c.Id) EndDemo();
         if (c.IsAway) { GoAway(c); return; }
         c.Pressed = true;
         c.HoldFired = false;
@@ -228,36 +239,97 @@ internal sealed class Plugin(int port, string uuid, string register)
         var show = !Away.On;
         _ = Task.Run(async () =>
         {
-            await WithGate(() => RenderAway(show));
+            await WithGate(() => TurnTo(show));
             bool ok = false;
             try { ok = await Away.Toggle(settings); }
             catch (Exception e) { Log.Write("away: " + e); }
             await WithGate(async () =>
             {
                 _awayBusy = false;
-                await RenderAway(Away.On);
+                await TurnTo(Away.On);
                 if (!ok) await Tell(c, false);
                 await SendPi();
             });
         });
     }
 
-    private async Task RenderAway(bool on) { foreach (var c in _contexts.Values.Where(c => c.IsAway).ToList()) await Show(c, Away.Key(on, LookOf(c))); }
+    /// <summary>All Be Right Back keys go to this state, each in its own way; one that is halfway turns around there.</summary>
+    private async Task TurnTo(bool on)
+    {
+        var old = _turn is { Only: null } ? _turn : null; // an example on one key just ends
+        if (old?.To == on) return;
+        _turn = null;
+        if (old != null || _awayShown != on)
+        {
+            double from = old == null ? on ? 0 : 1 : Math.Clamp(old.From + (old.To ? 1 : -1) * old.Clock.Elapsed.TotalSeconds / .8, 0, 1);
+            _awayShown = on;
+            _turn = new(from, on, System.Diagnostics.Stopwatch.StartNew());
+            _ = Turning(_turn);
+        }
+        await RenderAway();
+    }
+
+    private async Task RenderAway() { foreach (var c in _contexts.Values.Where(c => c.IsAway).ToList()) await Show(c, AwayImage(c)); }
+
+    private string AwayImage(Ctx c)
+    {
+        var look = LookOf(c);
+        if (_turn is { } turn && (turn.Only == null || turn.Only == c.Id) && Motion.AwayMoves(c.Settings, c.Plain) is { Length: > 0 } moves)
+        {
+            double t = turn.Clock.Elapsed.TotalSeconds, time = Motion.AwayTime(moves), v = Math.Clamp(turn.From + (turn.To ? 1 : -1) * t / time, 0, 1);
+            if (t < Math.Max(time, .3)) return Motion.AwayKey(moves, look, v, t + .04);
+            return Away.Key(turn.To, look);
+        }
+        return Away.Key(_awayShown, look);
+    }
+
+    private async Task Turning(Turn turn)
+    {
+        while (turn.Clock.Elapsed.TotalSeconds < .85)
+        {
+            await Task.Delay(Motion.Step);
+            if (_turn != turn) return;
+            await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask);
+        }
+        await WithGate(() => { if (_turn != turn) return Task.CompletedTask; _turn = null; return RenderAway(); });
+    }
 
     private void Do(Ctx c, string what)
     {
-        if (what == "none" || _busy != null) return;
+        if (what == "none") return;
+        // Pressed again while it opens: it goes on, but nothing moves any more.
+        if (_busy != null) { if (SetupOf(c)?.Id == _busy) { StopMotion(); _ = WithGate(RenderAll); } return; }
         if (what == "next") { _ = WithGate(() => Next(c)); return; }
         if (SetupOf(c) is not { } setup) { _ = Tell(c, false); return; }
         if (what == "edit") { _ = Task.Run(() => Editor.Open(setup)); return; }
-        _busy = setup.Id;
-        _ = Task.Run(() => Work(c, setup, what));
+        Start(c, setup, what);
     }
 
-    /// <summary>The setup of a key. A key that never had one is new and gets the orange style; keep in step with choose() in pi.html.</summary>
+    private void Start(Ctx? c, SavedSetup setup, string what)
+    {
+        _busy = setup.Id;
+        StopMotion();
+        var motion = _motion = new Motion(setup, _screens, new Progress(), Runner.IsOn(setup));
+        _ = Task.Run(() => Work(c, setup, what, motion));
+    }
+
+    private void StopMotion() { _motion?.Dispose(); _motion = null; }
+    private void EndDemo() { _demo?.Motion.Dispose(); _demo = null; }
+
+    private static MotionChoice MotionOf(Ctx c) => MotionChoice.Of(c.Settings);
+
+    /// <summary>The animation that this key shows now.</summary>
+    private Motion? MotionFor(Ctx c, SavedSetup? s) => s == null || MotionOf(c).Moves == Moves.None ? null
+        : _demo is { } demo && demo.Key == c.Id ? demo.Motion : _motion?.Setup == s ? _motion : null;
+
+    /// <summary>The setup of a key. A key that never had one is new and gets the orange style and the new animation; keep in step with choose() in pi.html.</summary>
     private static void Choose(Ctx c, SavedSetup setup)
     {
-        if (Str(c, "setup", "").Length == 0 && c.Settings["theme"] == null) c.Settings["theme"] = "orange";
+        if (Str(c, "setup", "").Length == 0)
+        {
+            if (c.Settings["theme"] == null) c.Settings["theme"] = "orange";
+            if (c.Settings["motion"] == null) c.Settings["motion"] = "border+icon";
+        }
         c.Settings["setup"] = setup.Id;
     }
 
@@ -273,7 +345,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     }
 
     /// <summary>Runs beside the gate, so keys keep answering while apps start.</summary>
-    private async Task Work(Ctx? c, SavedSetup setup, string what)
+    private async Task Work(Ctx? c, SavedSetup setup, string what, Motion motion)
     {
         using var stop = new CancellationTokenSource();
         var light = Blink(stop.Token);
@@ -282,10 +354,10 @@ internal sealed class Plugin(int port, string uuid, string register)
         try
         {
             if (what == "save") said = (await Runner.Save(setup)).Select(p => $"No tabs saved for Chrome {p}: load the extension there").ToList();
-            else if (what == "apply" && Runner.IsOn(setup)) await Runner.Undo(setup);
+            else if (what == "apply" && Runner.IsOn(setup)) await Runner.Undo(setup, motion.Progress);
             else
             {
-                var report = await Runner.Apply(setup, what == "windows");
+                var report = await Runner.Apply(setup, what == "windows", motion.Progress);
                 said = report.All.ToList();
                 warn = report.Problems.Count > 0;
             }
@@ -297,20 +369,93 @@ internal sealed class Plugin(int port, string uuid, string register)
         await WithGate(async () =>
         {
             _busy = null;
+            bool moved = c != null && _motion == motion && MotionOf(c).Moves != Moves.None;
+            motion.End(!warn, Runner.IsOn(setup));
             _messages[setup.Id] = said.Count > 0 ? $"{(what == "save" ? "Saved" : "Used")} at {DateTime.Now:HH:mm}\n" + string.Join("\n", said) : what == "save" ? $"Saved at {DateTime.Now:HH:mm}" : "";
             await RenderAll();
-            if (c == null) { } else if (warn) await Tell(c, false); else if (what == "save") await Tell(c, true);
+            if (c == null || moved) { } // its animation says it
+            else if (warn) await Tell(c, false); else if (what == "save") await Tell(c, true);
             await SendPi();
         });
+        // The last movement: ready, or failed.
+        await Play(motion, () => _motion == motion, () => StopMotion());
     }
 
     private async Task Blink(CancellationToken stop)
     {
-        while (!stop.IsCancellationRequested)
+        for (int i = 0; !stop.IsCancellationRequested; i++)
         {
-            await WithGate(async () => { _step++; await RenderAll(); });
-            try { await Task.Delay(300, stop); } catch (OperationCanceledException) { }
+            int now = i;
+            await WithGate(async () =>
+            {
+                if (now % 3 == 0) { _step++; await RenderAll(); }
+                else foreach (var c in _contexts.Values.ToList()) if (_motion != null && !c.IsAway && MotionFor(c, SetupOf(c)) == _motion) await RenderAsync(c);
+            });
+            try { await Task.Delay(Motion.Step, stop); } catch (OperationCanceledException) { }
         }
+    }
+
+    /// <summary>Pictures until it is over or something else took its place; then the keys are at rest.</summary>
+    private async Task Play(Motion motion, Func<bool> mine, Action end)
+    {
+        bool on = true;
+        while (on)
+        {
+            await Task.Delay(Motion.Step);
+            await WithGate(async () =>
+            {
+                on = mine() && !motion.Over;
+                if (!on && mine()) end();
+                else if (!on) return;
+                foreach (var c in _contexts.Values.ToList())
+                    if (!c.IsAway && MotionOf(c).Moves != Moves.None && SetupOf(c) == motion.Setup) await RenderAsync(c);
+            });
+        }
+    }
+
+    /// <summary>Shows on this key how its animation looks; nothing opens.</summary>
+    private void Demo(Ctx c)
+    {
+        if (c.IsAway)
+        {
+            if (_awayBusy || _turn != null) return;
+            var there = _turn = new(_awayShown ? 1 : 0, !_awayShown, System.Diagnostics.Stopwatch.StartNew(), c.Id);
+            _ = Task.Run(async () =>
+            {
+                async Task Run(Turn turn, double seconds)
+                {
+                    while (_turn == turn && turn.Clock.Elapsed.TotalSeconds < seconds) { await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask); await Task.Delay(Motion.Step); }
+                }
+                await Run(there, 1.6);
+                Turn? back = null;
+                await WithGate(() => { if (_turn == there) _turn = back = new(there.To ? 1 : 0, !there.To, System.Diagnostics.Stopwatch.StartNew(), c.Id); return Task.CompletedTask; });
+                if (back == null) return;
+                await Run(back, .85);
+                await WithGate(() => { if (_turn != back) return Task.CompletedTask; _turn = null; return RenderAway(); });
+            });
+            return;
+        }
+        if (_busy != null || SetupOf(c) is not { } setup || MotionOf(c).Moves == Moves.None) return;
+        EndDemo();
+        var progress = new Progress();
+        var windows = setup.Windows.Where(w => w.On).ToList();
+        progress.Start(windows.Select(w => ((object)w, Desk.Spot(w.At))));
+        bool isOn = Runner.IsOn(setup);
+        var motion = new Motion(setup, _screens, progress, isOn);
+        _demo = (c.Id, motion);
+        bool Mine() => _demo?.Motion == motion;
+        _ = Task.Run(async () =>
+        {
+            const double all = 3;
+            for (int done = 0; Mine() && progress.Now < all;)
+            {
+                while (done < windows.Count && progress.Now > .4 + (all - .8) * (done + 1) / windows.Count) progress.Ready(windows[done++]);
+                await WithGate(() => Mine() ? RenderAsync(c) : Task.CompletedTask);
+                await Task.Delay(Motion.Step);
+            }
+            await WithGate(() => { if (Mine()) motion.End(true, isOn); return Task.CompletedTask; });
+            await Play(motion, Mine, EndDemo);
+        });
     }
 
     private Task Tell(Ctx c, bool ok) => SendAsync(new JsonObject { ["event"] = ok ? "showOk" : "showAlert", ["context"] = c.Id });
@@ -321,9 +466,13 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task RenderAsync(Ctx c)
     {
-        if (c.IsAway) { if (!_awayBusy || c.Image == null) await Show(c, Away.Key(Away.On, LookOf(c))); return; }
+        if (c.IsAway) { await Show(c, AwayImage(c)); return; }
         var s = SetupOf(c);
-        var image = Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), s != null && s.Id == _busy ? _step : -1, LookOf(c));
+        var choice = MotionOf(c);
+        // With "off", or once you stopped the animation, the picture stands still.
+        int step = s == null || s.Id != _busy ? -1 : choice.Off ? -1 : choice.Moves != Moves.None ? 1 : _step;
+        var image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
+            : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, LookOf(c));
         await Show(c, image);
     }
 
@@ -338,6 +487,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task OnPi(Ctx c, JsonObject p)
     {
+        if ((string?)p["cmd"] == "demo") { Demo(c); return; }
         if (c.IsAway) { await SendPi(); return; }
         var setup = SetupOf(c);
         string S(string k) => p[k] is JsonValue v && v.TryGetValue<string>(out var x) ? x : "";

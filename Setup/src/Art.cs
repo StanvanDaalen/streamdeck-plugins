@@ -101,6 +101,13 @@ internal static class Art
         g.DrawPath(pen, path);
     }
 
+    /// <summary>What is below the icon of a key with a name or monitors.</summary>
+    public static void Below(Graphics g, SavedSetup setup, List<Screen> screens, string style, Color ink, Color full)
+    {
+        if (style == "name") Text(g, setup.Name, new RectangleF(10, 97, K - 20, 32), ink);
+        else Monitors(g, setup, screens, new RectangleF(32, 96, K - 64, 34), ink.A == 255 ? full : ink);
+    }
+
     /// <summary>The monitors as they stand on the desk; filled where the setup puts something.</summary>
     private static void Monitors(Graphics g, SavedSetup setup, List<Screen> screens, RectangleF room, Color ink)
     {

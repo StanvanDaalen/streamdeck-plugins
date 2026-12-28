@@ -13,6 +13,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings.
 - **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
 - **Setup**: the theme **Orange** gives every key the same orange border, with a controller and a television in lines to match. New keys start with it; keys you already have keep the color of their setup until you choose it.
+- **Setup**: animations while a setup opens, chosen per key in any mix. **Border**: a light runs along the border, which fills up with every window that is ready. **Icon**: the icon moves, such as a controller that shakes and a television that goes on. **Windows**: small windows fly to their places on your monitors. A key turns red when something went wrong. New keys start with Border and Icon; keys you already have keep the dots until you choose. **Off** turns it off, and **Show on key** plays it without opening anything.
+- **Setup**: the Be Right Back key changes smoothly: **Fade**, **Pour** or **Circle**, with a dip, a line around the border or steam from the cup as you like.
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.

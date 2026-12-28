@@ -359,6 +359,13 @@ internal static class Desk
 
     public static bool HasMonitor(Place p) => p.State == "min" || Win.Pixels(() => Target(p)) != null;
 
+    /// <summary>Where it goes on the desk; null when that shows nowhere.</summary>
+    public static System.Drawing.RectangleF? Spot(Place p) => p.State == "min" || Win.Pixels(() => Target(p)) is not { } t ? null
+        : WindowPlacement.Monitors().FirstOrDefault(m => m.Handle == t.Monitor) is not { } mon ? null
+        : System.Drawing.RectangleF.Intersect(p.State == "max" ? Of(Work(mon)) : Of(t.R), Of(Work(mon))) is { Width: > 0, Height: > 0 } r ? r : null;
+
+    public static System.Drawing.RectangleF Of(Rect r) => System.Drawing.RectangleF.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+
     /// <summary>The corner is right, but the app does not take the saved size: as good as it gets.</summary>
     private static bool Near(IntPtr h, Place p) => p.State == "normal" && Win.Pixels(() =>
         !Win.IsIconic(h) && !Win.IsZoomed(h) && Target(p, h) is { } t && Win.GetWindowRect(h, out var r)
