@@ -666,9 +666,11 @@ internal sealed partial class Plugin
         }
         Item("base", new() { ["opacity"] = panel ? 0 : 1 });
         Item("cover", new() { ["value"] = cover ?? Art.Tile(g != null) });
-        // The app keeps the font size of the layout, so a long name has a smaller line of its own.
-        foreach (var (line, fits) in new[] { ("title", title.Length <= 13), ("titleLong", title.Length > 13) })
-            Item(line, new() { ["value"] = fits ? title : "", ["color"] = g != null ? "#FFFFFF" : "#777777" });
+        // The app keeps the font size of the layout, so a long name has a smaller line of its own. An empty "title" would get the name of the action.
+        bool longName = title.Length > 13;
+        string ink = g != null ? "#FFFFFF" : "#777777";
+        Item("title", new() { ["value"] = title, ["color"] = ink, ["opacity"] = longName ? 0 : 1 });
+        Item("titleLong", new() { ["value"] = longName ? title : "", ["color"] = ink });
         Item("song", new() { ["value"] = second });
         Item("volumeIcon", new() { ["value"] = Art.VolumeIcon(level.Muted), ["opacity"] = known != null && level.Muted ? 1 : 0 });
         Item("level", new() { ["value"] = known == null || level.Muted ? "" : $"{volume}%" });
