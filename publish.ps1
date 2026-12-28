@@ -2,6 +2,7 @@
 # Every install.ps1 calls this, so an installed update also reaches GitHub. Does nothing without changes.
 # The release notes come from "Unreleased" in CHANGELOG.md (New / Improved / Fixed); that part then
 # moves under the new version number. Without changelog lines, -Message is used as the notes.
+# The Chrome extensions go to their own repository, chrome-extensions, when one of them has a new version.
 param([string]$Message = 'Plugins updated')
 
 # Git writes harmless notices to stderr; failures are caught through exit codes below.
@@ -63,10 +64,11 @@ try {
 
     $notesFile = Join-Path $env:TEMP 'streamdeck-release-notes.md'
     [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding $false))
-    $assets = Get-ChildItem "$root\dist" -File | ForEach-Object FullName
+    $assets = Get-ChildItem "$root\dist\plugins" -File | ForEach-Object FullName
     & $gh release create $tag @assets --title "Stream Deck plugins $version" --notes-file $notesFile --latest
     if ($LASTEXITCODE -ne 0) { throw 'release failed' }
     Write-Output "Published: $tag"
+    & "$root\publish-extensions.ps1"
 }
 catch { Write-Warning "Publishing failed: $_" }
 finally { Pop-Location }

@@ -12,6 +12,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.128 (2026-12-28)
+
+### New
+- **Volume & Launcher**, **Setup** and **VPN Control**: an installer for each, with the plugin and its Chrome extension. It shows what you have already and in which version, updates what is old, and leads you through the last step in Chrome
+- **Scarlett Switch**: an installer that also gets Focusrite Control 2 and Microsoft's MIDI tools when you do not have them
+- **Chrome extensions**: they now also have a repository of their own, [chrome-extensions](https://github.com/StanvanDaalen/chrome-extensions), together with Volume Booster
+
+### Improved
+- **Video Snap**: the installer is in English, and sees whether you have it already and whether it is old
+
 ## 1.1.127 (2026-12-28)
 
 ### Improved

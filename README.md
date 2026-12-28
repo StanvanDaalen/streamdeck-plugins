@@ -8,10 +8,10 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 
 | Plugin | File | What it's for |
 |---|---|---|
-| [Volume & Launcher](#volume--launcher) | `VolumeLauncher.streamDeckPlugin` | Volume dials for games, apps and Windows, keys that start, hide and close games and apps, and keys for output device and microphone |
+| [Volume & Launcher](#volume--launcher) | `Install-VolumeLauncher.exe` | Volume dials for games, apps and Windows, keys that start, hide and close games and apps, and keys for output device and microphone |
 | [Better Spotify](#better-spotify) | `BetterSpotifyDial.streamDeckPlugin` | Spotify on a dial and keys: your own action for every click, lyrics, the queue and more |
 | [Console Audio Dial](#console-audio-dial) (was PlayStation 5 for OBS) | `ConsoleAudioDial.streamDeckPlugin` | Volume of a console (PlayStation, Xbox, Switch, …) you hear through OBS and a capture card |
-| [Scarlett Switch](#scarlett-switch) | `ScarlettSwitch.streamDeckPlugin` | Switch a Focusrite Scarlett between speakers and headphones |
+| [Scarlett Switch](#scarlett-switch) | `Install-ScarlettSwitch.exe` | Switch a Focusrite Scarlett between speakers and headphones |
 
 ### Discord Control
 
@@ -27,13 +27,13 @@ Plugins for the Elgato Stream Deck on Windows. The F1 plugin also runs on Linux 
 | [Hue Control](#hue-control) | `HueControl.streamDeckPlugin` | Philips Hue lights on a dial and on keys: brightness, on/off and scenes |
 | [Sonos Control](#sonos-control) | `SonosControl.streamDeckPlugin` | Sonos speakers: put rooms together with one key, start music, and the volume on a dial |
 | [Monitor](#monitor) | `Monitor.streamDeckPlugin` | Switch between the inputs of a monitor, and set brightness, HDR and Night light |
-| [Setup](#setup) | `Setup.streamDeckPlugin` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
+| [Setup](#setup) | `Install-Setup.exe` | Your whole desk on one key: windows, Chrome tabs, lights, sound and monitor input |
 | [PC Stats](#pc-stats) | `PcStats.streamDeckPlugin` | Temperature, load, FPS, memory, network, ping and disk on keys and dials, and the heaviest programs |
 | [Camera Control](#camera-control) | `CameraControl.streamDeckPlugin` | Aim an Insta360 Link, go to your saved setups and switch AI tracking, on dials and keys |
 | [Clipper Control](#clipper-control) | `ClipperControl.streamDeckPlugin` | Save clips with Clipper, and copy, play or shorten them, on keys and a dial |
 | [OBS Control](#obs-control) | `ObsControl.streamDeckPlugin` | Scenes, sources, going live, recording and clips in OBS Studio on keys |
 | [Calendar](#calendar) | `Calendar.streamDeckPlugin` | Your next appointment from Google Calendar or Outlook, counting down on a key or a dial |
-| [VPN Control](#vpn-control) | `VPNControl.streamDeckPlugin` | NordVPN for Chrome: on, off and the country, on a dial or a key |
+| [VPN Control](#vpn-control) | `Install-VPNControl.exe` | NordVPN for Chrome: on, off and the country, on a dial or a key |
 | [Hold Dial Stack](#hold-dial-stack) | `HoldDialStack.streamDeckPlugin` | Several dials on one dial: hold to go to the next |
 
 ### F1 Party
@@ -56,9 +56,15 @@ What is new or improved in each version is listed in [CHANGELOG.md](CHANGELOG.md
 2. Download the plugins you want (see the table above).
 3. Double-click the file and confirm the installation in Stream Deck.
 
+Every plugin installs separately. Most are a `.streamDeckPlugin` file that Stream Deck opens itself. The ones that need something more have an installer of their own, `Install-….exe`: Volume & Launcher, Setup, VPN Control and Video Snap with their Chrome extension, and Scarlett Switch with Focusrite Control 2 and Microsoft's MIDI tools. Such an installer shows what you have already and in which version, installs or updates only what is ticked, and leaves alone what is newer. If you only want the plugin, there is also a `.streamDeckPlugin` file of these (not for Video Snap).
+
+Chrome lets no program install an extension like these. The installer puts the files in the right folder and shows the last steps: turn on **Developer mode**, click **Load unpacked** and paste the folder. It sees by itself when Chrome has it, and you do this once. To see what is loaded it reads the list of extensions in your Chrome profiles, on your own PC; it sends nothing and changes nothing there.
+
+The extensions are also in a repository of their own, together with Volume Booster: [chrome-extensions](https://github.com/StanvanDaalen/chrome-extensions).
+
 On Linux (F1 only): install [OpenDeck](https://github.com/nekename/OpenDeck), open its **Plugins** tab and choose the downloaded `F1.streamDeckPlugin`.
 
-.NET does not need to be installed. The plugins are not signed, so Windows or Stream Deck may show a warning.
+.NET does not need to be installed. The plugins and installers are not signed, so Windows or Stream Deck may show a warning.
 
 **Updating**: download the new version and double-click it, just like installing. Your keys, dials and settings stay.
 
@@ -206,7 +212,9 @@ They use the same list, trackers and **VPN first** as Continue Watching.
 
 ## Scarlett Switch
 
-Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port (for example through Windows' MIDI Loopback Setup). The plugin sends the switch command to Focusrite Control 2 through that port.
+Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett of the 4th generation, Focusrite Control 2, Microsoft's Windows MIDI Services Tools and Windows 11 25H2 or newer. The plugin sends the switch command to Focusrite Control 2 through a MIDI port that it makes with those tools.
+
+**[Download the installer](https://github.com/StanvanDaalen/streamdeck-plugins/releases/latest/download/Install-ScarlettSwitch.exe)** and double-click it: it installs what you do not have yet. Then connect the Scarlett, place a Scarlett Switch key or dial and press it, and in Focusrite Control 2 turn on MIDI control and choose the port **FC2 MIDI Control**.
 
 - **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. Click, double-click, hold, tap, double tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing. Default: click and tap switch, long touch mutes. On a dial, turning sets the Windows volume.
 - **Speakers** and **Headphones** (keys): set the Scarlett straight to that device and light up while it is on.
@@ -569,18 +577,17 @@ A Chrome extension for Windows that snaps a video to one side of the screen, wit
 
 **[Download Video Snap for Windows](https://github.com/StanvanDaalen/streamdeck-plugins/releases/latest/download/Install-VideoSnap.exe)** (64-bit; no PowerShell or .NET needed)
 
-1. Double-click the file and choose **OK**. It installs the extension and the small Windows helper that places the windows, for your account only. The file is not signed, so Windows can warn about an unknown publisher.
-2. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `%LOCALAPPDATA%\VideoSnap\extension` (the installer copies this path).
+1. Double-click the file and click **Install**. It installs the extension and the small Windows helper that places the windows, for your account only, and with a Stream Deck also the [three keys](#video-snap-keys), which you confirm in Stream Deck. The file is not signed, so Windows can warn about an unknown publisher.
+2. Follow the steps for Chrome that the installer shows.
 3. Refresh the tabs that were open.
-4. With a Stream Deck, the installer also offers the [three keys](#video-snap-keys). Choose **Yes** and confirm in Stream Deck.
 
 Loading only the extension is not enough: without the helper there is no choice of apps beside the video.
 
 **An app is too wide?** With Windows scaling at 125% or 150% many apps need more than the free space. Right-click the Video Snap icon and turn on **Video kleiner maken als een app niet past**: such an app then gets the room it needs and the video becomes a little smaller. Off by default, so the video keeps the full height.
 
-**Updating**: close Chrome and run the new file. **Removing**: run `"%LOCALAPPDATA%\VideoSnap\hulpprogramma\SideVideoHost.exe" --remove` and remove the extension in Chrome.
+**Updating**: run the new file; close Chrome first when it says so. **Removing**: run `"%LOCALAPPDATA%\VideoSnap\hulpprogramma\SideVideoHost.exe" --remove` and remove the extension in Chrome.
 
-**Building it yourself** (needs the .NET 10 SDK): run `VideoSnap\install.ps1` and load `VideoSnap\extension`. Run `install.ps1 -Remove` to undo it. `VideoSnap\build.ps1` makes the installer; `package.ps1` runs it.
+**Building it yourself** (needs the .NET 10 SDK): run `VideoSnap\install.ps1` and load `VideoSnap\extension`. Run `install.ps1 -Remove` to undo it. `package.ps1` makes the installer.
 
 ## Video Snap keys
 
@@ -596,7 +603,12 @@ The keys need version 1.14 or newer of the [Video Snap extension](#video-snap-ch
 
 ## Building
 
-Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `ConsoleAudioDial`, `Hue`, `DialStack` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `ConsoleAudioDial` only with `-Publish`). `package.ps1` only creates the installers in `dist\`.
+Requires the .NET 10 SDK. `install.ps1` in `VolumeLauncher`, `Scarlett`, `Monitor`, `Spotify`, `ConsoleAudioDial`, `Hue`, `DialStack` or `F1` builds a plugin and installs it on this PC. Every `install.ps1` then also puts the update on GitHub as a new release, through `publish.ps1` (for `ConsoleAudioDial` only with `-Publish`). `package.ps1` only creates the files of a release, in two folders:
+
+- `dist\plugins`: the Stream Deck plugins, for this repository
+- `dist\extensions`: the Chrome extensions, for [chrome-extensions](https://github.com/StanvanDaalen/chrome-extensions)
+
+What is both a plugin and an extension is in both. Those extensions have their source here; `package.ps1` copies them into a checkout of `chrome-extensions`, and `publish.ps1` pushes that and makes a release there when a version changed (`publish-extensions.ps1 -DryRun` shows what it would do). Volume Booster has its source in `chrome-extensions`. The list of extensions and installers is in `package.ps1`; the installer itself is in `Installer`, and `Installer\tests\test.ps1` tests all of them in a made-up user folder, without touching your own Stream Deck or Chrome.
 
 `Scarlett` uses a few files from `VolumeLauncher\src` (icons, image loading, the log), so both plugins look the same.
 

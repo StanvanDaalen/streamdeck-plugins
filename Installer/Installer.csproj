@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- One small program for Windows' own .NET Framework. build.ps1 makes an installer of it for one plugin or extension, with everything inside. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- The .NET Framework that Windows has itself is enough to build with; no developer pack or download. -->
+    <FrameworkPathOverride>$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <Nullable>disable</Nullable>
+    <AssemblyName Condition="'$(Installer)' != ''">$(Installer)</AssemblyName>
+    <RootNamespace>PluginInstaller</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <Product>$(Installer)</Product>
+    <Company>Stan</Company>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Files)' != ''">
+    <EmbeddedResource Include="$(Files)\info.json" LogicalName="info" />
+    <EmbeddedResource Include="$(Files)\*" Exclude="$(Files)\info.json" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
