@@ -336,17 +336,22 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
     private void Windows(Graphics g, Look look, Color ink, Color line, Color bad, List<Progress.Pane> panes, double t, double load, float open, float shake, float iy)
     {
         bool loading = _phase == Phase.Load, done = _phase == Phase.Done, fail = _phase == Phase.Fail;
-        var all = screens.Select(x => x.Bounds).Aggregate(RectangleF.Union);
-        float s = Math.Min(120 / all.Width, 60 / all.Height), cy = 98;
+        // Without the monitors around it that it does not use, so the rest is as large as can be.
+        var used = screens.Where(x => panes.Any(p => p.At is { } at && x.Bounds.Contains(at.X + at.Width / 2, at.Y + at.Height / 2))).ToList();
+        if (used.Count == 0) used = screens;
+        var all = used.Select(x => x.Bounds).Aggregate(RectangleF.Union);
+        used = screens.Where(x => all.Contains(x.Bounds.X + x.Bounds.Width / 2, x.Bounds.Y + x.Bounds.Height / 2)).ToList(); // one in between stays: no hole
+        float s = Math.Min(120 / all.Width, 64 / all.Height), cy = 98;
         var state = g.Save();
         g.TranslateTransform(72 + shake, cy); g.ScaleTransform(.6f + .4f * open, .6f + .4f * open); g.TranslateTransform(-72, -cy);
         RectangleF To(RectangleF r, float less)
         {
             var to = new RectangleF(72 + (r.X - all.X - all.Width / 2) * s, cy + (r.Y - all.Y - all.Height / 2) * s, r.Width * s, r.Height * s);
-            to.Inflate(-Math.Min(less, to.Width / 3), -Math.Min(less, to.Height / 3));
+            to.Inflate(-Math.Min(less, to.Width / 4), -Math.Min(less, to.Height / 4));
+            to.Inflate(Math.Max(0, (4 - to.Width) / 2), Math.Max(0, (4 - to.Height) / 2)); // always large enough to see
             return to;
         }
-        foreach (var d in screens)
+        foreach (var d in used)
         {
             using var path = Rect(To(d.Bounds, 1.2f), 3);
             using var fill = new SolidBrush(Fade(look.Style == "color" ? ink : Color.Black, (look.Style == "color" ? .14 : .45) * open)); g.FillPath(fill, path);
