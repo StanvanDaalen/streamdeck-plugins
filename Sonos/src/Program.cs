@@ -665,11 +665,11 @@ internal sealed partial class Plugin
             payload[key] = value;
         }
         Item("base", new() { ["opacity"] = panel ? 0 : 1 });
-        Item("cover", new() { ["value"] = cover ?? Art.Tile(g?.Rooms.Count ?? 1, play.Now) });
-        Item("title", new() { ["value"] = title, ["color"] = g != null ? "#FFFFFF" : "#777777" });
+        Item("cover", new() { ["value"] = cover ?? Art.Tile(g != null) });
+        Item("title", new() { ["value"] = title, ["font"] = new JsonObject { ["size"] = title.Length > 13 ? 13 : 17, ["weight"] = 600 }, ["color"] = g != null ? "#FFFFFF" : "#777777" });
         Item("song", new() { ["value"] = second });
-        Item("volumeIcon", new() { ["value"] = Art.VolumeIcon(level.Muted), ["opacity"] = g != null && !level.Muted ? 1 : 0.45 });
-        Item("level", new() { ["value"] = known == null ? "" : $"{volume}%" });
+        Item("volumeIcon", new() { ["value"] = Art.VolumeIcon(level.Muted), ["opacity"] = known != null && level.Muted ? 1 : 0 });
+        Item("level", new() { ["value"] = known == null || level.Muted ? "" : $"{volume}%" });
         Item("bar", new() { ["value"] = g == null ? 0 : volume, ["bar_fill_c"] = turning ? "#FFFFFF" : level.Muted ? "#777777" : Art.Lit });
         Item("ring", new() { ["value"] = PanelArt.Ring(ring, panel, play.Now ? 1f : 0.4f) });
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });

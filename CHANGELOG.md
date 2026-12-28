@@ -15,7 +15,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Sonos Control**: a new plugin for Sonos speakers, straight over your home network, without logging in. The **Sonos Setup** key puts the rooms you choose together, each at its own volume, and can start a Sonos favorite or a Spotify playlist, album, song or podcast. What was playing goes on in all rooms. Press again to separate them.
 - **Sonos Control**: the **Sonos Speakers** key turns all dials into your speakers, on the page you are on: everything together, one dial for each room (press to let it take part or not), ready-made setups and what plays. Press again and your own dials are back. It works on four and on six dials.
 - **Sonos Control**: the **Sonos Dial** has the volume of a room or its whole group, with play and pause, next and previous song, and the cover of what plays. Every gesture can be changed.
-- **Sonos Control**: every key, dial and icon shows a small speaker, in black and white. The border is white while your rooms are together.
+- **Sonos Control**: every key, dial and icon shows a small speaker, in black and white. The dial shows a large white one until something plays, then the cover. The border is white while your rooms are together.
 - **Spotify**: new key **Album Cover**. Put 2×2, 3×3 or 4×4 of them together and the cover of the song fills them all; every key finds its own piece. Press to play or pause.
 - **Spotify**: new key **Title and Artist**: the song and its timeline as one wide display over the keys next to each other.
 - **Spotify**: new dial **Playlists**: turn through Liked Songs and all your playlists, press to play.

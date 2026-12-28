@@ -10,7 +10,7 @@ namespace SonosControl;
 internal static class PanelTiles
 {
     private static readonly Color White = Color.White, Dim = ColorTranslator.FromHtml("#a9adb8"), Edge = ColorTranslator.FromHtml("#565b66"),
-        Back = ColorTranslator.FromHtml("#1d1f24"), Light = ColorTranslator.FromHtml("#383c45"), Rail = ColorTranslator.FromHtml("#4d4d4d"), Still = ColorTranslator.FromHtml("#3d4149"),
+        Back = ColorTranslator.FromHtml("#1d1f24"), Light = ColorTranslator.FromHtml("#383c45"), Rail = ColorTranslator.FromHtml("#4d4d4d"),
         Body = ColorTranslator.FromHtml("#0c0d0f"), Rim = ColorTranslator.FromHtml("#aeb3bd"), RimOff = ColorTranslator.FromHtml("#4a4e58"), Dots = ColorTranslator.FromHtml("#6f7580"), DotsOff = ColorTranslator.FromHtml("#33363d");
 
     private static string Draw(int w, int h, float scale, Action<Graphics> draw)
@@ -94,10 +94,9 @@ internal static class PanelTiles
         Shape(g, x, y, scale, shape, on, small ? null : () => Grille(g, 6, 95, 4.5f, 11, 3.6f, 3.2f, 1.5f, on));
     }
 
-    /// <summary>A loose speaker, 28x40: a smooth top, the grille, and a thin smooth edge below.</summary>
-    internal static void Speaker(Graphics g, float x, float y, float scale, bool on, bool small = false)
+    private static GraphicsPath Outline()
     {
-        using var shape = new GraphicsPath();
+        var shape = new GraphicsPath();
         // Rounded corners as quadratic curves, drawn as the cubic ones Windows has.
         void Corner(PointF a, PointF c, PointF b) => shape.AddBezier(a, new(a.X + (c.X - a.X) * 2 / 3, a.Y + (c.Y - a.Y) * 2 / 3), new(b.X + (c.X - b.X) * 2 / 3, b.Y + (c.Y - b.Y) * 2 / 3), b);
         Corner(new(24, 0), new(27.5f, 0), new(27.6f, 3.5f));
@@ -105,6 +104,31 @@ internal static class PanelTiles
         Corner(new(4, 40), new(0, 40), new(0, 36));
         Corner(new(.4f, 3.5f), new(.5f, 0), new(4, 0));
         shape.CloseFigure();
+        return shape;
+    }
+
+    /// <summary>The same speaker in white, for on black: the line, the name and the grille are cut out, as in the white icons.</summary>
+    internal static void WhiteSpeaker(Graphics g, float x, float y, float scale, Color color)
+    {
+        var was = g.Save();
+        g.TranslateTransform(x, y);
+        g.ScaleTransform(scale, scale);
+        using (var shape = Outline()) using (var fill = new SolidBrush(color)) g.FillPath(fill, shape);
+        using var cut = new SolidBrush(Color.Black);
+        g.FillRectangle(cut, .3f, 7.6f, 27.4f, 1.1f);
+        using var word = new GraphicsPath();
+        using var font = new FontFamily("Segoe UI");
+        using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        word.AddString("SONOS", font, (int)FontStyle.Bold, 5.4f, new PointF(14, 4.2f), middle);
+        g.FillPath(cut, word);
+        for (int row = 0; row < 6; row++) for (int at = 0; at < 6; at++) g.FillEllipse(cut, 4 + at * 4 - .95f, 13 + row * 4.5f - .95f, 1.9f, 1.9f);
+        g.Restore(was);
+    }
+
+    /// <summary>A loose speaker, 28x40: a smooth top, the grille, and a thin smooth edge below.</summary>
+    internal static void Speaker(Graphics g, float x, float y, float scale, bool on, bool small = false)
+    {
+        using var shape = Outline();
         Shape(g, x, y, scale, shape, on, () =>
         {
             using (var line = new Pen(on ? Dots : DotsOff, .6f)) { g.DrawLine(line, .4f, 7.5f, 27.6f, 7.5f); g.DrawLine(line, 0, 37, 28, 37); }
@@ -194,8 +218,7 @@ internal static class PanelTiles
             catch (Exception e) when (e is ArgumentException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException) { }
         if (!drawn)
         {
-            using (var fill = new SolidBrush(Still)) g.FillPath(fill, shape);
-            Speaker(g, 30.2f, 27, .7f, playing, true);
+            WhiteSpeaker(g, 22, 17, 1.32f, playing ? White : ColorTranslator.FromHtml("#c4c8d0"));
         }
         Text(g, title, 72, artist.Length > 0 ? 37 : 47, 16, White, 112);
         Text(g, artist, 72, 57, 13, Dim, 112, strong: false);

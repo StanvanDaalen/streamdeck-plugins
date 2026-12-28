@@ -9,7 +9,7 @@ import asyncio, base64, html, io, json, os, re, shutil, subprocess, sys, threadi
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import websockets
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT, SHOTS, DATA = ROOT / 'tests/out', ROOT / 'tests/out/shots', ROOT / 'tests/out/data'
@@ -150,6 +150,16 @@ class Deck:
         im = Image.new('RGB', (400 * n, 200))
         for i in range(n): one = Image.open(io.BytesIO(base64.b64decode(self.pic(i).split(',', 1)[1]))).convert('RGBA'); im.paste(one, (400 * i, 0), one)
         im.save(SHOTS / f'{name}.png')
+    def dial(self, c, name):
+        """The dial as the Stream Deck shows it, about: the layout with what was sent."""
+        im = Image.new('RGBA', (400, 200), 'black'); d = ImageDraw.Draw(im)
+        for it in json.loads((ROOT / 'sdPlugin/layouts/player.json').read_text())['items']:
+            v = it | self.dials[c].get(it['key'], {}); x, y, w, h = (2 * n for n in it['rect'])
+            if it['key'] in ('base', 'volumeIcon') or not v.get('value'): continue
+            if it['type'] == 'pixmap': one = Image.open(io.BytesIO(base64.b64decode(v['value'].split(',', 1)[1]))).convert('RGBA').resize((w, h)); im.alpha_composite(one, (x, y))
+            elif it['type'] == 'bar': d.rounded_rectangle((x, y, x + w, y + h), 6, fill=v['bar_bg_c']); d.rounded_rectangle((x, y, x + w * v['value'] / 100, y + h), 6, fill=v['bar_fill_c'])
+            else: f = ImageFont.truetype('seguisb.ttf' if it['font']['weight'] > 500 else 'segoeui.ttf', 2 * it['font']['size']); right = it['alignment'] == 'right'; d.text((x + w if right else x, y + h / 2), v['value'], font=f, fill='white' if it['key'] != 'song' else '#b3b3b3', anchor='rm' if right else 'lm')
+        im.convert('RGB').save(SHOTS / f'{name}.png')
     async def turn(self, i, ticks, pressed=False): await self.tell('dialRotate', f'd{i}', ticks=ticks, pressed=pressed)
     async def tap(self, i, wait=1.6): await self.tell('dialDown', f'd{i}'); await self.tell('dialUp', f'd{i}'); await asyncio.sleep(wait)
     def alerts(self, t): return [m for m in self.sent if m['t'] > t and m['event'] == 'showAlert']
@@ -208,7 +218,7 @@ async def dial(d):
     h = d.h; h.play('KAST'); h.groups = [['KAST', 'DESK'], ['TV']]; h.rooms['DESK'].update(state='PLAYING', vol=30)
     await d.add('d', D); await d.add('desk', D, room='DESK', volumeOf='room', step=5); await asyncio.sleep(2.5)
     check('shows what plays', d.text('d', 'title') == 'Bedroom + 1' and d.text('d', 'song') == 'Old song · Simple Minds', (d.text('d', 'title'), d.text('d', 'song'))); check('group volume', d.text('d', 'level') == '45%', d.text('d', 'level')); check('room volume', d.text('desk', 'title') == 'Desk' and d.text('desk', 'level') == '30%')
-    cover = d.text('d', 'cover'); (SHOTS / 'dial-cover.png').write_bytes(base64.b64decode(cover.split(',')[1]))
+    cover = d.text('d', 'cover'); d.dial('d', 'dial-plays'); (SHOTS / 'dial-cover.png').write_bytes(base64.b64decode(cover.split(',')[1]))
     h.calls.clear(); t = time.time()
     for _ in range(10): await d.tell('dialRotate', 'd', ticks=-1, pressed=False); await asyncio.sleep(.03)
     check('turning shows at once', d.text('d', 'level') == '25%' and d.dials['d']['bar']['bar_fill_c'] == '#FFFFFF', d.dials['d']['bar']); await asyncio.sleep(1.2)
@@ -220,7 +230,7 @@ async def dial(d):
     await d.tell('dialDown', 'd'); [await d.tell('dialRotate', 'd', ticks=1, pressed=True) for _ in range(4)]; await d.tell('dialUp', 'd'); await asyncio.sleep(1); check('press and turn: one song, no click', h.rooms['KAST']['track'] == 2 and h.rooms['KAST']['state'] == 'PLAYING', h.rooms['KAST'])
     await d.tell('touchTap', 'd', hold=False, tapPos=[1, 1]); await asyncio.sleep(1); check('tap pauses', h.rooms['KAST']['state'] == 'PAUSED_PLAYBACK')
     await d.clear(); h.rooms['TV'].update(uri='x-sonos-htastream:TV:spdif', state='PLAYING'); await d.add('t', D, press1='playPause', press2='none', press3='none', hold='together'); await asyncio.sleep(2)
-    check('TV', d.text('t', 'song') == 'TV'); await d.click('t'); check('the TV is muted, not stopped', h.rooms['TV']['mute'] == 1 and h.rooms['TV']['state'] == 'PLAYING')
+    check('TV', d.text('t', 'song') == 'TV'); await d.click('t'); check('muted: no percentage', d.text('t', 'level') == '' and d.dials['t']['volumeIcon']['opacity'] == 1, d.dials['t']['volumeIcon']['opacity']); check('the TV is muted, not stopped', h.rooms['TV']['mute'] == 1 and h.rooms['TV']['state'] == 'PLAYING')
     await d.tell('dialDown', 't'); await asyncio.sleep(.8); await d.tell('dialUp', 't'); await asyncio.sleep(1.5); check('hold: all rooms get the TV sound', h.groups[0][0] == 'TV' and h.sets() == [ALL], h.groups)
 
 
@@ -230,7 +240,7 @@ async def odd(d):
     await d.add('od', D, room=7, step='x', press1=None, ring='?', size=3); await asyncio.sleep(2); check('strange settings: all are drawn', len(d.keys) == 4 and 'od' in d.dials, (list(d.keys), list(d.dials)))
     await d.press('o1'); check('no rooms chosen changes nothing', not h.calls, h.calls); t = time.time(); await d.press('o2', 2); d.shot('missing'); check('a missing room is told', d.keys['o2'] != d.keys['o1'] and not h.did('Play'))
     await d.clear(); await d.add('k', S); await d.add('n', D); await asyncio.sleep(1.5); h.down = True; await asyncio.sleep(4); d.shot('offline'); check('speakers gone', d.text('n', 'song') == 'No speakers found', d.text('n', 'song'))
-    t = time.time(); await d.tell('dialRotate', 'n', ticks=1, pressed=False); await asyncio.sleep(.3); check('turning then warns', d.alerts(t)); h.down = False; await asyncio.sleep(7); check('and back by itself', d.text('n', 'song') == 'Stopped', d.text('n', 'song'))
+    t = time.time(); await d.tell('dialRotate', 'n', ticks=1, pressed=False); await asyncio.sleep(.3); check('turning then warns', d.alerts(t)); h.down = False; await asyncio.sleep(7); d.dial('n', 'dial-stopped'); check('and back by itself', d.text('n', 'song') == 'Stopped', d.text('n', 'song'))
     await d.tell('propertyInspectorDidAppear', 'k'); await asyncio.sleep(1); p = [m for m in d.sent if m['event'] == 'sendToPropertyInspector'][-1]['payload']; check('settings get rooms and favorites', len(p['rooms']) == 3 and [f['ok'] for f in p['favorites']] == [False, True, True], p)
 
 

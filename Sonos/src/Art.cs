@@ -69,14 +69,8 @@ internal static class Art
         One(mid, r.Height);
     }
 
-    /// <summary>Where the cover is on the other dials, while there is no cover.</summary>
-    public static string Tile(int rooms, bool playing) => Cached($"tile{Math.Min(rooms, 2)}{playing}", 160, 160, g =>
-    {
-        using var path = PanelArt.Rounded(new RectangleF(0, 0, 160, 160), 18);
-        using var fill = new SolidBrush(ColorTranslator.FromHtml(playing ? "#4a4f5a" : "#2a2d34"));
-        g.FillPath(fill, path);
-        Speakers(g, new RectangleF(14, 20, 132, 120), Math.Clamp(rooms, 1, 2), playing);
-    });
+    /// <summary>The place left on the dial, 50x56: a white speaker while there is no cover.</summary>
+    public static string Tile(bool found) => Cached($"tile{found}", 200, 224, g => PanelTiles.WhiteSpeaker(g, 100 - 14 * 5.3f, 112 - 20 * 5.3f, 5.3f, found ? Color.White : Grey));
 
     /// <summary>The cover with round corners, darker while paused.</summary>
     public static string? Cover(byte[] picture, bool playing)
@@ -85,17 +79,18 @@ internal static class Art
         {
             using var ms = new MemoryStream(picture);
             using var from = new Bitmap(ms);
-            using var b = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
+            using var b = new Bitmap(200, 224, PixelFormat.Format32bppArgb);
             using (var g = Canvas(b))
             {
-                using var small = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
+                using var small = new Bitmap(200, 200, PixelFormat.Format32bppArgb);
                 using (var s = Canvas(small))
                 {
                     float side = Math.Min(from.Width, from.Height);
-                    s.DrawImage(from, new RectangleF(0, 0, 80, 80), new RectangleF((from.Width - side) / 2, (from.Height - side) / 2, side, side), GraphicsUnit.Pixel);
-                    if (!playing) using (var dark = new SolidBrush(Color.FromArgb(130, 0, 0, 0))) s.FillRectangle(dark, 0, 0, 80, 80);
+                    s.DrawImage(from, new RectangleF(0, 0, 200, 200), new RectangleF((from.Width - side) / 2, (from.Height - side) / 2, side, side), GraphicsUnit.Pixel);
+                    if (!playing) using (var dark = new SolidBrush(Color.FromArgb(130, 0, 0, 0))) s.FillRectangle(dark, 0, 0, 200, 200);
                 }
-                using var path = PanelArt.Rounded(new RectangleF(0, 0, 80, 80), 8);
+                g.TranslateTransform(0, 12);
+                using var path = PanelArt.Rounded(new RectangleF(0, 0, 200, 200), 18);
                 using var brush = new TextureBrush(small);
                 g.FillPath(brush, path);
             }
