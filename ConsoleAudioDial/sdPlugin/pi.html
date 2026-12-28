@@ -89,6 +89,7 @@
   <div class="grp">Touch the screen</div>
   <div class="grpbody">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="gesture"></select></div>
+  <div class="row"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2" class="gesture"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="gesture"></select></div>
   </div>
   <div class="row hide" id="defaultRow"><label for="defaultVolume">Default volume</label><input type="number" id="defaultVolume" class="step" style="margin-left:0" min="0" max="100" step="1"><span class="unit">%</span></div>
@@ -126,7 +127,7 @@ const filePath = v => {
   return decoded.replace(/\//g, '\\');
 };
 const focused = el => document.activeElement === el;
-const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'tap2', 'touchHold'];
 const ACTIONS = [['mute', 'Mute (or start OBS)'], ['discord', 'Mute Discord'], ['default', 'Default volume'], ['none', 'Nothing']];
 for (const k of GESTURES) for (const [v, t] of ACTIONS) $(k).add(new Option(t, v));
 

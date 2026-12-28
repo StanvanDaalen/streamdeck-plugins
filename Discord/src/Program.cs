@@ -41,6 +41,7 @@ internal sealed class Ctx
     public string? LastTapId;
     public DateTime LastTapAt;
     public int Clicks;
+    public readonly DialStack.DoubleTap Taps = new();
     public readonly Dictionary<string, string> Sent = new();
 }
 
@@ -182,7 +183,7 @@ internal static partial class Program
             await Render(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { Contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) DropTap(gone); return; }
         if (id == null || !Contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -215,13 +216,15 @@ internal static partial class Program
             case "touchTap":
                 // The screen has its own gestures, or ("dial") does what pressing the dial does.
                 if (payload?["hold"]?.GetValue<bool>() == true)
+                {
+                    DropTap(ctx);
                     await Perform(ctx, Act(ctx, "touchHoldAction") is var th && th != "dial" ? th : Act(ctx, "holdAction"));
+                }
                 else if (payload?["tapPos"] is JsonArray pos && pos.Count == 2
                     && (await PickTap(ctx, pos[1]!.GetValue<int>())
                         || await LobbyTap(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>())
                         || await TapPerson(ctx, pos[0]!.GetValue<int>(), pos[1]!.GetValue<int>()))) { }
-                else if (Act(ctx, "tapAction") is var tap && tap != "dial") await Perform(ctx, tap);
-                else await OnClick(ctx);
+                else await OnTap(ctx);
                 break;
             case "propertyInspectorDidAppear":
                 await SendPi(ctx, refreshLists: true);
@@ -294,6 +297,26 @@ internal static partial class Program
         c.HoldTimer?.Cancel();
         c.HoldTimer = null;
         if (!c.RotatedWhilePressed && !c.HoldFired) await OnClick(c);
+    }
+
+    /// <summary>
+    /// A tap beside the pictures. "Same as the dial" for both tap and double tap, or a tap like the dial without a double
+    /// tap: taps count as clicks. A double tap of its own wins over the dial's double-click.
+    /// </summary>
+    private static Task OnTap(Ctx c)
+    {
+        string tap = Act(c, "tapAction"), twice = Act(c, "doubleTapAction");
+        if (tap == "dial" && twice is "dial" or "none") return OnClick(c);
+        if (tap == "dial") tap = Act(c, "singleAction");
+        if (twice == "dial") twice = Act(c, "doubleAction");
+        return c.Taps.Tap(() => Perform(c, tap), twice == "none" ? null : () => Perform(c, twice), Locked);
+    }
+
+    /// <summary>A long touch, or the dial went away: a tap that still waits for a second one does nothing.</summary>
+    private static void DropTap(Ctx c)
+    {
+        c.Taps.Cancel();
+        c.TapTimer?.Cancel(); c.TapTimer = null; c.LastTapId = null;
     }
 
     private static async Task OnClick(Ctx c)

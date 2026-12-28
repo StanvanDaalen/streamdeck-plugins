@@ -115,6 +115,7 @@
   <div class="grp" data-for="dial history programs">Touch screen</div>
   <div class="grpbody" data-for="dial history programs">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
   </div>
   </details>
@@ -157,10 +158,10 @@ const STATS = {
   'Other': [['fps', 'FPS'], ['ram', 'Memory'], ['netDown', 'Download'], ['netUp', 'Upload'], ['ping', 'Ping'], ['disk', 'Disk activity']],
 };
 const ALL = Object.values(STATS).flat();
-const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
+const GESTURES = ['press1', 'press2', 'hold', 'tap', 'tap2', 'touchHold'];
 const DEGREES = ['cpuWarm', 'cpuHot', 'gpuWarm', 'gpuHot'];
 // Keep in step with StatsOf, Gesture, Show and RenderAsync in Program.cs.
-const DEFAULTS = { stats: ['gpuTemp', 'cpuLoad', 'gpuLoad', 'ram'], press1: 'details', press2: 'none', hold: 'taskmgr', tap: 'details', touchHold: 'taskmgr',
+const DEFAULTS = { stats: ['gpuTemp', 'cpuLoad', 'gpuLoad', 'ram'], press1: 'details', press2: 'none', hold: 'taskmgr', tap: 'details', tap2: 'none', touchHold: 'taskmgr',
                    style: 'graph', ring: 'app', show: 'cpu', span: 5, sort: 'memory', look: 'border', color: '#24548f', parts: 'both', cpuWarm: 75, cpuHot: 88, gpuWarm: 70, gpuHot: 83 };
 // What another action does differently out of the box.
 const OWN = {

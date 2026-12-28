@@ -14,6 +14,7 @@
     <Compile Include="src\**\*.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <Compile Include="..\DialStack\shared\DoubleTap.cs" Link="Shared\DoubleTap.cs" />
     <!-- Dials that open up over all the dials of the Stream Deck, also those of the other plugins. -->
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />

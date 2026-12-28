@@ -128,6 +128,7 @@ internal sealed class Ctx
     // Click, double-click, triple-click and hold
     public bool Pressed, HoldFired, TurnedWhilePressed;
     public int Count, Seq;
+    public readonly DialStack.DoubleTap Taps = new();
     public DateTime LastUp = DateTime.MinValue;
 
     /// <summary>"Saved" on the Color dial, for a moment.</summary>
@@ -168,7 +169,7 @@ internal sealed class RoomView
 
 /// <summary>
 /// Hue Control: a Stream Deck + dial for a room or zone of Philips Hue lights. Turn for brightness, press and turn
-/// for the scenes, and click, double-click, triple-click, hold, tap and long touch each do what you choose.
+/// for the scenes, and click, double-click, triple-click, hold, tap, double tap and long touch each do what you choose.
 /// Drawn in the Player style of the other dials. Two keys: the lights of a room (the same gestures) and one scene.
 /// </summary>
 internal sealed class Plugin
@@ -325,7 +326,7 @@ internal sealed class Plugin
             await RenderAsync(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { _contexts.Remove(id); return; }
+        if (ev == "willDisappear" && id != null) { if (_contexts.Remove(id, out var gone)) gone.Taps.Cancel(); return; }
         if (id == null || !_contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -356,7 +357,8 @@ internal sealed class Plugin
                 ctx.Pressed = false; ctx.HoldFired = false; ctx.TurnedWhilePressed = false; ctx.Count = 0; ctx.Seq++;
                 break;
             case "touchTap":
-                await Do(ctx, Gesture(ctx, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"), payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap");
+                if (payload?["hold"]?.GetValue<bool>() == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold"), "touchHold"); }
+                else await ctx.Taps.Tap(() => Do(ctx, Gesture(ctx, "tap"), "tap"), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2"), "tap2"), WithGate);
                 break;
             case "propertyInspectorDidAppear":
                 _piContext = ctx.Id;

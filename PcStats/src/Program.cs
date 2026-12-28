@@ -104,6 +104,7 @@ internal sealed class Ctx
     public readonly Dictionary<string, string> Sent = new();
     public bool LayoutSent, Pressed, HoldFired, Turned;
     public int Count, Seq;
+    public readonly DialStack.DoubleTap Taps = new();
     public DateTime LastUp = DateTime.MinValue, DetailsUntil = DateTime.MinValue;
 
     // The programs dial.
@@ -260,7 +261,9 @@ internal sealed class Plugin
         }
         if (ev == "willDisappear")
         {
-            if (_contexts.Remove(id, out var gone) && gone.Kind == "wide") PairSoon();
+            if (!_contexts.Remove(id, out var gone)) return;
+            gone.Taps.Cancel();
+            if (gone.Kind == "wide") PairSoon();
             return;
         }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
@@ -291,7 +294,10 @@ internal sealed class Plugin
                 // The two buttons on the screen; a long touch is the one that asked, so it answers nothing.
                 if ((bool?)payload?["hold"] != true) await Answer(ctx, ((payload?["tapPos"] as JsonArray)?[0]?.GetValue<double>() ?? 0) > 100);
                 break;
-            case "touchTap": await Do(ctx, Gesture(ctx, (bool?)payload?["hold"] == true ? "touchHold" : "tap")); break;
+            case "touchTap":
+                if ((bool?)payload?["hold"] == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold")); }
+                else await ctx.Taps.Tap(() => Do(ctx, Gesture(ctx, "tap")), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2")), WithGate);
+                break;
             case "stackCancel": ctx.Pressed = ctx.HoldFired = ctx.Turned = false; ctx.Count = 0; ctx.Seq++; break;
             case "propertyInspectorDidAppear": _pi = id; await SendPi(ctx); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;

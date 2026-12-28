@@ -189,6 +189,7 @@
       <div class="grp">Touch the screen</div>
       <div class="grpbody">
       <div class="row" id="row-tapAction"><label>Tap</label><select id="tapAction" class="gesture touch"></select></div>
+      <div class="row" id="row-doubleTapAction"><label>Double tap<span class="info" tabindex="0">i<span class="tip">Beside the pictures; on a picture a double tap always deafens yourself or puts someone back to 100%. Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="doubleTapAction" class="gesture touch"></select></div>
       <div class="row" id="row-touchHoldAction"><label>Long touch</label><select id="touchHoldAction" class="gesture touch"></select></div>
       </div>
     </div>
@@ -277,7 +278,7 @@ const ACTIONS = [
   ['People', [['people', 'Show the people on the dials'], ['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
   ['Other', [['text', 'Open a text channel'], ['window', 'Show / hide Discord'], ['none', 'Nothing']]]];
-const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'touchHoldAction'];
+const GESTURES = ['singleAction', 'doubleAction', 'tripleAction', 'holdAction', 'tapAction', 'doubleTapAction', 'touchHoldAction'];
 
 function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
   uuid = inUuid;

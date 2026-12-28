@@ -214,7 +214,7 @@ They use the same list, trackers and **VPN first** as Continue Watching.
 
 Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port (for example through Windows' MIDI Loopback Setup). The plugin sends the switch command to Focusrite Control 2 through that port.
 
-- **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. Click, double-click, hold, tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing. Default: click and tap switch, long touch mutes. On a dial, turning sets the Windows volume.
+- **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. Click, double-click, hold, tap, double tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing. Default: click and tap switch, long touch mutes. On a dial, turning sets the Windows volume.
 - **Speakers** and **Headphones** (keys): set the Scarlett straight to that device and light up while it is on.
 
 Options:
@@ -304,7 +304,7 @@ Controls Discord itself, through Discord's own link (the one Discord's official 
 
 Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) in OBS through a capture card with pass-through.
 
-- **Console Volume** (dial): turn to set how loud you hear the console. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% console steps instead. Click, double-click, hold, tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
+- **Console Volume** (dial): turn to set how loud you hear the console. Press and turn to set Discord's volume instead; the dial shows Discord's level meanwhile. Under **Press and turn** you set the Discord step, or choose 1% console steps instead. Click, double-click, hold, tap, double tap and long touch each do what you choose: mute (or start OBS when it is closed), mute Discord, back to your **Default volume**, or nothing. Default: click and tap mute, hold and long touch go back to the default volume.
 - **Console**: PlayStation 5, Xbox, Nintendo Switch or Other. It gives the dial its name and color: PlayStation blue, Xbox green, Switch red, white for another console.
 - **Style Player** looks like the Spotify dial: the name with **On** or **Off** below it, a speaker icon bottom left (crossed out when muted), the percentage bottom right and a bar in the console's color. With a PlayStation a small PlayStation logo sits in the corner of the tile. **Style Picture**: the console's color and its icon, large and faint, across the whole screen, with the same rows over it. While the console is off, everything turns grey.
 - **Color ring**: a thin line on the edge of the dial in the console's color (faint while it is off), as on your other dials; off, or a color of your own.
@@ -319,7 +319,7 @@ Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spot
 
 - **Hue Dial**: one room or zone (under **General → Lights**; a new dial takes the one with the most color lights). The lamp at the left and the bar have the color of your lights, the title is the room and the line below it the scene, *On* or *Off*. Turning sets the brightness (1, 2, 5 or 10% per step; down to 0% turns the lights off, turning up turns them on); the bar is white while you turn.
 - **Press and turn**: one scene per step.
-- **Click, double-click, triple-click, hold, tap and long touch** each do what you choose: on/off, on, off, next scene, previous scene, one scene you pick, or nothing. Default: click and tap turn the lights on or off, double-click and long touch go to the next scene.
+- **Click, double-click, triple-click, hold, tap, double tap and long touch** each do what you choose: on/off, on, off, next scene, previous scene, one scene you pick, or nothing. Default: click and tap turn the lights on or off, double-click and long touch go to the next scene.
 - **Scenes…** opens a window with every scene: tick the ones for this dial and drag them into the order that Next scene, Previous scene and Press and turn go through (with none ticked: the room's scenes, then your own). ▶ shows a scene on your lights. **+ New scene** makes your own: **One color** (your lights show it while you pick; works on any room) or **My lights now** (every light of the room as it is now). Your own scenes are kept by the plugin, not in the Hue app, and every Hue dial can use them.
 - **Look**: a **Color ring** in the color of your lights (or off) and **Size** Panel or Full, like the other dials.
 - **Hue Lights** (key): a room or zone as a drawn lamp in the color its lights have now, grey when off. Press: on/off, hold: the scene you chose last, on these lights only; click, double-click, triple-click and hold can each be changed. Under **Look** choose the lamp and the text: name, brightness or none. **Hue** (key) is the same for all your lights, as a white Hue lamp with a colored rim.
@@ -376,7 +376,7 @@ Not affiliated with NordVPN. The list of countries and servers comes from NordVP
 
 ## Hold Dial Stack
 
-Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses every press to go to the next dial; here only a **hold** (half a second) does, so click, double-click, triple-click, turning, press and turn, tap and long touch all keep working on the dial that is shown.
+Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses every press to go to the next dial; here only a **hold** (half a second) does, so click, double-click, triple-click, turning, press and turn, tap, double tap and long touch all keep working on the dial that is shown.
 
 - The arrow behind **Content** in the settings opens the stack, the way Stream Deck shows its own: the dials in their order, the settings of the selected one below it, and at the right the dials of all your plugins, also those of other makers. Drag a dial into the stack (or double-click it) and drag the rows into the order you want. The plugin of a dial has to be installed. The same dial can be in a stack more than once, for example App Volume for two apps.
 - Select a dial for its own settings; the Stream Deck shows that dial too. The trash can (click twice) takes it out together with its settings.

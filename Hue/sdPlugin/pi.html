@@ -95,6 +95,7 @@
   <div class="grp notLight">Touch screen</div>
   <div class="grpbody notLight">
   <div class="row"><label for="tap">Tap</label><select id="tap" class="action"></select></div>
+  <div class="row"><label for="tap2">Double tap<span class="info up" tabindex="0">i<span class="tip">Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="tap2" class="action"></select></div>
   <div class="row"><label for="touchHold">Long touch</label><select id="touchHold" class="action"></select></div>
   </div>
   </details>
@@ -146,9 +147,9 @@ const ACTIONS = [
   ['save', 'Save as a scene'],
   ['back', 'Back to the scene'],
 ];
-const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
+const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'tap2', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
-const NO_GESTURES = { press1: 'none', press2: 'none', press3: 'none', hold: 'none', tap: 'none', touchHold: 'none' };
+const NO_GESTURES = { press1: 'none', press2: 'none', press3: 'none', hold: 'none', tap: 'none', tap2: 'none', touchHold: 'none' };
 const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, picture: 'auto', label: 'name', color: '#1f6f94' };
 const DEFAULTS_OF = {
   dial: { press1: 'toggle', press2: 'next', tap: 'toggle', touchHold: 'next' },

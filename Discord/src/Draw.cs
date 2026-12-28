@@ -572,7 +572,7 @@ internal static partial class Program
     private static string JoinHint(Ctx c)
     {
         if (ChosenCalls(c).Count == 0) return "Not in a call";
-        var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("touchHoldAction", "Long touch") };
+        var names = new[] { ("singleAction", "Click"), ("doubleAction", "Double-click"), ("tripleAction", "Triple-click"), ("holdAction", "Hold"), ("tapAction", "Tap"), ("doubleTapAction", "Double tap"), ("touchHoldAction", "Long touch") };
         foreach (var (g, label) in names)
             if (Gesture(c, g) == "join") return label + " to join";
         return "Not in this call";

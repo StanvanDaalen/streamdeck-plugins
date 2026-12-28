@@ -896,7 +896,7 @@ internal sealed partial class Plugin
             case "willDisappear":
                 if (_contexts.Remove(context, out var gone))
                 {
-                    gone.Seq++; gone.Pressed = false; gone.Gone = true; // cancels pending clicks/holds
+                    gone.Seq++; gone.TapSeq++; gone.Pressed = false; gone.Gone = true; // cancels pending clicks/holds
                     gone.Motion?.Stop();
                     Moved(context, PlaceOf(gone));
                     if (InBlock(gone)) LayoutSoon();
@@ -940,6 +940,7 @@ internal sealed partial class Plugin
             case "touchTap":
                 bool hold = (bool?)payload?["hold"] ?? false;
                 int x = (int?)payload?["tapPos"]?[0] ?? 0;
+                if (hold) { ctx.Taps = 0; ctx.TapSeq++; } // a tap that still waits for a second one does nothing
                 if (!hold) await OnTap(ctx);
                 else if (Str(ctx, "touchHold") == "sides") await RunAsync(ctx, x > 100 ? "next" : "previous");
                 else await RunAsync(ctx, Str(ctx, "touchHold"), "touchHold");

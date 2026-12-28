@@ -82,8 +82,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **VPN Control**: choose a **Style** for every VPN Key: Border, Icon (only the flag) or Color (your own background). A mark on the flag shows whether it is on, busy or failed. Your keys keep the look they have until you choose another.
 - **VPN Control**: what a tap on the VPN Dial does has its own setting, **Tap**. Dials you already have keep doing the same as a click.
 - **Scarlett Switch**: the dial makes room when another plugin shows something on all dials for a moment, such as the countries of VPN Control, and comes back as it was.
+- **Discord Control**, **Hue Control**, **Scarlett Switch**, **Console Audio Dial**, **PC Stats**, **VPN Control**: **Double tap** on the touch screen of the dial is a gesture of its own, with the same choices as the others. It is on Nothing until you choose something, so your dials keep working as before. With a double tap chosen, a single tap waits a moment for the second one.
+- **Spotify**: the **Lyrics** and **Volume** dials have **Double tap** in their settings too, as the player dial already had.
+- **Hold Dial Stack**: the dials in a stack have the new **Double tap** setting too.
 
 ### Fixed
+- **Spotify**: a long touch right after a tap no longer does the tap as well.
+- **Volume & Launcher**: MotoGP's Race Centre could show *Undefined* on the App Volume dial. The dial now takes the race from the page (for example *Valencia GP* with *Race* below, and the Spanish flag) and the session from the schedule. Reload the extension in `chrome://extensions` after the update.
 - **Volume & Launcher**: the menu for subtitles, audio or language no longer shows as the title of an episode, such as "OndertitelingUit" on SkyShowtime. That goes for every service. SkyShowtime now also tells the season, episode and name; reload the Now Playing extension once (version 1.13.1).
 - **Volume & Launcher**: a trailer that plays by itself on the home page of Paramount+ (or another service) no longer lands between your series in Continue Watching. One that is already there goes away by itself.
 - **Volume & Launcher**: **Fullscreen on / off** no longer goes on and straight off again (or back and forth). Since Chrome 159 a maximized window still says it is maximized while it is fullscreen, so the dial thought it had failed and pressed F as well. A slow player also gets more time (Now Playing extension 1.12.1).

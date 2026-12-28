@@ -36,6 +36,7 @@ internal sealed class Ctx
     public int First;
     public bool Down;
     public CancellationTokenSource? Hold;
+    public readonly DialStack.DoubleTap Taps = new();
 }
 
 /// <summary>NordVPN for Chrome on a key or dial. The extension does the work; this chooses the server and shows the state.</summary>
@@ -112,7 +113,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
 
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => Store.OldTap.Length > 0 ? Store.OldTap : Str(c, "click"), "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
+        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => Store.OldTap.Length > 0 ? Store.OldTap : Str(c, "click"), "tap2" => "none", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
 
     private static Style StyleOf(Ctx c) => Style.Of(Str(c, "look"), Str(c, "color"));
 
@@ -149,7 +150,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         if (!_all.TryGetValue(id, out var c)) return;
         switch (ev)
         {
-            case "willDisappear": c.Hold?.Cancel(); _all.Remove(id); break;
+            case "willDisappear": c.Hold?.Cancel(); c.Taps.Cancel(); _all.Remove(id); break;
             case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(); if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveSettings(c); c.Sent = null; await Render(c); await SendPi(); break;
             case "dialRotate":
                 var list = ListFor(c);
@@ -163,7 +164,10 @@ internal sealed partial class Plugin(int port, string uuid, string register)
                 c.Hold?.Cancel();
                 if (c.Down) { c.Down = false; await Do(c, Picks(c) ? "pick" : Str(c, "click")); }
                 break;
-            case "touchTap": await Do(c, Str(c, (bool?)payload?["hold"] == true ? "hold" : "tap")); break;
+            case "touchTap":
+                if ((bool?)payload?["hold"] == true) { c.Taps.Cancel(); await Do(c, Str(c, "hold")); }
+                else await c.Taps.Tap(() => Do(c, Str(c, "tap")), Str(c, "tap2") == "none" ? null : () => Do(c, Str(c, "tap2")), WithGate);
+                break;
             case "propertyInspectorDidAppear": _pi = id; await SendPi(); break;
             case "propertyInspectorDidDisappear": if (_pi == id) _pi = null; break;
             case "sendToPlugin":
