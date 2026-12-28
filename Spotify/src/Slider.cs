@@ -63,11 +63,12 @@ internal static class Slider
                     var window = _uia.ElementFromHandle(p.MainWindowHandle);
                     if (Devices(window) is not { } button) continue;
                     bool open = button.CurrentToggleState == ToggleState.ToggleState_On;
-                    if (!open) button.Toggle();
+                    if (open) { button.Toggle(); Thread.Sleep(500); button = Devices(window) ?? button; } // open for a while: an old list
+                    button.Toggle();
                     try
                     {
-                        // A group that was just made, or changed, gets its name in the list a moment later.
-                        for (int i = 0; i < 20; i++)
+                        // The list is there within a second; what is not in it then (a VPN hides the speakers) does not come.
+                        for (int i = 0; i < 7; i++)
                         {
                             Thread.Sleep(300);
                             var all = window.FindAll(TreeScope.TreeScope_Descendants, _uia.CreatePropertyCondition(ControlType, ButtonControl));
