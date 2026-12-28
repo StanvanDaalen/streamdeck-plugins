@@ -340,8 +340,12 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
   - Drag an app from the left onto a monitor: near the side of a window that is there, the two share its space; in the middle it goes in front of it. A window you drag onto the middle of another one swaps places with it.
   - Drag an edge for the size; it sticks to halves, thirds and quarters, and the window beside it moves along. Hold **Alt** to place or size freely. Or choose a part on the right.
   - Under **Websites**, drag a site onto a screen for a new Chrome window, or onto a Chrome window to add it there. Type an address, or choose from your open tabs. Click an address on the right to change it, drag to change the order, ★ is the tab in front.
-  - Changes are saved at once; **Undo** or Ctrl+Z takes them back. **Open this setup** tries it.
-  - **Arrange screens**: drag the monitors the way they stand on your desk, and correct a size if a monitor reports a wrong one.
+  - Changes are saved at once; the arrows at the top left or Ctrl+Z take them back. **Open this setup** tries it.
+  - Click an app for a map of your screens and its sizes, or right-click it for the same in a menu.
+  - **Minimize**: drag an app to the bottom of a screen. It shows as a small icon on that taskbar, and opens on that screen later. Drag the icon back to open it with the setup again.
+  - **A screen that is off**: its apps open minimized on the main screen. Their own place is kept for when that screen is on again.
+  - The button at the top left holds your setups: choose one, rename it with the pencil, or make a new one.
+  - **Arrange screens**: drag the monitors the way they stand on your desk. Lines show whether they are centered or level; click a label to put one exactly right. Give a screen your own name, or correct its size if it reports a wrong one.
 - **Place**: a window goes back to where it was when you saved it. Or click it under **Opens** and choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
 - **Chrome window**: when the tabs are not open yet and Chrome is already open on that monitor, they are added to that window. The tabs of the setup go first, in their order; the page with extensions goes last.
 - **Chrome profile**: under **Chrome tabs**, choose the profile a setup opens in. **Automatic** uses the profile you chose last, with a separate one for setups that have Work in their name. Your choice stays on your PC.
@@ -365,7 +369,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - **Press again**: everything goes back as it was. What was already off stays off.
 - **Parts**: turn off what the key should leave alone.
 - **Style**: **Border**, **Icon** or **Color**, as on the Setup key.
-- It asks the other plugins to do this: Discord Control (logged in to Discord), Spotify, Volume & Launcher and Camera Control. One that is not there is skipped.
+- It asks the other plugins to do this: Discord Control 1.6 (logged in to Discord), Spotify 2.3, Volume & Launcher 3.39 and Camera Control 1.1, or newer. One that is older or not there is skipped.
 - If something could not be put back, for example because Discord is closed, the key stays orange and the settings say why. Press once more to try again.
 
 **Chrome tabs** need the extension that comes with the plugin, once in every Chrome profile you use: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings shows. The extension only talks to the plugin on your PC. Your setups, with the addresses of your tabs, stay in `%APPDATA%\StanSetup`. Incognito windows get no tabs saved.

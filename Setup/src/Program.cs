@@ -584,7 +584,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             ["windows"] = new JsonArray(s.Windows.Select(w => (JsonNode)new JsonObject
             {
                 ["id"] = w.Id, ["on"] = w.On, ["kind"] = w.Kind, ["name"] = w.Name, ["title"] = w.Kind == "folder" ? w.Folder : w.Title, ["screen"] = w.Place.MonitorName, ["screenId"] = w.Place.Monitor, ["state"] = w.Place.State, ["profile"] = w.Profile, ["logo"] = Icons.LogoUrl(w),
-                ["spot"] = w.Spot?.Monitor ?? "", ["spotName"] = w.Spot?.MonitorName ?? "", ["part"] = w.Spot?.Part ?? "", ["fit"] = Desk.Fits(w).Text, ["small"] = new JsonArray(Desk.Fits(w).TooSmall.Select(x => (JsonNode)x).ToArray()),
+                ["spot"] = w.Spot?.Monitor ?? "", ["spotName"] = w.Spot?.MonitorName ?? "", ["part"] = w.Spot?.Part ?? "", ["min"] = w.At.State == "min", ["fit"] = Desk.Fits(w).Text, ["small"] = new JsonArray(Desk.Fits(w).TooSmall.Select(x => (JsonNode)x).ToArray()),
                 ["tabs"] = new JsonArray(w.Tabs.Select(t => (JsonNode)new JsonObject { ["title"] = t.Title, ["url"] = t.Url }).ToArray()),
             }).ToArray()),
         };

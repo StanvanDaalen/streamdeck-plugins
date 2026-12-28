@@ -141,7 +141,7 @@ const COLORS = ['#4C8DFF', '#A66BFF', '#2FC27A', '#FF8A3D', '#FF5C7A', '#25BFD0'
 const line = d => `<g transform="scale(.8333)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 const DRAWN = { pad: line('<path d="M6.5 5.500C9 5.500 15 5.500 17.500 5.500C20.500 5.500 22.800 13 22.600 16.300C22.400 19.200 19.600 19.300 18.200 17.300C17.200 15.800 16.600 15 15.200 15C13 15 11 15 8.800 15C7.400 15 6.800 15.800 5.800 17.300C4.400 19.300 1.600 19.200 1.400 16.300C1.200 13 3.500 5.500 6.500 5.500ZM7.800 8.600V11.800M6.200 10.200H9.400"/><path d="M14.800 11.400h.01M17.200 9h.01" stroke-width="2.2"/>'), telly: line('<rect x="2.500" y="6" width="19" height="13" rx="2"/><path d="M8 2.500L12 6l4-3.500"/>'),
   ai: '<path d="M9 3Q9 11 17 11Q9 11 9 19Q9 11 1 11Q9 11 9 3ZM16 1Q16 4 19 4Q16 4 16 7Q16 4 13 4Q16 4 16 1Z"/>', desk: '<path fill-rule="evenodd" d="M2 4H12V16H2ZM3.5 5.5V14.5H10.500V5.500ZM14 4H18.500V16H14ZM15.500 5.500V14.500H17V5.500Z"/>' };
-const PARTS = [['max', 'Full screen'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half'], ['l3', 'Left third'], ['c3', 'Middle third'], ['r3', 'Right third'], ['l23', 'Left two thirds'], ['r23', 'Right two thirds'], ['t3', 'Top third'], ['b3', 'Bottom third'], ['t23', 'Top two thirds'], ['b23', 'Bottom two thirds'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
+const PARTS = [['max', 'Full screen'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half'], ['l3', 'Left third'], ['c3', 'Middle third'], ['r3', 'Right third'], ['l23', 'Left two thirds'], ['r23', 'Right two thirds'], ['t3', 'Top third'], ['m3', 'Middle third, across'], ['b3', 'Bottom third'], ['t23', 'Top two thirds'], ['b23', 'Bottom two thirds'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']];
 const $ = id => document.getElementById(id);
 let ws, context, action, settings = {}, state = { setups: [] }, devices = null;
 const opened = new Set();
@@ -180,7 +180,7 @@ const partName = part => part === 'free' ? 'Own size' : (PARTS.find(p => p[0] ==
 /** Where a window goes, in words. */
 function where(w) {
   const id = w.spot || w.screenId, on = (state.monitors || []).find(m => m.id === id), name = on ? short(on.name) : (w.spot ? w.spotName : w.screen) + ' (off)';
-  return name + ' · ' + (w.spot ? partName(w.part) : w.state === 'max' ? 'Full screen' : w.state === 'min' ? 'Minimized' : 'As saved');
+  return name + ' · ' + (w.min ? 'Minimized' : w.spot ? partName(w.part) : w.state === 'max' ? 'Full screen' : w.state === 'min' ? 'Minimized' : 'As saved');
 }
 function choice(label, list, chosen, change) {
   const e = el('select', {}, ...list.map(([v, t]) => el('option', { value: v, textContent: t })));

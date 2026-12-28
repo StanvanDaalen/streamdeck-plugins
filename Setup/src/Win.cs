@@ -132,7 +132,8 @@ internal static class Win
     /// Shows a window as maximized (3) or normal without the focus (4), with this as its normal place, in one go: it is not
     /// seen anywhere in between.
     /// </summary>
-    public static void Show(IntPtr h, int how, Rect n)
+    /// <param name="full">Minimized: it opens maximized.</param>
+    public static void Show(IntPtr h, int how, Rect n, bool full = false)
     {
         var i = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (GetMonitorInfoW(MonitorFromRect(ref n, 2), ref i))
@@ -140,7 +141,7 @@ internal static class Win
             int dx = i.Work.Left - i.Monitor.Left, dy = i.Work.Top - i.Monitor.Top;
             n.Left -= dx; n.Right -= dx; n.Top -= dy; n.Bottom -= dy;
         }
-        var p = new Placement { Length = Marshal.SizeOf<Placement>(), Flags = 4, ShowCmd = how, MinX = -1, MinY = -1, MaxX = -1, MaxY = -1, Normal = n }; // 4: do not wait for the app
+        var p = new Placement { Length = Marshal.SizeOf<Placement>(), Flags = full ? 6 : 4, ShowCmd = how, MinX = -1, MinY = -1, MaxX = -1, MaxY = -1, Normal = n }; // 4: do not wait for the app
         SetWindowPlacement(h, ref p);
     }
 

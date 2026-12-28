@@ -89,7 +89,7 @@ internal static class Runner
 
     // ---------- how it was before ----------
 
-    private sealed record Moved(IntPtr H, Place? Was, Rect Now, bool Max, bool Mine);
+    private sealed record Moved(IntPtr H, Place? Was, Rect Now, bool Max, bool Min, bool Mine);
     private sealed record Past(List<Moved> Windows, List<IntPtr> Order);
 
     /// <summary>Per setup that is on: how the windows were before the press.</summary>
@@ -97,7 +97,7 @@ internal static class Runner
 
     public static void Forget(SavedSetup setup) => Before.Remove(setup.Id);
 
-    private static bool Still(Moved m) => Win.Pixels(() => Win.IsWindow(m.H) && !Win.IsIconic(m.H) && Win.IsZoomed(m.H) == m.Max && Win.GetWindowRect(m.H, out var r) && r.Equals(m.Now));
+    private static bool Still(Moved m) => Win.Pixels(() => Win.IsWindow(m.H) && Win.IsIconic(m.H) == m.Min && (m.Min || Win.IsZoomed(m.H) == m.Max && Win.GetWindowRect(m.H, out var r) && r.Equals(m.Now)));
 
     /// <summary>The setup is on and in sight, and you moved none of its windows since: the next press puts everything back.</summary>
     public static bool IsOn(SavedSetup setup) => setup.Back && Before.TryGetValue(setup.Id, out var past) && past.Windows.Where(m => m.Mine).All(Still)
@@ -123,7 +123,7 @@ internal static class Runner
         var list = mine.Concat(aside).Concat(earlier.Keys).Distinct().Where(Win.IsWindow).Select(h => Win.Pixels(() =>
         {
             Win.GetWindowRect(h, out var r);
-            return new Moved(h, earlier.TryGetValue(h, out var was) ? was : before.FirstOrDefault(b => b.W.H == h).P, r, Win.IsZoomed(h), mine.Contains(h));
+            return new Moved(h, earlier.TryGetValue(h, out var was) ? was : before.FirstOrDefault(b => b.W.H == h).P, r, Win.IsZoomed(h), Win.IsIconic(h), mine.Contains(h));
         })).ToList();
         if (list.Any(m => m.Mine)) Before[setup.Id] = new(list, before.Select(b => b.W.H).ToList()); else Before.Remove(setup.Id);
     }
@@ -278,7 +278,7 @@ internal static class Runner
         {
             var to = Desk.Places(wanted, placed);
             foreach (var s in placed.Keys)
-                if (!Desk.HasMonitor(s.At)) report.Notes.Add($"{s.Name} stays where it is: its monitor{(s.At.MonitorName.Length > 0 ? $" ({s.At.MonitorName})" : "")} is off");
+                if (Desk.Away(s.At)) report.Notes.Add($"{s.Name} is minimized: its monitor{(s.At.MonitorName.Length > 0 ? $" ({s.At.MonitorName})" : "")} is off");
                 else if (to[s] == null) report.Notes.Add($"{s.Name} stays where it is: it is too large for {s.At.MonitorName}. Choose another screen for it.");
                 else if (_failed.Contains(s)) report.Problems.Add($"{s.Name} could not be moved");
         }

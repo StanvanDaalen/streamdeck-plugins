@@ -7,10 +7,23 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.123 (2026-12-28)
+
+### New
+- **Setup**: layout window: lines show whether your screens are centered and level, and one click puts them exactly right. Apps snap to the middle too.
+- **Setup**: layout window: minimize an app on a screen of your choice, by dragging it to the bottom of that screen. It opens there later.
+- **Setup**: apps of a screen that is off open minimized on the main screen, and go back to their own place once it is on.
+- **Setup**: layout window: screens are called Main, Top, Bottom, Left and Right, or a name you type.
+- **Setup**: layout window: right-click an app, a map of your screens for its place, tabs shown in a Chrome window, and tidier websites, setups, undo and Arrange screens. Setup is now 1.12.0.
 - **Setup**: **Edit layout** opens a window with your monitors at their real size, not just their resolution. Drag apps onto them, open now or from the Start menu. Next to another window they share the space; drag an edge to choose the size, and the window beside it moves along. Halves and thirds are one click.
 - **Setup**: choose the websites of a Chrome window in the same place: from your open tabs, from your other setups or by typing an address. Drag them in order and choose the one in front.
 - **Setup**: **Arrange screens** in that window puts the monitors the way they stand on your desk. **Open this setup** tries it at once.
-- **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings.
+- **Setup**: the new **Be Right Back** key for when you walk away. One press mutes your mic, deafens you, pauses the music and your series and turns the camera away; the key is orange meanwhile. Press again and everything is back as it was: what was already off stays off. Choose the parts in the settings. It needs newer versions of Discord Control, Spotify, Volume & Launcher and Camera Control, which follow in a later release.
 - **Setup**: choose the look of each key: **Border**, **Icon** (nothing but the icon) or **Color** (a background of your own). What is on stays visible in every look.
 - **Setup**: the theme **Orange** gives every key the same orange border, with a controller and a television in lines to match. New keys start with it; keys you already have keep the color of their setup until you choose it.
 - **Setup**: animations while a setup opens, chosen per key in any mix. **Border**: a light runs along the border, which fills up with every window that is ready. **Icon**: the icon moves, such as a controller that shakes and a television that goes on. **Windows**: small windows fly to their places on your monitors. A key turns red when something went wrong. New keys start with Border and Icon; keys you already have keep the dots until you choose. **Off** turns it off, and **Show on key** plays it without opening anything.
@@ -18,8 +31,6 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Improved
 - **Scarlett Switch**: the dial moves when you switch. With **Tiles** and **Side by side** the light slides from one tile to the other; in the other styles the icon or logo slides to the new one.
-
-### Fixed
 
 ## 1.1.122 (2026-12-27)
 
