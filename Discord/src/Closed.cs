@@ -44,12 +44,12 @@ internal static partial class Program
     }
 
     /// <summary>Starts Discord, or shows its window from the tray; then puts it where this dial or key says (Window).</summary>
-    private static void OpenDiscord(Ctx c)
+    private static void OpenDiscord(Ctx? c)
     {
         if (Store.Testing) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("discord://") { UseShellExecute = true }); }
         catch (Exception e) { Store.Log("open discord: " + e.Message); return; }
-        GameVolume.WindowPlacement.AfterLaunch(DiscordWindow, GameVolume.WindowPlacement.From(c.Settings), seconds: 60);
+        if (c != null) GameVolume.WindowPlacement.AfterLaunch(DiscordWindow, GameVolume.WindowPlacement.From(c.Settings), seconds: 60);
     }
 
     /// <summary>The cover, drawn at twice the size for a sharp screen: the logo, "Open Discord" and "Discord not running".</summary>

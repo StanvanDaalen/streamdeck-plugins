@@ -5,22 +5,27 @@ using System.Text.RegularExpressions;
 namespace DiscordControl;
 
 /// <summary>
-/// Chooses your main screen in Discord's own "share your screen" window. Discord's link can only open that window (or stream a
+/// Chooses a screen in Discord's own "share your screen" window. Discord's link can only open that window (or stream a
 /// game it knows), not name a screen, so this presses its buttons through Windows' accessibility (UI Automation): no mouse and
 /// no keys. It goes by the build of the window, not by its words, so it works in every language. When anything is not as
 /// expected it presses nothing: the window stays open and you choose yourself.
 /// </summary>
 internal static class ScreenPicker
 {
-    /// <summary>Waits for Discord's window and chooses the main screen. Null when it worked, otherwise what to tell you.</summary>
+    public static string? ChooseMainScreen(TimeSpan timeout, Func<bool> shared, Func<Action?>? showDiscord = null, bool press = true) =>
+        Choose(Screens().FindIndex(s => s.Main) + 1, null, timeout, shared, showDiscord, press);
+
+    /// <summary>Waits for Discord's window and chooses a screen by its number, or a window by its title. Null when it worked,
+    /// otherwise what to tell you.</summary>
     /// <param name="showDiscord">Brings a minimized Discord back when its window does not show; returns what to do afterwards.</param>
     /// <param name="shared">True once you share (a game Discord knows starts at once, without the window).</param>
-    public static string? ChooseMainScreen(TimeSpan timeout, Func<bool> shared, Func<Action?>? showDiscord = null, bool press = true)
+    public static string? Choose(int number, string? title, TimeSpan timeout, Func<bool> shared, Func<Action?>? showDiscord = null, bool press = true)
     {
         var end = DateTime.UtcNow + timeout;
         var automation = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!;
         automation.CreateTrueCondition(out var all);
-        var (number, count) = MainScreen();
+        int count = Screens().Count;
+        string ask = title == null ? "Choose a screen in Discord" : "Choose the window in Discord";
         bool tabPressed = false;
         Action? putAway = null;
         var showAt = DateTime.UtcNow + TimeSpan.FromSeconds(1.5);
@@ -36,19 +41,28 @@ internal static class ScreenPicker
                     if (!tabPressed)
                     {
                         // The tabs are always: apps, screens, cameras.
-                        if (!Press(picker.Tabs[1])) return "Choose a screen in Discord";
+                        if (!Press(picker.Tabs[title == null ? 1 : 0])) return ask;
                         tabPressed = true;
                         break;
                     }
-                    if (!Selected(picker.Tabs[1])) break;
+                    if (!Selected(picker.Tabs[title == null ? 1 : 0])) break;
+                    if (title != null)
+                    {
+                        // Two windows with the same title: no guessing.
+                        var windows = Descendants(picker.Dialog, all).Where(e => Number(e, ControlType) == Button && Text(e, Name) == title).ToList();
+                        if (windows.Count == 0) break;
+                        if (windows.Count > 1 || !Press(windows[0])) return ask;
+                        putAway?.Invoke();
+                        return null;
+                    }
                     var tiles = Tiles(picker, all);
                     if (tiles.Count != count) break;
                     // With one monitor there is one tile; otherwise they are "Screen 1", "Screen 2", ….
                     var tile = count == 1 ? tiles[0] : tiles.SingleOrDefault(t => t.Number == number);
-                    if (tile.Element == null) return "Choose a screen in Discord";
-                    Store.Log($"share: main screen is {number} of {count}");
+                    if (tile.Element == null) return ask;
+                    Store.Log($"share: screen {number} of {count}");
                     if (!press) return null;
-                    if (!Press(tile.Element)) return "Choose a screen in Discord";
+                    if (!Press(tile.Element)) return ask;
                     putAway?.Invoke();
                     return null;
                 }
@@ -58,8 +72,29 @@ internal static class ScreenPicker
             Thread.Sleep(120);
         }
         Store.Log(tabPressed ? "share: the screens did not show as expected" : "share: Discord's window did not show");
-        return tabPressed ? "Choose a screen in Discord" : "Discord did not open";
+        return tabPressed ? ask : "Discord did not open";
     }
+
+    /// <summary>Opens the share window with Discord's own button. Discord's link would start a game that is open instead. False
+    /// when the button is not there: Discord is minimized, or in a language this does not know.</summary>
+    public static bool Open()
+    {
+        try
+        {
+            var automation = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!;
+            automation.CreateTrueCondition(out var all);
+            foreach (var window in DiscordWindows())
+            {
+                automation.ElementFromHandle(window, out var root);
+                if (ShareButton(root, all) is { } button && Press(button)) return true;
+            }
+        }
+        catch (COMException e) { Store.Log("share: " + e.Message); }
+        return false;
+    }
+
+    private static IUIAutomationElement? ShareButton(IUIAutomationElement root, IUIAutomationCondition all) => Descendants(root, all).FirstOrDefault(e =>
+        Number(e, ControlType) == Button && Regex.IsMatch(Text(e, Name), "^(share your screen|deel je scherm|scherm delen)", RegexOptions.IgnoreCase));
 
     private record struct Picker(IUIAutomationElement Dialog, List<IUIAutomationElement> Tabs);
 
@@ -95,8 +130,7 @@ internal static class ScreenPicker
         var text = new StringBuilder();
         var automation = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!;
         automation.CreateTrueCondition(out var all);
-        var (number, count) = MainScreen();
-        text.AppendLine($"main screen: {number} of {count}");
+        text.AppendLine($"main screen: {Screens().FindIndex(s => s.Main) + 1} of {Screens().Count}");
         foreach (var window in DiscordWindows())
         {
             automation.ElementFromHandle(window, out var root);
@@ -117,8 +151,7 @@ internal static class ScreenPicker
         foreach (var window in DiscordWindows())
         {
             automation.ElementFromHandle(window, out var root);
-            var share = Descendants(root, all).FirstOrDefault(e => Number(e, ControlType) == Button && Regex.IsMatch(Text(e, Name), "^(share your screen|deel je scherm|scherm delen)", RegexOptions.IgnoreCase));
-            if (share == null) continue;
+            if (ShareButton(root, all) is not { } share) continue;
             Press(share);
             Thread.Sleep(1500);
             automation.ElementFromHandle(window, out root);
@@ -130,20 +163,19 @@ internal static class ScreenPicker
         return "no share button (not in a call?)";
     }
 
-    // ---------- the main screen ----------
+    // ---------- the screens ----------
 
-    /// <summary>Which number Discord gives the main screen (it counts the monitors in Windows' own order), and how many there are.</summary>
-    private static (int Number, int Count) MainScreen()
+    /// <summary>The monitors in Windows' own order, which is how Discord counts them.</summary>
+    public static List<(string Device, bool Main)> Screens()
     {
-        int number = 0, count = 0;
+        var screens = new List<(string, bool)>();
         var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
         for (uint i = 0; EnumDisplayDevicesW(null, i, ref device, 0); i++)
         {
             if ((device.State & 1) == 0) continue; // not in use
-            count++;
-            if ((device.State & 4) != 0) number = count;
+            screens.Add((device.Name, (device.State & 4) != 0));
         }
-        return (number, count);
+        return screens;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -169,7 +201,9 @@ internal static class ScreenPicker
     private static List<IntPtr> DiscordWindows()
     {
         var pids = new HashSet<int>();
-        foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
+        // A test brings its own window and never touches the real Discord.
+        if (Store.Testing) { if (int.TryParse(Environment.GetEnvironmentVariable("STAN_DISCORD_WINDOW"), out var test)) pids.Add(test); }
+        else foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(name)) { pids.Add(p.Id); p.Dispose(); }
         var windows = new List<IntPtr>();
         EnumWindows((hwnd, _) =>

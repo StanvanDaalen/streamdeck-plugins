@@ -3,16 +3,17 @@ using System.Text.Json.Nodes;
 namespace DiscordControl;
 
 /// <summary>
-/// For the Away key of the Setup plugin: "away" mutes and deafens you, "back" puts back what "away" changed. Always sets a
-/// fixed state and never toggles, so what you changed yourself in the meantime stays. Setup keeps what to put back.
+/// For the Away key of the Setup plugin: "away" mutes and deafens you, turns your camera off and stops sharing; "back" puts back
+/// what "away" changed. Always sets a fixed state and never toggles, so what you changed yourself in the meantime stays. Setup
+/// keeps what to put back. What did not work goes along as "say", so the rest is still put back later.
 /// </summary>
 internal static partial class Program
 {
     /// <summary>Another name for tests, so they never reach the installed plugin.</summary>
     private static string RemoteName => Environment.GetEnvironmentVariable("STAN_DISCORD_REMOTE") is { Length: > 0 } s ? s : "discord";
 
-    // Setup waits 5 seconds in total.
-    private static readonly TimeSpan AwayConnect = TimeSpan.FromSeconds(2.5), AwayRequest = TimeSpan.FromSeconds(1.1);
+    // Setup waits 12 seconds for "away" and 19 for "back", where Discord's share window has to open.
+    private static readonly TimeSpan AwayConnect = TimeSpan.FromSeconds(2.5), AwayRequest = TimeSpan.FromSeconds(1.1), AwayMedia = TimeSpan.FromSeconds(2), AwayBack = TimeSpan.FromSeconds(17);
 
     private static async Task<JsonObject> OnRemote(JsonObject ask)
     {
@@ -21,15 +22,24 @@ internal static partial class Program
             case "away":
                 var parts = (ask["parts"] as JsonArray ?? []).Select(x => (string?)x).ToHashSet();
                 if (!DiscordRunning()) return new JsonObject { ["ok"] = true, ["undo"] = new JsonObject() };
-                return await AwayReady() is { } no ? no : new JsonObject { ["ok"] = true, ["undo"] = await GoAway(parts.Contains("mic"), parts.Contains("deafen")) };
+                if (await AwayReady() is { } no) return no;
+                var undoing = await GoAway(parts.Contains("mic"), parts.Contains("deafen"));
+                return Said(new JsonObject { ["ok"] = true, ["undo"] = undoing }, await StopMedia(undoing, parts.Contains("video"), parts.Contains("share")));
             case "back":
                 if (ask["undo"] is not JsonObject { Count: > 0 } undo) return new JsonObject { ["ok"] = true };
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 if (!DiscordRunning()) return Error("Discord is not running");
                 if (await AwayReady() is { } not) return not;
                 await ComeBack(undo);
-                return new JsonObject { ["ok"] = true };
+                return Said(new JsonObject { ["ok"] = true }, await StartMedia(undo, clock));
             default: return Error("Unknown question");
         }
+    }
+
+    private static JsonObject Said(JsonObject reply, List<string> say)
+    {
+        if (say.Count > 0) { reply["say"] = string.Join(". ", say); Store.Log("away: " + reply["say"]); }
+        return reply;
     }
 
     private static JsonObject Error(string text) => new() { ["error"] = text };
@@ -67,5 +77,47 @@ internal static partial class Program
         else if (unmute && DiscordRpc.SelfMute && !DiscordRpc.SelfDeaf) set = new() { ["mute"] = false };
         else return;
         await DiscordRpc.SetVoice(set, AwayRequest);
+    }
+
+    // ---------- camera and screen share ----------
+
+    private static async Task<List<string>> StopMedia(JsonObject undo, bool video, bool share)
+    {
+        var say = new List<string>();
+        if (!(video || share) || DiscordRpc.ChannelId is not { } call) return say;
+        if (!DiscordRpc.MediaAllowed) { say.Add("Press a Share or Camera key once, so Discord lets this app switch them"); return say; }
+        // Written down before it stops: afterwards Discord no longer knows it.
+        if (video && DiscordRpc.Camera)
+        {
+            undo["video"] = true;
+            undo["call"] = call;
+            if (!await Try(() => DiscordRpc.SetMedia(true, false, AwayMedia))) say.Add("Your camera is still on");
+        }
+        if (share && DiscordRpc.Sharing)
+        {
+            undo["share"] = SharedSource.Now(DiscordRpc.SharePid);
+            undo["call"] = call;
+            if (!await Try(() => DiscordRpc.SetMedia(false, false, AwayMedia))) say.Add("You are still sharing your screen");
+        }
+        return say;
+    }
+
+    private static async Task<List<string>> StartMedia(JsonObject undo, System.Diagnostics.Stopwatch clock)
+    {
+        var say = new List<string>();
+        // Only in the same call: other people never see your camera or screen by surprise.
+        if ((string?)undo["call"] is not { } call || DiscordRpc.ChannelId != call || !DiscordRpc.MediaAllowed) return say;
+        // Discord can show its camera preview first; then it waits for you.
+        if ((bool?)undo["video"] == true && !await Try(() => DiscordRpc.SetMedia(true, true, AwayMedia))) say.Add("Turn your camera on in Discord");
+        if (undo["share"] is JsonObject what && !DiscordRpc.Sharing)
+            try { if (await DiscordRpc.ShareAgain(what, AwayBack - clock.Elapsed, () => ShowForPicker(null)) is { } problem) say.Add(problem); }
+            catch (Exception e) { Store.Log("away: " + e.Message); say.Add("Share your screen again yourself"); }
+        return say;
+    }
+
+    private static async Task<bool> Try(Func<Task<bool>> change)
+    {
+        try { return await change(); }
+        catch (Exception e) { Store.Log("away: " + e.Message); return false; }
     }
 }

@@ -12,9 +12,13 @@ namespace SetupKey;
 /// </summary>
 internal static class Away
 {
-    /// <summary>The parts and the plugin that does each. Keep in step with PARTS in away.html. All are on unless a key turns one off.</summary>
+    /// <summary>The parts and the plugin that does each. Keep in step with PARTS in away.html. On unless a key turns one off.</summary>
     private static readonly (string Part, string Plugin)[] Parts =
         { ("mic", "discord"), ("deafen", "discord"), ("music", "spotify"), ("series", "volume"), ("camera", "camera") };
+    /// <summary>These came later: off until a key turns them on, so existing keys keep doing what they did.</summary>
+    private static readonly (string Part, string Plugin)[] Extra = { ("video", "discord"), ("share", "discord") };
+    /// <summary>What to do in OBS while live, by the name it has there; empty is nothing. The setting and what OBS Control calls it.</summary>
+    private static readonly (string Setting, string Name)[] Obs = { ("obsScene", "scene"), ("obsMic", "mic"), ("obsCamera", "camera"), ("obsWith", "with") };
     private static readonly string FilePath = Path.Combine(Store.Dir, "away.json");
     /// <summary>For a test with plugins that are not real: goes before their names.</summary>
     private static readonly string Prefix = Environment.GetEnvironmentVariable("STAN_SETUP_PLUGINS") ?? "";
@@ -66,15 +70,22 @@ internal static class Away
         Undo.Clear();
         _retry = false;
         On = true;
-        var asked = Parts.Where(p => Wanted(p.Part)).GroupBy(p => p.Plugin).Select(async g =>
+        bool Chosen(string part) => settings[part] is JsonValue v && v.TryGetValue(out bool on) && on;
+        var questions = Parts.Where(p => Wanted(p.Part)).Concat(Extra.Where(p => Chosen(p.Part))).GroupBy(p => p.Plugin).ToDictionary(g => g.Key,
+            g => new JsonObject { ["cmd"] = "away", ["parts"] = new JsonArray(g.Select(p => (JsonNode)p.Part).ToArray()) });
+        var obs = new JsonObject { ["cmd"] = "away" };
+        foreach (var (setting, name) in Obs)
+            if (settings[setting] is JsonValue v && v.TryGetValue(out string? s) && s.Length > 0 && (name != "with" || obs["camera"] != null)) obs[name] = s;
+        if (obs.Count > 1) questions["obs"] = obs;
+        var asked = questions.Select(async g =>
         {
-            var question = new JsonObject { ["cmd"] = "away", ["parts"] = new JsonArray(g.Select(p => (JsonNode)p.Part).ToArray()) };
-            var reply = await Ask(g.Key, question);
+            var reply = await Ask(g.Key, g.Value, g.Key == "discord" ? 12 : 8);
             lock (Undo)
             {
                 if (reply == null) return; // not installed, or it does not run
                 if (Error(reply) is { } error) { said.Add($"{Name(g.Key)}: {error}"); return; }
                 done++;
+                if (reply["say"] is { } say) said.Add($"{Name(g.Key)}: {say}");
                 if (reply["undo"] is JsonObject { Count: > 0 } undo) { Undo[g.Key] = (JsonObject)undo.DeepClone(); Save(); }
             }
         }).ToList();
@@ -94,11 +105,16 @@ internal static class Away
         var said = new List<string>();
         await Task.WhenAll(Undo.ToList().Select(async u =>
         {
-            var reply = await Ask(u.Key, new JsonObject { ["cmd"] = "back", ["undo"] = u.Value.DeepClone() });
+            var reply = await Ask(u.Key, new JsonObject { ["cmd"] = "back", ["undo"] = u.Value.DeepClone() }, u.Key == "discord" ? 19 : 8);
             lock (Undo)
             {
                 var error = reply == null ? "is not running" : Error(reply);
-                if (error == null) { Undo.Remove(u.Key); Save(); }
+                if (error == null)
+                {
+                    Undo.Remove(u.Key);
+                    Save();
+                    if (reply!["say"] is { } say) said.Add($"{Name(u.Key)}: {say}");
+                }
                 else said.Add($"{Name(u.Key)}: {error}");
             }
         }));
@@ -119,7 +135,7 @@ internal static class Away
     private static string? Error(JsonObject reply) => reply["error"] is { } e ? e.ToString() : null;
 
     private static string Name(string plugin) => plugin switch
-        { "discord" => "Discord Control", "spotify" => "Spotify", "volume" => "Volume & Launcher", _ => "Camera Control" };
+        { "discord" => "Discord Control", "spotify" => "Spotify", "volume" => "Volume & Launcher", "obs" => "OBS Control", _ => "Camera Control" };
 
     private static async Task<JsonObject?> Ask(string plugin, JsonObject question, int seconds = 8)
     {
@@ -127,12 +143,13 @@ internal static class Away
         catch (Exception e) { Log.Write($"{plugin}: {e.Message}"); return new JsonObject { ["error"] = "gave no clear answer" }; }
     }
 
-    /// <summary>The parts whose plugin answers now, for the panel.</summary>
-    public static async Task<JsonArray> Here()
+    /// <summary>The parts whose plugin answers now, and what there is in OBS (null without OBS Control), for the panel.</summary>
+    public static async Task<(JsonArray Here, JsonObject? Obs)> Here()
     {
+        var obs = Ask("obs", new JsonObject { ["cmd"] = "list" }, 3);
         var plugins = Parts.Select(p => p.Plugin).Distinct().ToList();
         var replies = await Task.WhenAll(plugins.Select(p => Ask(p, new JsonObject { ["cmd"] = "list" }, 3)));
-        return new JsonArray(Parts.Where(p => replies[plugins.IndexOf(p.Plugin)] != null).Select(p => (JsonNode)p.Part).ToArray());
+        return (new JsonArray(Parts.Concat(Extra).Where(p => replies[plugins.IndexOf(p.Plugin)] != null).Select(p => (JsonNode)p.Part).ToArray()), await obs);
     }
 
     // ---------- drawing ----------

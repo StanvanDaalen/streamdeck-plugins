@@ -617,8 +617,12 @@ internal sealed class Plugin(int port, string uuid, string register)
         var context = _pi;
         if (c.IsAway)
         {
-            _ = Task.Run(async () => await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context,
-                ["payload"] = new JsonObject { ["here"] = await Away.Here(), ["message"] = Away.Message } }));
+            _ = Task.Run(async () =>
+            {
+                var (here, obs) = await Away.Here();
+                await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = context,
+                    ["payload"] = new JsonObject { ["here"] = here, ["obs"] = obs, ["message"] = Away.Message } });
+            });
             return;
         }
         var setup = SetupOf(c);

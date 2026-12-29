@@ -100,6 +100,8 @@ public static class DiscordRpc
     /// <summary>You share your screen, or your camera is on.</summary>
     public static bool Sharing { get; private set; }
     public static bool Camera { get; private set; }
+    /// <summary>The game you share; null for a screen or another window.</summary>
+    public static int? SharePid { get; private set; }
     /// <summary>You allowed the app to switch screen share and camera (a login from before that has to be done again once).</summary>
     public static bool MediaAllowed { get; private set; }
     public static bool PushToTalk => Voice?["mode"]?["type"]?.GetValue<string>() == "PUSH_TO_TALK";
@@ -222,7 +224,7 @@ public static class DiscordRpc
             step = "voice settings";
             await Subscribe("VOICE_SETTINGS_UPDATE");
             await Subscribe("VOICE_CHANNEL_SELECT");
-            Sharing = Camera = false;
+            Sharing = Camera = false; SharePid = null;
             MediaAllowed = MediaScopes.All(login.Scopes.Split(' ').Contains);
             if (MediaAllowed)
                 foreach (var e in new[] { "VIDEO_STATE_UPDATE", "SCREENSHARE_STATE_UPDATE" })
@@ -360,7 +362,7 @@ public static class DiscordRpc
         foreach (var p in Pending.Values) p.TrySetException(new IOException("Discord closed the connection"));
         Pending.Clear();
         Voice = null;
-        Sharing = Camera = false;
+        Sharing = Camera = false; SharePid = null;
         ChannelId = ChannelName = GuildId = GuildIcon = null;
         MembersById.Clear();
         Joined.Clear();
@@ -468,6 +470,7 @@ public static class DiscordRpc
                     break;
                 case "SCREENSHARE_STATE_UPDATE":
                     Store.Log("discord: screen share active: " + data?["active"]);
+                    SharePid = data?["pid"]?.GetValue<int>();
                     Sharing = data?["active"]?.GetValue<bool>() ?? false;
                     break;
                 case "VOICE_CHANNEL_SELECT":
@@ -510,7 +513,7 @@ public static class DiscordRpc
         var guild = channel?["guild_id"]?.GetValue<string>();
         if (guild != GuildId) GuildIcon = null;
         GuildId = guild;
-        if (ChannelId == null) { Sharing = Camera = false; return; }
+        if (ChannelId == null) { Sharing = Camera = false; SharePid = null; return; }
         if (GuildId != null && GuildIcon == null)
         {
             try { GuildIcon = (await Request("GET_GUILD", new JsonObject { ["guild_id"] = GuildId }))["data"]?["icon_url"]?.GetValue<string>(); }
@@ -573,7 +576,9 @@ public static class DiscordRpc
     public static Task<bool> ToggleFlag(string name) => Run(() => SetVoice(new JsonObject { [name] = !Flag(name) }));
 
     /// <summary>Screen share or camera on or off. The first time Discord asks whether the app may do that.</summary>
-    public static async Task<bool> ToggleMedia(bool camera)
+    public static async Task<bool> ToggleMedia(bool camera) => await MediaReady() && await Run(() => Request(camera ? "TOGGLE_VIDEO" : "TOGGLE_SCREENSHARE"));
+
+    private static async Task<bool> MediaReady()
     {
         if (!await EnsureAsync()) return false;
         if (ChannelId == null) { Status = "Join a call first"; return false; }
@@ -583,21 +588,71 @@ public static class DiscordRpc
             await EnsureAsync();
             return false;
         }
-        return await Run(() => Request(camera ? "TOGGLE_VIDEO" : "TOGGLE_SCREENSHARE"));
+        return true;
     }
+
+    /// <summary>The camera on or off, or sharing off; true once Discord says it is so. Never asks anything.</summary>
+    public static async Task<bool> SetMedia(bool camera, bool on, TimeSpan wait)
+    {
+        bool Now() => camera ? Camera : Sharing;
+        if (Now() == on) return true;
+        await Request(camera ? "TOGGLE_VIDEO" : "TOGGLE_SCREENSHARE", timeout: wait);
+        return await Until(() => Now() == on, wait);
+    }
+
+    private static async Task<bool> Until(Func<bool> done, TimeSpan wait)
+    {
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); !done(); await Task.Delay(50))
+            if (clock.Elapsed > wait) return false;
+        return true;
+    }
+
+    /// <summary>Shares again what SharedSource wrote down. Null when it worked, otherwise what to tell you.</summary>
+    public static async Task<string?> ShareAgain(JsonObject what, TimeSpan time, Func<Action?> showDiscord)
+    {
+        var confirm = TimeSpan.FromSeconds(2.5);
+        if (Interlocked.Exchange(ref _choosing, 1) == 1) return "Discord is already choosing a screen";
+        try
+        {
+            if ((string?)what["kind"] == "game")
+            {
+                if (SharedSource.Running(what) is not { } pid) return "The game you shared is closed";
+                await Request("TOGGLE_SCREENSHARE", new JsonObject { ["pid"] = pid }, confirm);
+                return await Until(() => Sharing, confirm) ? null : "Discord did not share the game again";
+            }
+            var title = (string?)what["kind"] == "window" ? (string?)what["title"] ?? "" : null;
+            int number = 0;
+            if (title == null)
+            {
+                if (SharedSource.Number(what) is not { } n) return "The screen you shared is off";
+                number = n;
+            }
+            await OpenShareWindow();
+            if (await Task.Run(() => ScreenPicker.Choose(number, title, time - confirm, () => Sharing, showDiscord)) is { } problem) return problem;
+            if (!await Until(() => Sharing, confirm)) return "Discord did not share your screen again";
+            if (SharePid == null) return null;
+            // Without its own button Discord started the game that is open: better nothing than something else than before.
+            await SetMedia(false, false, confirm);
+            return "Share your screen again yourself: Discord chose the game";
+        }
+        finally { Volatile.Write(ref _choosing, 0); }
+    }
+
+    /// <summary>With Discord's own button, else through its link (which starts a game that is open at once).</summary>
+    private static async Task<bool> OpenShareWindow() => await Task.Run(ScreenPicker.Open) || await Run(() => Request("TOGGLE_SCREENSHARE"));
 
     private static int _choosing;
 
     /// <summary>Shares your whole main screen, or stops sharing. Discord's link cannot name a screen, so this opens Discord's own
-    /// window and chooses the screen there. A game Discord knows starts at once instead: then that is what you share.</summary>
+    /// window and chooses the screen there. Only when its button is not found, a game Discord knows starts at once instead.</summary>
     public static async Task<bool> ShareMainScreen(Func<Action?> showDiscord)
     {
         bool sharing = Sharing;
         if (Interlocked.Exchange(ref _choosing, 1) == 1) return true; // still busy with the last press
         try
         {
-            if (!await ToggleMedia(false)) return false;
-            if (sharing) return true;
+            if (sharing) return await ToggleMedia(false);
+            if (!await MediaReady() || !await OpenShareWindow()) return false;
             var problem = await Task.Run(() => ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(8), () => Sharing, showDiscord));
             if (problem != null) Status = problem;
             return problem == null;

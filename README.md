@@ -445,10 +445,12 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - Games and videos in fullscreen, MultiViewer and Video Snap are never saved or moved.
 - Windows of apps that run as administrator cannot be moved.
 
-**Be Right Back** is a second key, for when you walk away. It mutes your mic, deafens you, pauses the music and the series or video in Chrome and turns the camera away. The key is orange while you are away.
+**Be Right Back** is a second key, for when you walk away. It mutes your mic, deafens you, pauses the music and the series or video in Chrome and turns the camera away. It can also turn your camera off in Discord, stop sharing your screen and, while you are live, go to a break scene in OBS with your stream mic and camera off: turn those on in the settings. The key is orange while you are away.
 
 - **Press again**: everything goes back as it was. What was already off stays off.
 - **Parts**: turn off what the key should leave alone.
+- **Camera off in Discord** and **Stop sharing my screen**: turn these on yourself. Back in the same call, your camera is on again and you share the same screen, window or game as before. Discord opens its share window for a moment to choose the screen. Nothing starts when you left the call. Needs Discord Control 1.9.
+- **In OBS, while you are live**: choose a break scene, your stream microphone and your camera. Back, OBS shows the scene from before, with the microphone and camera as they were. Needs OBS Control 1.3.
 - **Style**: **Border**, **Icon** or **Color**, as on the Setup key.
 - It asks the other plugins to do this: Discord Control 1.6 (logged in to Discord), Spotify 2.3, Volume & Launcher 3.39 and Camera Control 1.1, or newer. One that is older or not there is skipped.
 - If something could not be put back, for example because Discord is closed, the key stays orange and the settings say why. Press once more to try again.

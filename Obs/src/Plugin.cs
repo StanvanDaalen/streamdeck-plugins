@@ -21,7 +21,7 @@ internal sealed class Ctx
 }
 
 /// <summary>Keys for OBS: scenes, sources, going live, recording and saving a clip.</summary>
-internal sealed class Plugin
+internal sealed partial class Plugin
 {
     private readonly int _port;
     private readonly string _uuid, _register;
@@ -49,6 +49,7 @@ internal sealed class Plugin
         await SendAsync(new JsonObject { ["event"] = "getGlobalSettings", ["context"] = _uuid });
         _ = Watch();
         _ = Events();
+        _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();

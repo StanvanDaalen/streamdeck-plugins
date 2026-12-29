@@ -7,8 +7,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Setup**: the **Be Right Back** key can also turn your camera off in Discord and stop sharing your screen. Press again and your camera is on and you share the same as before: your main screen, another screen or a game, also when a game is open. Were you not sharing, or did you leave the call, then nothing starts. Both are off until you turn them on in the settings. Needs Discord Control 1.9.0
+- **Setup**: the **Be Right Back** key can also go to a break scene in OBS and switch your stream microphone and camera off there, only while you are live. Press again for the scene, microphone and camera from before. You choose the scene, microphone and camera in the settings. Needs OBS Control 1.3.0
 
 ### Improved
+- **Discord Control**: **Share the whole main screen** now shares your screen when a game is open too, instead of the game. This needs Discord in English or Dutch
 
 ### Fixed
 
