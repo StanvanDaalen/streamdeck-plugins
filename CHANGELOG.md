@@ -7,6 +7,9 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Camera Control**: the **Camera Move Key** aims without a dial: up, down, left, right, zoom in and out, straight ahead, or zoom back to 1×. Hold to keep moving. As **Fine steps** it switches the steps of these keys and of the Camera Dials between 5° and 1°
+- **Camera Control**: the **Camera Spot Key** remembers a place of your own, without Link Controller. Hold to save where the camera looks now, press to go there. Up to nine spots
+- **Camera Control**: a new icon for the Camera Setup Key, **Keyboard that types**: its keys go down one after the other when you press
 
 ### Improved
 

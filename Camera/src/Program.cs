@@ -47,6 +47,11 @@ internal static class Program
             Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i == 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
             Save("key-setup-" + i, Art.LookKey(Look.Of("", ""), l[i].Name, Art.IconOf(l[i].Name, null), i == 5 ? l[i].Photo : null, i == 3, i is 2 or 5, i != 4));
         }
+        foreach (var icon in new[] { "up", "down", "left", "right", "zoomIn", "zoomOut", "ahead", "text:1×", "text:5°", "text:1°", "spot", "check", "typing" })
+            foreach (var (look, color) in new[] { ("border", ""), ("icon", ""), ("color", "#f2c230"), ("classic", "") })
+                foreach (var (state, on, dim) in new[] { ("normal", false, false), ("chosen", true, false), ("dim", false, true) })
+                    Save($"new-{icon.Replace("text:", "").Replace("×", "x").Replace("°", "deg")}-{look}-{state}", Art.LookKey(Look.Of(look, color), icon is "spot" or "check" ? "Spot 1" : null, icon, null, on, false, true, dim));
+        for (int t = 0; t < Art.TypingTime; t += 100) Save($"typing-{t:000}", Art.LookKey(Look.Of("border", ""), null, "typing:" + t, null, true, false, true));
         foreach (var (look, color) in new[] { ("classic", ""), ("border", ""), ("icon", ""), ("color", ""), ("color", "#f2c230") })
             foreach (var icon in new[] { "person", "keyboard", "tracking", "away" })
                 foreach (var state in new[] { "normal", "chosen", "dim", "looksaway", "nocamera" })
@@ -72,6 +77,8 @@ internal static class Program
                 case "tilt": c.Nudge(0, double.Parse(p[1])); break;
                 case "zoom": c.NudgeZoom(int.Parse(p[1])); break;
                 case "tracking": c.ToggleTracking(); break;
+                case "spot": c.Go(new Pose(double.Parse(p[1]), 0, 100, 0)); break;
+                case "zoomkey": c.Zoom(int.Parse(p[1])); break;
                 case "cycle": c.Cycle(list); break;
                 case "track": c.Track(); break;
                 case "away": c.ToggleAway(list); break;
@@ -79,7 +86,7 @@ internal static class Program
                 case "check": using (var d = Device.Open()!) { var (sp, st) = d.Standard(); Console.WriteLine($"         standard UVC pan={sp} tilt={st} asleep={d.Asleep()}"); } break;
                 case "watch": // what the camera itself tells, while we leave it alone
                     using (var d = Device.Open()!)
-                        for (var until = DateTime.UtcNow.AddMilliseconds(int.Parse(p[1])); DateTime.UtcNow < until; await Task.Delay(400)) { var r = d.Read(); var (sp, st) = d.Standard(); Console.WriteLine($"         {DateTime.Now:ss.fff} mode={r.Mode} pan={r.Pan:0.0}/{sp} tilt={r.Tilt:0.0}/{st}"); }
+                        for (var until = DateTime.UtcNow.AddMilliseconds(int.Parse(p[1])); DateTime.UtcNow < until; await Task.Delay(400)) { var r = d.Read(); var (sp, st) = d.Standard(); Console.WriteLine($"         {DateTime.Now:ss.fff} zoom={r.Zoom} mode={r.Mode} pan={r.Pan:0.0}/{sp} tilt={r.Tilt:0.0}/{st}"); }
                     break;
                 case "wait": await Task.Delay(int.Parse(p[1])); break;
             }

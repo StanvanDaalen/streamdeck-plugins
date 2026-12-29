@@ -33,6 +33,13 @@ internal static class Art
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
+    private static Bitmap Picture(string url)
+    {
+        using var ms = new MemoryStream(Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+        using var read = new Bitmap(ms);
+        return new Bitmap(read);
+    }
+
     private static Graphics Open(Bitmap b)
     {
         var g = Graphics.FromImage(b);
@@ -112,10 +119,21 @@ internal static class Art
     /// <summary>The simpler drawings of the newer looks.</summary>
     private static string Plain(string icon) => icon switch { "person" => "face", "keyboard" => "keys", _ => icon };
 
+    /// <summary>Every icon about as large on the key as the others, whatever its shape.</summary>
+    private static float Size(string icon) => icon.Split(':')[0] switch
+    {
+        "face" or "camera" or "away" => 79,
+        "typing" => 91,
+        "up" or "down" or "left" or "right" => 86,
+        "ahead" => 76,
+        "text" => 80,
+        _ => 70,
+    };
+
     private static void Mark(Graphics g, string? name, string icon, Color c, Color text, bool slash)
     {
         icon = Plain(icon);
-        float size = (icon is "face" or "camera" or "away" ? 79 : 70) * (name == null ? 1.1f : .92f);
+        float size = Size(icon) * (name == null ? 1.1f : .92f);
         Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, c, slash);
         if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), text, 23, StringAlignment.Center, 13);
     }
@@ -125,7 +143,7 @@ internal static class Art
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
-        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : dim ? Dim : Ink, !connected ? Dim : active && !away ? Pink : Ink, away && connected);
+        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : dim ? Dim : Ink, !connected || dim ? Dim : active && !away ? Pink : Ink, away && connected);
         return Url(b);
     }
 
@@ -225,10 +243,10 @@ internal static class Art
         if (picture == null || away)
         {
             // Without a name the icon is in the middle and a little larger.
-            float size = (icon is "face" or "camera" or "away" ? 79 : 70) * (name == null ? 1 : .88f);
+            float size = Size(icon) * (name == null ? 1 : .88f);
             Slashed(g, icon, new PointF(K / 2f, name == null ? K / 2f : 57), size, away ? Red : !connected ? Off : dim ? Dim : Ink, away);
         }
-        if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected ? Ink : Dim, 23, StringAlignment.Center, 13);
+        if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), connected && !dim ? Ink : Dim, 23, StringAlignment.Center, 13);
         return Url(b);
     }
 
@@ -414,6 +432,7 @@ internal static class Art
     private static readonly Dictionary<string, string> Lucide = new()
     {
         ["person"] = "<path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>",
+        ["check"] = "<path d='M20 6 9 17l-5-5'/>",
         ["face"] = "<circle cx='12' cy='8' r='4'/><path d='M4.5 20a7.5 7.5 0 0 1 15 0'/>",
         ["car"] = "<path d='m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8M7 14h.01M17 14h.01M5 18v2M19 18v2'/><rect width='18' height='8' x='3' y='10' rx='2'/>",
         ["keyboard"] = "<path d='M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10'/><rect width='20' height='16' x='2' y='4' rx='2'/>",
@@ -435,8 +454,74 @@ internal static class Art
             : Has("cam", "face", "me", "person") ? "person" : "camera";
     }
 
+    /// <summary>Icons that are one filled shape: the arrows and zoom (Material Design Icons, Apache 2.0) and the pin.</summary>
+    private static readonly Dictionary<string, string> Solid = new()
+    {
+        ["up"] = "M15,20H9V12H4.16L12,4.16L19.84,12H15V20Z",
+        ["down"] = "M9,4H15V12H19.84L12,19.84L4.16,12H9V4Z",
+        ["left"] = "M20,9V15H12V19.84L4.16,12L12,4.16V9H20Z",
+        ["right"] = "M4,15V9H12V4.16L19.84,12L12,19.84V15H4Z",
+        ["zoomIn"] = "M9,2A7,7 0 0,1 16,9C16,10.57 15.5,12 14.61,13.19L15.41,14H16L22,20L20,22L14,16V15.41L13.19,14.61C12,15.5 10.57,16 9,16A7,7 0 0,1 2,9A7,7 0 0,1 9,2M8,5V8H5V10H8V13H10V10H13V8H10V5H8Z",
+        ["zoomOut"] = "M9,2A7,7 0 0,1 16,9C16,10.57 15.5,12 14.61,13.19L15.41,14H16L22,20L20,22L14,16V15.41L13.19,14.61C12,15.5 10.57,16 9,16A7,7 0 0,1 2,9A7,7 0 0,1 9,2M5,8V10H13V8H5Z",
+        ["ahead"] = "M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M19,19H15V21H19A2,2 0 0,0 21,19V15H19M19,3H15V5H19V9H21V5A2,2 0 0,0 19,3M5,5H9V3H5A2,2 0 0,0 3,5V9H5M5,15H3V19A2,2 0 0,0 5,21H9V19H5V15Z",
+        ["spot"] = "M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2zm0 10.2a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4z",
+    };
+
+    // ---------- the typing keyboard: a case with four rows of loose keys, each row a little further ----------
+
+    /// <summary>How long six keys going down one after the other takes, in milliseconds.</summary>
+    public const int TypingTime = 960;
+    // When which key goes down: left and right in turn, the space bar last.
+    private static readonly Dictionary<int, int> Typed = new() { [10] = 0, [20] = 100, [18] = 200, [13] = 300, [3] = 400, [12] = 500, [25] = 640 };
+    private static readonly float[][] KeyRows = { new[] { 1, 1, 1, 1, 1, 1, 1, 2f }, new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1.5f }, new[] { 1.75f, 1, 1, 1, 1, 1, 2.25f }, new[] { 1.25f, 1.25f, 4, 1.25f, 1.25f } };
+
+    /// <summary>In a 24 x 24 box, so many milliseconds after the press.</summary>
+    private static void TypingKeyboard(Graphics g, RectangleF r, Color c, int at)
+    {
+        const float unit = 2.11f, gap = .5f;
+        var state = g.Save();
+        g.TranslateTransform(r.X, r.Y);
+        g.ScaleTransform(r.Width / 24, r.Height / 24);
+        using (var pen = new Pen(c, .85f)) using (var frame = PanelArt.Rounded(new RectangleF(1.15f, 6.43f, 21.7f, 11.14f), 1.9f)) g.DrawPath(pen, frame);
+        int n = 0;
+        for (int row = 0; row < KeyRows.Length; row++)
+        {
+            float x = 12 - 4.5f * unit;
+            foreach (var wide in KeyRows[row])
+            {
+                // Quickly down, a moment there, softly up again.
+                float t = Typed.TryGetValue(n++, out int from) ? (at - from) / 320f : -1;
+                float down = t is <= 0 or >= 1 ? 0 : t < .3f ? t / .3f : t < .45f ? 1 : 1 - (t - .45f) / .55f;
+                var key = new RectangleF(x + gap / 2, 12 - 2 * unit + row * unit + gap / 2, wide * unit - gap, unit - gap);
+                key.Inflate(-key.Width * .09f * down, -key.Height * .09f * down);
+                key.Offset(0, .25f * down);
+                using var fill = new SolidBrush(Color.FromArgb((int)(c.A * (1 - .88f * down)), c));
+                using var cap = PanelArt.Rounded(key, .42f);
+                g.FillPath(fill, cap);
+                x += wide * unit;
+            }
+        }
+        g.Restore(state);
+    }
+
     private static void Drawn(Graphics g, string icon, RectangleF r, Color c, float width = 2)
     {
+        if (icon.StartsWith("typing", StringComparison.Ordinal)) { TypingKeyboard(g, r, c, icon.Length > 7 ? int.Parse(icon.AsSpan(7)) : TypingTime); return; }
+        if (icon.StartsWith("text:", StringComparison.Ordinal))
+        {
+            using var bold = new Font("Segoe UI", r.Height * .43f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(c);
+            using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip };
+            g.DrawString(icon[5..], bold, brush, r, middle);
+            return;
+        }
+        if (Solid.TryGetValue(icon, out var path))
+        {
+            var filled = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path fill='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' fill-rule='evenodd' d='{path}'/></svg>");
+            using var solid = filled.Draw(288, 288);
+            g.DrawImage(solid, r);
+            return;
+        }
         if (!Lucide.TryGetValue(icon, out var shape)) { Icon(g, icon == "away" ? "away" : "camera", r, c); return; }
         var svg = SvgDocument.FromSvg<SvgDocument>($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='{ColorTranslator.ToHtml(Color.FromArgb(c.R, c.G, c.B))}' stroke-width='{width.ToString(System.Globalization.CultureInfo.InvariantCulture)}' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>");
         using var image = svg.Draw(192, 192);
@@ -527,6 +612,11 @@ internal static class Art
         }
         foreach (var (file, icon) in new[] { ("action", "camera"), ("setups", "setups"), ("tracking", "tracking"), ("away", "away") })
             Save(file, 20, g => Icon(g, icon, new RectangleF(0, 0, 20, 20), Color.White));
+        foreach (var (file, icon) in new[] { ("move", "ahead"), ("spot", "spot") })
+        {
+            Save(file, 20, g => Drawn(g, icon, new RectangleF(-1, -1, 22, 22), Color.White));
+            Save(file + "key", 72, g => { g.ScaleTransform(.5f, .5f); using var on = Picture(Bordered(null, icon, null, false, false, true, false)); g.DrawImage(on, 0, 0, K, K); });
+        }
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
         foreach (var (file, icon, c) in new[] { ("key", "setups", Accent), ("trackingkey", "tracking", On), ("awaykey", "away", Away) })
             Save(file, 72, g => { g.ScaleTransform(.5f, .5f); Tile(g, c, true); Icon(g, icon, new RectangleF(32, 32, 80, 80), Ink); });
