@@ -11,7 +11,11 @@ using System.Text.RegularExpressions;
 namespace VpnControl;
 
 /// <summary>What the extension says: whether Chrome goes through the VPN now, to where, if it can, and its version ("" for the first one).</summary>
-internal sealed record ChromeState(bool On, string Country, bool Blocked, string Version);
+/// <param name="Direct">The sites without VPN; null for an extension from before 2.2, which cannot change them for a key.</param>
+internal sealed record ChromeState(bool On, string Country, bool Blocked, string Version, IReadOnlyList<string>? Direct = null)
+{
+    public bool Skips(string host) => Direct?.Any(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal)) == true;
+}
 
 /// <summary>
 /// The extension in chrome-extension\, which connects here on this PC only, once for every Chrome profile it is loaded in.
@@ -165,7 +169,7 @@ internal static class Chrome
             link = new Link(ws);
             lock (Links) Links.Add(link);
 
-            var buffer = new byte[1 << 14];
+            var buffer = new byte[1 << 16];
             while (ws.State == WebSocketState.Open)
             {
                 int length = 0;
@@ -180,7 +184,8 @@ internal static class Chrome
                 if (JsonNode.Parse(buffer.AsSpan(0, length)) is not JsonObject m) continue;
                 if (m["status"] is JsonObject s)
                 {
-                    link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["blocked"]!, (string?)s["version"] ?? "");
+                    link.State = new ChromeState((bool)s["on"]!, (string)s["country"]!, (bool)s["blocked"]!, (string?)s["version"] ?? "",
+                        (s["direct"] as JsonArray)?.Select(x => x is JsonValue v && v.TryGetValue<string>(out var d) ? d : "").Where(d => d.Length > 0).ToList());
                     Changed?.Invoke();
                 }
                 else if (m["off"] != null) SwitchedOff?.Invoke();

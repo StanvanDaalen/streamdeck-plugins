@@ -26,11 +26,12 @@ async function apply(vpn) {
 }
 
 async function status() {
-  const { vpn } = await get();
+  const { vpn, direct } = await get();
   const { levelOfControl: control } = await chrome.proxy.settings.get({});
   return {
     on: !!vpn && control === 'controlled_by_this_extension', country: vpn?.country || '',
     blocked: control === 'controlled_by_other_extensions' || control === 'not_controllable', version: chrome.runtime.getManifest().version,
+    direct: direct.slice(0, 500), // for the VPN Site key
   };
 }
 
@@ -43,8 +44,16 @@ const badge = () => (drawing = drawing.then(async () => {
   await chrome.action.setBadgeText({ text: s.on ? s.country : '' });
 }).catch(() => {}));
 
+// One site with or without VPN, as the switch in the menu does it.
+async function site(host, through) {
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) throw new Error('Unknown site');
+  const { direct } = await get(), covers = d => host === d || host.endsWith('.' + d);
+  await chrome.storage.local.set({ direct: through ? direct.filter(d => !covers(d)) : [...new Set([...direct, host])].sort() });
+}
+
 async function command(m) {
   if (m.cmd === 'off') return apply(null);
+  if (m.cmd === 'direct') return site(m.host, m.through);
   if (m.cmd === 'reload') { setTimeout(() => chrome.runtime.reload(), 200); return; }
   if (m.cmd !== 'on' || !/^[A-Z]{2}$/.test(m.country)) throw new Error('Unknown command');
   if ((await status()).blocked) throw new Error('NordVPN is on');
@@ -106,7 +115,11 @@ chrome.runtime.onInstalled.addListener(async () => {
   link();
 });
 chrome.proxy.settings.onChange.addListener(tell);
-chrome.storage.onChanged.addListener(async (c, area) => { if (area === 'local' && c.direct && (await status()).on) inLine(async () => apply((await get()).vpn)); });
+chrome.storage.onChanged.addListener(async (c, area) => {
+  if (area !== 'local' || !c.direct) return;
+  if ((await status()).on) inLine(async () => apply((await get()).vpn));
+  tell();
+});
 chrome.runtime.onConnect.addListener(p => {
   if (p.sender?.id !== chrome.runtime.id) return;
   menus.add(p);

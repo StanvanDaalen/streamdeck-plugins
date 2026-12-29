@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.140 (2026-12-29)
+
+### New
+- **VPN Control**: the new key **VPN Pause** turns the VPN off for 5, 15 or 30 minutes, or 1 or 2 hours. It shows how long is left and the VPN comes back on by itself. Press it again and it is back on at once
+- **VPN Control**: the new key **VPN Site** keeps the site in front in Chrome out of the VPN, and puts it back when you press again. It shows the site and whether it uses the VPN. Close Chrome completely and open it again once after the update
+- **VPN Control**: a **VPN Key** has a **Double click**, for example for a second country. It is off until you choose something, so your keys react as fast as before
+- **VPN Control**: **Off by itself** turns the VPN off again when you open a service or series that does not need it, but only when **VPN first** in Volume & Launcher had turned it on. It is off until you turn it on, and needs a Volume & Launcher that tells VPN Control about it
+
 ## 1.1.139 (2026-12-29)
 
 ### New
