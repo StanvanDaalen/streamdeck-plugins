@@ -15,8 +15,15 @@ internal sealed class StreamEntry
     /// <summary>The white and brightness from the settings, in mired and percent.</summary>
     public int Mired { get; set; }
     public int Percent { get; set; }
-    /// <summary>The bridge needs a moment: until then the lamps count as being in stream light.</summary>
-    [JsonIgnore] public DateTime QuietUntil = DateTime.MinValue;
+    /// <summary>When the lamps got their light. A bridge can tell a color from halfway the change for some seconds, for one lamp and not for the next.</summary>
+    public DateTime At { get; set; }
+    /// <summary>What the bridge said each lamp was in the first seconds: also the stream light.</summary>
+    public Dictionary<string, SavedLight> Seen { get; set; } = new();
+    private double Age => (DateTime.UtcNow - At).TotalSeconds;
+    /// <summary>Just given: the bridge may still say "off".</summary>
+    [JsonIgnore] public bool Fresh => Age is >= 0 and < 2.5;
+    /// <summary>In these seconds every color a lamp seems to have is that of the change to stream light.</summary>
+    [JsonIgnore] public bool Settling => Age is >= 0 and < 8;
     /// <summary>On the way back: the key is already off.</summary>
     [JsonIgnore] public bool Ending;
 }
@@ -40,7 +47,7 @@ internal sealed class StreamLight
         try
         {
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<Dictionary<string, StreamEntry?>>(File.ReadAllText(FilePath)) is { } all)
-                return new(all.Where(x => x.Value is { Before.Count: > 0, Scenes: not null, White: not null } e && e.Before.Values.All(l => l != null)).ToDictionary(x => x.Key, x => x.Value!));
+                return new(all.Where(x => x.Value is { Before.Count: > 0, Scenes: not null, White: not null, Seen: not null } e && e.Before.Values.All(l => l != null)).ToDictionary(x => x.Key, x => x.Value!));
         }
         catch (Exception e) { Log.Write("stream.json: " + e.Message); }
         return new(new());
@@ -62,17 +69,19 @@ internal sealed class StreamLight
     public StreamEntry? Of(Group g) => _on.GetValueOrDefault(g.Id);
 
     /// <summary>The key is on: at least one of its lamps still gives the stream light.</summary>
-    public bool Active(Group g, Bridge b) => Of(g) is { Ending: false } e && (DateTime.UtcNow < e.QuietUntil || e.Before.Keys.Any(l => Shows(e, l, b)));
+    public bool Active(Group g, Bridge b) => Of(g) is { Ending: false } e && (e.Fresh || e.Before.Keys.Any(l => Shows(e, l, b)));
 
     private static bool Shows(StreamEntry e, string lamp, Bridge b)
     {
         if (!b.IsLamp(lamp) || b.Lights[lamp] is not { On: true } l) return false;
-        return Same(e, lamp, l);
+        return e.Settling || Same(e, lamp, l);
     }
 
     /// <summary>The white of the stream light; how bright it is does not matter, so it may be dimmed.</summary>
     private static bool Same(StreamEntry e, string lamp, LightState l)
     {
+        if (e.Seen.GetValueOrDefault(lamp) is { } seen && (seen.Xy is { Length: 2 } was ? l.Mode != "ct" && Math.Abs(l.X - was[0]) < 0.01 && Math.Abs(l.Y - was[1]) < 0.01
+            : l.Mode == "ct" && seen.Ct is { } ct && Math.Abs(l.Ct - ct) <= 2)) return true;
         int mired = e.White.GetValueOrDefault(lamp, e.Mired);
         if (l.HasCt && l.Mode == "ct") return Math.Abs(l.Ct - mired) <= 12;
         if (l.HasCt && l.Color) return false;
@@ -83,7 +92,7 @@ internal sealed class StreamLight
 
     /// <summary>The lamps to put back: those that still give the stream light.</summary>
     public List<string> Left(Group g, Bridge b) => Of(g) is not { } e ? new()
-        : e.Before.Keys.Where(l => b.IsLamp(l) && (DateTime.UtcNow < e.QuietUntil || Shows(e, l, b))).ToList();
+        : e.Before.Keys.Where(l => b.IsLamp(l) && (e.Fresh || Shows(e, l, b))).ToList();
 
     /// <summary>
     /// Remembers how these lamps are. One that was still remembered and is now off keeps the color from then: what
@@ -94,7 +103,7 @@ internal sealed class StreamLight
         var old = Of(g);
         foreach (var (id, l) in lamps)
             if (!l.On && old?.Before.GetValueOrDefault(id) is { } was) lamps[id] = new SavedLight { On = false, Bri = was.Bri, Xy = was.Xy, Ct = was.Ct };
-        _on[g.Id] = new StreamEntry { Before = lamps, Scenes = scenes, Mired = mired, Percent = percent, QuietUntil = DateTime.UtcNow + TimeSpan.FromSeconds(4) };
+        _on[g.Id] = new StreamEntry { Before = lamps, Scenes = scenes, Mired = mired, Percent = percent, At = DateTime.UtcNow };
         if (Save()) return true;
         if (old == null) _on.Remove(g.Id); else _on[g.Id] = old;
         return false;
@@ -108,7 +117,7 @@ internal sealed class StreamLight
             foreach (var l in e.Before.Keys.Where(lamps.Contains))
             {
                 e.White[l] = mired;
-                e.QuietUntil = DateTime.UtcNow + TimeSpan.FromSeconds(4);
+                (e.At, e.Seen) = (DateTime.UtcNow, new());
                 change = true;
             }
         if (change) Save();
@@ -124,7 +133,7 @@ internal sealed class StreamLight
                 if (e.Before.ContainsKey(l) && was is { On: true, Ct: { } ct } && Math.Abs(ct - e.Mired) <= 12)
                 {
                     e.White[l] = ct;
-                    e.QuietUntil = DateTime.UtcNow + TimeSpan.FromSeconds(4);
+                    (e.At, e.Seen) = (DateTime.UtcNow, new());
                 }
         Save();
     }
@@ -149,7 +158,13 @@ internal sealed class StreamLight
         bool change = false;
         foreach (var (id, e) in _on.ToList())
         {
-            if (DateTime.UtcNow < e.QuietUntil) continue;
+            if (e.Settling)
+            {
+                foreach (var l in e.Before.Keys.Where(l => b.Lights.GetValueOrDefault(l) is { On: true }))
+                    if (SavedLight.From(b.Lights[l]) is var now && (e.Seen.GetValueOrDefault(l) is not { } last || last.Ct != now.Ct || !(last.Xy ?? []).SequenceEqual(now.Xy ?? [])))
+                        (e.Seen[l], change) = (now, true);
+                continue;
+            }
             foreach (var l in e.Before.Keys.Where(l => b.Lights.GetValueOrDefault(l) is { On: true, Reachable: true } now && !Same(e, l, now)).ToList()) change |= e.Before.Remove(l);
             if (e.Before.Count == 0) _on.Remove(id);
         }

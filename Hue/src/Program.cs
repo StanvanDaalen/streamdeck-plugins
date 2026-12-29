@@ -609,6 +609,9 @@ internal sealed class Plugin
         _sleep.Leave(lamps, forget: true);
         Local(lamps, x => { x.Percent = Math.Max(target, 1); x.On = target > 0; });
         c.TurningUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1.2);
+        foreach (var l in lamps)
+            if (_given.TryGetValue(l, out var given) && target > 0)
+                _given[l] = (given.At, new SavedLight { On = given.Light.On, Bri = Math.Clamp((int)Math.Round(target / 100.0 * 254), 1, 254), Xy = given.Light.Xy, Ct = given.Light.Ct });
         r.PendingPercent = target;
         if (!r.Sending) _ = SendBrightness(g, r);
         await RenderTurn(c);
@@ -676,6 +679,7 @@ internal sealed class Plugin
             var (x, y) = Art.ToXy(color);
             body = new JsonObject { ["xy"] = new JsonArray(x, y), ["transitiontime"] = 2 };
         }
+        foreach (var l in lamps) _given.Remove(l);
         if (white) _stream.Follow(lamps, mired); else _stream.Leave(lamps);
         void Show(RoomView v)
         {
@@ -777,6 +781,24 @@ internal sealed class Plugin
 
     // ---------- Stream Light ----------
 
+    /// <summary>
+    /// What this plugin gave a lamp last. For some seconds the bridge can tell a color from halfway the change; how a
+    /// lamp is then follows from what it was given, as long as another lamp shows that nobody changed them since.
+    /// </summary>
+    private readonly Dictionary<string, (DateTime At, SavedLight Light)> _given = new();
+
+    private void Give(string lamp, SavedLight light) => _given[lamp] = (DateTime.UtcNow, light);
+
+    private SavedLight Now(string lamp)
+    {
+        var now = SavedLight.From(_bridge.Lights[lamp]);
+        if (!_given.TryGetValue(lamp, out var g) || !g.Light.On || !now.On || !g.Light.HasColor) return now;
+        var age = (DateTime.UtcNow - g.At).TotalSeconds;
+        bool sure = age < 4 || age < 15 && _given.Any(x => x.Key != lamp && x.Value.Light.On && Math.Abs((x.Value.At - g.At).TotalSeconds) < 1
+            && _bridge.Lights.GetValueOrDefault(x.Key) is { } other && StreamLight.Back(x.Value.Light, other));
+        return sure ? g.Light : now;
+    }
+
     /// <summary>White light for the camera on all these lamps; again: every lamp as it was, also those that were off.</summary>
     private async Task ToggleStream(Ctx c, Group g)
     {
@@ -787,7 +809,7 @@ internal sealed class Plugin
         if (lamps.Count == 0) { await Alert(c); return; }
         // The scene each room and zone inside it has, so it counts as the scene again afterwards.
         var scenes = _bridge.Groups.Where(x => _bridge.Lamps(x) is { Count: > 0 } inside && inside.All(lamps.Contains) && Room(x).SceneId != null).ToDictionary(x => x.Id, x => Room(x).SceneId!);
-        if (!_stream.Begin(g, lamps.ToDictionary(l => l, l => SavedLight.From(_bridge.Lights[l])), scenes, Mired(c), Percent(c))) { await Alert(c); return; }
+        if (!_stream.Begin(g, lamps.ToDictionary(l => l, Now), scenes, Mired(c), Percent(c))) { await Alert(c); return; }
         _sleep.Leave(lamps, forget: true);
         _stream.Follow(lamps, Mired(c)); // also for another Stream Light key on a part of these lamps
         _ = Fill(c);
@@ -799,6 +821,8 @@ internal sealed class Plugin
     private async Task ShineStream(List<string> lamps, int mired, int percent)
     {
         var color = Art.FromCt(mired);
+        foreach (var l in lamps)
+            if (_bridge.Lights[l].HasCt) Give(l, new SavedLight { On = true, Bri = Math.Clamp((int)Math.Round(percent / 100.0 * 254), 1, 254), Ct = mired }); else _given.Remove(l);
         Local(lamps, r => { r.SceneId = null; r.SceneSeen = false; r.On = true; r.Percent = percent; r.Color = color; r.Each = new() { color }; r.Hue = null; r.Mired = mired; r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
         await RenderAll();
         // One command for lamps that take the same one.
@@ -825,6 +849,7 @@ internal sealed class Plugin
         var e = _stream.Of(g)!;
         var lamps = _stream.Left(g, _bridge);
         e.Ending = true;
+        foreach (var l in lamps) Give(l, e.Before[l]);
         _sleep.Leave(lamps, forget: true);
         var before = lamps.ToDictionary(l => l, l => e.Before[l]);
         // Only a room of which every lamp goes back has its scene again.
@@ -1066,6 +1091,7 @@ internal sealed class Plugin
         }
         if (choose) _sleep.Choose(s.Id);
         _stream.Leave(lamps);
+        foreach (var l in lamps) if (StatesOf(s)?.GetValueOrDefault(l) is { } gets) Give(l, gets); else _given.Remove(l);
         _sleep.Leave(lamps, forget: true);
         Local(lamps, r => { r.SceneId = s.Id; r.SceneSeen = false; r.On = true; r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
         await RenderAll();
