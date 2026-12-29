@@ -49,6 +49,9 @@ internal static class Program
                 Save("lamp-" + kind + "-on", Pictures.LampKey(kind, warm, [ColorTranslator.FromHtml("#2A5BFF"), ColorTranslator.FromHtml("#FF3FA4")], kind == "hue" ? null : "Ceiling", false));
                 Save("lamp-" + kind + "-off", Pictures.LampKey(kind, null, [], null, false));
             }
+            foreach (int n in new[] { 0, 30, 70, 100 }) Save("ring-" + n, Pictures.Ring(Art.Paper(250), n / 100.0, true, null, false));
+            Save("ring-off", Pictures.Ring(Art.Paper(250), 0, false, null, false));
+            Save("ring-name", Pictures.Ring(Art.Paper(250), 1, true, "Stream", false));
             Save("sleep", Pictures.Sleep("Sleep", false));
             Save("sleep-on", Pictures.Sleep("29 min", true));
             Save("slider-color", Pictures.Slider(false, Pictures.HuePosition(200), true));
@@ -65,6 +68,8 @@ internal static class Program
                 }
                 foreach (var on in new[] { false, true })
                 {
+                    Save($"look-{tag}-stream-{on}", Pictures.Ring(Art.Paper(250), on ? 1 : 0, on, null, false, look));
+                    Save($"look-{tag}-streamname-{on}", Pictures.Ring(Art.Paper(250), on ? 1 : 0, on, "Stream", false, look));
                     Save($"look-{tag}-scene-{on}", Pictures.Scene("Savanna", C("#ff8030 #ff3080 #5030ff"), "Savanna", on, look));
                     Save($"look-{tag}-reading-{on}", Pictures.Scene("Reading", C("#ffc27a"), "Reading", on, look));
                     Save($"look-{tag}-noname-{on}", Pictures.Scene("Blue", C("#2a5bff"), null, on, look));
@@ -137,6 +142,9 @@ internal sealed class Ctx
     public DateTime DrawnAt = DateTime.MinValue;
     public bool DrawLater;
 
+    /// <summary>The ring of the Stream Light key fills since then.</summary>
+    public DateTime FillAt = DateTime.MinValue;
+
     /// <summary>The bar is white while you turn, and a moment after.</summary>
     public DateTime TurningUntil = DateTime.MinValue;
 }
@@ -175,7 +183,7 @@ internal sealed class RoomView
 internal sealed class Plugin
 {
     private const string DialAction = "com.stan.hue.dial", LightKey = "com.stan.hue.light", SceneKey = "com.stan.hue.scene",
-        HueKey = "com.stan.hue.key", SleepKey = "com.stan.hue.sleep", ColorDial = "com.stan.hue.color", WhiteDial = "com.stan.hue.white";
+        HueKey = "com.stan.hue.key", SleepKey = "com.stan.hue.sleep", ColorDial = "com.stan.hue.color", WhiteDial = "com.stan.hue.white", StreamKey = "com.stan.hue.stream";
 
     private readonly int _port;
     private readonly string _uuid, _register;
@@ -185,6 +193,7 @@ internal sealed class Plugin
     private readonly Dictionary<string, RoomView> _rooms = new();
     private readonly Bridge _bridge = new();
     private readonly SleepTimer _sleep = SleepTimer.Load();
+    private readonly StreamLight _stream = StreamLight.Load();
     private DateTime _setupAt = DateTime.MinValue;
     private string? _piContext;
     private string _pairMessage = "";
@@ -263,6 +272,7 @@ internal sealed class Plugin
     private static string Gesture(Ctx c, string key) => key == "hold" && DialStack.StackLink.Stacked(c.Id) ? "none"
         : c.Action == SceneKey ? (key == "press1" ? "this" : "none")
         : c.Action == SleepKey ? (key == "press1" ? "sleep" : "none")
+        : c.Action == StreamKey ? (key == "press1" ? "stream" : "none")
         : Str(c, key, (c.Action, key) switch
     {
         (ColorDial, "press1") => "save",
@@ -305,6 +315,9 @@ internal sealed class Plugin
 
     private static string PressTurn(Ctx c) => Str(c, "pressTurn", "scenes");
     private static int Step(Ctx c) => Math.Clamp(Int(c, "step", c.Action == ColorDial ? 2 : 5), 1, 25);
+    private static int Percent(Ctx c) => Math.Clamp(Int(c, "percent", 100), 1, 100);
+    /// <summary>The white of the Stream Light, in mired: 4000 K is a little warmer than plain white.</summary>
+    private static int Mired(Ctx c) => Math.Clamp((int)Math.Round(1_000_000.0 / Math.Clamp(Int(c, "kelvin", 4000), 2000, 6500)), Coldest, Warmest);
     private static int Minutes(Ctx c) => Math.Clamp(Int(c, "minutes", 30), 1, 100);
     private static string RingSetting(Ctx c) => Str(c, PanelArt.RingKey, "app");
 
@@ -338,6 +351,7 @@ internal sealed class Plugin
                 ctx.Settings["v"] ??= version;
                 if (Upgrade(ctx) | (!ctx.Key && DialSize.EnsureId(ctx.Settings))) await SaveSettings(ctx);
                 ctx.Sent.Clear(); ctx.Layout = null;
+                if (ctx.Action == StreamKey) await ChangeStream(ctx);
                 await RenderAsync(ctx);
                 await SendPi(ctx);
                 break;
@@ -385,7 +399,8 @@ internal sealed class Plugin
     {
         int version = c.Settings["v"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
         if (version >= SettingsVersion) return false;
-        if (version == 1 || c.Settings.Any(x => x.Key != "v"))
+        // Stream Light is newer than the settings that changed.
+        if (c.Action != StreamKey && (version == 1 || c.Settings.Any(x => x.Key != "v")))
         {
             void Keep(string key, string old) { if (c.Settings[key] == null) c.Settings[key] = old; }
             Keep("picture", "plain");
@@ -546,7 +561,7 @@ internal sealed class Plugin
             await WithGate(async () =>
             {
                 if (setup) _setupAt = DateTime.UtcNow;
-                if (ok) _sleep.Watch(_bridge);
+                if (ok) { _sleep.Watch(_bridge); _stream.Watch(_bridge); }
                 if (ok) foreach (var g in _contexts.Values.Select(GroupOf).OfType<Group>().DistinctBy(g => g.Id)) UpdateRoom(g);
                 await RenderAll();
             });
@@ -661,6 +676,7 @@ internal sealed class Plugin
             var (x, y) = Art.ToXy(color);
             body = new JsonObject { ["xy"] = new JsonArray(x, y), ["transitiontime"] = 2 };
         }
+        if (white) _stream.Follow(lamps, mired); else _stream.Leave(lamps);
         void Show(RoomView v)
         {
             v.SceneId = null;
@@ -759,6 +775,135 @@ internal sealed class Plugin
         Log.Write($"sleep: {g.Name}, {on.Count} lamps in {Minutes(c)} minutes");
     }
 
+    // ---------- Stream Light ----------
+
+    /// <summary>White light for the camera on all these lamps; again: every lamp as it was, also those that were off.</summary>
+    private async Task ToggleStream(Ctx c, Group g)
+    {
+        if (!await _bridge.LoadLightsAsync()) { await Alert(c); return; }
+        _stream.Watch(_bridge);
+        if (_stream.Active(g, _bridge)) { await EndStream(c, g); return; }
+        var lamps = _bridge.Lamps(g).Where(l => _bridge.Lights[l].Reachable).ToList();
+        if (lamps.Count == 0) { await Alert(c); return; }
+        // The scene each room and zone inside it has, so it counts as the scene again afterwards.
+        var scenes = _bridge.Groups.Where(x => _bridge.Lamps(x) is { Count: > 0 } inside && inside.All(lamps.Contains) && Room(x).SceneId != null).ToDictionary(x => x.Id, x => Room(x).SceneId!);
+        if (!_stream.Begin(g, lamps.ToDictionary(l => l, l => SavedLight.From(_bridge.Lights[l])), scenes, Mired(c), Percent(c))) { await Alert(c); return; }
+        _sleep.Leave(lamps, forget: true);
+        _stream.Follow(lamps, Mired(c)); // also for another Stream Light key on a part of these lamps
+        _ = Fill(c);
+        await ShineStream(lamps, Mired(c), Percent(c));
+        Log.Write($"stream light: {g.Name}, {lamps.Count} lamps");
+        await Refresh(lamps, null);
+    }
+
+    private async Task ShineStream(List<string> lamps, int mired, int percent)
+    {
+        var color = Art.FromCt(mired);
+        Local(lamps, r => { r.SceneId = null; r.SceneSeen = false; r.On = true; r.Percent = percent; r.Color = color; r.Each = new() { color }; r.Hue = null; r.Mired = mired; r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
+        await RenderAll();
+        // One command for lamps that take the same one.
+        foreach (var same in lamps.GroupBy(l => StreamLight.Light(_bridge.Lights[l], mired, percent).ToJsonString()).ToList())
+            await _bridge.SetLampsAsync(same.ToList(), JsonNode.Parse(same.Key)!.AsObject());
+    }
+
+    /// <summary>Another warmth or brightness in the settings shows at once while the stream light is on.</summary>
+    private async Task ChangeStream(Ctx c)
+    {
+        if (GroupOf(c) is not { } g || _stream.Of(g) is not { } e || e.Mired == Mired(c) && e.Percent == Percent(c) || !_stream.Active(g, _bridge)) return;
+        var lamps = _stream.Left(g, _bridge);
+        (e.Mired, e.Percent) = (Mired(c), Percent(c));
+        _stream.Follow(lamps, e.Mired);
+        await ShineStream(lamps, Mired(c), Percent(c));
+    }
+
+    /// <summary>
+    /// Every lamp back to how it was. A scene of the Hue app is given as that scene, because only that brings back all
+    /// colors of a gradient light. A lamp that was off first gets its old color and brightness, for when it goes on again.
+    /// </summary>
+    private async Task EndStream(Ctx c, Group g)
+    {
+        var e = _stream.Of(g)!;
+        var lamps = _stream.Left(g, _bridge);
+        e.Ending = true;
+        _sleep.Leave(lamps, forget: true);
+        var before = lamps.ToDictionary(l => l, l => e.Before[l]);
+        // Only a room of which every lamp goes back has its scene again.
+        var scenes = _bridge.Groups.Where(x => e.Scenes.ContainsKey(x.Id) && _bridge.Lamps(x) is { Count: > 0 } inside && inside.All(before.ContainsKey) && FindScene(e.Scenes[x.Id]) != null)
+            .OrderByDescending(x => x.Lights.Count).ToList();
+        _stream.Returned(g, before);
+        void Restore(string? keep) => Local(lamps, r => { r.SceneId = keep; r.SceneSeen = false; r.On = before.Values.Any(l => l.On); r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
+        Restore(null);
+        await RenderAll();
+
+        var off = before.Where(x => !x.Value.On).ToList();
+        await Task.WhenAll(off.Select(x => _bridge.SetLightAsync(x.Key, OldColor(x.Value))));
+        if (off.Count > 0) await Task.Delay(300);
+        var left = before.Where(x => x.Value.On).ToDictionary(x => x.Key, x => x.Value);
+        foreach (var x in scenes)
+        {
+            var inside = _bridge.Lamps(x);
+            if (FindScene(e.Scenes[x.Id]) is not { Hue: { } hue } scene || StatesOf(scene) is not { } states || !inside.Any(left.ContainsKey) || !inside.All(l => states.GetValueOrDefault(l) is { } s && SameColor(s, before[l]))) continue;
+            await _bridge.RecallAsync(hue, inside);
+            foreach (var l in inside)
+                // Dimmed after the scene was set: that too.
+                if (left.Remove(l, out var was) && Math.Abs(was.Bri - states[l].Bri) > 2) await _bridge.SetLightAsync(l, new JsonObject { ["bri"] = Math.Clamp(was.Bri, 1, 254), ["transitiontime"] = 4 });
+        }
+        await Task.WhenAll(left.Select(x => _bridge.SetLightAsync(x.Key, x.Value.Body(4))).Concat(off.Select(x => _bridge.SetLightAsync(x.Key, new JsonObject { ["on"] = false }))));
+
+        // Look whether it worked, and give what the bridge missed once more.
+        await Task.Delay(700);
+        bool ok = await _bridge.LoadLightsAsync();
+        var missed = ok ? before.Where(x => _bridge.Lights.GetValueOrDefault(x.Key) is { Reachable: true } now && !StreamLight.Back(x.Value, now)).ToList() : new();
+        if (missed.Count > 0)
+        {
+            Log.Write($"stream light: again for {string.Join(',', missed.Select(x => x.Key))}");
+            await Task.WhenAll(missed.Select(x => _bridge.SetLightAsync(x.Key, x.Value.On ? x.Value.Body(4) : new JsonObject { ["on"] = false })));
+        }
+        // Without an answer it stays on, so you can press again.
+        if (!_bridge.Online || !ok) { e.Ending = false; await Alert(c); await RenderAll(); return; }
+        _stream.End(g);
+        Log.Write($"stream light off: {g.Name}, {lamps.Count} lamps back");
+        await Refresh(lamps, null);
+        foreach (var x in scenes) if (Room(x) is { On: true } r) { r.SceneId = e.Scenes[x.Id]; r.SceneSeen = false; }
+        await RenderAll();
+    }
+
+    private static JsonObject OldColor(SavedLight l)
+    {
+        var body = l.Body(1);
+        body["bri"] = Math.Clamp(l.Bri, 1, 254);
+        if (l.Xy is { Length: 2 } xy) body["xy"] = new JsonArray(xy[0], xy[1]); else if (l.Ct is { } ct) body["ct"] = ct;
+        body.Remove("on"); // it is on now, and goes off after this
+        return body;
+    }
+
+    private static bool SameColor(SavedLight scene, SavedLight was) => scene.On == was.On && (!was.On
+        || (scene.Xy is { Length: 2 } a ? was.Xy is { Length: 2 } b && Math.Abs(a[0] - b[0]) < 0.02 && Math.Abs(a[1] - b[1]) < 0.02
+            : scene.Ct is not { } ct || was.Ct is { } now && Math.Abs(ct - now) <= 6));
+
+    private const double FillTime = 0.9;
+
+    private string RingImage(Ctx c, double fill, bool on, bool offline, Pictures.Look look) =>
+        Pictures.Ring(Art.Paper(Mired(c)), fill, on, Str(c, "showName", "off") == "on" ? "Stream" : null, offline, look);
+
+    /// <summary>The ring fills once, beside the commands to the lamps.</summary>
+    private async Task Fill(Ctx c)
+    {
+        try
+        {
+            c.FillAt = DateTime.UtcNow;
+            var look = LookOf(c);
+            for (double t = 0; t < FillTime; t = (DateTime.UtcNow - c.FillAt).TotalSeconds)
+            {
+                double x = t / FillTime, eased = x * x * (3 - 2 * x);
+                await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = RingImage(c, Math.Round(eased * 25) / 25, true, false, look), ["target"] = 0 } });
+                await Task.Delay(60);
+            }
+        }
+        catch (Exception e) { Log.Write("ring: " + e.Message); }
+        await WithGate(async () => { c.FillAt = DateTime.MinValue; c.Sent.Clear(); if (_contexts.GetValueOrDefault(c.Id) == c) await RenderAsync(c); });
+    }
+
     /// <summary>Reads the lights again shortly after a change and shows what they are.</summary>
     private async Task Refresh(IReadOnlyCollection<string> lamps, string? scene)
     {
@@ -848,6 +993,7 @@ internal sealed class Plugin
             case "save": await SaveColor(c, g, r); break;
             case "back": await Back(c, g, r); break;
             case "sleep": await ToggleSleep(c, g); break;
+            case "stream": await ToggleStream(c, g); break;
             case "scene":
                 if (FindScene(Str(c, gesture + "Scene", "")) is { } scene) await Recall(Target(c, g, scene), scene);
                 else await Alert(c);
@@ -919,6 +1065,7 @@ internal sealed class Plugin
             lamps = both.Count > 0 ? both : states.Keys.Where(_bridge.IsLamp).ToList();
         }
         if (choose) _sleep.Choose(s.Id);
+        _stream.Leave(lamps);
         _sleep.Leave(lamps, forget: true);
         Local(lamps, r => { r.SceneId = s.Id; r.SceneSeen = false; r.On = true; r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
         await RenderAll();
@@ -977,6 +1124,13 @@ internal sealed class Plugin
         }
         else if (c.Action == SleepKey)
             image = Pictures.Sleep(_sleep.Running ? $"{_sleep.MinutesLeft} min" : Str(c, "showName", "on") == "off" ? null : "Sleep", _sleep.Running, look);
+        else if (c.Action == StreamKey)
+        {
+            var filling = (DateTime.UtcNow - c.FillAt).TotalSeconds;
+            if (filling < FillTime) return; // Fill draws it
+            bool on = ready && _stream.Active(g!, _bridge);
+            image = RingImage(c, on ? 1 : 0, on, !ready, look);
+        }
         else
         {
             bool on = ready && r.On;

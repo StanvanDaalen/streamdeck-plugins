@@ -2,8 +2,8 @@
   "UUID": "com.stan.hue",
   "Name": "Hue Control",
   "Author": "Stan",
-  "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, one scene, and Sleep. Dials: brightness and scenes, every color, and warm to cool white. A smart plug is never switched.",
-  "Version": "1.5.1.0",
+  "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, one scene, white light for a stream, and Sleep. Dials: brightness and scenes, every color, and warm to cool white. A smart plug is never switched.",
+  "Version": "1.6.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Hue Control",
@@ -57,6 +57,14 @@
       "Icon": "images/action-sleep",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/key-sleep", "TitleAlignment": "bottom" }]
+    },
+    {
+      "UUID": "com.stan.hue.stream",
+      "Name": "Stream Light",
+      "Tooltip": "White light, a little warm, for in front of the camera. Press again: every light back to exactly how it was, also after a restart.",
+      "Icon": "images/action-stream",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key-stream", "TitleAlignment": "bottom" }]
     },
     {
       "UUID": "com.stan.hue.color",

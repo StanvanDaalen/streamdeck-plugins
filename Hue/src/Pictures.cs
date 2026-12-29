@@ -340,6 +340,35 @@ internal static class Pictures
         });
     });
 
+    // ---------- Stream Light ----------
+
+    /// <summary>
+    /// A ring light on a stand. The ring is filled with the white of the light while it is on; <paramref name="fill"/>
+    /// (0 to 1) is how far it is while it is being switched on.
+    /// </summary>
+    public static string Ring(Color light, double fill, bool on, string? label, bool offline, Look look = default)
+    {
+        int step = (int)Math.Round(fill * 100);
+        return Art.Cached($"ringlight|{light.ToArgb()}|{step}|{on}|{label}|{offline}|{look.Id}", () =>
+        {
+            string c = Art.Hex(light), ink = look.Own ? Art.Hex(look.Ink) : "#fff", empty = look.Own ? Art.Hex(look.Back) : "#5d5870";
+            string solid = on ? "1" : offline ? "0.3" : look.Own ? "0.7" : "0.8";
+            const double length = 2 * Math.PI * 29;
+            string back = look.Own ? OwnBack(look, on) : look.Icon ? on ? Halo(light, 58, 72) : ""
+                : "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (on ? $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>" : "");
+            const string ring = "cx=\"72\" cy=\"58\" r=\"29\" fill=\"none\"";
+            string body = $"<path d=\"M72 93v23M55 119h34\" stroke=\"{ink}\" stroke-width=\"7\" stroke-linecap=\"round\" fill=\"none\" stroke-opacity=\"{solid}\"/>"
+                + $"<circle {ring} stroke=\"{ink}\" stroke-width=\"19\" stroke-opacity=\"{solid}\"/><circle {ring} stroke=\"{(look.Own ? empty : on ? "#2b2140" : empty)}\" stroke-width=\"12.5\"/>"
+                + (step >= 100 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"12.5\"/>" : step > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"12.5\" stroke-dasharray=\"{F(length * step / 100)} {F(length * 2)}\" transform=\"rotate(-90 72 58)\"/>" : "")
+                + $"<circle cx=\"72\" cy=\"58\" r=\"8.5\" fill=\"{ink}\" fill-opacity=\"{solid}\"/>";
+            return Draw(back + (label == null ? body : $"<g transform=\"translate(14.4 -1) scale(.8)\">{body}</g>"), g =>
+            {
+                if (label != null) Art.Text(g, label, new RectangleF(12, 100, K - 24, 28), look.Own ? look.Ink : on ? Color.White : Color.FromArgb(170, 255, 255, 255), 21, 1);
+                if (!look.Own && !look.Icon) Edge(g, on ? light : Color.FromArgb(0x5A, 0x56, 0x68), 4, 2, 18);
+            });
+        });
+    }
+
     // ---------- sliders of the Color and White dials ----------
 
     private static readonly Color[] Rainbow = "#ff3030 #ffd020 #30e050 #20d0ff #4040ff #ff30d0 #ff3030".Split(' ').Select(ColorTranslator.FromHtml).ToArray();

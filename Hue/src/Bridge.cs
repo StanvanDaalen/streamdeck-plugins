@@ -76,7 +76,7 @@ internal sealed record Group(string Id, string Name, string Type, List<string> L
 
 internal sealed record Scene(string Id, string Name, string Group);
 
-internal sealed record LightState(bool On, int Bri, double X, double Y, bool Color, bool Reachable, string Mode = "xy", int Ct = 366, bool Lamp = true, string Archetype = "");
+internal sealed record LightState(bool On, int Bri, double X, double Y, bool Color, bool Reachable, string Mode = "xy", int Ct = 366, bool Lamp = true, string Archetype = "", bool HasCt = false);
 
 /// <summary>Philips Hue bridge over the local v1 REST API.</summary>
 internal sealed class Bridge
@@ -280,7 +280,7 @@ internal sealed class Bridge
                 st["bri"] != null && ((string?)v!["type"] ?? "").Contains("light", StringComparison.OrdinalIgnoreCase)
                     && !((string?)v["type"] ?? "").Contains("plug", StringComparison.OrdinalIgnoreCase)
                     && !((string?)v["config"]?["archetype"] ?? "").Contains("plug", StringComparison.OrdinalIgnoreCase),
-                (string?)v!["config"]?["archetype"] ?? "");
+                (string?)v!["config"]?["archetype"] ?? "", st["ct"] != null);
         }
         Lights = map;
         return true;

@@ -24,6 +24,9 @@ internal static class Art
         DropPath = "M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z",
         SunPath = "M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.93 3.51l2.83 2.83-1.42 1.42L3.51 4.93zM17.66 16.24l2.83 2.83-1.42 1.42-2.83-2.83zM3.51 19.07l2.83-2.83 1.42 1.42-2.83 2.83zM16.24 6.34l2.83-2.83 1.42 1.42-2.83 2.83z";
 
+    /// <summary>A ring light on a stand in a 24x24 box.</summary>
+    private const string RingPath = "M12 1.500a7.500 7.500 0 0 0-1 14.930V19.500H7.500v2h9v-2H13v-3.070A7.500 7.500 0 0 0 12 1.500zM12 4.500a4.500 4.500 0 0 1 0 9a4.500 4.500 0 0 1 0-9z";
+
     private static Bitmap Bulb(int size, Color color) => Icon(BulbPath, size, color);
 
     private static Bitmap Icon(string path, int size, Color color)
@@ -206,6 +209,9 @@ internal static class Art
         return Color.FromArgb((int)Math.Clamp(r, 0, 255), (int)Math.Clamp(g, 0, 255), (int)Math.Clamp(b, 0, 255));
     }
 
+    /// <summary>The same white as the eye sees it in a room: much closer to white.</summary>
+    public static Color Paper(int mired) => Lighter(FromCt(mired), 0.62f);
+
     /// <summary>The temperature of a white, in mired; null when the average of these colors is not a white.</summary>
     public static int? MiredOf(IEnumerable<(double X, double Y)> colors)
     {
@@ -268,6 +274,8 @@ internal static class Art
         Save("key-light", s => Full(Pictures.LampKey("ceiling", warm, [], null, false), s), 72);
         Save("key-hue", s => Full(Pictures.LampKey("hue", warm, [], null, false), s), 72);
         Save("key-sleep", s => Full(Pictures.Sleep(null, false), s), 72);
+        Save("action-stream", s => Icon(RingPath, s, Color.White), 20);
+        Save("key-stream", s => Full(Pictures.Ring(Paper(250), 1, true, null, false), s), 72);
         Save("key-scene", s => Full(Pictures.Scene("Relax", [warm], null, false), s), 72);
         File.WriteAllText(Path.Combine(dir, "bulb.svg"), BulbSvg("#fff"));
     }

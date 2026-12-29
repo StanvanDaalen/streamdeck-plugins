@@ -16,6 +16,8 @@
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
   input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .hide { display: none !important; }
+  .row input[type=range] { flex: 1; min-width: 0; accent-color: #e6e6e6; }
+  .now { flex: 0 0 48px; text-align: right; }
   select.step { flex: 0 0 74px !important; margin-left: 6px; }
   .fixed { flex: 1; min-width: 0; color: #d8d8d8; }
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }
@@ -60,7 +62,7 @@
   .resetRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .confirmBox { margin: 8px 0; padding: 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; }
   /* One panel for all dials and keys: each shows only what it has. The Hue key is a "light", the Color and White dials are a "slider". */
-  body[data-kind=dial] .notDial, body[data-kind=light] .notLight, body[data-kind=scene] .notScene, body[data-kind=sleep] .notSleep, body[data-kind=slider] .notSlider { display: none !important; }
+  body[data-kind=dial] .notDial, body[data-kind=light] .notLight, body[data-kind=scene] .notScene, body[data-kind=sleep] .notSleep, body[data-kind=slider] .notSlider, body[data-kind=stream] .notSleep, body[data-kind=stream] .notStream, body:not([data-kind=stream]) .onlyStream { display: none !important; }
   .confirmBox p { margin: 0 0 8px; }
   .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 </style>
@@ -70,7 +72,10 @@
   <div class="row notDial notLight notSleep notSlider"><label for="scene">Scene</label><select id="scene"></select><button id="openScenes2">Scenes…</button></div>
   <div class="row notDial notLight notSleep notSlider"><span class="lbl">When it is on<span class="info" tabindex="0">i<span class="tip">What pressing the key does while its scene is already on.</span></span></span><div class="seg" id="again"><button value="none">Set it again</button><button value="off">Lights off</button></div></div>
   <div class="row" id="groupRow"><label for="group">Lights<span class="info" tabindex="0">i<span class="tip">The room or zone to control. Rooms and zones are made in the Hue app.</span></span></label><select id="group"></select></div>
-  <div class="row notDial notLight notScene notSlider"><label for="minutes">Dim in<span class="info" tabindex="0">i<span class="tip">The lights go down slowly to off. Press again to stop: they stay as they are then. The Hue bridge does the dimming, so you can turn off the PC. A smart plug is never switched.</span></span></label><select id="minutes"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="90">90 minutes</option></select></div>
+  <div class="row notDial notLight notScene notSlider notStream"><label for="minutes">Dim in<span class="info" tabindex="0">i<span class="tip">The lights go down slowly to off. Press again to stop: they stay as they are then. The Hue bridge does the dimming, so you can turn off the PC. A smart plug is never switched.</span></span></label><select id="minutes"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="90">90 minutes</option></select></div>
+  <div class="row onlyStream"><label for="kelvin">Warmth<span class="info" tabindex="0">i<span class="tip">Lower is warmer. 4000 K is a little warmer than plain white. While the stream light is on, the lights show it at once.</span></span></label><input type="range" id="kelvin" min="2700" max="6500" step="100"><span class="now" id="kelvinNow"></span></div>
+  <div class="row onlyStream"><label for="percent">Brightness</label><input type="range" id="percent" min="5" max="100" step="5"><span class="now" id="percentNow"></span></div>
+  <p class="muted onlyStream">Press again and every light goes back to how it was, also after a restart. A light that you gave another color or scene in the meantime, or switched off, stays like that. A smart plug is never switched.</p>
   </details>
 
   <details class="section notScene notSleep" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
@@ -150,11 +155,12 @@ const ACTIONS = [
 const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'tap2', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
 const NO_GESTURES = { press1: 'none', press2: 'none', press3: 'none', hold: 'none', tap: 'none', tap2: 'none', touchHold: 'none' };
-const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, picture: 'auto', label: 'name', color: '#1f6f94' };
+const DEFAULTS = { ...NO_GESTURES, pressTurn: 'scenes', step: 5, ring: 'app', again: 'none', showName: 'on', minutes: 30, kelvin: 4000, percent: 100, picture: 'auto', label: 'name', color: '#1f6f94' };
 const DEFAULTS_OF = {
   dial: { press1: 'toggle', press2: 'next', tap: 'toggle', touchHold: 'next' },
   light: { press1: 'toggle', hold: 'here' },
   key: { press1: 'toggle', hold: 'here', picture: 'hue', label: 'none' },
+  stream: { showName: 'off' },
   color: { press1: 'save', step: 2 },
   white: { press1: 'back' },
 };
@@ -236,6 +242,7 @@ function render() {
   if (document.activeElement !== $('name')) $('name').value = settings.name || '';
   $('name').placeholder = state.groups.find(g => g.id === groupId())?.name || '';
   $('minutes').value = String(value('minutes'));
+  for (const [k, unit] of [['kelvin', ' K'], ['percent', '%']]) { $(k).value = value(k); $(k + 'Now').textContent = $(k).value + unit; }
 
   // Controls
   $('step').value = String(value('step'));
@@ -304,6 +311,10 @@ $('look').querySelectorAll('button').forEach(b => b.addEventListener('click', ()
   save();
 }));
 $('color').addEventListener('input', e => { settings.color = e.target.value; save(); });
+for (const [k, unit] of [['kelvin', ' K'], ['percent', '%']]) {
+  $(k).addEventListener('input', e => { $(k + 'Now').textContent = e.target.value + unit; });
+  $(k).addEventListener('change', e => { settings[k] = Number(e.target.value); save(); });
+}
 $('minutes').addEventListener('change', e => { settings.minutes = Number(e.target.value); save(); });
 $('name').addEventListener('input', e => { const n = e.target.value.trim(); if (n) settings.name = n; else delete settings.name; save(); });
 for (const k of ['again', 'label', 'showName'])
@@ -331,7 +342,7 @@ document.querySelectorAll('.resetRow button').forEach(b => b.addEventListener('c
 }));
 $('confirmNo').addEventListener('click', () => $('confirm').classList.add('hide'));
 $('confirmYes').addEventListener('click', () => {
-  const keys = confirmPart === 'all' ? [...PARTS.controls, ...PARTS.look, ...PARTS.scenes, 'group', 'again', 'minutes'] : PARTS[confirmPart];
+  const keys = confirmPart === 'all' ? [...PARTS.controls, ...PARTS.look, ...PARTS.scenes, 'group', 'again', 'minutes', 'kelvin', 'percent'] : PARTS[confirmPart];
   for (const k of keys) delete settings[k];
   $('confirm').classList.add('hide');
   save();

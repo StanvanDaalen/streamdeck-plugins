@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Hue Control**: **Stream Light** key: white light for in front of the camera, a little warm; the warmth, the brightness and the lights are yours to choose. Press again and every light is back to exactly how it was, also after a restart. A light that you changed yourself in the meantime stays like that.
 
 ### Improved
 
