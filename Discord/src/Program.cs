@@ -68,6 +68,7 @@ internal static partial class Program
         if (args.Contains("--sharescreens")) { Console.WriteLine(ScreenPicker.Inspect()); return 0; }
         if (args.Contains("--sharewindow")) { Console.WriteLine(ScreenPicker.Dump()); return 0; }
         if (Arg("--choosescreen") is { } choose) { Console.WriteLine(ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(60), () => false, press: choose == "press") ?? "ok"); return 0; }
+        if (Arg("--listening") is { } seconds) return AutoMute.Watch(double.Parse(seconds));
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);
@@ -79,11 +80,14 @@ internal static partial class Program
         await Ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await Send(new JsonObject { ["event"] = reg, ["uuid"] = uuid });
         DiscordRpc.Changed += () => Redraw.Release();
+        AutoMute.Changed += () => Redraw.Release();
         _ = Task.Run(RedrawLoop);
         // Also after an update from GitHub: Stream Deck shows the logo from its next start.
         _ = Task.Run(() => { try { if (Brand.Write(Path.Combine(AppContext.BaseDirectory, "..", "images")) is > 0 and var n) Store.Log($"Discord logo put in {n} pictures"); } catch (Exception e) { Store.Log("logo pictures: " + e.Message); } });
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
+        AutoMute.Load();
         _ = Task.Run(ConnectLoop);
+        _ = Task.Run(AutoMute.Loop);
         _ = Task.Run(LobbyLoop);
         _ = Task.Run(ClosedLoop);
         _ = Task.Run(SharedSizeLoop);
@@ -93,20 +97,25 @@ internal static partial class Program
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
-        while (Ws.State == WebSocketState.Open)
+        try
         {
-            ms.SetLength(0);
-            WebSocketReceiveResult r;
-            do
+            while (Ws.State == WebSocketState.Open)
             {
-                r = await Ws.ReceiveAsync(buffer, CancellationToken.None);
-                if (r.MessageType == WebSocketMessageType.Close) return 0;
-                ms.Write(buffer, 0, r.Count);
-            } while (!r.EndOfMessage);
-            var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            await Locked(() => Handle(message));
+                ms.SetLength(0);
+                WebSocketReceiveResult r;
+                do
+                {
+                    r = await Ws.ReceiveAsync(buffer, CancellationToken.None);
+                    if (r.MessageType == WebSocketMessageType.Close) return 0;
+                    ms.Write(buffer, 0, r.Count);
+                } while (!r.EndOfMessage);
+                var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+                await Locked(() => Handle(message));
+            }
+            return 0;
         }
-        return 0;
+        catch (WebSocketException) { return 0; } // Stream Deck stopped
+        finally { await AutoMute.Stop(); }
     }
 
     private static readonly SemaphoreSlim Redraw = new(0);
@@ -148,7 +157,7 @@ internal static partial class Program
         while (Ws.State == WebSocketState.Open)
         {
             bool wanted = false;
-            await Locked(() => { wanted = Contexts.Count > 0; return Task.CompletedTask; });
+            await Locked(() => { wanted = Contexts.Count > 0 || AutoMute.On; return Task.CompletedTask; });
             if (wanted && !DiscordRpc.Connected && !UsesKeybinds) await DiscordRpc.EnsureAsync();
             await Task.Delay(5000);
         }

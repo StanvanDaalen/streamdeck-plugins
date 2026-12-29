@@ -3,7 +3,7 @@
   "Name": "Discord Control",
   "Author": "Stan",
   "Description": "Control Discord from your Stream Deck: mute, deafen, join and leave calls, the volume of each person, noise suppression and more. Log in once with your own Discord app, or use keybinds for mute and deafen.",
-  "Version": "1.7.1.0",
+  "Version": "1.8.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Discord Control",
@@ -138,6 +138,22 @@
       "States": [
         {
           "Image": "images/key-person",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.discord.claude",
+      "Name": "Mute while Claude listens",
+      "Tooltip": "Switches it on and off: while it is on, you are muted in Discord as long as Claude uses your microphone for voice input. Green while on, dim while off. Every gesture can be changed.",
+      "Icon": "images/action-claude",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/key-claude",
           "ShowTitle": false
         }
       ]

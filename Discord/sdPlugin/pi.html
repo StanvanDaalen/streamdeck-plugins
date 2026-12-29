@@ -183,6 +183,12 @@
     <div id="names"></div>
   </details>
 
+  <details class="fold" id="autoMuteFold">
+    <summary>Claude <span id="sumAutoMute" class="sumst"></span> <span class="info" tabindex="0">i<span class="tip"><div><span>While Claude listens</span><span>You are muted in Discord as long as Claude uses your microphone for voice input, and unmuted after it</span></div><div><span>Muted already</span><span>Then you stay muted</span></div><div><span>Applies to</span><span>Every Discord dial and key</span></div></span></span></summary>
+    <div class="row"><label class="check"><input type="checkbox" id="autoMute"> Mute me while Claude listens</label></div>
+    <p class="muted hide" id="autoMuteLogin">Choose Log in under Discord login first; this does not work with keybinds.</p>
+  </details>
+
   <details class="fold" id="loginFold">
     <summary>Discord login <span id="sumStatus" class="sumst"></span></summary>
     <div class="row"><span class="lbl">Connect by</span><div class="seg" data-group="mode">
@@ -229,7 +235,7 @@ const send = payload => ws && ws.readyState === 1 &&
 
 // What a gesture can do, grouped.
 const ACTIONS = [
-  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['sharescreen', 'Share the whole main screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity']]],
+  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['sharescreen', 'Share the whole main screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity'], ['automute', 'Mute while Claude listens: on / off']]],
   ['Call', [['join', 'Join / leave a call'], ['switch', 'Switch call'], ['leave', 'Leave the call']]],
   ['People', [['people', 'Show the people on the dials'], ['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],
@@ -323,6 +329,9 @@ function apply(p) {
   $('rpcBox').classList.toggle('hide', keys);
   $('keysBox').classList.toggle('hide', !keys);
   $('status').textContent = d.status || '—';
+  $('autoMute').checked = !!d.autoMute;
+  $('sumAutoMute').textContent = d.autoMute ? '· on' : '· off';
+  $('autoMuteLogin').classList.toggle('hide', !keys);
   $('status').style.color = d.connected ? '#23A55A' : '';
   $('logout').classList.toggle('hide', !d.connected);
   $('refresh').classList.toggle('hide', !d.connected);
@@ -519,6 +528,7 @@ $('editLook').addEventListener('click', () => {
   lookState.previews = undefined;
   window.lookWindow = window.open('look.html', 'look', 'width=900,height=640');
 });
+$('autoMute').addEventListener('change', () => send({ autoMute: $('autoMute').checked }));
 $('logout').addEventListener('click', () => send({ discordLogout: true }));
 $('refresh').addEventListener('click', () => send({ discordRefresh: true }));
 $('saveApp').addEventListener('click', () => {

@@ -180,7 +180,7 @@ internal static partial class Program
     /// <summary>"DiscordControl.exe --assets images": the pictures of the mute, deafen, share and camera keys in Stream Deck's list and on a new key.</summary>
     private static int Assets(string folder)
     {
-        foreach (var (icon, name) in new[] { ("mic", "mute"), ("headphones", "deafen"), ("share", "share"), ("camera", "camera") })
+        foreach (var (icon, name) in new[] { ("mic", "mute"), ("headphones", "deafen"), ("share", "share"), ("camera", "camera"), ("claude", "claude") })
             foreach (var (file, size) in new[] { ($"action-{name}", 20), ($"action-{name}@2x", 40), ($"key-{name}", 72), ($"key-{name}@2x", 144) })
             {
                 using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
@@ -200,7 +200,7 @@ internal static partial class Program
     /// <summary>"DiscordControl.exe --keysheet sheet.png [--logos folder]": the outlined keys in both states and halfway, the other styles, and the people on the dials.</summary>
     private static int KeySheet(string path, string? logos)
     {
-        using var sheet = new Bitmap(2180, 1400);
+        using var sheet = new Bitmap(2180, 1710);
         using var g = Graphics.FromImage(sheet);
         g.Clear(Color.Black);
         var pictures = logos == null ? new List<Image>() : Directory.GetFiles(logos, "*.png").Take(3).Select(f => (Image)new Bitmap(f)).ToList();
@@ -209,8 +209,8 @@ internal static partial class Program
         foreach (var on in new[] { false, true })
         {
             int x = 0;
-            foreach (var icon in new[] { "mic", "headphones", "share", "camera" })
-                Put(DrawFace(new(icon, on, !on && icon is "share" or "camera" && !on, "Name", on ? "On" : "Off"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            foreach (var icon in new[] { "mic", "headphones", "share", "camera", "claude" })
+                Put(DrawFace(new(icon, on, !on && icon is "share" or "camera" or "claude" && !on, "Name", on ? "On" : "Off"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
             Put(DrawFace(new("call", on, !on, "Het Grote Wiet Schuurtje", ""), "rim", pictures.FirstOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
             Put(DrawFace(new("call", on, !on, "Algemeen", ""), "rim", pictures.LastOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
             Put(DrawFace(new("call", on, !on, "Algemeen", "", "", "Bros"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
@@ -219,6 +219,12 @@ internal static partial class Program
         foreach (var (icon, on) in new[] { ("mic", true), ("share", true), ("share", false) })
         {
             for (int i = 1; i <= KeyFrames; i++) Put(DrawFace(new(icon, on, false, "", ""), "rim", null, (float)i / KeyFrames), 10 + 154 * (i - 1), 10 + 154 * row, 144, 144);
+            row++;
+        }
+        // The Claude key: Claude starts to listen, and stops.
+        foreach (var live in new[] { true, false })
+        {
+            for (int i = 1; i <= KeyFrames; i++) Put(DrawFace(new("claude", true, false, "", "", Live: live), "rim", null, (float)i / KeyFrames, turns: false, spark: true), 10 + 154 * (i - 1), 10 + 154 * row, 144, 144);
             row++;
         }
         int s = 0;

@@ -12,8 +12,8 @@ namespace DiscordControl;
 /// </summary>
 internal static partial class Program
 {
-    /// <summary>What a key shows. Icon: mic, headphones, share, camera or call.</summary>
-    internal sealed record KeyFace(string Icon, bool On, bool Dim, string Name, string Value, string Guild = "", string GuildName = "");
+    /// <summary>What a key shows. Icon: mic, headphones, share, camera, call or claude. Live: Claude listens now.</summary>
+    internal sealed record KeyFace(string Icon, bool On, bool Dim, string Name, string Value, string Guild = "", string GuildName = "", bool Live = false);
 
     private static readonly Color Red = Color.FromArgb(0xF2, 0x3F, 0x43), Going = Color.FromArgb(0x23, 0xA5, 0x5A), Rim = Color.FromArgb(0x6D, 0x78, 0xFF);
 
@@ -25,7 +25,7 @@ internal static partial class Program
     {
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string Value(string s) => connected ? s : "Offline";
-        if (KeyStyle(c) is not ("rim" or "color") && Gesture(c, "singleAction") is not ("mute" or "deafen" or "share" or "sharescreen" or "camera")) return null;
+        if (KeyStyle(c) is not ("rim" or "color") && Gesture(c, "singleAction") is not ("mute" or "deafen" or "share" or "sharescreen" or "camera" or "automute")) return null;
         switch (Gesture(c, "singleAction"))
         {
             case "mute":
@@ -37,6 +37,10 @@ internal static partial class Program
                 return new("share", DiscordRpc.Sharing, !DiscordRpc.Sharing, "Share", Value(DiscordRpc.Sharing ? "On" : "Off"));
             case "camera":
                 return new("camera", DiscordRpc.Camera, !DiscordRpc.Camera, "Camera", Value(DiscordRpc.Camera ? "On" : "Off"));
+            case "automute":
+                // A setting of the plugin itself, so it shows also while Discord is closed.
+                bool auto = AutoMute.On && !keys;
+                return new("claude", auto, !auto, "Claude mute", auto ? "On" : "Off", Live: auto && AutoMute.Heard);
             case "join" when KeyStyle(c) == "rim" && SelectedCalls(c) is { Count: > 0 } calls:
                 var call = calls.FirstOrDefault(x => x.Id == DiscordRpc.ChannelId) ?? calls[0];
                 bool inIt = call.Id == DiscordRpc.ChannelId;
@@ -51,8 +55,9 @@ internal static partial class Program
         var before = c.Face;
         c.Face = face;
         // Something you see changed on a key that was already there: move to it. Not when Discord comes or goes.
-        if (before != null && before.Icon == face.Icon && before.Guild == face.Guild && before.On != face.On && face.Value != "Offline" && before.Value != "Offline")
+        if (before != null && before.Icon == face.Icon && before.Guild == face.Guild && (before.On != face.On || before.Live != face.Live) && face.Value != "Offline" && before.Value != "Offline")
         {
+            bool turns = before.On != face.On, spark = before.Live != face.Live;
             c.FaceAnim?.Cancel();
             c.FaceShown = null; // so the last picture of the movement is always drawn, also when you switch back halfway
             var cts = c.FaceAnim = new CancellationTokenSource();
@@ -63,7 +68,7 @@ internal static partial class Program
                 while (clock.ElapsedMilliseconds < KeyMoves && !cts.IsCancellationRequested)
                 {
                     float p = Math.Max(0.02f, (float)clock.ElapsedMilliseconds / KeyMoves);
-                    await Locked(() => cts.IsCancellationRequested || !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : SendFace(c, face, p));
+                    await Locked(() => cts.IsCancellationRequested || !Contexts.ContainsKey(c.Id) ? Task.CompletedTask : SendFace(c, face, p, turns, spark));
                     try { await Task.Delay(KeyFrameTime, cts.Token); } catch (OperationCanceledException) { return; }
                 }
                 await Locked(() =>
@@ -86,9 +91,9 @@ internal static partial class Program
     private static Image? FaceLogo(KeyFace face) =>
         face.Icon == "call" && ServerOf(face.Guild) is { } s ? ServerLogos.Get(s.Id, s.Icon) : null;
 
-    private static async Task SendFace(Ctx c, KeyFace face, float p)
+    private static async Task SendFace(Ctx c, KeyFace face, float p, bool turns = true, bool spark = false)
     {
-        using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p, KeyColor(c));
+        using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p, KeyColor(c), turns, spark);
         var url = DataUrl(bmp);
         if (url == c.KeyHash) return;
         c.KeyHash = url;
@@ -99,10 +104,10 @@ internal static partial class Program
         });
     }
 
-    /// <summary>The key, 144x144; p goes from 0 (the other state) to 1 (this one).</summary>
-    private static Bitmap DrawFace(KeyFace f, string style, Image? logo, float p, string back = OwnColorDefault)
+    /// <summary>The key, 144x144; p goes from 0 (the other state) to 1 (this one). What moves: the key itself (on or off), the spark (Claude listens or stops), or both.</summary>
+    private static Bitmap DrawFace(KeyFace f, string style, Image? logo, float p, string back = OwnColorDefault, bool turns = true, bool spark = false)
     {
-        float ms = p >= 1 ? 10000 : p * KeyMoves, on = Ease(ms / 300);
+        float ms = p >= 1 || !turns ? 10000 : p * KeyMoves, on = Ease(ms / 300);
         if (!f.On) on = 1 - on;
         var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -118,7 +123,7 @@ internal static partial class Program
             g.ScaleTransform(press, press);
             g.TranslateTransform(-72, -72);
         }
-        bool rim = style == "rim", own = style == "color", mutes = f.Icon is "mic" or "headphones", lights = f.Icon is "share" or "camera";
+        bool rim = style == "rim", own = style == "color", mutes = f.Icon is "mic" or "headphones", lights = f.Icon is "share" or "camera" or "claude";
         // How bright the rim is: a mute key always, the others while on.
         float light = mutes ? (f.Dim ? 0 : 1) : on;
         if (f.Icon == "call") { DrawCallFace(g, f, logo, on); DrawRim(g, light); return bmp; }
@@ -145,9 +150,9 @@ internal static partial class Program
         if (own) color = f.Dim ? Blend(tile, Ink(tile), 0.6f) : Ink(tile);
         bool name = style is "name" or "full", value = style == "full" && f.Value.Length > 0;
         // The icons do not fill their grid alike, so each has its own size.
-        float size = (rim || own ? 72 : style == "icon" ? 92 : value ? 62 : 80) * f.Icon switch { "mic" => 0.88f, "headphones" => 0.97f, "share" => 0.855f, _ => 1 };
+        float size = (rim || own ? 72 : style == "icon" ? 92 : value ? 62 : 80) * f.Icon switch { "mic" or "claude" => 0.88f, "headphones" => 0.97f, "share" => 0.855f, _ => 1 };
         float cy = rim || own || style == "icon" ? 72 : value ? 69 : 84, stroke = Ease(ms / 350);
-        using (var icon = IconLayer(f.Icon, color, !mutes ? 0 : f.On ? stroke : 1 - stroke, f.On, ms))
+        using (var icon = IconLayer(f.Icon, color, !mutes ? 0 : f.On ? stroke : 1 - stroke, f.On, ms, SparkOf(f.Live, spark ? p : 1), own ? Ink(tile) : Color.White))
         {
             float d = size * 1.25f; // the layer has room around the icon for the stroke
             var state = g.Save();
@@ -164,6 +169,11 @@ internal static partial class Program
         if (rim) DrawRim(g, light);
         return bmp;
     }
+
+    /// <summary>The spark beside the microphone: small at rest. Claude starts to listen: it turns, springs to full size and lights up.</summary>
+    private static (float Size, float Turn, float Light) SparkOf(bool live, float t) => live
+        ? (Through(t, (0, 0.6f), (0.18f, 0.3f), (0.58f, 1.3f), (0.8f, 0.93f), (1, 1)), 180 * Ease(t / 0.75f), Ease(t / 0.5f))
+        : (Through(t, (0, 1), (0.6f, 0.5f), (1, 0.6f)), -90 * Ease(t), 1 - Ease(t / 0.6f));
 
     private static float Ease(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
@@ -246,7 +256,7 @@ internal static partial class Program
     /// <summary>An icon on a see-through layer, drawn large so gaps stay clean: a 24-unit grid with 3 units of room around it.
     /// slash: how far the stroke is drawn. on and ms: for sharing, which way it goes and for how long it has been moving
     /// (the arrow flies out and a cross is drawn, or the arrow flies back in).</summary>
-    private static Bitmap IconLayer(string icon, Color color, float slash, bool on, float ms = 10000)
+    private static Bitmap IconLayer(string icon, Color color, float slash, bool on, float ms = 10000, (float Size, float Turn, float Light)? spark = null, Color? lit = null)
     {
         const int u = 16, n = 30 * u;
         var layer = new Bitmap(n, n, PixelFormat.Format32bppArgb);
@@ -267,7 +277,7 @@ internal static partial class Program
         }
         switch (icon)
         {
-            case "mic":
+            case "mic" or "claude":
                 using (var capsule = RoundRect(8, 1, 8, 14, 4)) g.FillPath(fill, capsule);
                 using (var pen = Round(color, 2))
                 using (var holder = new GraphicsPath())
@@ -278,6 +288,24 @@ internal static partial class Program
                     g.DrawPath(pen, holder);
                     g.DrawLine(pen, 12, 19, 12, 22);
                     g.DrawLine(pen, 9, 22, 15, 22);
+                }
+                // Muted by itself while Claude listens: the same microphone with a spark at the top right.
+                if (icon == "claude")
+                {
+                    var (size, turn, light) = spark ?? (1, 0, 0);
+                    var plain = g.Save();
+                    g.TranslateTransform(21, 3.4f);
+                    g.RotateTransform(turn);
+                    g.ScaleTransform(size, size);
+                    const float far = 4.4f, near = 0.9f;
+                    using var star = new GraphicsPath();
+                    star.AddBezier(0, -far, near, -near, near, -near, far, 0);
+                    star.AddBezier(far, 0, near, near, near, near, 0, far);
+                    star.AddBezier(0, far, -near, near, -near, near, -far, 0);
+                    star.AddBezier(-far, 0, -near, -near, -near, -near, 0, -far);
+                    star.CloseFigure();
+                    using (var shine = new SolidBrush(Blend(color, lit ?? color, light))) g.FillPath(shine, star);
+                    g.Restore(plain);
                 }
                 break;
             case "headphones":

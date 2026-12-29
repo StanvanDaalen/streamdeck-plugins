@@ -21,6 +21,7 @@ internal static partial class Program
         [PersonKey] = ("personmute", "none", "personreset"),
         ["com.stan.discord.voice"] = ("noise", "none", "none"),
         ["com.stan.discord.text"] = ("text", "none", "window"),
+        ["com.stan.discord.claude"] = ("automute", "none", "none"),
     };
 
     private static bool UsesKeybinds => DiscordRpc.Load().Mode == "keys";
@@ -317,6 +318,14 @@ internal static partial class Program
         if (action == "window") { ToggleWindow(c); return; }
         if (action == "launch") { OpenDiscord(c); return; }
         if (action == "people") { await OpenPeople(c); return; }
+        if (action == "automute" && !UsesKeybinds)
+        {
+            // Also while Claude listens: off turns your microphone on again, on mutes you.
+            AutoMute.Set(!AutoMute.On);
+            if (c.Encoder) await ShowOverlay(c, "Mute for Claude " + OnOff(AutoMute.On));
+            await RenderAll();
+            return;
+        }
         if (action is "share" or "sharescreen" or "camera" && !UsesKeybinds)
         {
             // Outside the gate: the first time Discord asks you to allow it.
@@ -492,6 +501,7 @@ internal static partial class Program
                 ["hasSecret"] = login.Secret.Length > 0,
                 ["status"] = UsesKeybinds ? "Using keybinds" : DiscordRpc.Status,
                 ["connected"] = DiscordRpc.Connected,
+                ["autoMute"] = AutoMute.On,
                 ["guilds"] = new JsonArray(_guilds.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray()),
                 ["voiceChannels"] = Channels(Str(c, "guildId", ""), true),
                 ["textChannels"] = Channels(Str(c, "textGuildId", ""), false),
@@ -549,6 +559,14 @@ internal static partial class Program
         {
             DiscordRpc.Rename(renameId, rename["name"]?.GetValue<string>() ?? "");
             foreach (var x in Contexts.Values) x.KeyHash = null;
+            await RenderAll();
+            await SendPi(c);
+            return;
+        }
+        // Shared too: mute while Claude listens.
+        if (p["autoMute"] is JsonValue autoMute)
+        {
+            AutoMute.Set(autoMute.GetValue<bool>());
             await RenderAll();
             await SendPi(c);
             return;

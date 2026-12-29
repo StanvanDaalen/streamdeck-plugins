@@ -46,7 +46,8 @@ internal static partial class Program
 
     private static async Task<JsonObject> GoAway(bool mic, bool deafen)
     {
-        bool muted = DiscordRpc.SelfMute, deaf = DiscordRpc.SelfDeaf;
+        // A mute from "Mute me while Claude listens" is not your own: Away takes it over, so you stay muted until you are back.
+        bool muted = DiscordRpc.SelfMute && !((mic || deafen) && AutoMute.HandOver()), deaf = DiscordRpc.SelfDeaf;
         var set = new JsonObject();
         var undo = new JsonObject();
         // While deafened the microphone is off already.

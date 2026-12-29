@@ -12,6 +12,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.138 (2026-12-29)
+
+### New
+- **Discord Control**: **Mute me while Claude listens**, under **Claude** in the settings of any Discord dial or key. While you talk to Claude with voice input you are muted in Discord, and unmuted after it. If you were muted already you stay muted. It is off until you turn it on. The new key **Mute while Claude listens** switches it on and off, also while Claude listens, for when someone in your call should hear you; every other gesture can do it too
+
+### Improved
+- **Hold Dial Stack**: a Discord dial in a stack has the new choice **Mute while Claude listens: on / off** for its gestures
+
 ## 1.1.137 (2026-12-29)
 
 ### New
