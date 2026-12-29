@@ -13,6 +13,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: **Seek**, a new dial with the timeline of what you watch and what time it ends. Turn: 10 seconds back or forward (press and turn: a minute). Click: skip the intro, or the next episode. Hold: the start of the episode. While nothing plays you turn through the episodes that come out soon
 
 ### Improved
+- **Volume & Launcher**: tells **VPN Control** (1.10.0 or newer) when it opens a service that has no country under **VPN first**, so the VPN can turn itself off again. You choose that in VPN Control; it is off until you turn it on
 
 ### Fixed
 

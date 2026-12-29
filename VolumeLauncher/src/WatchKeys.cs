@@ -346,7 +346,14 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     /// <summary>The VPN on in the country set for this service. False when that failed: the service would not work, so it stays closed.</summary>
     private async Task<bool> VpnFirst(string service, string id)
     {
-        if (SettingsStore.Current.ServiceVpn.GetValueOrDefault(service) is not { Length: 2 } country) return true;
+        if (SettingsStore.Current.ServiceVpn.GetValueOrDefault(service) is not { Length: 2 } country)
+        {
+            // VPN Control may turn off a VPN that was on for another service, if you chose that there. Opening does not wait
+            // for it. A test never asks the real one.
+            if (service.Length > 0 && (!SettingsStore.Testing || Environment.GetEnvironmentVariable("STAN_VPN_PIPE") is { Length: > 0 }))
+                _ = StanVpnLink.VpnLink.Ask(new JsonObject { ["free"] = service }, 5);
+            return true;
+        }
         if (Interlocked.Exchange(ref _connecting, 1) == 1) return false; // a second press while it connects
         try
         {
