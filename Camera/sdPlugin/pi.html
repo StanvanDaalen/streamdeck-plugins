@@ -53,6 +53,7 @@
   body:not([data-kind=dial]) .forDial, body:not([data-kind=setups]) .forSetups, body:not([data-kind=dial]):not([data-kind=setups]) .forDials,
   body:not([data-kind=setup]) .forKey, body:not([data-kind=tracking]) .forTracking, body:not([data-kind=away]) .forAway, body.stacked .notStacked { display: none !important; }
   body[data-kind=dial] .forKeys, body[data-kind=setups] .forKeys { display: none !important; }
+  body:not([data-kind=move]) .forMove, body:not([data-kind=spot]) .forSpot, body:not([data-kind=setup]):not([data-kind=spot]) .forNamed, body[data-kind=move] .noNew, body[data-kind=spot] .noNew { display: none !important; }
   body:not([data-kind=setup]):not([data-kind=tracking]) .forHold { display: none !important; }
   input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
   .confirmBox p { margin: 0 0 8px; }
@@ -63,13 +64,16 @@
   <div class="muted hide" id="problem"></div>
   <div class="row forKey"><label for="setup">Setup<span class="info" tabindex="0">i<span class="tip">The setups you saved in Insta360 Link Controller. Next setup goes through all of them.</span></span></label><select id="setup"></select></div>
   <div class="row forKey" id="photoRow"><span class="lbl">Shows</span><div class="seg" data-key="photo"><button value="off">Icon</button><button value="on">Photo</button></div></div>
-  <div class="row forKey" id="iconRow"><label for="icon">Icon</label><select id="icon"><option value="auto">By name</option><option value="camera">Camera</option><option value="person">Person</option><option value="car">Car</option><option value="keyboard">Keyboard</option><option value="bed">Bed</option><option value="wrench">Wrench</option><option value="home">House</option><option value="game">Game controller</option></select></div>
-  <div class="row forKey"><span class="lbl">Name</span><div class="seg" data-key="name"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forKey" id="iconRow"><label for="icon">Icon</label><select id="icon"><option value="auto">By name</option><option value="camera">Camera</option><option value="person">Person</option><option value="car">Car</option><option value="keyboard">Keyboard</option><option value="typing">Keyboard that types</option><option value="bed">Bed</option><option value="wrench">Wrench</option><option value="home">House</option><option value="game">Game controller</option></select></div>
+  <div class="row forMove"><label for="does">Does<span class="info" tabindex="0">i<span class="tip"><div><span>Arrows, zoom</span><span>One step for each press; hold to keep moving. AI tracking goes off, or it would turn the camera back</span></div><div><span>Fine steps</span><span>Switches the steps of these keys and of the Camera Dials between 5° and 1°</span></div></span></span></label><select id="does"></select></div>
+  <div class="row forSpot"><label for="spot">Spot<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>Goes to the spot</span></div><div><span>Hold</span><span>Saves where the camera looks now</span></div><div><span>Dimmed</span><span>Nothing saved yet</span></div></span></span></label><select id="spot"></select></div>
+  <div class="row forSpot"><label for="label">Text</label><input type="text" id="label" maxlength="20"></div>
+  <div class="row forNamed"><span class="lbl">Name</span><div class="seg" data-key="name"><button value="on">On</button><button value="off">Off</button></div></div>
   <div class="row forKey" id="againRow"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Look away</span><span>Press the setup you are in and the camera turns aside. Press once more to go back to it</span></div><div><span>Stay</span><span>The camera stays at the setup</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Stay</button><button value="away">Look away</button></div></div>
   <div class="row forTracking"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Off</span><span>The camera stops following and keeps looking the same way</span></div><div><span>Look away</span><span>The camera turns aside. Press once more and it follows you again</span></div><div><span>Off, then away</span><span>First it stops following, then it turns aside, then it follows you again</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Off</button><button value="away">Look away</button><button value="cycle">Off, then away</button></div></div>
   <div class="row forHold"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip">Hold the key to turn the camera aside, and hold it again to go back. A press then reacts when you let go.</span></span></span><div class="seg" data-key="hold"><button value="none">Nothing</button><button value="away">Look away</button></div></div>
   <div class="muted forAway">Turns the camera all the way to the side. The camera itself stays on. Press again to go back to where it was.</div>
-  <div class="row forKeys"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Classic</span><span>The look of the first version. Filled when chosen</span></div><div><span>Border</span><span>Dark with a pink border. Filled when chosen</span></div><div><span>Icon</span><span>Only the icon. Pink when chosen</span></div><div><span>Color</span><span>Your own background. A ring when chosen</span></div></span></span></span><div class="seg" data-key="look"><button value="classic">Classic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row forKeys"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div class="noNew"><span>Classic</span><span>The look of the first version. Filled when chosen</span></div><div><span>Border</span><span>Dark with a pink border. Filled when chosen</span></div><div><span>Icon</span><span>Only the icon. Pink when chosen</span></div><div><span>Color</span><span>Your own background. A ring when chosen</span></div></span></span></span><div class="seg" data-key="look"><button value="classic" class="noNew">Classic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row forKeys" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
 
   <div class="forDials">
@@ -112,10 +116,10 @@
 const $ = id => document.getElementById(id);
 let ACTION_UUID = 'com.stan.camera.dial', kind = 'dial';
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
-const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', 'icon', ...GESTURES];
+const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', 'icon', 'does', 'spot', ...GESTURES];
 // Keep in step with Look.Of in Art.cs and LooksAway, Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
-const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'off', look: 'classic', color: '#a8336b', info: 'full', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
-const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' }, setup: { hold: 'none' }, tracking: { hold: 'none' } };
+const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'off', look: 'classic', color: '#a8336b', info: 'full', does: 'up', spot: '1', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
+const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' }, setup: { hold: 'none' }, tracking: { hold: 'none' }, move: { look: 'border' }, spot: { look: 'border' } };
 const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', ...GESTURES], look: ['photo', 'info', 'ring', 'size', 'sizeAt'] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null, filled = '';
 let state = { connected: true, stacked: false, setups: [] };
@@ -136,6 +140,9 @@ function fill() {
   for (const k of GESTURES) $(k).replaceChildren(new Option('Nothing', 'none'),
     group('Camera', [...move, ['tracking', 'AI tracking: on / off'], ['away', 'Look away / back'], ['center', 'Look straight ahead']]),
     group('Setups', [['next', 'Next setup'], ['previous', 'Previous setup'], ...setups.map(s => ['setup:' + s.id, s.name])]));
+  $('does').replaceChildren(group('Aim', [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['ahead', 'Straight ahead, no zoom']]),
+    group('Zoom', [['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'], ['zoom1', 'Back to 1×']]), group('Steps', [['fine', 'Fine steps: on / off']]));
+  $('spot').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => new Option('Spot ' + n, String(n))));
   $('setup').replaceChildren(...setups.map(s => new Option(s.name, s.id)), new Option('Next setup', 'next'));
   $('pressTurn').replaceChildren(...(kind === 'setups' ? [['zoom', 'Zoom'], ['pan', 'Left / right'], ['tilt', 'Up / down']]
     : [['zoom', 'Zoom'], ...(value('turn') === 'both' ? [['other', 'The other direction']] : [['pan', 'Left / right'], ['tilt', 'Up / down']])]).map(([v, t]) => new Option(t, v)), new Option('Nothing', 'none'));
@@ -147,6 +154,8 @@ function render() {
   // A choice that no longer fits this list, such as the other direction when there is only one.
   if ($('pressTurn').selectedIndex < 0) $('pressTurn').value = 'zoom';
   $('iconRow').classList.toggle('hide', value('photo') === 'on' && value('look') !== 'icon' || setupNow() === 'next');
+  if (document.activeElement !== $('label')) $('label').value = settings.label ?? '';
+  $('label').placeholder = 'Spot ' + value('spot');
   $('photoRow').classList.toggle('hide', value('look') === 'icon');
   $('colorRow').classList.toggle('hide', value('look') !== 'color');
   $('color').value = value('color');
@@ -172,6 +181,7 @@ for (const k of SELECTS) $(k).addEventListener('change', () => {
   save();
 });
 document.querySelectorAll('.seg[data-key] button').forEach(b => b.addEventListener('click', () => { settings[b.parentElement.dataset.key] = b.value; save(); }));
+$('label').addEventListener('input', () => { if ($('label').value) settings.label = $('label').value; else delete settings.label; save(); });
 $('color').addEventListener('input', () => { settings.color = $('color').value; save(); });
 $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   dialSize = b.value; settings.size = b.value; settings.sizeAt = String(Date.now()); save();

@@ -26,6 +26,10 @@ internal sealed class Ctx
 {
     public required string Id { get; init; }
     public bool Dial;
+    /// <summary>"dial", "key", "pause" or "site".</summary>
+    public string Kind = "key";
+    /// <summary>A Pause key: what goes on now, or went wrong, was asked with this key.</summary>
+    public bool Asked;
     public string Device = "";
     public JsonObject Settings = new();
     public string? Sent, Layout;
@@ -37,6 +41,8 @@ internal sealed class Ctx
     public bool Down;
     public CancellationTokenSource? Hold;
     public readonly DialStack.DoubleTap Taps = new();
+    /// <summary>A key with a double click: the first click, that waits for a second one.</summary>
+    public CancellationTokenSource? Clicked;
 }
 
 /// <summary>NordVPN for Chrome on a key or dial. The extension does the work; this chooses the server and shows the state.</summary>
@@ -93,7 +99,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         }
     }
 
-    private async Task Tick() { while (true) { await Task.Delay(1000); await WithGate(async () => { await Resume(); await RenderAll(); }); } } // an error or a turned dial goes back
+    private async Task Tick() { while (true) { await Task.Delay(1000); await WithGate(async () => { await Resume(); await RenderAll(); if (_all.Values.Any(c => c.Kind == "site")) LookAtSite(); }); } } // an error or a turned dial goes back
 
     private async Task WithGate(Func<Task> f)
     {
@@ -117,7 +123,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private static readonly string[] Usual = { "NL", "BE", "DE", "GB", "US", "FR", "ES", "IT", "CH", "SE", "CA", "JP" };
 
     private static string Str(Ctx c, string key) => c.Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s
-        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => Store.OldTap.Length > 0 ? Store.OldTap : Str(c, "click"), "tap2" => "none", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
+        : key switch { "click" => "toggle", "hold" => c.Dial || Picks(c) ? "off" : "new", "tap" => Store.OldTap.Length > 0 ? Store.OldTap : Str(c, "click"), "tap2" or "click2" => "none", "two" => "NL", "minutes" => "15", "showName" => "on", "look" => "player", PanelArt.RingKey => "app", _ => "" };
 
     private static Style StyleOf(Ctx c) => Style.Of(Str(c, "look"), Str(c, "color"));
 
@@ -130,7 +136,14 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     }
 
     private static string CountryOf(Ctx c) => c.Dial ? c.At != null && DateTime.UtcNow < c.AtUntil ? c.At : ListFor(c) is var list && list.Any(x => x.Code == Store.Last) ? Store.Last : list[0].Code
-        : Str(c, "country") is { Length: 2 } own ? own : Store.Last;
+        : Str(c, "country") is { Length: 2 } own ? own
+        // The one used last can be the second country of this key; then a click is for the one before it.
+        : Str(c, "click2") == "two" && Store.Last == Str(c, "two") ? Store.Recent.FirstOrDefault(x => x != Store.Last) ?? Store.Last : Store.Last;
+
+    /// <summary>The country a key shows: the second one while that is on, or busy.</summary>
+    private string ShownOf(Ctx c) => c.Kind == "key" && Str(c, "click2") == "two" && Str(c, "two") is { Length: 2 } two && StateOf(two).Look != Look.Off && Login.Ready ? two : CountryOf(c);
+
+    private static int MinutesOf(Ctx c) => int.TryParse(Str(c, "minutes"), out var n) && n is >= 1 and <= 1440 ? n : 15;
 
     // ---------- events ----------
 
@@ -142,19 +155,20 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var added = _all[id] = new Ctx { Id = id, Dial = (string?)m["action"] == "com.stan.vpn.dial", Kind = ((string?)m["action"] ?? "").Split('.')[^1], Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             if (added.Dial)
             {
                 if (added.Settings.Count == 0) added.Settings["tap"] = "pick"; // a new dial; one from before has its id by now
                 if (DialSize.EnsureId(added.Settings)) await SaveSettings(added);
             }
             await Render(added);
+            if (added.Kind == "site") LookAtSite();
             return;
         }
         if (!_all.TryGetValue(id, out var c)) return;
         switch (ev)
         {
-            case "willDisappear": c.Hold?.Cancel(); c.Taps.Cancel(); _all.Remove(id); break;
+            case "willDisappear": c.Hold?.Cancel(); c.Clicked?.Cancel(); c.Taps.Cancel(); _all.Remove(id); break;
             case "didReceiveSettings": c.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(); if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveSettings(c); c.Sent = null; await Render(c); await SendPi(); break;
             case "dialRotate":
                 var list = ListFor(c);
@@ -163,10 +177,18 @@ internal sealed partial class Plugin(int port, string uuid, string register)
                 c.AtUntil = DateTime.UtcNow.AddSeconds(15);
                 await Render(c);
                 break;
+            case "keyDown" when c.Kind == "pause": await Pause(c); break;
+            case "keyDown" when c.Kind == "site": _ = Task.Run(() => SwitchSite(c)); break;
+            case "keyDown" when c.Clicked is { } first: first.Cancel(); c.Clicked = null; await Do(c, Str(c, "click2")); break; // at the press: how long you hold it does not matter
             case "dialDown" or "keyDown": Press(c); break;
             case "dialUp" or "keyUp":
                 c.Hold?.Cancel();
-                if (c.Down) { c.Down = false; await Do(c, Picks(c) ? "pick" : Str(c, "click")); }
+                if (!c.Down) break;
+                c.Down = false;
+                var once = Picks(c) ? "pick" : Str(c, "click");
+                // Only a key with something on a double click waits for the second one.
+                if (c.Dial || Str(c, "click2") == "none") await Do(c, once);
+                else Wait(c, once);
                 break;
             case "stackCancel": // in a Hold Dial Stack: this press became the hold that goes to the next dial
                 c.Hold?.Cancel();
@@ -181,6 +203,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             case "sendToPlugin":
                 switch (payload is null ? null : (string?)payload["cmd"])
                 {
+                    case "autoOff": Store.AutoOff = (string?)payload!["value"] == "on"; await SendPi(); break;
                     case "folder": Chrome.Sync(); Process.Start("explorer.exe", $"\"{Chrome.Folder}\""); break;
                     case "login": Login.Start(); break;
                     case "use" when payload is not null && (string?)payload["text"] is { Length: > 0 } text: _ = Task.Run(() => Login.Use(text)); break;
@@ -211,6 +234,18 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         }));
     }
 
+    /// <summary>A click on a key that also has a double click.</summary>
+    private void Wait(Ctx c, string once)
+    {
+        var first = c.Clicked = new CancellationTokenSource();
+        _ = Task.Delay(DialStack.DoubleTap.Window, first.Token).ContinueWith(t => t.IsCanceled ? Task.CompletedTask : WithGate(async () =>
+        {
+            if (first.IsCancellationRequested) return;
+            c.Clicked = null;
+            await Do(c, once);
+        }));
+    }
+
     private async Task Do(Ctx c, string what)
     {
         if (what == "pick")
@@ -221,9 +256,10 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             what = Str(c, "click");
         }
         if (what == "none" || _busy != null) return;
-        var code = CountryOf(c);
+        var code = what == "two" ? Str(c, "two") : CountryOf(c);
+        if (what is "new" or "off" && !c.Dial) code = ShownOf(c); // the flag you see
         bool here = Chrome.State is { On: true } s && s.Country == code;
-        bool off = what == "off" || what == "toggle" && here;
+        bool off = what == "off" || what is "toggle" or "two" && here;
         await Go(code, off, what == "new");
     }
 
@@ -232,13 +268,73 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     {
         if (_busy != null) return;
         if (!off && !Login.Ready) { if (!Login.Waiting) Login.Start(); await RenderAll(); return; }
-        Store.Pause = pause is { } time ? (code, DateTimeOffset.UtcNow + time) : null;
+        Store.Auto = ""; // your own choice from here on
+        Store.Pause = pause is { } time ? (code, DateTimeOffset.UtcNow + time, (int)time.TotalMinutes) : null;
         if (off && Chrome.State is not { On: true }) { Store.On = ""; await RenderAll(); return; } // also no longer tries to come back on
         _busy = off ? "off" : code;
         _error = null;
         await RenderAll();
         _ = Task.Run(() => Work(code, off, other)); // beside the gate: keys and dials keep answering
     }
+
+    // ---------- the Pause key and the Site key ----------
+
+    /// <summary>Off for a while; the same key again: on now. Another length while it is paused: that long from now.</summary>
+    private async Task Pause(Ctx c)
+    {
+        if (_busy != null) return;
+        int minutes = MinutesOf(c);
+        var on = Chrome.State is { On: true, Country.Length: 2 } s ? s.Country : null;
+        if (on == null && Store.Pause is { } p && p.Minutes == minutes)
+        {
+            c.Asked = true;
+            (Store.On, _resumeAt, _resumeTries) = (p.Code, default, 0); // when connecting fails it tries again, as at the end of a pause
+            await Go(p.Code, false);
+        }
+        else if ((on ?? Store.Pause?.Code) is { } code) { c.Asked = true; await Go(code, true, pause: TimeSpan.FromMinutes(minutes)); }
+        else await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id }); // nothing to pause
+    }
+
+    /// <summary>Beside the gate: Chrome can take a moment to answer.</summary>
+    private void LookAtSite() => _ = Task.Run(async () => { if (FrontSite.Look()) await WithGate(RenderAll); });
+
+    /// <summary>The site in front without VPN, or with it again.</summary>
+    private async Task SwitchSite(Ctx c)
+    {
+        FrontSite.Look(); // it can be another tab since the last look
+        var host = FrontSite.Host;
+        string? error = "No site";
+        if (host.Length > 0 && Chrome.State is { Direct: not null } s)
+        {
+            bool through = s.Skips(host);
+            error = await Chrome.Tell(() => new JsonObject { ["cmd"] = "direct", ["host"] = host, ["through"] = through });
+        }
+        if (error != null) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+        await WithGate(RenderAll);
+    }
+
+    private string DrawPause(Ctx c)
+    {
+        int minutes = MinutesOf(c);
+        bool failed = _error != null && DateTime.UtcNow < _errorUntil, on = Chrome.State is { On: true };
+        var look = !c.Asked ? Look.Off : _busy != null ? Look.Busy : failed ? Look.Error : Look.Off;
+        if (look == Look.Off) c.Asked = false;
+        var left = Store.Pause is { } p && p.Minutes == minutes && !on ? p.Until - DateTimeOffset.UtcNow : (TimeSpan?)null;
+        int more = left is { } time ? Math.Clamp((int)Math.Ceiling(time.TotalMinutes), 1, minutes) : 0;
+        var text = look == Look.Error ? _error! : more > 0 ? more + " min left" : minutes % 60 == 0 ? minutes == 60 ? "1 hour" : minutes / 60 + " hours" : minutes + " min";
+        return Art.PauseKey(look, KeyStyle(c), more / (float)minutes, on || Store.Pause != null, text);
+    }
+
+    private string DrawSite(Ctx c)
+    {
+        var s = Chrome.State;
+        var host = FrontSite.Host;
+        var problem = s == null ? "Chrome closed" : s.Direct == null ? "Restart Chrome" : host.Length == 0 ? "No site" : null;
+        return Art.SiteKey(KeyStyle(c), problem ?? host, problem != null, problem == null && s!.Skips(host), s is { On: true });
+    }
+
+    /// <summary>These keys are new since 1.10, so there is no look from before: without a choice they have a border.</summary>
+    private static Style KeyStyle(Ctx c) => StyleOf(c) is { Chosen: true } own ? own : Style.Of("border", "");
 
     // ---------- the menu in Chrome ----------
 
@@ -288,6 +384,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private async Task<JsonObject> Answer(JsonObject ask)
     {
         if ((string?)ask["use"] is { } code) return new JsonObject { ["error"] = await Use(code) };
+        if (ask["free"] != null) return new JsonObject { ["off"] = await Free() };
         // The countries over the dials of a device, for a test without pressing a key.
         if ((string?)ask["pick"] is { } device)
         {
@@ -310,6 +407,8 @@ internal sealed partial class Plugin(int port, string uuid, string register)
     private async Task<string?> Use(string code)
     {
         if (code.Length != 2 || !code.All(char.IsAsciiLetterUpper)) return "Unknown country";
+        Interlocked.Increment(ref _uses);
+        bool forService = false;
         for (var until = DateTime.UtcNow.AddSeconds(45); DateTime.UtcNow < until; await Task.Delay(250))
         {
             bool mine = false, done = false;
@@ -320,13 +419,41 @@ internal sealed partial class Plugin(int port, string uuid, string register)
                 if (Relay.Server != null && Chrome.State is { On: true } s && s.Country == code) { done = true; return; }
                 if (!Login.Ready) { (done, error) = (true, "Not logged in"); return; }
                 (_busy, _error, mine) = (code, null, true);
+                // Turned on by you, or paused by you: that stays yours, also in another country.
+                forService = Store.Auto.Length > 0 || Chrome.State is not { On: true } && Store.Pause == null && Store.On.Length == 0;
                 Store.Pause = null;
                 await RenderAll();
             });
             if (done) return error;
-            if (mine) return await Work(code, false);
+            if (!mine) continue;
+            var failed = await Work(code, false);
+            if (failed == null && forService) await WithGate(() => { if (Store.On == code) Store.Auto = code; return Task.CompletedTask; });
+            return failed;
         }
         return "Busy";
+    }
+
+    private int _uses;
+
+    /// <summary>The service that opens now does not need the VPN: off, when that is wanted and it was turned on for a service. True when it goes off.</summary>
+    private async Task<bool> Free()
+    {
+        int uses = _uses;
+        for (var until = DateTime.UtcNow.AddSeconds(45); DateTime.UtcNow < until; await Task.Delay(250))
+        {
+            bool done = false, off = false;
+            await WithGate(async () =>
+            {
+                if (_uses != uses || !Store.AutoOff) { done = true; return; } // a service that does need it came after this one
+                if (_busy != null) return;
+                done = true;
+                if (Store.Auto.Length == 0 || Chrome.State is not { On: true } s || s.Country != Store.Auto) return;
+                off = true;
+                await Go("", true);
+            });
+            if (done) return off;
+        }
+        return false;
     }
 
     /// <summary>Null when it worked, otherwise what went wrong.</summary>
@@ -413,7 +540,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
 
     private async Task Render(Ctx c)
     {
-        var code = CountryOf(c);
+        var code = ShownOf(c);
         var (look, text) = StateOf(code);
         string image;
         if (c.Dial)
@@ -442,7 +569,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             return;
         }
         text = look == Look.Error || !Login.Ready ? text : Str(c, "showName") == "on" ? Nord.Find(code).Name : "";
-        image = Picks(c) ? PickKey(c) : StyleOf(c) is { Chosen: true } style ? Art.StyledKey(Nord.Find(code), look, text, style, false) : Art.Key(Nord.Find(code), look, text);
+        image = c.Kind == "pause" ? DrawPause(c) : c.Kind == "site" ? DrawSite(c) : Picks(c) ? PickKey(c) : StyleOf(c) is { Chosen: true } style ? Art.StyledKey(Nord.Find(code), look, text, style, false) : Art.Key(Nord.Find(code), look, text);
         if (image == c.Sent) return;
         c.Sent = image;
         await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -459,7 +586,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
             {
                 ["countries"] = new JsonArray(Nord.Countries.Select(x => (JsonNode)new JsonObject { ["code"] = x.Code, ["name"] = x.Name }).ToArray()),
                 ["usual"] = new JsonArray((_all.TryGetValue(_pi, out var shown) && Picks(shown) ? OnDials : Usual).Select(x => (JsonNode)x).ToArray()),
-                ["last"] = Store.Last, ["oldTap"] = Store.OldTap, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
+                ["last"] = Store.Last, ["oldTap"] = Store.OldTap, ["dialSize"] = _all.TryGetValue(_pi, out var c) && c.Dial ? DialSize.Effective(c.Settings) : "panel", ["connected"] = s != null, ["old"] = Chrome.Old, ["sites"] = s?.Direct != null, ["autoOff"] = Store.AutoOff ? "on" : "off", ["login"] = Login.Ready, ["waiting"] = Login.Waiting, ["text"] = Login.Text, ["blocked"] = s?.Blocked ?? false,
             },
         });
     }

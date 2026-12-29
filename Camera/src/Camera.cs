@@ -102,6 +102,29 @@ internal sealed class Camera
         }
     }
 
+    /// <summary>Zooms and stops following, as the picture must stay where you put it.</summary>
+    public void Zoom(int by)
+    {
+        lock (_lock)
+        {
+            if (!Connected) return;
+            if (Coming().Mode == Device.Tracking) ToggleTracking();
+            NudgeZoom(by);
+        }
+    }
+
+    /// <summary>To a direction and zoom of your own.</summary>
+    public void Go(Pose p)
+    {
+        lock (_lock) { Forget(); Want(new(p.Mode, p.Pan, p.Tilt, p.Zoom)); }
+    }
+
+    /// <summary>Whether it stands in this direction, and not because it follows someone.</summary>
+    public bool At(Pose to)
+    {
+        lock (_lock) { var p = Coming(); return Connected && !_away && p.Mode == to.Mode && Near(p, to) && Math.Abs(p.Zoom - to.Zoom) <= 5; }
+    }
+
     public void Center()
     {
         lock (_lock) { Forget(); Want(new(Device.Normal, 0, 0, ZoomMin)); }

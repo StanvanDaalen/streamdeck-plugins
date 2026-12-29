@@ -184,7 +184,7 @@ internal static class Art
             }
         }
         Save("action", 20, (g, s) => Logo(g, s, Color.White));
-        Save("away", 20, (g, s) => { g.ScaleTransform(s / 72f, s / 72f); g.TranslateTransform(-36, -36); Away.Cup(g, Color.White); });
+        Save("away", 20, (g, s) => { g.ScaleTransform(s / 72f, s / 72f); g.TranslateTransform(-36, -36); Away.Icon(g, "walk", Color.White); });
         Save("awaykey", 72, (g, s) => Away.Draw(g, s, false, new(Look.Plain, null)));
         Save("brbkey", 72, (g, s) => Away.Draw(g, s, false, Look.Border));
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.

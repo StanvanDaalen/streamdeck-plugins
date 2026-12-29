@@ -82,6 +82,53 @@ internal static class Art
         if (look != Look.Off) Mark(g, 72, 72, look);
     });
 
+    /// <summary>A pause sign. While paused it is filled, with a ring for the time that is left.</summary>
+    /// <param name="left">0 when not paused with this key, 1 at the start.</param>
+    /// <param name="usable">The VPN is on, or paused.</param>
+    public static string PauseKey(Look look, Style style, float left, bool usable, string text) => Styled(look, style, left > 0 && look == Look.Off && style.Kind != "icon", g =>
+    {
+        var ink = usable || look != Look.Off ? style.Ink : Color.FromArgb(95, style.Ink);
+        const float x = 72, y = 56, r = 29;
+        bool full = left > 0;
+        using (var pen = new Pen(ink, 5)) if (!full) g.DrawEllipse(pen, x - r, y - r, r * 2, r * 2);
+        using (var fill = new SolidBrush(ink)) if (full) g.FillEllipse(fill, x - r + 3, y - r + 3, r * 2 - 6, r * 2 - 6);
+        using (var bars = new SolidBrush(!full ? ink : style.Kind == "color" ? style.Back : Color.Black)) { g.FillRectangle(bars, x - 11, y - 12, 7, 24); g.FillRectangle(bars, x + 4, y - 12, 7, 24); }
+        if (full)
+        {
+            using var rail = new Pen(Color.FromArgb(60, ink), 5);
+            using var arc = new Pen(ink, 5) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawEllipse(rail, x - 35, y - 35, 70, 70);
+            g.DrawArc(arc, x - 35, y - 35, 70, 70, -90, 360 * left);
+        }
+        if (look != Look.Off) Mark(g, 100, 82, look);
+        Text(g, text, new RectangleF(10, 101, 124, 30), 22, ink, StringAlignment.Center);
+    });
+
+    /// <summary>A globe: with a check mark while this site goes through the VPN, with a line through it when it never does.</summary>
+    /// <param name="text">The site, or why there is none.</param>
+    public static string SiteKey(Style style, string text, bool none, bool skips, bool on) => Styled(!none && !skips && on ? Look.On : Look.Off, style, !none && skips && style.Kind != "icon", g =>
+    {
+        var ink = none ? Color.FromArgb(95, style.Ink) : style.Ink;
+        const float x = 72, y = 56, r = 31;
+        using (var pen = new Pen(ink, 4.5f))
+        {
+            g.DrawEllipse(pen, x - r, y - r, r * 2, r * 2);
+            g.DrawEllipse(pen, x - 13, y - r, 26, r * 2);
+            g.DrawLine(pen, x - r, y, x + r, y);
+        }
+        if (skips && !none)
+        {
+            using var gap = new Pen(style.Kind == "color" ? style.Back : style.Kind == "icon" ? Color.Transparent : Color.Black, 17);
+            using var line = new Pen(style.Kind == "color" ? style.Ink : Orange, 7) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.CompositingMode = CompositingMode.SourceCopy; // takes the globe away, also without a background
+            g.DrawLine(gap, x - 27, y + 27, x + 27, y - 27);
+            g.CompositingMode = CompositingMode.SourceOver;
+            g.DrawLine(line, x - 32, y + 32, x + 32, y - 32);
+        }
+        else if (!none && on) Mark(g, 100, 82, Look.On);
+        Text(g, text, new RectangleF(9, 101, 126, 30), 21, ink, StringAlignment.Center);
+    });
+
     private static string Styled(Look look, Style style, bool open, Action<Graphics> draw)
     {
         using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
@@ -404,6 +451,8 @@ internal static class Art
             }
         }
         Save("action", 20, (g, s) => Shield(g, s, Color.White));
+        Save("pause", 20, (g, s) => { using var p = new Pen(Color.White, s * .08f); g.DrawEllipse(p, s * .1f, s * .1f, s * .8f, s * .8f); g.FillRectangle(Brushes.White, s * .35f, s * .32f, s * .1f, s * .36f); g.FillRectangle(Brushes.White, s * .55f, s * .32f, s * .1f, s * .36f); });
+        Save("site", 20, (g, s) => { using var p = new Pen(Color.White, s * .08f); g.DrawEllipse(p, s * .1f, s * .1f, s * .8f, s * .8f); g.DrawEllipse(p, s * .33f, s * .1f, s * .34f, s * .8f); g.DrawLine(p, s * .1f, s * .5f, s * .9f, s * .5f); });
         // The plugin and category logos are drawn files in the repo (docs/icons), not made here.
         Save("key", 72, (g, s) => { g.Clear(Color.Black); g.TranslateTransform(s * .2f, s * .2f); Shield(g, s * .6f, Grey); });
     }

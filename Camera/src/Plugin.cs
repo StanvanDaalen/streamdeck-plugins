@@ -9,12 +9,13 @@ namespace CameraControl;
 internal sealed class Ctx
 {
     public required string Id { get; init; }
-    public required string Kind { get; init; } // dial, setups, setup, tracking or away
+    public required string Kind { get; init; } // dial, setups, setup, tracking, away, move or spot
     public bool Dial => Kind is "dial" or "setups";
     public JsonObject Settings { get; set; } = new();
     public readonly Dictionary<string, string> Sent = new();
     public bool LayoutSent, Pressed, HoldFired, Turned;
     public int Count, Seq, TurnSeq;
+    public DateTime Typing = DateTime.MinValue, SavedUntil = DateTime.MinValue;
     public DateTime LastUp = DateTime.MinValue, ZoomUntil = DateTime.MinValue;
     public string Axis = "pan";
     public string? Chosen; // turned to on the Setups dial, but not gone to yet
@@ -32,6 +33,7 @@ internal sealed class Plugin
     private readonly Camera _camera = new();
     private readonly DialStack.StackLink _stack;
     private string? _pi;
+    private bool _fine; // steps of 1 degree; not remembered, so a restart never leaves the dials slow
 
     public Plugin(int port, string uuid, string register)
     {
@@ -174,7 +176,8 @@ internal sealed class Plugin
                 bool shortPress = ctx.Pressed && !ctx.HoldFired;
                 ctx.Pressed = false;
                 ctx.Seq++;
-                if (shortPress) await Press(ctx);
+                if (shortPress && ctx.Kind == "spot") await ToSpot(ctx);
+                else if (shortPress && ctx.Kind != "move") await Press(ctx);
                 break;
             case "dialDown": OnDown(ctx); break;
             case "dialUp": await OnUp(ctx); break;
@@ -253,6 +256,9 @@ internal sealed class Plugin
     /// <summary>A key acts at once, unless holding it does something too: then a press only counts when it is let go.</summary>
     private async Task KeyDown(Ctx c)
     {
+        if (c.Kind == "move") { await MoveDown(c); return; }
+        if (c.Kind == "spot") { SpotDown(c); return; }
+        if (c.Kind == "setup" && Str(c.Settings, "icon", "") == "typing") Type(c);
         if (c.Kind == "away" || Str(c.Settings, "hold", "none") != "away") { await Press(c); return; }
         c.Pressed = true;
         c.HoldFired = false;
@@ -263,6 +269,127 @@ internal sealed class Plugin
             c.HoldFired = true;
             await Do(c, "away");
         }));
+    }
+
+    /// <summary>The keyboard on the key types a few letters; ten pictures a second is what Stream Deck asks for at most.</summary>
+    private void Type(Ctx c)
+    {
+        var start = c.Typing = DateTime.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            bool more = true;
+            while (more)
+            {
+                await Task.Delay(100);
+                await WithGate(async () =>
+                {
+                    more = c.Typing == start && _contexts.ContainsValue(c) && DateTime.UtcNow - start < TimeSpan.FromMilliseconds(Art.TypingTime + 150);
+                    if (more) await RenderAsync(c);
+                });
+            }
+        });
+    }
+
+    // ---------- aiming with keys ----------
+
+    private static string MoveOf(Ctx c) => Str(c.Settings, "does", "up");
+    private double Degrees => _fine ? 1 : 5;
+
+    /// <summary>One step, and on and on while you hold the key.</summary>
+    private async Task MoveDown(Ctx c)
+    {
+        switch (MoveOf(c))
+        {
+            case "ahead": _camera.Center(); break;
+            case "zoom1": _camera.NudgeZoom(-Camera.ZoomMax); break;
+            case "fine": _fine = !_fine; break;
+            default:
+                // Looking away it first goes back to where it was, and moves on from there.
+                if (_camera.Away) _camera.ToggleAway(List);
+                Move(MoveOf(c));
+                c.Pressed = true;
+                int seq = ++c.Seq;
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(400);
+                    bool more = true;
+                    while (more)
+                    {
+                        await WithGate(async () =>
+                        {
+                            more = c.Seq == seq && c.Pressed && _contexts.ContainsValue(c); // a camera that is gone for a moment does not end it
+                            if (!more) return;
+                            Move(MoveOf(c));
+                            await RenderAllAsync();
+                        });
+                        await Task.Delay(150);
+                    }
+                });
+                break;
+        }
+        await RenderAllAsync();
+    }
+
+    private void Move(string what)
+    {
+        switch (what)
+        {
+            // To the right in the picture is a lower pan.
+            case "left": _camera.Nudge(Degrees, 0); break;
+            case "right": _camera.Nudge(-Degrees, 0); break;
+            case "up": _camera.Nudge(0, Degrees); break;
+            case "down": _camera.Nudge(0, -Degrees); break;
+            case "zoomIn": _camera.Zoom(_fine ? 10 : 20); break;
+            case "zoomOut": _camera.Zoom(_fine ? -10 : -20); break;
+        }
+    }
+
+    private static string SpotOf(Ctx c) => Str(c.Settings, "spot", "1");
+
+    /// <summary>Holding saves where the camera looks now, while you still hold, so you see that it happened.</summary>
+    private void SpotDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.HoldFired = false;
+        int seq = ++c.Seq;
+        _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(async () =>
+        {
+            if (c.Seq != seq || !c.Pressed || !_contexts.ContainsValue(c)) return;
+            c.HoldFired = true;
+            await _camera.Look(300);
+            // Looking away is no place to come back to.
+            if (!_camera.Connected || _camera.Asleep || _camera.Away || !Spots.Save(SpotOf(c), _camera.Pose)) { await AlertAsync(c); return; }
+            c.SavedUntil = DateTime.UtcNow.AddSeconds(1.2);
+            _ = Task.Delay(1300).ContinueWith(_ => WithGate(RenderAllAsync));
+            await RenderAllAsync();
+        }));
+    }
+
+    private async Task ToSpot(Ctx c)
+    {
+        if (Spots.Get(SpotOf(c)) is not { } p || !_camera.Connected) { await AlertAsync(c); return; }
+        _camera.Go(p);
+        await RenderAllAsync();
+    }
+
+    private Task AlertAsync(Ctx c) => SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
+
+    /// <summary>These keys are new, so without a choice they have the border.</summary>
+    private static Look NewLook(Ctx c) => Look.Of(Str(c.Settings, "look", "border") is "icon" or "color" ? Str(c.Settings, "look", "") : "border", Str(c.Settings, "color", ""));
+
+    private string MoveKey(Ctx c, bool connected)
+    {
+        var what = MoveOf(c);
+        var icon = what switch { "zoom1" => "text:1×", "fine" => _fine ? "text:1°" : "text:5°", "down" or "left" or "right" or "zoomIn" or "zoomOut" or "ahead" => what, _ => "up" };
+        return Art.LookKey(NewLook(c), null, icon, null, what == "fine" && _fine, false, connected);
+    }
+
+    private string SpotKey(Ctx c, bool connected)
+    {
+        var spot = Spots.Get(SpotOf(c));
+        bool saved = DateTime.UtcNow < c.SavedUntil;
+        string? name = Str(c.Settings, "name", "on") == "off" ? null : saved ? "Saved" : Str(c.Settings, "label", "Spot " + SpotOf(c));
+        return Art.LookKey(NewLook(c), name, saved ? "check" : "spot", null, spot is { } p && _camera.At(p), false, connected, dim: spot == null);
     }
 
     /// <summary>The key of what is already chosen makes the camera look away, and back with the next press.</summary>
@@ -355,7 +482,7 @@ internal sealed class Plugin
     private void Move(Ctx c, string what, int ticks)
     {
         if (what == "other") what = Axis(c) == "pan" ? "tilt" : "pan";
-        double step = Num(c.Settings, "step", 2) * ticks * (Str(c.Settings, "direction", "normal") == "reverse" ? -1 : 1);
+        double step = (_fine ? Math.Min(1, Num(c.Settings, "step", 2)) : Num(c.Settings, "step", 2)) * ticks * (Str(c.Settings, "direction", "normal") == "reverse" ? -1 : 1);
         switch (what)
         {
             // To the right in the picture is a lower pan.
@@ -392,8 +519,12 @@ internal sealed class Plugin
                 var s = id == "next" ? active : Find(id);
                 bool lit = LooksAway(c) ? chosen && !turned : s != null && s == active;
                 string? name = Str(c.Settings, "name", "on") == "off" && s != null ? null : id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed";
-                image = Art.LookKey(look, name, Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto")), photo ? s?.Photo : null, lit, slash, connected);
+                var icon = Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto"));
+                if (icon == "typing" && DateTime.UtcNow - c.Typing is { TotalMilliseconds: < Art.TypingTime } since) icon = "typing:" + (int)since.TotalMilliseconds;
+                image = Art.LookKey(look, name, icon, photo ? s?.Photo : null, lit, slash, connected);
             }
+            else if (c.Kind == "move") image = MoveKey(c, connected);
+            else if (c.Kind == "spot") image = SpotKey(c, connected);
             else if (Cycles(c)) image = Art.LookKey(look, null, "tracking", null, tracking && !away, away, connected, dim: !tracking && !away);
             else image = c.Kind == "tracking" ? Art.LookKey(look, null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected)
                 : Art.LookKey(look, null, "away", null, away, false, connected);

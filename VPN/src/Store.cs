@@ -79,8 +79,19 @@ internal static class Store
         set { try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "on.txt"), value); } catch (Exception e) { Log("on: " + e.Message); } }
     }
 
-    /// <summary>The country that comes back by itself, and when; also after a restart. Null when the VPN is not paused.</summary>
-    public static (string Code, DateTimeOffset Until)? Pause
+    /// <summary>The country that Volume &amp; Launcher turned on for a service ("VPN first"); "" once you chose something yourself.</summary>
+    public static string Auto { get => _auto ??= Read("auto.txt") is { Length: 2 } s ? s : ""; set { if (Auto != value) Write("auto.txt", _auto = value); } }
+    private static string? _auto;
+
+    /// <summary>Off again when the next service does not need the VPN. Only when it was turned on for a service.</summary>
+    public static bool AutoOff { get => _autoOff ??= Read("auto-off.txt") == "on"; set { _autoOff = value; Write("auto-off.txt", value ? "on" : ""); } }
+    private static bool? _autoOff;
+
+    private static string Read(string name) { try { return File.ReadAllText(Path.Combine(Dir, name)).Trim(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; } }
+    private static void Write(string name, string text) { try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, name), text); } catch (Exception e) { Log(name + ": " + e.Message); } }
+
+    /// <summary>The country that comes back by itself, when, and how long the pause was; also after a restart. Null when the VPN is not paused.</summary>
+    public static (string Code, DateTimeOffset Until, int Minutes)? Pause
     {
         get
         {
@@ -89,7 +100,7 @@ internal static class Store
             try
             {
                 var parts = File.ReadAllText(Path.Combine(Dir, "pause.txt")).Trim().Split(' ');
-                if (parts.Length == 2 && parts[0].Length == 2) _pause = (parts[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[1])));
+                if (parts.Length is 2 or 3 && parts[0].Length == 2) _pause = (parts[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[1])), parts.Length == 3 ? int.Parse(parts[2]) : 0); // no length before 1.10
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OverflowException or ArgumentException) { }
             return _pause;
@@ -98,10 +109,10 @@ internal static class Store
         {
             if (Pause == value) return;
             _pause = value;
-            try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "pause.txt"), value is { } p ? $"{p.Code} {p.Until.ToUnixTimeSeconds()}" : ""); } catch (Exception e) { Log("pause: " + e.Message); }
+            try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "pause.txt"), value is { } p ? $"{p.Code} {p.Until.ToUnixTimeSeconds()} {p.Minutes}" : ""); } catch (Exception e) { Log("pause: " + e.Message); }
         }
     }
-    private static (string Code, DateTimeOffset Until)? _pause;
+    private static (string Code, DateTimeOffset Until, int Minutes)? _pause;
     private static bool _pauseRead;
 
     /// <summary>The server that last worked, per country. Used again, as every other server counts as one more device at NordVPN.</summary>

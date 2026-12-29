@@ -3,7 +3,7 @@
   "Name": "Camera Control",
   "Author": "Stan",
   "Description": "Aim an Insta360 Link camera from a Stream Deck + dial, go to the setups you saved in Insta360 Link Controller, and switch AI tracking on and off.",
-  "Version": "1.1.1.0",
+  "Version": "1.2.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Camera Control",
@@ -64,6 +64,24 @@
       "Icon": "images/away",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/awaykey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.camera.move",
+      "Name": "Camera Move Key",
+      "Tooltip": "Turns the camera up, down, left or right, zooms, or looks straight ahead. Hold to keep moving. Can also switch between steps of 5 and 1 degree.",
+      "Icon": "images/move",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/movekey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.camera.spot",
+      "Name": "Camera Spot Key",
+      "Tooltip": "Press: go to a place you saved. Hold: save where the camera looks now.",
+      "Icon": "images/spot",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/spotkey", "ShowTitle": false }],
       "UserTitleEnabled": false
     }
   ]

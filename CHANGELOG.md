@@ -7,11 +7,40 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
-- **Hue Control**: **Stream Light** key: white light for in front of the camera, a little warm; the warmth, the brightness and the lights are yours to choose. Press again and every light is back to exactly how it was, also after a restart. A light that you changed yourself in the meantime stays like that.
 
 ### Improved
 
 ### Fixed
+
+## 1.1.142 (2026-12-29)
+
+### New
+- **Hue Control**: **Stream Light** key: white light for in front of the camera, a little warm; the warmth, the brightness and the lights are yours to choose. Press again and every light is back to exactly how it was, also after a restart. A light that you changed yourself in the meantime stays like that.
+
+## 1.1.141 (2026-12-29)
+
+### New
+- **Camera Control**: the **Camera Move Key** aims without a dial: up, down, left, right, zoom in and out, straight ahead, or zoom back to 1×. Hold to keep moving. As **Fine steps** it switches the steps of these keys and of the Camera Dials between 5° and 1°
+- **Camera Control**: the **Camera Spot Key** remembers a place of your own, without Link Controller. Hold to save where the camera looks now, press to go there. Up to nine spots
+- **Camera Control**: a new icon for the Camera Setup Key, **Keyboard that types**: its keys go down one after the other when you press
+
+## 1.1.140 (2026-12-29)
+
+### New
+- **VPN Control**: the new key **VPN Pause** turns the VPN off for 5, 15 or 30 minutes, or 1 or 2 hours. It shows how long is left and the VPN comes back on by itself. Press it again and it is back on at once
+- **VPN Control**: the new key **VPN Site** keeps the site in front in Chrome out of the VPN, and puts it back when you press again. It shows the site and whether it uses the VPN. Close Chrome completely and open it again once after the update
+- **VPN Control**: a **VPN Key** has a **Double click**, for example for a second country. It is off until you choose something, so your keys react as fast as before
+- **VPN Control**: **Off by itself** turns the VPN off again when you open a service or series that does not need it, but only when **VPN first** in Volume & Launcher had turned it on. It is off until you turn it on, and needs a Volume & Launcher that tells VPN Control about it
+
+## 1.1.139 (2026-12-29)
+
+### New
+- **Setup**: the **Be Right Back** key can also turn your camera off in Discord and stop sharing your screen. Press again and your camera is on and you share the same as before: your main screen, another screen or a game, also when a game is open. Were you not sharing, or did you leave the call, then nothing starts. Both are off until you turn them on in the settings. Needs Discord Control 1.9.0
+- **Setup**: the **Be Right Back** key can also go to a break scene in OBS and switch your stream microphone and camera off there, only while you are live. Press again for the scene, microphone and camera from before. You choose the scene, microphone and camera in the settings. Needs OBS Control 1.3.0
+
+### Improved
+- **Setup**: the **Be Right Back** key shows someone walking instead of a coffee cup. Choose **Empty chair**, **Out of the door** or **Moon** in the settings if you like that better. The **Steam** animation is gone with the cup; a key that had it keeps its other animations
+- **Discord Control**: **Share the whole main screen** now shares your screen when a game is open too, instead of the game. This needs Discord in English or Dutch
 
 ## 1.1.138 (2026-12-29)
 

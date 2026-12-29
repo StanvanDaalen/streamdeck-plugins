@@ -67,6 +67,7 @@ internal static partial class Program
         if (Arg("--brand") is { } brand) { Console.WriteLine($"Discord logo used for {Brand.Write(brand)} pictures."); return 0; }
         if (args.Contains("--sharescreens")) { Console.WriteLine(ScreenPicker.Inspect()); return 0; }
         if (args.Contains("--sharewindow")) { Console.WriteLine(ScreenPicker.Dump()); return 0; }
+        if (args.Contains("--shared")) { Console.WriteLine(SharedSource.Now(null).ToJsonString() + "\n" + string.Join("\n", ScreenPicker.Screens())); return 0; }
         if (Arg("--choosescreen") is { } choose) { Console.WriteLine(ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(60), () => false, press: choose == "press") ?? "ok"); return 0; }
         if (Arg("--listening") is { } seconds) return AutoMute.Watch(double.Parse(seconds));
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);

@@ -175,6 +175,53 @@ internal sealed class ObsState(Obs obs, Func<JsonObject> memory, Func<Task> reme
         return true;
     }
 
+    // ---------- the Be Right Back key of the Setup plugin ----------
+
+    /// <summary>To the break scene, with the microphone and the camera off. Returns how it was, only of what changed here.</summary>
+    public async Task<JsonObject> Leave(string scene, string mic, string[] pictures, List<string> say)
+    {
+        var undo = new JsonObject();
+        // Asked now: an event can still be on its way.
+        if ((string?)(await obs.Request("GetCurrentProgramScene"))?["sceneName"] is { } now) await SceneChanged(now);
+        // Before the scene changes: that can switch the microphone off by itself.
+        bool? muted = mic.Length == 0 ? null : (bool?)(await obs.Request("GetInputMute", InputRef(mic)))?["inputMuted"];
+        if (mic.Length > 0 && muted == null) say.Add($"{mic} is not in OBS");
+        var from = Scene;
+        if (scene.Length > 0 && scene != from)
+        {
+            if (await Choose(scene)) { undo["scene"] = from; undo["away"] = scene; }
+            else say.Add($"The scene {scene} did not start");
+        }
+        if (muted == false)
+        {
+            if (await Mute(mic, true)) undo["mic"] = mic; else say.Add($"{mic} is still on");
+        }
+        if (pictures.Length > 0)
+        {
+            var on = Items.Where(i => i.Picture && i.Enabled && pictures.Contains(i.Source)).ToList();
+            if (!Items.Any(i => i.Picture && i.Source == pictures[0])) say.Add($"{pictures[0]} is not in OBS");
+            if (!await Show(on, false)) say.Add($"{pictures[0]} is still on");
+            var off = on.Where(i => !i.Enabled).Select(i => (JsonNode)new JsonObject { ["scene"] = i.Scene, ["id"] = i.Id, ["source"] = i.Source }).ToArray();
+            if (off.Length > 0) undo["pictures"] = new JsonArray(off);
+        }
+        return undo;
+    }
+
+    /// <summary>Back as it was. A scene you chose yourself meanwhile stays, and in a break your microphone stays off.</summary>
+    public async Task Return(JsonObject undo, List<string> say)
+    {
+        // The camera first, so it is there when the scene is.
+        if (undo["pictures"] is JsonArray pictures)
+        {
+            var items = Items.Where(i => pictures.Any(p => (string?)p!["scene"] == i.Scene && (int?)p["id"] == i.Id && (string?)p["source"] == i.Source)).ToList();
+            if (!await Show(items, true)) say.Add("The camera did not come back in OBS");
+        }
+        if ((string?)(await obs.Request("GetCurrentProgramScene"))?["sceneName"] is { } now) await SceneChanged(now);
+        bool moved = undo["away"] != null && Scene != (string?)undo["away"];
+        if (!moved && (string?)undo["scene"] is { } scene && !await Choose(scene)) { say.Add($"The scene {scene} did not start"); return; }
+        if ((string?)undo["mic"] is { } mic && !(moved && IsBreak(Scene)) && !await Mute(mic, false)) say.Add($"{mic} is still off");
+    }
+
     // ---------- events ----------
 
     /// <summary>Returns what a key may want to show: "saved", "recorded" or "nolive".</summary>
@@ -232,10 +279,12 @@ internal sealed class ObsState(Obs obs, Func<JsonObject> memory, Func<Task> reme
         return (now.Count > 0 ? now : all).Any(i => i.Enabled);
     }
 
-    public async Task<bool> Show(IEnumerable<string> sources, bool on)
+    public Task<bool> Show(IEnumerable<string> sources, bool on) => Show(Items.Where(i => i.Picture && sources.Contains(i.Source)).ToList(), on);
+
+    private async Task<bool> Show(List<Item> items, bool on)
     {
         bool ok = true;
-        foreach (var i in Items.Where(i => i.Picture && sources.Contains(i.Source) && i.Enabled != on).ToList())
+        foreach (var i in items.Where(i => i.Enabled != on))
         {
             var data = SceneRef(i.Scene);
             (data["sceneItemId"], data["sceneItemEnabled"]) = (i.Id, on);

@@ -3,7 +3,7 @@
   "Name": "VPN Control",
   "Author": "Stan",
   "Description": "NordVPN for Chrome on a key or a dial: on, off and the country. Only Chrome goes through the VPN; games and other apps keep their normal connection.",
-  "Version": "1.9.2.0",
+  "Version": "1.10.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "VPN Control",
@@ -31,6 +31,24 @@
       "Name": "VPN Key",
       "Tooltip": "Chrome's VPN on or off, with the flag of the country: bright while connected. Hold: another server. Or choose a country on the dials with it.",
       "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.vpn.pause",
+      "Name": "VPN Pause",
+      "Tooltip": "Chrome's VPN off for 15 minutes, or as long as you choose; then it comes back on by itself. Press again: back on now.",
+      "Icon": "images/pause",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "States": [{ "Image": "images/key", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.vpn.site",
+      "Name": "VPN Site",
+      "Tooltip": "The site in front in Chrome without VPN from now on. Press again: with VPN.",
+      "Icon": "images/site",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key", "ShowTitle": false }]

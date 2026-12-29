@@ -119,6 +119,7 @@ $('add').onsubmit = e => { e.preventDefault(); const x = clean($('new').value); 
 const tab = list => { $('list').hidden = $('find').hidden = !list; $('sites').hidden = list; $('tabList').classList.toggle('is', list); $('tabSites').classList.toggle('is', !list); };
 $('tabList').onclick = () => tab(true); $('tabSites').onclick = () => tab(false);
 
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.direct) { direct = c.direct.newValue || []; sites(); } }); // the VPN Site key
 chrome.storage.local.get('direct').then(s => { direct = s.direct || []; sites(); });
 chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => { if (/^https?:/.test(t?.url || '')) { const h = clean(t.url); if (valid(h)) { host = h; sites(); } } });
 connect();

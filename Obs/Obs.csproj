@@ -14,6 +14,8 @@
     <Compile Include="src\**\*.cs" />
     <!-- The rounded shapes, shared with the other plugins. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
+    <!-- Answers the Be Right Back key of the Setup plugin. -->
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>

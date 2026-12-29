@@ -444,8 +444,9 @@ internal static partial class Program
 
     /// <summary>Discord does not show its share window while it is minimized or in the tray: brings it back, and returns what puts
     /// a minimized Discord away again (null: Discord was open already).</summary>
-    private static Action? ShowForPicker(Ctx c)
+    private static Action? ShowForPicker(Ctx? c)
     {
+        if (Store.Testing) return null;
         var window = DiscordWindow();
         if (window != IntPtr.Zero && !IsIconic(window)) return null;
         if (window == IntPtr.Zero) { OpenDiscord(c); return () => { }; }
