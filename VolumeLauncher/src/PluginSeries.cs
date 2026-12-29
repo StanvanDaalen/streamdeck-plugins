@@ -23,6 +23,9 @@ internal sealed partial class Plugin
         /// <summary>Several quick presses count from where the one before went to.</summary>
         public TimeSpan JumpTo;
         public DateTime JumpUntil;
+        /// <summary>A key that shows a part (PluginBlocks.cs): waits for a second press, and what its block was drawn from.</summary>
+        public CancellationTokenSource? Click;
+        public string? Drawn;
 
         public string Str(string key, string fallback) => Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
         public SeriesArt.Look Look => SeriesArt.Look.Of(Str("look", "border"), Str("color", ""));
@@ -32,7 +35,7 @@ internal sealed partial class Plugin
     private readonly Dictionary<string, SKey> _keys = new();
     private bool _keysSoon;
 
-    private static bool IsSeriesPart(string? action) => action is SeriesKey or ControlKey or UpcomingKey or TraktKey or NowOpenKey;
+    private static bool IsSeriesPart(string? action) => action is SeriesKey or ControlKey or UpcomingKey or TraktKey or NowOpenKey || IsBlock(action);
 
     private async Task OnSeriesPart(string ev, string id, string action, JsonObject m)
     {
@@ -44,17 +47,25 @@ internal sealed partial class Plugin
             _keys[id] = new SKey
             {
                 Id = id, Action = action, Device = (string?)m["device"] ?? "", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
-                Row = (int?)payload?["coordinates"]?["row"] ?? 0, Column = (int?)payload?["coordinates"]?["column"] ?? 0,
+                Row = (int?)payload?["coordinates"]?["row"] ?? (IsBlock(action) ? -1 : 0), // -1: in a multi action
+                Column = (int?)payload?["coordinates"]?["column"] ?? 0,
             };
             RenderKeysSoon();
+            if (IsBlock(action)) JoinSoon();
             return;
         }
         if (!_keys.TryGetValue(id, out var k)) return;
         switch (ev)
         {
-            case "willDisappear": k.Hold?.Cancel(); _keys.Remove(id); break;
+            case "willDisappear":
+                k.Hold?.Cancel();
+                k.Click?.Cancel();
+                _keys.Remove(id);
+                if (IsBlock(action)) RenderKeysSoon(); // the others have another place now
+                break;
             case "didReceiveSettings":
                 k.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                if (IsBlock(action)) await ShareWithBlock(k);
                 await RenderKeys();
                 break;
             case "propertyInspectorDidAppear" or "propertyInspectorDidDisappear": await _watch.Panel(id, ev == "propertyInspectorDidAppear"); break;
@@ -93,6 +104,7 @@ internal sealed partial class Plugin
         ControlKey => PressControl(k),
         UpcomingKey => PressUpcoming(k),
         TraktKey => PressTrakt(k),
+        _ when IsBlock(k.Action) => PressBlock(k),
         _ => PressNowOpen(k),
     };
 
@@ -106,6 +118,7 @@ internal sealed partial class Plugin
         {
             if (ComingOn(k) is { } c) _ = Task.Run(() => _watch.Open(c.Url, SeriesBrowser()));
         }
+        else if (IsBlock(k.Action)) await RunOnSubject(BlockGesture(k, "hold"), k.Id);
         else await PressKey(k);
     }
 
@@ -297,7 +310,7 @@ internal sealed partial class Plugin
     private async Task RenderKeys()
     {
         LookAtVideos();
-        foreach (var k in _keys.Values.ToList())
+        foreach (var k in _keys.Values.Where(k => !IsBlock(k.Action)).ToList())
         {
             var image = k.Action switch
             {
@@ -307,6 +320,8 @@ internal sealed partial class Plugin
             k.Sent = image;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
         }
+        await RenderBlocks();
+        await RenderSeek();
         RenderSpread();
     }
 }

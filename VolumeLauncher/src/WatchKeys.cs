@@ -398,7 +398,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
                 });
                 var info = new MediaInfo(open.Title, open.Artist, open.Playing, TimeSpan.Zero, TimeSpan.Zero, null, null, null, false, false, false)
                     { PageTitle = open.Page, Service = service };
-                if (BrowserTabs.Find(w.App, info) is { } tab)
+                if (!SettingsStore.Testing && BrowserTabs.Find(w.App, info) is { } tab)
                 {
                     if (!open.Playing && !await VpnFirst(w.Service, id)) return false;
                     PauseOthers(open);

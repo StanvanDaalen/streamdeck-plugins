@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --accent: #5BC873; }
+  /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
+  button:hover, .btn:hover { background: #474747; }
+  .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
+  .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; margin: 0; }
+  .seg button + button { border-left: 1px solid #4a4a4a; margin-left: 0; }
+  .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .check input { margin: 0; flex: none; }
+  .fixed { flex: 1; min-width: 0; padding: 3px 0; }
+  .unit { margin-left: 6px; color: #9a9a9a; flex: none; }
+  .hide, .away { display: none !important; }
+  select.step, .row input.step { flex: 0 0 74px; margin-left: 6px; }
+  .file { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a8a; }
+  .file input { display: none; }
+  .file button, .file .btn { margin-left: 0; padding: 3px 8px; }
+  #libPanel iframe { width: 100%; height: 440px; border: 1px solid #4a4a4a; border-radius: 3px; margin-top: 6px; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; flex: none; }
+  .info { text-transform: none; letter-spacing: 0; }  /* a lowercase i, also inside an uppercase title */
+  .info:hover, .info.open, .info:focus { color: #e6e6e6; border-color: #e6e6e6; outline: none; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,.4); z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; cursor: default; white-space: normal; }
+  .info.left .tip { left: auto; right: -6px; }
+  .info.up .tip { top: auto; bottom: 17px; }
+  .info:hover .tip, .info.open .tip { display: block; }
+  /* Help rows: one line per item, with a thin line between them. */
+  .tip div { display: flex; gap: 10px; padding: 4px 0; }
+  .tip div + div { border-top: 1px solid #333; }
+  .tip div span:first-child { flex: 0 0 92px; color: #ffffff; font-weight: 600; }
+  .tip div span:last-child { flex: 1; color: #b8b8b8; }
+  details.section { margin: 14px 0 4px; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  details.section.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  details.section > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before { content: '▸'; font-size: 10px; width: 10px; }
+  details.section[open] > summary::before { content: '▾'; }
+  .sumTitle { flex: none; display: inline-flex; align-items: center; }
+  .sumState { margin-left: -2px; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
+  .sumState.ok { color: var(--accent); }
+  .status { flex: 1; min-width: 0; }
+  .status.ok { color: var(--accent); }
+  details.sub { margin: 6px 0; } details.sub > summary { cursor: pointer; color: #b8b8b8; }
+  /* Groups inside a section: a label with a line, the settings indented below it. */
+  .grp { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #d0d0d0; font-size: 11px; font-weight: 600; }
+  .grp::after { content: ''; flex: 1; border-top: 1px solid #3f3f3f; }
+  .grp small { color: #7a7a7a; font-weight: 400; font-size: 11px; }
+  .grpbody { margin: 0 0 4px 2px; padding: 0 0 0 10px; border-left: 2px solid #3a3a3a; }
+  .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
+  details.section[open] > summary + .grp { margin-top: 8px; }
+  .row.sub > label:not(.check):first-child, .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
+  /* App picker: a list inside the panel. Stream Deck draws a long native drop-down empty, so no <select> here. */
+  .picker { flex: 1; min-width: 0; }
+  .pickbtn { width: 100%; margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; cursor: pointer; }
+  .pickbtn::after { content: '\25BE'; float: right; color: #9a9a9a; }
+  .picklist { margin-top: 4px; background: #333; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px; }
+  .picklist input { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  .pickitems { max-height: 180px; overflow-y: auto; margin-top: 4px; }
+  .pickitem { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pickitem:hover { background: #4a4a4a; }
+  .pickitem.on { color: #fff; background: #3a5a8a; }
+  ol.steps { margin: 4px 0 6px; padding-left: 18px; color: #b0b0b0; font-size: 11px; line-height: 1.5; }
+  .path { word-break: break-all; }
+  .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
+  #libPanel iframe { height: 440px; }
+  a { color: #8ab8ff; }
+  /* One box per tracker: its name and state on top, below that only what you have to do. */
+  .card { margin: 8px 0; border: 1px solid #454545; border-radius: 5px; background: #333; overflow: hidden; }
+  .cardHead { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; }
+  .cardHead .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6a6a6a; }
+  .card.on .dot { background: var(--accent); }
+  .card.busy .dot { background: #ffb020; }
+  .cardHead b { color: #fff; font-weight: 600; }
+  .cardHead .what { flex: 1; min-width: 0; color: #8a8a8a; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.on .what { color: var(--accent); }
+  .cardBody { padding: 8px 10px 9px; border-top: 1px solid #454545; background: #2d2d2d; }
+  .cardBody ol { margin: 0 0 8px; padding-left: 16px; color: #b0b0b0; font-size: 11px; line-height: 1.6; }
+  .cardBody .row { margin: 0; }
+  .cardBody .say { margin: 0 0 6px; color: #d8d8d8; line-height: 1.5; }
+  .cardBody .code { display: block; margin-top: 4px; font: 600 18px Consolas, monospace; letter-spacing: .12em; color: #fff; user-select: all; }
+  .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
+  .pick.on { outline: 2px solid #e6e6e6; }
+</style>
+</head>
+<body>
+  <details class="section first" open><summary><span class="sumTitle">While watching<span class="info" tabindex="0">i<span class="tip">Shows the series, film or video that plays in the browser, until ten minutes after you paused it. Needs the Stream Deck Now Playing extension (App Volume, Chrome extension).</span></span></span></summary>
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Back / forward</span><select id="step" class="step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">1 min</option><option value="300">5 min</option></select></div>
+  <div class="row"><span class="lbl">Press and turn</span><span class="fixed">Back / forward</span><select id="pressStep" class="step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">1 min</option><option value="300">5 min</option></select></div>
+  <div class="row"><label for="click">Click</label><select id="click"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="double">Double-click</label><select id="double"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="tap">Tap the screen</label><select id="tap"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="touchHold">Long touch</label><select id="touchHold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <p class="muted"><b>Skip intro / next episode</b> uses the button the service shows at that moment. When it shows no skip button, it goes to the next episode.</p>
+  </details>
+  <details class="section" open><summary><span class="sumTitle">While nothing plays<span class="info" tabindex="0">i<span class="tip">The next episodes of the series you follow on Trakt. Connect Trakt in the settings of Continue Watching or Series Key.</span></span></span><span class="sumState" id="trakt"></span></summary>
+  <div class="row"><span class="lbl">Turn</span><span class="fixed">Choose an episode that comes out</span></div>
+  <div class="row"><span class="lbl">Click</span><span class="fixed">Notification when it comes out</span></div>
+  <div class="row"><span class="lbl">Hold</span><span class="fixed">Open it on Trakt</span></div>
+  </details>
+  <details class="section" open><summary><span class="sumTitle">Look</span></summary>
+  <div class="row"><span class="lbl">Color ring</span><div class="seg" id="ring"><button value="app">Service color</button><button value="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Size<span class="info" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen of the dial</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
+  </details>
+<script>
+const DEFAULTS = { step: '10', pressStep: '60', click: 'next', double: 'none', hold: 'restart', tap: 'playpause', touchHold: 'restart' }; // keep in step with SeekGesture in PluginSeek.cs
+const $ = id => document.getElementById(id);
+let ws, context, dialSize = 'panel', settings = {};
+function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
+  context = uuid; settings = JSON.parse(actionInfo).payload.settings || {};
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') settings = m.payload.settings || {};
+    else if (m.event === 'sendToPropertyInspector' && m.payload.dialSize) { dialSize = m.payload.dialSize; $('trakt').textContent = m.payload.trakt ? '\u00b7 Trakt' : '\u00b7 Trakt not connected'; $('trakt').classList.toggle('ok', !!m.payload.trakt); }
+    render();
+  };
+  render();
+}
+function render() {
+  for (const k in DEFAULTS) $(k).value = settings[k] || DEFAULTS[k];
+  for (const b of $('ring').children) b.classList.toggle('on', b.value === (settings.ring === 'off' ? 'off' : 'app'));
+  for (const b of $('size').children) b.classList.toggle('on', b.value === dialSize);
+}
+function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
+for (const k in DEFAULTS) $(k).onchange = e => set(k, e.target.value);
+$('ring').onclick = e => e.target.value && set('ring', e.target.value);
+$('size').onclick = e => { if (e.target.value) { dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', dialSize); } };
+document.addEventListener('click', e => {
+  const icon = e.target.closest('.info');
+  if (icon && icon.closest('summary')) e.preventDefault(); // reading the help folds nothing
+});
+</script>
+</body>
+</html>

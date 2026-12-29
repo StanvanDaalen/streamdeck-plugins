@@ -7,6 +7,10 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Volume & Launcher**: **Series Picture**, a new key. Place it on 2x2, 3x3 or 4x4 keys and together they show the picture of the episode you watch. While nothing plays it is what you watched last. Click: play / pause, double-click: fullscreen, hold: open the service. You can change all three
+- **Volume & Launcher**: **Series Title**, a new key for a row of keys, three is best: the series, the episode, how many minutes are left and what time it ends
+- **Volume & Launcher**: **Continue Watching Wide**, a new key for two keys beside each other: what you watched last with its picture and the time left. Click: go on, or pause
+- **Volume & Launcher**: **Seek**, a new dial with the timeline of what you watch and what time it ends. Turn: 10 seconds back or forward (press and turn: a minute). Click: skip the intro, or the next episode. Hold: the start of the episode. While nothing plays you turn through the episodes that come out soon
 
 ### Improved
 

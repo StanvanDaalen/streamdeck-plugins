@@ -106,25 +106,40 @@
   <div class="row"><span class="lbl">Shows</span><span class="fixed">Your game, playing series or AI app</span></div>
   <div class="row"><span class="lbl">Click</span><span class="fixed">To the front, or to the next one</span></div>
   </div>
+  <div data-for="seriespicture seriestitle watchwide">
+  <p class="muted" id="place"></p>
+  <div class="row"><label for="click">Click</label><select id="click"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="double">Double-click</label><select id="double"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  </div>
+  <div data-for="control trakt nowopen seriestitle watchwide">
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Its own background, with a border</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row" id="colorRow"><label class="lbl" for="keyColor">Background</label><input type="color" id="keyColor" class="pick"></div>
+  </div>
   <div class="row" data-for="control" id="blockRow"><span class="lbl">One block<span class="info" tabindex="0">i<span class="tip">Video Control keys beside each other get one border together. Turn it on for each of those keys.</span></span></span><div class="seg" id="block"><button value="off">Off</button><button value="on">On</button></div></div>
 <script>
 const ABOUT = { play: 'With nothing open it goes on with what you watched last.', watched: 'Marks it at the trackers you connected (Continue Watching or Series Key). Again: takes that back at Trakt and Simkl.',
   back: 'Netflix and Disney+ need the Now Playing extension, version 1.13.0 or newer.' };
 ABOUT.forward = ABOUT.back;
 const $ = id => document.getElementById(id);
-let ws, context, settings = {};
+const PLACE = { seriespicture: 'Place it on 2x2, 3x3 or 4x4 keys: together they show one picture. These settings are for all of them.',
+  seriestitle: 'Place it on keys beside each other, three is best. These settings are for all of them.',
+  watchwide: 'Place it on two keys beside each other. These settings are for both.' };
+const GESTURES = ['click', 'double', 'hold'];
+const DEFAULTS = kind => kind === 'seriestitle' ? { click: 'playpause', double: 'none', hold: 'none' } : { click: 'playpause', double: 'fullscreen', hold: 'service' }; // keep in step with BlockGesture in PluginBlocks.cs
+let ws, context, action = '', settings = {};
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo), kind = a.action.split('.').pop();
+  action = kind; $('place').textContent = PLACE[kind] || '';
   context = uuid; settings = a.payload.settings || {};
-  for (const e of document.querySelectorAll('[data-for]')) e.classList.toggle('away', e.dataset.for !== kind);
+  for (const e of document.querySelectorAll('[data-for]')) e.classList.toggle('away', !e.dataset.for.split(' ').includes(kind));
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } };
   render();
 }
 function render() {
+  for (const id of GESTURES) $(id).value = settings[id] || DEFAULTS(action)[id];
   $('button').value = settings.button || 'play'; // keep the defaults in step with PluginSeries.cs
   $('seconds').value = settings.seconds || '10';
   $('seconds').classList.toggle('hide', !['back', 'forward'].includes($('button').value));
@@ -137,7 +152,7 @@ function render() {
   $('about').textContent = ABOUT[$('button').value] || '';
 }
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
-for (const id of ['button', 'seconds']) $(id).onchange = e => set(id, e.target.value);
+for (const id of ['button', 'seconds', ...GESTURES]) $(id).onchange = e => set(id, e.target.value);
 $('block').onclick = e => e.target.value && set('block', e.target.value);
 $('keyLook').onclick = e => e.target.value && set('look', e.target.value);
 $('keyColor').onchange = e => set('color', e.target.value);

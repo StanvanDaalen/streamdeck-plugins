@@ -91,6 +91,11 @@ public static class EpisodeArt
         return minutes > 0 ? minutes : null;
     }
 
+    /// <summary>The largest pictures TVmaze has: of the episode itself, and the poster of the series.</summary>
+    internal static async Task<(string? Still, string? Poster)> LargeUrls(string series, int? season, int? episode, string title) =>
+        series.Length > 0 && await Shows.GetOrAdd(series, FindShowSafe) is { } show
+            ? (EpisodeOf(show, season, episode, title) is { } e ? Image(e, "original") : null, Image(show, "original")) : default;
+
     private static readonly ConcurrentDictionary<string, Task<Bitmap?>> Posters = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The series' poster, or for a film the page's own picture; null until it has loaded. Lock it while drawing.</summary>
@@ -180,8 +185,8 @@ public static class EpisodeArt
     private static string Text(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
 
-    private static string? Image(JsonElement e) =>
+    private static string? Image(JsonElement e, string size = "medium") =>
         e.TryGetProperty("image", out var img) && img.ValueKind == JsonValueKind.Object
-            ? Text(img, "medium") is { Length: > 0 } m ? m : Text(img, "original") is { Length: > 0 } o ? o : null
+            ? Text(img, size) is { Length: > 0 } m ? m : Text(img, size == "medium" ? "original" : "medium") is { Length: > 0 } o ? o : null
             : null;
 }
