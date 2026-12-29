@@ -14,9 +14,17 @@ internal static class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        if (args.Contains("--background")) { await Engine.Run(); return 0; }
         var port = Arg("-port"); var uuid = Arg("-pluginUUID"); var register = Arg("-registerEvent");
         if (port == null || uuid == null || register == null) return 1;
-        try { await new Plugin(int.Parse(port), uuid, register).RunAsync(); }
+        try
+        {
+            if (await Engine.Connect(int.Parse(port), uuid, register)) return 0;
+            // Without the engine as before: the VPN then works for as long as Stream Deck is open.
+            var plugin = new Plugin();
+            plugin.Start();
+            await plugin.WithDeck(int.Parse(port), uuid, register, CancellationToken.None);
+        }
         catch (Exception e) { Store.Log("fatal: " + e); return 1; }
         return 0;
     }
@@ -46,17 +54,19 @@ internal sealed class Ctx
 }
 
 /// <summary>NordVPN for Chrome on a key or dial. The extension does the work; this chooses the server and shows the state.</summary>
-internal sealed partial class Plugin(int port, string uuid, string register)
+internal sealed partial class Plugin
 {
-    private readonly ClientWebSocket _ws = new();
-    private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
+    /// <summary>To Stream Deck; null while that is closed.</summary>
+    private volatile ClientWebSocket? _ws;
+    private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1), _deck = new(1, 1);
     private readonly Dictionary<string, Ctx> _all = new();
     private DialStack.StackLink? _stack;
     private string? _pi, _busy, _error, _errorAt;
     private DateTime _errorUntil, _resumeAt;
     private int _resumeTries;
 
-    public async Task RunAsync()
+    /// <summary>Everything that works without Stream Deck.</summary>
+    public void Start()
     {
         Store.ReadOldTap(Chrome.FolderVersion());
         Chrome.Sync();
@@ -71,8 +81,6 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         Nord.FlagLoaded += () => _ = WithGate(RenderAll);
         _ = Chrome.Serve();
         _ = StanVpnLink.VpnLink.Serve(Answer, Store.Log);
-        await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
-        await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = Nord.LoadCountries().ContinueWith(_ => WithGate(async () => { await RenderAll(); await SendPi(); }));
         _host = new("com.stan.vpn", SendAsync, Store.Log);
         _ = _host.RunAsync();
@@ -80,21 +88,62 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         _stack = new("com.stan.vpn", m => WithGate(() => HandleAsync(m)), Store.Log);
         _ = _stack.RunAsync();
         _ = Tick();
+    }
 
+    /// <summary>Chrome back to its normal connection, before this stops for good.</summary>
+    public async Task Leave()
+    {
+        if (Chrome.State is { On: true }) await Chrome.Tell(() => new JsonObject { ["cmd"] = "off" });
+    }
+
+    /// <summary>The keys and dials, until Stream Deck closes. One Stream Deck at a time.</summary>
+    public async Task WithDeck(int port, string uuid, string register, CancellationToken stop)
+    {
+        await _deck.WaitAsync(stop);
+        try
+        {
+            using var ws = new ClientWebSocket();
+            await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), stop);
+            _ws = ws;
+            await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
+            await Listen(ws, stop);
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException) { } // closed
+        finally
+        {
+            _ws = null;
+            await WithGate(async () =>
+            {
+                ClosePicker();
+                _pi = null;
+                // Those in a Hold Dial Stack come and go with that plugin.
+                foreach (var id in _all.Keys.Where(x => !DialStack.StackLink.Stacked(x)).ToList())
+                {
+                    var gone = new JsonObject { ["event"] = "willDisappear", ["context"] = id };
+                    _host?.Take(gone);
+                    await HandleAsync(gone);
+                }
+            });
+            _deck.Release();
+        }
+    }
+
+    private async Task Listen(ClientWebSocket ws, CancellationToken stop)
+    {
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
-        while (_ws.State == WebSocketState.Open)
+        while (ws.State == WebSocketState.Open)
         {
             ms.SetLength(0);
             WebSocketReceiveResult r;
             do
             {
-                r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                r = await ws.ReceiveAsync(buffer, stop);
                 if (r.MessageType == WebSocketMessageType.Close) return;
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            if (_host.Take(m)) continue;
+            if (_host!.Take(m)) continue;
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -114,7 +163,8 @@ internal sealed partial class Plugin(int port, string uuid, string register)
         if (_stack?.Route(msg) == true || _host?.Holds(msg) == true) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
-        try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        try { if (_ws is { State: WebSocketState.Open } ws) await ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
+        catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException) { } // Stream Deck was closed
         finally { _sendLock.Release(); }
     }
 

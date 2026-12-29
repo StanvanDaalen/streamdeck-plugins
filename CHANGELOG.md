@@ -9,6 +9,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 
 ### Improved
+- **VPN Control**: the VPN in Chrome keeps working while Stream Deck is closed, restarts or is updated, and pages and downloads that are open go on. A small background program does the work now; it starts with Windows, and goes away when you remove the plugin
 
 ### Fixed
 
