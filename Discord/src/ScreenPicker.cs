@@ -74,17 +74,17 @@ internal static class ScreenPicker
         return null;
     }
 
-    /// <summary>The screens to choose from: the buttons with a picture, between the tabs and the bar at the bottom.</summary>
+    /// <summary>The screens to choose from: the buttons whose name ends in a number.</summary>
     private static List<(IUIAutomationElement Element, int Number)> Tiles(Picker picker, IUIAutomationCondition all)
     {
         var found = new List<(IUIAutomationElement, int)>();
         foreach (var button in Descendants(picker.Dialog, all).Where(e => Number(e, ControlType) == Button))
         {
-            // The name of a tile is the last text in it.
-            var name = Descendants(button, all).Where(e => Number(e, ControlType) == TextControl).Select(e => Text(e, Name)).LastOrDefault(t => t.Length > 0);
-            if (name == null) continue;
-            var match = Regex.Match(name, @"^\D+(\d+)$");
+            // Discord gives the button itself the name: "Screen 1", in the language of Discord.
+            var match = Regex.Match(Text(button, Name), @"^\D+(\d+)$");
             if (match.Success) found.Add((button, int.Parse(match.Groups[1].Value)));
+            // With one monitor it can be called just "Entire screen", like the tab.
+            else if (Text(button, Name) is { Length: > 0 } only && only == Text(picker.Tabs[1], Name)) found.Add((button, 1));
         }
         return found;
     }
@@ -107,6 +107,27 @@ internal static class ScreenPicker
                 text.AppendLine($"  {Number(e, ControlType)} role={Text(e, AriaRole)} selected={Selected(e)} name={Text(e, Name)}");
         }
         return text.ToString();
+    }
+
+    /// <summary>For checking: opens the share window with Discord's own button and shows its screens, without choosing one.</summary>
+    public static string Inspect()
+    {
+        var automation = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!;
+        automation.CreateTrueCondition(out var all);
+        foreach (var window in DiscordWindows())
+        {
+            automation.ElementFromHandle(window, out var root);
+            var share = Descendants(root, all).FirstOrDefault(e => Number(e, ControlType) == Button && Regex.IsMatch(Text(e, Name), "^(share your screen|deel je scherm|scherm delen)", RegexOptions.IgnoreCase));
+            if (share == null) continue;
+            Press(share);
+            Thread.Sleep(1500);
+            automation.ElementFromHandle(window, out root);
+            if (Find(root, all) is not { } picker) return "opened, but not found\n" + Dump();
+            Press(picker.Tabs[1]);
+            Thread.Sleep(2500);
+            return Dump();
+        }
+        return "no share button (not in a call?)";
     }
 
     // ---------- the main screen ----------
