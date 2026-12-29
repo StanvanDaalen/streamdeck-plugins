@@ -51,6 +51,7 @@ ICONS = {
     'VolumeLauncher/game': CUT('<rect x="2" y="6" width="20" height="12" rx="6" fill="#fff"/>', '<path d="M8 9.700v4.600M5.700 12h4.600" stroke-width="1.700"/><circle cx="15.300" cy="13.300" r="1.150"/><circle cx="17.700" cy="10.700" r="1.150"/>'),
     'VolumeLauncher/app': speaker,
     'VolumeLauncher/system': P('M11 5L6.500 9H3v6h3.500l4.500 4zM15 9.200a4.200 4.200 0 0 1 0 5.600M17.900 6.400a8 8 0 0 1 0 11.200'),
+    'VolumeLauncher/seek': S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.300 2"/>'),
     'VolumeLauncher/watch': S('<rect x="2.500" y="4" width="19" height="13" rx="2.500"/><path d="M8 20.500h8"/>') + F('M10 7.700v5.600l4.800-2.800z'),
 }
 VIEW = {'Clipper/dial': '20 20 104 104', 'Sonos/dial': '-10 -5 50 50'}

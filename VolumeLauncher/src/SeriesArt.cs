@@ -92,6 +92,10 @@ internal static class SeriesArt
         return ArtworkService.DataUrl(dark);
     }
 
+    /// <summary>Its logo to draw in a picture; White: with space around it. Lock it while drawing.</summary>
+    internal static (Bitmap Picture, bool White)? LogoPicture(string? service) =>
+        service != null && Plugin.ParseTile(service) is { } tile && Plugin.LogoOf(tile) is { } picture ? (picture, ServiceLogos.White(service)) : null;
+
     /// <summary>Its logo about this size, with its left edge and middle there. Nothing while it is not ready.</summary>
     private static string Logo(string service, double left, double middle, double size, bool center = false, bool dark = false)
     {
@@ -228,6 +232,10 @@ internal static class SeriesArt
         ("upcoming", "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2.500\"/><path d=\"M3 10h18M8 2.500v4M16 2.500v4\"/>"),
         ("trakt", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M7.500 12.300l3.200 3.200L17 9\"/>"),
         ("nowopen", "<path d=\"M8 8V4.500A1.500 1.500 0 0 1 9.500 3h10A1.500 1.500 0 0 1 21 4.500v8a1.500 1.500 0 0 1-1.500 1.500H17\"/><rect x=\"3\" y=\"9\" width=\"13\" height=\"11\" rx=\"1.500\"/><path d=\"M3 13h13\"/>"),
+        ("seriespicture", "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2.500\"/><path d=\"M3 9h18M3 15h18M9 3v18M15 3v18\"/>"),
+        ("seriestitle", "<rect x=\"2.500\" y=\"6\" width=\"19\" height=\"12\" rx=\"2.500\"/><path d=\"M6 10h7M6 14h12\"/>"),
+        ("watchwide", "<rect x=\"2.500\" y=\"5\" width=\"19\" height=\"14\" rx=\"2.500\"/><path d=\"M10 9v6l5-3z\"/>"),
+        ("seek", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3.300 2\"/>"),
     };
 
     public static (string, Func<int, Bitmap>, int)[] ListAssets => ListIcons.SelectMany(i => new (string, Func<int, Bitmap>, int)[]

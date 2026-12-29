@@ -423,7 +423,7 @@ public static class WindowControl
     /// The window of a process whose title contains this text (a browser's title is its active tab), so the window
     /// with the playing video; otherwise the app's main window.
     /// </summary>
-    public static IntPtr FindWindow(string process, string text)
+    public static IntPtr FindWindow(string process, string text, bool any = true)
     {
         var hwnd = IntPtr.Zero;
         if (text.Trim().Length > 1)
@@ -432,7 +432,7 @@ public static class WindowControl
                 if (hwnd == IntPtr.Zero && Path.GetFileNameWithoutExtension(path).Equals(process, StringComparison.OrdinalIgnoreCase)
                     && Native.WindowTitle(h).Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)) hwnd = h;
             });
-        return hwnd != IntPtr.Zero ? hwnd : FindApp(process)?.Window ?? IntPtr.Zero;
+        return hwnd != IntPtr.Zero || !any ? hwnd : FindApp(process)?.Window ?? IntPtr.Zero;
     }
 
     /// <summary>
@@ -444,6 +444,7 @@ public static class WindowControl
     /// </summary>
     public static async Task ToggleFullscreen(IntPtr hwnd, bool refocus = false, bool browser = false)
     {
+        if (SettingsStore.Testing) { SettingsStore.Log("fullscreen"); return; } // a test leaves your windows alone
         // A video that Video Snap has on one side is fullscreen too, also when its window is smaller.
         bool Full() => (Native.FillsMonitor(hwnd) || SideVideo.IsOn(hwnd)) && !Native.IsIconic(hwnd);
         bool inSight = SideVideo.InSight(hwnd) && !refocus;
@@ -493,6 +494,7 @@ public static class WindowControl
     /// </summary>
     public static async Task<bool> ToggleSideVideo(IntPtr hwnd)
     {
+        if (SettingsStore.Testing) { SettingsStore.Log("side video"); return true; }
         bool minimized = Native.IsIconic(hwnd), wasOn = SideVideo.IsOn(hwnd), wasFull = Native.FillsMonitor(hwnd), inSight = SideVideo.InSight(hwnd);
         if (Native.GetForegroundWindow() != hwnd)
         {

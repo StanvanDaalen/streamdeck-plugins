@@ -219,7 +219,7 @@ internal sealed partial class Plugin
             {
                 apps = _contexts.Values.Where(c => c.Action == AppAction && MediaStyle(c) != "off")
                     .Select(c => Str(c, "app", "")).Where(a => a.Length > 0)
-                    .Concat(_launcher.MediaApps()).Concat(WatchApps()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    .Concat(_launcher.MediaApps()).Concat(WatchApps()).Concat(TimelineApps()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 system = _contexts.Values.Any(c => IsVolumeSystem(c) && MediaStyle(c) != "off");
                 audible = _audio.All.Select(x => x.Process).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 return Task.CompletedTask;
@@ -1091,8 +1091,10 @@ internal sealed partial class Plugin
         return app.Length == 0 ? Task.CompletedTask : OnWindow(() => ToggleFullscreen(app, playing));
     }
 
-    private static async Task ToggleFullscreen(string app, MediaInfo? playing)
+    /// <summary><paramref name="any"/>: another window of the app will do when the one that plays it is not found.</summary>
+    private static async Task ToggleFullscreen(string app, MediaInfo? playing, bool any = true)
     {
+        if (SettingsStore.Testing) { SettingsStore.Log("fullscreen"); return; } // a test leaves your windows alone
         var tab = playing != null ? BrowserTabs.Find(app, playing) : null;
         if (tab is { Selected: false })
         {
@@ -1104,8 +1106,9 @@ internal sealed partial class Plugin
             return;
         }
         // The tab's title carries what the service reported (before tidying), e.g. "FBI" in "Watch FBI Season 5 …".
-        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.WindowText ?? "");
-        if (hwnd != IntPtr.Zero) await WindowControl.ToggleFullscreen(hwnd, browser: StreamingServices.IsBrowser(app));
+        var hwnd = tab?.Window ?? WindowControl.FindWindow(app, playing?.WindowText ?? "", any);
+        if (hwnd == IntPtr.Zero) SettingsStore.Log("fullscreen: no window found");
+        else await WindowControl.ToggleFullscreen(hwnd, browser: StreamingServices.IsBrowser(app));
     }
 
     private async Task ToggleSideVideo(Ctx c)
@@ -1602,6 +1605,12 @@ internal sealed partial class Plugin
         if (ev != null && id != null && IsSeriesPart(action))
         {
             await OnSeriesPart(ev, id, action!, m);
+            return;
+        }
+
+        if (ev != null && id != null && action == SeekAction)
+        {
+            await OnSeek(ev, id, m);
             return;
         }
 
