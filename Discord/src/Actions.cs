@@ -317,12 +317,12 @@ internal static partial class Program
         if (action == "window") { ToggleWindow(c); return; }
         if (action == "launch") { OpenDiscord(c); return; }
         if (action == "people") { await OpenPeople(c); return; }
-        if (action is "share" or "camera" && !UsesKeybinds)
+        if (action is "share" or "sharescreen" or "camera" && !UsesKeybinds)
         {
             // Outside the gate: the first time Discord asks you to allow it.
             _ = Task.Run(async () =>
             {
-                bool done = await DiscordRpc.ToggleMedia(action == "camera");
+                bool done = action == "sharescreen" ? await DiscordRpc.ShareMainScreen(() => ShowForPicker(c)) : await DiscordRpc.ToggleMedia(action == "camera");
                 await Locked(() => done || !Contexts.ContainsKey(c.Id) ? RenderAll() : Failed(c));
             });
             return;
@@ -431,6 +431,17 @@ internal static partial class Program
                 p.Dispose();
             }
         return window;
+    }
+
+    /// <summary>Discord does not show its share window while it is minimized or in the tray: brings it back, and returns what puts
+    /// a minimized Discord away again (null: Discord was open already).</summary>
+    private static Action? ShowForPicker(Ctx c)
+    {
+        var window = DiscordWindow();
+        if (window != IntPtr.Zero && !IsIconic(window)) return null;
+        if (window == IntPtr.Zero) { OpenDiscord(c); return () => { }; }
+        ShowWindow(window, 9); // restore
+        return () => ShowWindow(window, 7); // minimize, without taking the focus
     }
 
     private static void ToggleWindow(Ctx c, bool onlyShow = false)

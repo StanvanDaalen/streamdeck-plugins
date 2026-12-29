@@ -586,6 +586,26 @@ public static class DiscordRpc
         return await Run(() => Request(camera ? "TOGGLE_VIDEO" : "TOGGLE_SCREENSHARE"));
     }
 
+    private static int _choosing;
+
+    /// <summary>Shares your whole main screen, or stops sharing. Discord's link cannot name a screen, so this opens Discord's own
+    /// window and chooses the screen there. A game Discord knows starts at once instead: then that is what you share.</summary>
+    public static async Task<bool> ShareMainScreen(Func<Action?> showDiscord)
+    {
+        bool sharing = Sharing;
+        if (Interlocked.Exchange(ref _choosing, 1) == 1) return true; // still busy with the last press
+        try
+        {
+            if (!await ToggleMedia(false)) return false;
+            if (sharing) return true;
+            var problem = await Task.Run(() => ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(8), () => Sharing, showDiscord));
+            if (problem != null) Status = problem;
+            return problem == null;
+        }
+        catch (Exception e) { Store.Log("share: " + e.Message); Status = "Choose a screen in Discord"; return false; }
+        finally { Volatile.Write(ref _choosing, 0); }
+    }
+
     public static Task<bool> TogglePushToTalk() => Run(() =>
     {
         var mode = Voice?["mode"]?.DeepClone() as JsonObject ?? new JsonObject();

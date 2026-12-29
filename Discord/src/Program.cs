@@ -65,6 +65,8 @@ internal static partial class Program
         if (Arg("--assets") is { } assets) return Assets(assets);
         // install.ps1: Discord's own logo in the installed pictures, so Stream Deck shows it right away.
         if (Arg("--brand") is { } brand) { Console.WriteLine($"Discord logo used for {Brand.Write(brand)} pictures."); return 0; }
+        if (args.Contains("--sharewindow")) { Console.WriteLine(ScreenPicker.Dump()); return 0; }
+        if (Arg("--choosescreen") is { } choose) { Console.WriteLine(ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(60), () => false, press: choose == "press") ?? "ok"); return 0; }
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
         if (Arg("--callsheet") is { } callsheet) return CallSheet(callsheet);

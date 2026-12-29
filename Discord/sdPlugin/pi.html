@@ -229,7 +229,7 @@ const send = payload => ws && ws.readyState === 1 &&
 
 // What a gesture can do, grouped.
 const ACTIONS = [
-  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity']]],
+  ['You', [['mute', 'Mute'], ['deafen', 'Deafen'], ['share', 'Share your screen'], ['sharescreen', 'Share the whole main screen'], ['camera', 'Camera'], ['ptt', 'Push to talk / voice activity']]],
   ['Call', [['join', 'Join / leave a call'], ['switch', 'Switch call'], ['leave', 'Leave the call']]],
   ['People', [['people', 'Show the people on the dials'], ['personmute', 'Mute this person (for you)'], ['personreset', 'This person back to 100%'], ['nextperson', 'Next person']]],
   ['Voice', [['noise', 'Noise suppression'], ['echo', 'Echo cancellation'], ['agc', 'Automatic gain']]],

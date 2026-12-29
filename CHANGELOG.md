@@ -7,6 +7,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Discord Control**: **Share the whole main screen**, a new choice for every gesture, such as hold on the Share key. It shares your main monitor instead of one app. When Discord recognizes a running game, it shares that game
 
 ### Improved
 

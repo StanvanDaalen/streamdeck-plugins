@@ -25,7 +25,7 @@ internal static partial class Program
     {
         bool keys = UsesKeybinds, connected = DiscordRpc.Connected || keys;
         string Value(string s) => connected ? s : "Offline";
-        if (KeyStyle(c) is not ("rim" or "color") && Gesture(c, "singleAction") is not ("mute" or "deafen" or "share" or "camera")) return null;
+        if (KeyStyle(c) is not ("rim" or "color") && Gesture(c, "singleAction") is not ("mute" or "deafen" or "share" or "sharescreen" or "camera")) return null;
         switch (Gesture(c, "singleAction"))
         {
             case "mute":
@@ -33,7 +33,7 @@ internal static partial class Program
                 return new("mic", muted, !connected, keys ? "Mute" : muted ? "Muted" : "Mic on", Value(""));
             case "deafen":
                 return new("headphones", DiscordRpc.SelfDeaf, !connected, keys ? "Deafen" : DiscordRpc.SelfDeaf ? "Deafened" : "Hearing", Value(""));
-            case "share":
+            case "share" or "sharescreen":
                 return new("share", DiscordRpc.Sharing, !DiscordRpc.Sharing, "Share", Value(DiscordRpc.Sharing ? "On" : "Off"));
             case "camera":
                 return new("camera", DiscordRpc.Camera, !DiscordRpc.Camera, "Camera", Value(DiscordRpc.Camera ? "On" : "Off"));
