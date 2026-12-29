@@ -79,9 +79,31 @@ internal static class Engine
             File.WriteAllText(ready, "");
         }
         File.WriteAllText(PluginFile, plugin);
+        var exe = Path.Combine(folder, "bin", "StanVpn.exe");
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!Store.Testing && StartOutside($"\"{exe}\" --background", home)) return; // a test needs the environment of this process
         // Through the shell, so that it does not keep anything of Stream Deck open.
-        Process.Start(new ProcessStartInfo(Path.Combine(folder, "bin", "StanVpn.exe"), "--background")
-            { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose();
+        Process.Start(new ProcessStartInfo(exe, "--background") { UseShellExecute = true, WorkingDirectory = home })?.Dispose();
+    }
+
+    /// <summary>
+    /// Started by Windows (WMI) instead of by us: what Stream Deck starts is in one job with it, and Windows can stop
+    /// everything in a job together with its owner.
+    /// </summary>
+    private static bool StartOutside(string command, string folder)
+    {
+        try
+        {
+            dynamic locator = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator", true)!)!;
+            dynamic processes = locator.ConnectServer(".", @"root\cimv2").Get("Win32_Process");
+            dynamic ask = processes.Methods_.Item("Create").InParameters.SpawnInstance_();
+            ask.Properties_.Item("CommandLine").Value = command;
+            ask.Properties_.Item("CurrentDirectory").Value = folder;
+            int result = Convert.ToInt32(processes.ExecMethod_("Create", ask).Properties_.Item("ReturnValue").Value);
+            if (result != 0) Store.Log("engine: Windows does not start it: " + result);
+            return result == 0;
+        }
+        catch (Exception e) { Store.Log("engine: " + e.Message); return false; }
     }
 
     private static void Copy(string from, string to)
