@@ -41,12 +41,13 @@
   <div class="grpbody" id="parts"></div>
   <div class="grp"><span>In OBS, while you are live<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>OBS goes to this scene, and this microphone and camera go off there. Not live: nothing happens in OBS.</span></div><div><span>Press again</span><span>The scene, microphone and camera from before. A scene you chose yourself meanwhile stays.</span></div></span></span></span></div>
   <div class="grpbody" id="obs"></div>
-  <div class="grp"><span>Look<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border. All orange while you are away</span></div><div><span>Icon</span><span>Only the cup. Orange while you are away</span></div><div><span>Color</span><span>A background you choose. A ring while you are away</span></div></span></span></span></div>
+  <div class="grp"><span>Look<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border. All orange while you are away</span></div><div><span>Icon</span><span>Only the icon. Orange while you are away</span></div><div><span>Color</span><span>A background you choose. A ring while you are away</span></div></span></span></span></div>
   <div class="grpbody">
     <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="plain">Plain</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+    <div class="row"><label class="lbl" for="icon">Icon</label><select id="icon"></select></div>
     <div class="row" id="backRow"><label class="lbl" for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
   </div>
-  <div class="grp"><span>Animation<span class="info up" tabindex="0">i<span class="tip"><div><span>Fade</span><span>The key turns orange smoothly</span></div><div><span>Pour</span><span>Orange rises from below, like coffee in a cup</span></div><div><span>Circle</span><span>Orange grows from the cup</span></div><div><span>With</span><span>Tick what goes along: the key dips, a line runs around the border, the cup steams</span></div></span></span></span></div>
+  <div class="grp"><span>Animation<span class="info up" tabindex="0">i<span class="tip"><div><span>Fade</span><span>The key turns orange smoothly</span></div><div><span>Pour</span><span>Orange rises from below</span></div><div><span>Circle</span><span>Orange grows from the middle</span></div><div><span>With</span><span>Tick what goes along: the key dips, a line runs around the border</span></div></span></span></span></div>
   <div class="grpbody">
     <div class="row"><span class="lbl">Color</span><div class="seg" id="change"><button value="fade">Fade</button><button value="pour">Pour</button><button value="circle">Circle</button><button value="off">Off</button></div></div>
     <div class="row" id="withRow"><span class="lbl">With</span><div id="with"></div></div>
@@ -77,7 +78,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
 }
 
 // Keep in step with AwayMoves in Motion.cs.
-const CHANGE = ['fade', 'pour', 'circle'], WITH = [['press', 'Dip'], ['border', 'Border'], ['steam', 'Steam']];
+const CHANGE = ['fade', 'pour', 'circle'], WITH = [['press', 'Dip'], ['border', 'Border']];
 function movesOf() {
   const m = typeof settings.motion === 'string' ? settings.motion : '', parts = m.split('+').filter(p => CHANGE.includes(p) || WITH.some(w => w[0] === p));
   return m === 'off' ? [] : parts.length ? parts : action === 'com.stan.setup.away' ? [] : ['fade', 'press'];
@@ -87,6 +88,10 @@ $('change').onclick = e => { const v = e.target.value; if (v === 'off') { settin
 
 const save = () => { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
 $('look').onclick = e => { if (e.target.value) { settings.look = e.target.value; save(); } };
+// Keep in step with Icons in Away.cs.
+const ICON = [['walk', 'Walking'], ['chair', 'Empty chair'], ['door', 'Out of the door'], ['moon', 'Moon']];
+$('icon').append(...ICON.map(([id, name]) => new Option(name, id)));
+$('icon').onchange = e => { settings.icon = e.target.value; save(); };
 $('backColor').onchange = e => { settings.color = e.target.value; save(); };
 
 function render() {
@@ -95,6 +100,7 @@ function render() {
   for (const b of $('look').children) { b.classList.toggle('on', b.value === look); b.classList.toggle('hide', b.value === 'plain' && !old); }
   $('backRow').classList.toggle('hide', look !== 'color');
   if (document.activeElement !== $('backColor')) $('backColor').value = settings.color || '#34373e';
+  $('icon').value = ICON.some(i => i[0] === settings.icon) ? settings.icon : 'walk';
   const moves = movesOf(), change = moves.length ? CHANGE.find(c => moves.includes(c)) || 'fade' : 'off';
   for (const b of $('change').children) b.classList.toggle('on', b.value === change);
   $('withRow').classList.toggle('hide', change === 'off');

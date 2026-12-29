@@ -436,7 +436,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New layouts start with **Make room** and **Put back**.
 - **Style**: for each key, **Border** (dark with a border in the color of the setup), **Icon** (only the icon) or **Color** (a background you choose). While the setup is on the key glows, or shows a line or a ring.
 - **Theme**: **Orange** (the same on every key with this theme; new keys start with it) or **Per setup** (the color you choose for the setup). With Orange you can use your own picture for AI and for the controller: `ai.png` and `pad.png` in `%APPDATA%\StanSetup\look`, a square picture of the whole key with a see-through background.
-- **Animation**: what the key shows while the setup opens. **Dots**, **Off**, or **Moving**: any mix of **Border** (fills up with every window that is ready), **Icon** and **Windows** (small windows fly to their places). New keys start with Border and Icon. Press again while it opens to stop the movement; the setup still opens. **Show on key** plays it without opening anything. The Be Right Back key has its own: **Fade**, **Pour**, **Circle** or **Off**, with a dip, the border or steam.
+- **Animation**: what the key shows while the setup opens. **Dots**, **Off**, or **Moving**: any mix of **Border** (fills up with every window that is ready), **Icon** and **Windows** (small windows fly to their places). New keys start with Border and Icon. Press again while it opens to stop the movement; the setup still opens. **Show on key** plays it without opening anything. The Be Right Back key has its own: **Fade**, **Pour**, **Circle** or **Off**, with a dip or the border.
 - **Name and look**: an icon, an icon with the name, or an icon with small monitors (white where something goes). Choose the icon yourself, or the logo of the app.
 - A warning on the key means something went wrong; the settings say what, and also have the smaller notes of the last press.
 - **Hold**: only puts the windows that are open back in place.
@@ -452,6 +452,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - **Camera off in Discord** and **Stop sharing my screen**: turn these on yourself. Back in the same call, your camera is on again and you share the same screen, window or game as before. Discord opens its share window for a moment to choose the screen. Nothing starts when you left the call. Needs Discord Control 1.9.
 - **In OBS, while you are live**: choose a break scene, your stream microphone and your camera. Back, OBS shows the scene from before, with the microphone and camera as they were. Needs OBS Control 1.3.
 - **Style**: **Border**, **Icon** or **Color**, as on the Setup key.
+- **Icon**: **Walking**, **Empty chair**, **Out of the door** or **Moon**.
 - It asks the other plugins to do this: Discord Control 1.6 (logged in to Discord), Spotify 2.3, Volume & Launcher 3.39 and Camera Control 1.1, or newer. One that is older or not there is skipped.
 - If something could not be put back, for example because Discord is closed, the key stays orange and the settings say why. Press once more to try again.
 

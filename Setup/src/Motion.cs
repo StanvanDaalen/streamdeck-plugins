@@ -452,12 +452,12 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
     // ---------- Be Right Back ----------
 
     /// <summary>The setting "motion" of a Be Right Back key: "off", or one way for the color to change (fade, pour, circle) and what goes with it
-    /// (press, border, steam), such as "pour+steam". A key without it fades and dips; one from 1.8.0 changes at once. Keep in step with away.html.</summary>
+    /// (press, border), such as "pour+border". Up to 1.15 there was "steam" too; that is skipped. A key without it fades and dips; one from 1.8.0 changes at once. Keep in step with away.html.</summary>
     public static string[] AwayMoves(JsonObject settings, bool plain)
     {
         var text = settings["motion"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         if (text == "off") return Array.Empty<string>();
-        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "press" or "border" or "steam").ToArray();
+        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "press" or "border").ToArray();
         return parts.Length > 0 ? parts : plain ? parts : new[] { "fade", "press" };
     }
 
@@ -524,14 +524,6 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             Part(g, Fade(c, .3 * left), 12, 0, Ease(v / .7)); Part(g, Fade(c, left), 7, 0, Ease(v / .7));
             g.Restore(state);
         }
-        if (moves.Contains("steam"))
-            for (int i = 0; i < 2; i++)
-            {
-                double s = Clamp(t / .8 * 1.25 - i * .15);
-                using var pen = new Pen(Fade(look.Style == "color" ? Look.Ink(look.Color ?? Color.Black) : Color.White, .85 * Pop(s)), 4.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-                float y0 = 42 - 20 * (float)s, x0 = 56 + 16 * i;
-                g.DrawCurve(pen, Enumerable.Range(0, 7).Select(k => new PointF(x0 + 3.5f * (float)Math.Sin(k * 1.1 + t * 8), y0 - k * 2.6f)).ToArray());
-            }
     }
 
     private static void Blend(Graphics g, Bitmap a, Bitmap b, float share)

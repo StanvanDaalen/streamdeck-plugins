@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Setup**: the **Be Right Back** key can also go to a break scene in OBS and switch your stream microphone and camera off there, only while you are live. Press again for the scene, microphone and camera from before. You choose the scene, microphone and camera in the settings. Needs OBS Control 1.3.0
 
 ### Improved
+- **Setup**: the **Be Right Back** key shows someone walking instead of a coffee cup. Choose **Empty chair**, **Out of the door** or **Moon** in the settings if you like that better. The **Steam** animation is gone with the cup; a key that had it keeps its other animations
 - **Discord Control**: **Share the whole main screen** now shares your screen when a game is open too, instead of the game. This needs Discord in English or Dutch
 
 ### Fixed

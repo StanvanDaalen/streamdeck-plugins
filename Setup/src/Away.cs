@@ -156,7 +156,7 @@ internal static class Away
 
     private static readonly Color Orange = Color.FromArgb(0xC9, 0x8A, 0x1B), Grey = Color.FromArgb(0x34, 0x37, 0x3E);
 
-    /// <summary>A cup, with orange while you are away.</summary>
+    /// <summary>Your icon, with orange while you are away.</summary>
     public static string Key(bool on, Look look)
     {
         using var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
@@ -183,28 +183,35 @@ internal static class Away
                 break;
             default: if (on) Art.Plate(g, Orange, null); else Art.Tile(g, Orange, 60); break;
         }
-        Cup(g, ink);
+        Icon(g, look.Icon, ink);
     }
 
-    /// <summary>The cup, in the middle of a 144x144 box.</summary>
-    public static void Cup(Graphics g, Color color)
+    /// <summary>The icons to choose from, in a box of 24x24 (Material Design Icons, Apache 2.0): the setting "icon", without one or with
+    /// another word the first. Keep in step with ICON in away.html. Only M, L, C and Z with fixed places.</summary>
+    private static readonly Dictionary<string, string> Icons = new()
     {
-        using var pen = new Pen(color, 5.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var edge = new Pen(color, 2f) { LineJoin = LineJoin.Round };
+        ["walk"] = "M14.12 10L19 10L19 8.2L15.38 8.2L13.38 4.87C13.08 4.37 12.54 4.03 11.92 4.03C11.74 4.03 11.58 4.06 11.42 4.11L6 5.8L6 11L7.8 11L7.8 7.33L9.91 6.67L6 22L7.8 22L10.67 13.89L13 17L13 22L14.8 22L14.8 15.59L12.31 11.05L13.04 8.18M14 3.8C15 3.8 15.8 3 15.8 2C15.8 1 15 0.2 14 0.2C13 0.2 12.2 1 12.2 2C12.2 3 13 3.8 14 3.8Z",
+        ["chair"] = "M22 10L22 13L19 13L19 10L22 10M2 13L5 13L5 10L2 10L2 13M17 5C17 3.9 16.1 3 15 3L9 3C7.9 3 7 3.9 7 5L7 13L17 13L17 5M7 15L6 15L6 17L11 17L11 18L7 22L9.8 22L12 19.8L14.2 22L17 22L13 18L13 17L18 17L18 15L7 15Z",
+        ["door"] = "M13.34 8.17C12.41 8.17 11.65 7.4 11.65 6.47C11.65 5.54 12.41 4.78 13.34 4.78C14.28 4.78 15.04 5.54 15.04 6.47C15.04 7.4 14.28 8.17 13.34 8.17M10.3 19.93L4.37 18.75L4.71 17.05L8.86 17.9L10.21 11.04L8.69 11.64L8.69 14.5L7 14.5L7 10.54L11.4 8.67L12.07 8.59C12.67 8.59 13.17 8.93 13.5 9.44L14.36 10.79C15.04 12 16.39 12.82 18 12.82L18 14.5C16.14 14.5 14.44 13.67 13.34 12.4L12.84 14.94L14.61 16.63L14.61 23L12.92 23L12.92 17.9L11.14 16.21L10.3 19.93M21 23L19 23L19 3L6 3L6 16.11L4 15.69L4 1L21 1L21 23M6 23L4 23L4 19.78L6 20.2L6 23Z",
+        ["moon"] = "M17.75 4.09L15.22 6.03L16.13 9.09L13.5 7.28L10.87 9.09L11.78 6.03L9.25 4.09L12.44 4L13.5 1L14.56 4L17.75 4.09M21.25 11L19.61 12.25L20.2 14.23L18.5 13.06L16.8 14.23L17.39 12.25L15.75 11L17.81 10.95L18.5 9L19.19 10.95L21.25 11M18.97 15.95C19.8 15.87 20.69 17.05 20.16 17.8C19.84 18.25 19.5 18.67 19.08 19.07C15.17 23 8.84 23 4.94 19.07C1.03 15.17 1.03 8.83 4.94 4.93C5.34 4.53 5.76 4.17 6.21 3.85C6.96 3.32 8.14 4.21 8.06 5.04C7.79 7.9 8.75 10.87 10.95 13.06C13.14 15.26 16.1 16.22 18.97 15.95M17.33 17.97C14.5 17.81 11.7 16.64 9.53 14.5C7.36 12.31 6.2 9.5 6.04 6.68C3.23 9.82 3.34 14.64 6.35 17.66C9.37 20.67 14.19 20.78 17.33 17.97Z",
+    };
+
+    /// <summary>The icon, in the middle of a 144x144 box.</summary>
+    public static void Icon(Graphics g, string name, Color color)
+    {
+        using var path = new GraphicsPath { FillMode = FillMode.Winding };
+        PointF at = default;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(Icons.GetValueOrDefault(name) ?? Icons["walk"], "([MLCZ])([^MLCZ]*)"))
+        {
+            var n = m.Groups[2].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => 33 + 3.25f * float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (n.Length == 0) { path.CloseFigure(); continue; }
+            var to = new PointF(n[^2], n[^1]);
+            if (m.Groups[1].Value == "M") path.StartFigure();
+            else if (n.Length == 6) path.AddBezier(at, new(n[0], n[1]), new(n[2], n[3]), to);
+            else path.AddLine(at, to);
+            at = to;
+        }
         using var brush = new SolidBrush(color);
-        using var cup = new GraphicsPath();
-        cup.AddLine(42, 62, 86, 62);
-        cup.AddArc(50, 63, 36, 36, 0, 90);
-        cup.AddArc(42, 63, 36, 36, 90, 90);
-        cup.CloseFigure();
-        g.FillPath(brush, cup);
-        g.DrawPath(edge, cup);
-        using var ear = new GraphicsPath();
-        ear.AddLine(88, 68, 91.5f, 68);
-        ear.AddArc(83, 68, 17, 17, -90, 180);
-        ear.AddLine(91.5f, 85, 86, 85);
-        g.DrawPath(pen, ear);
-        g.DrawLine(pen, 56, 45.5f, 56, 52.5f);
-        g.DrawLine(pen, 72, 45.5f, 72, 52.5f);
+        g.FillPath(brush, path);
     }
 }
