@@ -51,6 +51,9 @@ async def main():
                 await say('keyDown', 's', GS, 8, 0); await say('keyUp', 's', GS, 8, 0)
                 await asyncio.sleep(1.2)
                 now = [images[f'g{i}'] for i in range(len(games))]
+                # The game that is open shows its time: when a minute passes only that key gets another picture.
+                new, gone = [x for x in now if x not in own], [x for x in own if x not in now]
+                if len(new) == len(gone) == 1: own[own.index(gone[0])] = new[0]
                 print('    ', order, [games[own.index(x)] if x in own else '?' for x in now])
                 check(order + ': the same games', sorted(now) == sorted(own))
                 if order == 'own': check('own order is back', now == own)
@@ -63,7 +66,7 @@ async def main():
             await say('didReceiveSettings', 'p4', GP, 1, 1, mine)
             await asyncio.sleep(1.2)
             check('settings go to the whole picture', all(settings.get(f'p{i}') == mine for i in range(9) if i != 4))
-            check('and are on the keys', images['p4'] != before['p4'] and images['p8'] != before['p8'])
+            check('and are on the keys', images['p4'] != before['p4'] and images['p6'] != before['p6'])
             for k, v in images.items(): open(os.path.join(DIR, k + '.img'), 'wb').write(base64.b64decode(v.split(',')[1]))
         finally:
             p.terminate()

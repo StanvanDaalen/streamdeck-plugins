@@ -71,7 +71,7 @@ internal sealed partial class LauncherKeys
     }
 
     private static (string, string, double?) Speed(double? fps, double? ping) =>
-        fps is { } f ? ($"{Math.Round(f)}", ping is { } p ? $"FPS \u00b7 {p:0} ms" : "FPS", null) : ping is { } only ? ($"{only:0} ms", "ping", null) : ("", "", null);
+        fps is { } f ? ping is { } p ? ($"{Math.Round(f)}\tFPS\n{p:0}\tms", "", null) : ($"{Math.Round(f)}", "FPS", null) : ping is { } only ? ($"{only:0} ms", "ping", null) : ("", "", null);
 
     // ---------- the picture ----------
 

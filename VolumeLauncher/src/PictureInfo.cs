@@ -119,6 +119,20 @@ internal static partial class BlockArt
             Bar(g, left, line0 + 14, wide, 7, part, Color.FromArgb(110, Color.White), Color.White);
             return b;
         }
+        if (t.Big.Contains('\t'))
+        {
+            // Numbers below each other, the first one large, each with its unit behind it.
+            var pairs = t.Big.Split('\n').Select(r => r.Split('\t')).ToList();
+            float at = t.At switch { "top" => 46, "middle" => 70, _ => 119 - 28 * (pairs.Count - 1) };
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                using Font number = FontOf(true, i == 0 ? 34 : 22), unit = FontOf(true, i == 0 ? 17 : 15);
+                float gap = 5, tail = Width(g, pairs[i][1], unit), start = X(Width(g, pairs[i][0], number) + gap + tail), line0 = at + i * 28;
+                Write(g, pairs[i][0], number, Color.White, start, line0);
+                Write(g, pairs[i][1], unit, Color.White, start + Width(g, pairs[i][0], number) + gap, line0);
+            }
+            return b;
+        }
         // A small line that is too long for one row takes two.
         var small = Fit(g, t.Small, true, 18, 14, 1, room);
         if (IsCut(small.Rows)) small = Fit(g, t.Small, true, 15, 12, 2, room);
