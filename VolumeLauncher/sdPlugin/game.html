@@ -141,7 +141,7 @@ function standard(of, size) {
   if (size === 1) return {};
   const n = size - 1, playing = of === 'info', map = { '0,0': { show: 'logo', at: 'top' } };
   if (playing) map[n + ',0'] = { show: 'fps', at: 'top' };
-  if (playing && size === 3) map['1,1'] = { show: 'ping', at: 'middle' };
+  if (playing && size === 3) map['1,0'] = { show: 'ping', at: 'top' };
   map['0,' + n] = { show: 'total', at: 'bottom' };
   if (size > 2) map['1,' + n] = { show: playing ? 'achievements' : 'last', at: 'bottom' };
   map[n + ',' + n] = { show: playing ? 'session' : 'continue', at: 'bottom' };

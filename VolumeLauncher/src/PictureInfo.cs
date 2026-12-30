@@ -98,8 +98,8 @@ internal static class PictureInfo
 
 internal static partial class BlockArt
 {
-    /// <summary>The text of one key; Piece gives it its shadow. <paramref name="done"/>: a bar below it, from 0 to 1.</summary>
-    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, double? done = null)
+    /// <summary>The text of one key; Piece gives it its shadow. <paramref name="cup"/>: a trophy in place of the small line.</summary>
+    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, bool cup = false)
     {
         // In the middle of the key it keeps the same distance on both sides.
         float room = edges.Side == "center" ? Side - 2 * Math.Max(edges.Left, edges.Right) : Side - edges.Left - edges.Right;
@@ -140,7 +140,7 @@ internal static partial class BlockArt
         else Lines(big, true, Color.White, above - extra, line);
         Lines(small, true, Color.White, t.At == "bottom" ? below - lower : below, small.Size * 1.18f);
 
-        if (done is { } part) { const float bar = 88; Bar(g, X(bar), t.At == "bottom" ? 126 : below + 7, bar, 6, part, Color.FromArgb(120, Color.Black), Color.White); }
+        if (cup) Trophy(g, X(28), below - 17, 28);
 
         // Paused: a small sign in what is left of the key, as the large one would stand on the text.
         if (!t.Paused || t.Channel != null) return b;
@@ -152,6 +152,26 @@ internal static partial class BlockArt
         using (var disc = new SolidBrush(Color.FromArgb(130, Color.Black))) g.FillEllipse(disc, middle - size / 2, y - size / 2, size, size);
         Triangle(g, Color.White, middle - size * .14f, y, size * .4f, size * .48f);
         return b;
+    }
+
+    /// <summary>A white cup with two ears on a foot, drawn in a box of 24.</summary>
+    private static void Trophy(Graphics g, float x, float y, float size)
+    {
+        var before = g.Transform;
+        g.TranslateTransform(x, y);
+        g.ScaleTransform(size / 24, size / 24);
+        using var pen = new Pen(Color.White, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(pen, 2.5f, 3.5f, 9, 8, 90, 180);
+        g.DrawArc(pen, 12.5f, 3.5f, 9, 8, 270, 180);
+        using var cup = new GraphicsPath();
+        cup.AddLine(6, 1.5f, 18, 1.5f);
+        cup.AddBezier(18, 1.5f, 18.5f, 9, 17, 14.5f, 12, 14.5f);
+        cup.AddBezier(12, 14.5f, 7, 14.5f, 5.5f, 9, 6, 1.5f);
+        g.FillPath(Brushes.White, cup);
+        g.FillRectangle(Brushes.White, 10.8f, 13.5f, 2.4f, 6);
+        using var foot = PanelArt.Rounded(new RectangleF(6.5f, 19, 11, 3), 1.4f);
+        g.FillPath(Brushes.White, foot);
+        g.Transform = before;
     }
 
     /// <summary>A picture in a circle.</summary>
