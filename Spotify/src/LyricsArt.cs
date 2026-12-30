@@ -23,7 +23,7 @@ internal static class LyricsArt
     private const string Face = "Segoe UI Variable Display Semib", FallbackFace = "Segoe UI Semibold";
     private static readonly string FontName = Exists(Face) ? Face : FallbackFace;
 
-    private static bool Exists(string name)
+    internal static bool Exists(string name)
     {
         using var f = new Font(name, 12, GraphicsUnit.Pixel);
         return f.Name == name;
@@ -108,10 +108,10 @@ internal static class LyricsArt
                     var area = new RectangleF(16, 9, 200 * o.Dials - 32, 82);
                     bool bar = o.Volume != null || o.Seek != null;
                     // With a bar below it only the line now is left, in the room above the bar.
-                    if (o.Lines == "three") Three(g, bar ? area with { Height = 46 } : area, lyrics, position, sung, dots, o, bar ? fade * 0.7 : fade, alone: bar);
+                    if (o.Lines is "three" or "two") Three(g, bar ? area with { Height = 46 } : area, lyrics, position, sung, dots, o, bar ? fade * 0.7 : fade, alone: bar);
                     else Words(g, area, lyrics, position, sung, dots, size, 3, o.Align, bar ? fade * 0.5 : fade);
                 }
-                FadeEdges(bmp, 9 * Scale, (o.Volume == null && o.Seek == null ? 91 : 56) * Scale, (o.Lines == "three" ? 4 : 10) * Scale);
+                FadeEdges(bmp, 9 * Scale, (o.Volume == null && o.Seek == null ? 91 : 56) * Scale, (o.Lines is "three" or "two" ? 4 : 10) * Scale);
                 if (o.Seek is { } seek) using (var g = Canvas(bmp)) Seek(g, new RectangleF(16, 0, 200 * o.Dials - 32, 100), seek, o.Time);
                 if (o.Volume is { } volume) using (var g = Canvas(bmp)) Volume(g, new RectangleF(12, 0, 200 * o.Dials - 24, 100), volume, o.Muted);
                 _cache = Slices(bmp, o.Dials);
@@ -182,6 +182,28 @@ internal static class LyricsArt
 
     // ---------- three lines ----------
 
+    private static float LargeOf(int dials, string size) => (dials > 1 ? 32 : 21) * size switch { "small" => 0.86f, "large" => 1.12f, _ => 1f };
+
+    private static (Lyrics From, string Key, Lyrics Cut)? _pieces;
+
+    /// <summary>The lyrics cut so that every line fits on one row in large letters: a long line comes by in pieces, one after the other.</summary>
+    public static Lyrics Pieces(Lyrics lyrics, int dials, string size)
+    {
+        var key = $"{dials}|{size}";
+        lock (Pairs)
+        {
+            if (_pieces is { } p && ReferenceEquals(p.From, lyrics) && p.Key == key) return p.Cut;
+            using var bmp = new Bitmap(1, 1);
+            using var g = Graphics.FromImage(bmp);
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            using var font = new Font(FontName, LargeOf(dials, size) * 0.7f, GraphicsUnit.Pixel);
+            float room = 200 * dials - 32;
+            var cut = lyrics.InPieces(text => Width(g, text, font) / room);
+            _pieces = (lyrics, key, cut);
+            return cut;
+        }
+    }
+
     /// <summary>A line in its two sizes: large with its rows while it is sung, small on one row before and after.</summary>
     private sealed record Pair(string[] Rows, int[] Starts, float Size, string Small);
 
@@ -216,22 +238,30 @@ internal static class LyricsArt
         return known.Lines[i] = new Pair(all, Starts(text, all), own, Cut(g, text, smallFont, width));
     }
 
-    /// <summary>The line that is sung large in the middle, the one before and the one after small above and below it.</summary>
+    /// <summary>
+    /// The line that is sung large in the middle, the one before and the one after small above and below it. With "two" the one
+    /// before goes away, so the next one can be large enough to read along.
+    /// </summary>
     private static void Three(Graphics g, RectangleF area, Lyrics lyrics, double position, TimeSpan? sung, int dots, Options o, double strength, bool alone)
     {
         float part = o.Size switch { "small" => 0.86f, "large" => 1.12f, _ => 1f };
-        float large = (o.Dials > 1 ? 32 : 21) * part, small = (o.Dials > 1 ? 14 : 12) * Math.Min(part, 1.05f);
+        float large = LargeOf(o.Dials, o.Size), small = (o.Dials > 1 ? 14 : 12) * Math.Min(part, 1.05f);
+        bool two = o.Lines == "two" && !alone;
+        if (two) small = (o.Dials > 1 ? 22 : 15) * Math.Min(part, 1f);
+        double soft = two ? 0.68 : 0.55;
         position = Math.Clamp(position, 0, lyrics.Lines.Count - 1);
         int low = (int)Math.Floor(position);
         for (int i = Math.Max(0, low - 1); i <= Math.Min(lyrics.Lines.Count - 1, low + 2); i++)
         {
             double away = i - position, focus = Math.Clamp(1 - Math.Abs(away), 0, 1);
             double seen = strength * Math.Clamp(2 - Math.Abs(away), 0, 1); // the line after next comes up from nothing
+            if (two && away < 0) seen = strength * Math.Clamp(1 + away * 1.5, 0, 1);
             if (alone) seen *= focus;
             if (seen <= 0) continue;
             var pair = PairOf(g, lyrics, i, area.Width, large, small);
             float aside = area.Height / 2 - small * 0.8f; // the small ones stand at the top and bottom edge
             float y = area.Y + area.Height / 2 + (float)Math.Clamp(away, -1.4, 1.4) * aside;
+            if (two) y = area.Y + area.Height * 0.31f + (float)(away < 0 ? away * 30 : Math.Min(away, 1.5) * area.Height * 0.465f);
             float anchor = o.Align == "center" ? area.X + area.Width / 2 : o.Align == "right" ? area.Right : area.X;
             Color White(double p) => Color.FromArgb((int)(255 * Math.Clamp(seen * p, 0, 1)), 255, 255, 255);
             void Row(string row, float size, float at, Func<Font, float, float, Brush> brush)
@@ -254,15 +284,15 @@ internal static class LyricsArt
             if (pair.Rows.Length == 1)
             {
                 // Grows from small to large while it moves to the middle.
-                float size = small + (pair.Size - small) * (float)focus;
-                bool cut = focus < 0.02;
+                float size = two && away < 0 ? pair.Size : small + (pair.Size - small) * (float)focus;
+                bool cut = focus < 0.02 && !(two && away < 0);
                 Row(cut ? pair.Small : pair.Rows[0], size, y, (font, x, w) => words && !cut
-                    ? Light(g, pair.Rows[0], font, x, w, letters, size, White(0.55 + 0.45 * focus), White(0.55 - 0.05 * focus))
-                    : new SolidBrush(White(0.55 + 0.45 * focus)));
+                    ? Light(g, pair.Rows[0], font, x, w, letters, size, White(soft + (1 - soft) * focus), White(soft - (soft - 0.5) * focus))
+                    : new SolidBrush(White(soft + (1 - soft) * focus)));
                 continue;
             }
             // Two rows can not grow out of one: the small line turns into the large one.
-            if (focus < 1) Row(pair.Small, small, y, (_, _, _) => new SolidBrush(White(0.55 * (1 - focus))));
+            if (focus < 1) Row(pair.Small, small, y, (_, _, _) => new SolidBrush(White(soft * (1 - focus))));
             if (focus <= 0) continue;
             for (int r = 0; r < 2; r++)
             {
@@ -407,7 +437,7 @@ internal static class LyricsArt
     /// <summary>Behind the words: the color of the cover (<paramref name="kind"/> color), the cover blurred (cover), or nothing (none).</summary>
     public static string Background(string? cover, string kind, int at, int dials, bool panel)
     {
-        if (cover == null || kind == "none") return "imgs/black.svg";
+        if (cover == null || kind == "none") return dials > 1 && panel ? Wide(null, at, dials, 1) : "imgs/black.svg";
         var key = $"{kind}|{dials}|{panel}|{cover.Length}|{cover.GetHashCode()}";
         lock (Backgrounds)
         {
@@ -417,10 +447,42 @@ internal static class LyricsArt
                 using var picture = Load(cover);
                 if (picture == null) return "imgs/black.svg";
                 using var bmp = new Bitmap(200 * dials * Scale, 100 * Scale, PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(bmp)) Backdrop(g, new Rectangle(0, 0, bmp.Width, bmp.Height), picture, kind);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    // Several dials are one wide panel: only its outer corners are round.
+                    if (panel && dials > 1) { using var shape = WideShape(dials, 0); using var grow = new Matrix(Scale, 0, 0, Scale, 0, 0); shape.Transform(grow); g.SetClip(shape); }
+                    Backdrop(g, new Rectangle(0, 0, bmp.Width, bmp.Height), picture, kind);
+                }
                 parts = Slices(bmp, dials);
-                if (panel) parts = parts.Select(p => PanelArt.Cut(p, new Rectangle(0, 0, 200, 100), AppContext.BaseDirectory) ?? p).ToArray();
+                if (panel && dials == 1) parts = parts.Select(p => PanelArt.Cut(p, new Rectangle(0, 0, 200, 100), AppContext.BaseDirectory) ?? p).ToArray();
                 Backgrounds[key] = parts;
+            }
+            return parts[Math.Clamp(at, 0, parts.Length - 1)];
+        }
+    }
+
+    private static GraphicsPath WideShape(int dials, float inset) => PanelArt.Rounded(new RectangleF(PanelArt.X + inset, PanelArt.Y + inset,
+        200 * dials - 2 * PanelArt.X - 2 * inset, PanelArt.H - 2 * inset), PanelArt.Radius - inset);
+
+    private static readonly Dictionary<string, string[]> Wides = new();
+
+    /// <summary>One panel over several dials, the part for this dial: black, or with a color only its ring.</summary>
+    public static string Wide(string? ring, int at, int dials, float opacity)
+    {
+        var key = $"{ring}|{dials}|{opacity:0.00}";
+        lock (Wides)
+        {
+            if (!Wides.TryGetValue(key, out var parts))
+            {
+                if (Wides.Count > 12) Wides.Clear();
+                using var bmp = new Bitmap(200 * dials * Scale, 100 * Scale, PixelFormat.Format32bppArgb);
+                using (var g = Canvas(bmp))
+                {
+                    using var shape = WideShape(dials, ring == null ? 0 : 0.8f);
+                    if (ring == null) g.FillPath(Brushes.Black, shape);
+                    else { using var pen = new Pen(Color.FromArgb((int)(255 * opacity), ColorTranslator.FromHtml(ring)), 2f); g.DrawPath(pen, shape); }
+                }
+                Wides[key] = parts = Slices(bmp, dials);
             }
             return parts[Math.Clamp(at, 0, parts.Length - 1)];
         }
@@ -574,7 +636,9 @@ internal static class LyricsArt
     {
         var rows = Greedy(g, text, f, room);
         if (rows.Count is < 2 or > 4) return rows;
-        for (float narrow = room - 6; narrow > room * 0.5f; narrow -= 6)
+        // Not narrower than the longest word: that would break it.
+        float word = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Max(w => Width(g, w, f));
+        for (float narrow = room - 6; narrow > room * 0.5f && narrow >= word; narrow -= 6)
         {
             var tighter = Greedy(g, text, f, narrow);
             if (tighter.Count > rows.Count) break;

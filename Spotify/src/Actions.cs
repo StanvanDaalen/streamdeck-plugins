@@ -31,6 +31,7 @@ internal sealed partial class Plugin
         },
         [CoverAction] = new() { ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
         [TitleAction] = new() { ["look"] = "border", ["press1"] = "playPause", ["press2"] = "none", ["press3"] = "none", ["pressHold"] = "none" },
+        [QueueAction] = new() { ["show"] = "next" },
         [SearchAction] = new() { ["searchType"] = "track" },
         [SleepAction] = new() { ["whileRunning"] = "stop" },
     };
@@ -216,6 +217,9 @@ internal sealed partial class Plugin
         return true;
     }
 
+    /// <summary>A song without what is no part of its title; a playlist as you called it.</summary>
+    private static string NameOf(Ctx c, ListItem item) => c.BrowseKind is "queue" or "songs" or "search" ? BlockArt.Short(item.Name) : item.Name;
+
     private Task AlertAsync(Ctx c) => SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
 
     // ---------- add to playlist ----------
@@ -288,7 +292,7 @@ internal sealed partial class Plugin
     private volatile int _lyricsLine = -1;
     private volatile bool _lyricsShown;
     /// <summary>The next line starts to glide in this much early, so it stands there when it is sung.</summary>
-    private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan GlideTime = TimeSpan.FromMilliseconds(450), FadeTime = TimeSpan.FromMilliseconds(300), Frame = TimeSpan.FromMilliseconds(50);
     /// <summary>A picture takes a moment to reach the dial: the words light up this much ahead.</summary>
     private static readonly TimeSpan WordsLead = TimeSpan.FromMilliseconds(100);
@@ -319,14 +323,16 @@ internal sealed partial class Plugin
                 dots = Dots(lyrics, line, now);
                 // The line before is still being finished while this one glides in.
                 now = _media.State.Now + WordsLead;
-                if (lyrics.Synced) sung = Math.Round(lyrics.SungAt(line, now) + lyrics.SungAt(line - 1, now), 2);
+                if (lyrics.Words != null && _lyricsWords) sung = Math.Round(lyrics.SungAt(line, now) + lyrics.SungAt(line - 1, now), 2);
             }
             if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots && sung == drawnSung))) continue;
             (drawn, drawnLine, drawnDots, drawnSung) = (lyrics, line, dots, sung);
             await WithGate(() => InOneFrame(async () =>
             {
                 bool moving = false;
-                foreach (var c in _contexts.Values.Where(ShowsLyrics).ToList()) { await RenderAsync(c); moving |= Moving(c); }
+                var shown = _contexts.Values.Where(ShowsLyrics).ToList();
+                _lyricsWords = shown.Any(c => Flag(c, "words", true));
+                foreach (var c in shown) { await RenderAsync(c); moving |= Moving(c); }
                 _lyricsMoving = moving;
             }));
         }
@@ -354,7 +360,7 @@ internal sealed partial class Plugin
         return _running;
     }
 
-    private volatile bool _lyricsMoving;
+    private volatile bool _lyricsMoving, _lyricsWords;
     private volatile int _lyricsDots;
 
     /// <summary>The dots during a break fill in this many steps.</summary>
@@ -397,7 +403,7 @@ internal sealed partial class Plugin
     }
 
     /// <summary>Going through the song shows the time on the lyrics. Dials that only seek with press and turn never did, unless they have the three lines.</summary>
-    private bool ShowsSeek(Ctx c) => c.Action == LyricsAction && !c.IsKey && (TurnOf(c) == "seek" || Str(c, "lines") == "three");
+    private bool ShowsSeek(Ctx c) => c.Action == LyricsAction && !c.IsKey && (TurnOf(c) == "seek" || Str(c, "lines") is "three" or "two");
 
     /// <summary>What turning does. Automatic: the last of the Lyrics dials next to each other goes through the song, the others through the lyrics.</summary>
     private string TurnOf(Ctx c)
@@ -422,12 +428,24 @@ internal sealed partial class Plugin
         await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
     }
 
+    /// <summary>Pressed and turned: the lyrics of this song a quarter of a second later (right) or earlier (left), remembered.</summary>
+    private async Task ShiftLyrics(Ctx c, int ticks)
+    {
+        var s = _media.State;
+        if (_lyricsNow is not { Synced: true }) return;
+        LyricsShift.Add(SongKey(s), s.Duration, ticks * .25);
+        var row = LyricsRow(c);
+        foreach (var o in row) (o.ShiftUntil, o.ScrollLine) = (DateTime.UtcNow + TimeSpan.FromSeconds(2), null);
+        await InOneFrame(async () => { foreach (var o in row) await RenderAsync(o); });
+        _ = Task.Delay(2050).ContinueWith(_ => WithGate(() => InOneFrame(async () => { foreach (var o in row) if (!o.Gone) await RenderAsync(o); })));
+    }
+
     /// <summary>A click after scrolling: the song goes to that line. False when nothing was scrolled.</summary>
     private async Task<bool> JumpToLine(Ctx c)
     {
         if (c.ScrollLine is not { } line || DateTime.UtcNow >= c.ScrollUntil || _lyricsNow is not { } lyrics || line >= lyrics.Lines.Count) return false;
         foreach (var o in LyricsRow(c)) o.ScrollLine = null;
-        await _media.Seek(lyrics.Lines[line].At);
+        if (lyrics.Synced) await _media.Seek(lyrics.Lines[line].At);
         await Task.Delay(150);
         await _media.RefreshAsync();
         foreach (var o in LyricsRow(c)) await RenderAsync(o);
@@ -441,10 +459,16 @@ internal sealed partial class Plugin
         if (!SpotifyRuns()) { _lyricsNow = null; return (null, 0, "Spotify is closed"); }
         if (!s.HasSession || s.Title.Length == 0) { _lyricsNow = null; return (null, 0, "Nothing playing"); }
         var (lyrics, loading) = _finder.Get(s.Title, s.Artist, s.Duration, () => WithGate(RenderAll));
+        if (lyrics is { Synced: true }) lyrics = LyricsShift.Apply(lyrics, SongKey(s), s.Duration);
+        // Three lines: one row each, so a long line comes by in pieces. For all dials and keys the same, they share where the song is.
+        var three = _contexts.Values.Where(o => o.Action == LyricsAction && !o.IsKey && Str(o, "lines") is "three" or "two").Select(LyricsRow).MinBy(r => r.Count);
+        if (lyrics != null && three != null) lyrics = LyricsArt.Pieces(lyrics, three.Count, Str(three[0], "textSize"));
         _lyricsNow = lyrics;
         if (lyrics == null) return (null, 0, loading ? "" : "No lyrics for this song");
         var now = s.Now + LyricsLead;
         _lyricsLine = lyrics.IndexAt(now);
+        // Without the moments of the lines they would never be in step with the song: only shown while you turn through them.
+        if (!lyrics.Synced && !(c.ScrollLine != null && DateTime.UtcNow < c.ScrollUntil)) return (null, 0, "No timing \u00b7 turn to read");
         _lyricsDots = Dots(lyrics, _lyricsLine, now);
         return (lyrics, c.ScrollLine is { } scroll && DateTime.UtcNow < c.ScrollUntil ? scroll : _lyricsLine, "");
     }
@@ -480,26 +504,34 @@ internal sealed partial class Plugin
         int at = row.IndexOf(c);
         double position = PositionOf(first, line), fade = Math.Round(Ease(c.FadeStart, FadeTime), 2);
         var options = new LyricsArt.Options(row.Count, Str(first, "align") is { Length: > 0 } align ? align : "left", Str(first, "textSize"), volume, muted, Str(first, "lines"));
-        if (track && FrameNow < c.SeekUntil && (Str(first, "lines") == "three" || LyricsRow(c).Any(ShowsSeek)) && s.Duration > TimeSpan.Zero)
+        if (track && FrameNow < c.SeekUntil && (Str(first, "lines") is "three" or "two" || LyricsRow(c).Any(ShowsSeek)) && s.Duration > TimeSpan.Zero)
             options = options with { Volume = null, Seek = c.SeekTarget / s.Duration, Time = Clock(c.SeekTarget) + " / " + Clock(s.Duration) };
+        if (track && FrameNow < first.ShiftUntil)
+        {
+            double by = LyricsShift.Of(SongKey(s), s.Duration);
+            options = options with { Volume = null, Seek = .5 + by / 20, Time = by == 0 ? "In time" : FormattableString.Invariant($"{Math.Abs(by):0.00} s ") + (by > 0 ? "later" : "earlier") };
+        }
         // Turned to another line: that one is white as a whole, to see where a click goes.
         bool scrolled = first.ScrollLine != null && DateTime.UtcNow < first.ScrollUntil;
-        TimeSpan? sung = Flag(first, "words", true) && !scrolled ? s.NowAt(FrameNow) + WordsLead : null;
+        // Only with the real moment of every word: estimated ones are never quite in step.
+        TimeSpan? sung = Flag(first, "words", true) && lyrics?.Words != null && !scrolled ? s.NowAt(FrameNow) + WordsLead : null;
         var cover = track ? s.KeyCover : null;
         var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
 
         await UseLayout(c, "layouts/lyrics.json");
         bool panel = DialSize.IsPanel(c.Settings);
+        // Side by side it is one panel, so the background and the ring are those of the first dial too.
+        var ring = Str(first, PanelArt.RingKey) == "app" && background != "none" ? LyricsArt.RingColor(cover) ?? RingColor(first) : RingColor(first);
         string canvas = lyrics != null
             ? LyricsArt.Text(lyrics, position, sung, _lyricsDots, fade, at, options)
-            : LyricsArt.Card(cover, track ? s.Title : message, track ? s.Artist : "", track ? message : "", at, options);
+            : LyricsArt.Card(cover, track ? BlockArt.Short(s.Title) : message, track ? s.Artist : "", track ? message : "", at, options);
         await SendChanged(c, new()
         {
             ["base"] = new() { ["opacity"] = panel ? 0 : 1 },
             ["backdrop"] = new() { ["value"] = LyricsArt.Background(cover, background, at, row.Count, panel), ["opacity"] = 1 },
             ["canvas"] = new() { ["value"] = canvas },
             // On a background from the cover the ring takes its color too, unless you chose one of your own.
-            ["ring"] = new() { ["value"] = PanelArt.Ring(Str(c, PanelArt.RingKey) == "app" && background != "none" ? LyricsArt.RingColor(cover) ?? RingColor(c) : RingColor(c), panel, running ? 1f : 0.4f) },
+            ["ring"] = new() { ["value"] = panel && row.Count > 1 && ring != null ? LyricsArt.Wide(ring, at, row.Count, running ? 1f : 0.4f) : PanelArt.Ring(ring, panel, running ? 1f : 0.4f) },
         });
     }
 
@@ -515,8 +547,24 @@ internal sealed partial class Plugin
 
     private static bool HasGestures(Ctx c) => c.Action is NowPlayingAction or LyricsAction or CoverAction or TitleAction;
 
+    private WindowPlacement.Spot? _spot;
+
+    /// <summary>Where the window opens: as chosen for this key or dial, else as chosen for another one. So you choose it once.</summary>
+    private WindowPlacement.Spot SpotOf(Ctx c)
+    {
+        var own = WindowPlacement.From(c.Settings);
+        if (own.On) return own;
+        return _contexts.Values.Select(o => WindowPlacement.From(o.Settings)).FirstOrDefault(s => s.On) ?? _spot ?? own;
+    }
+
+    /// <summary>Remembered for the pages where nobody has one.</summary>
+    private void KeepSpot(Ctx c) { if (WindowPlacement.From(c.Settings) is { On: true } spot) _spot = spot; }
+
     private async Task KeyDown(Ctx c)
     {
+        c.Woke = c.Action is SleepAction or DeviceAction && !SpotifyMedia.IsRunning;
+        // The other keys do this themselves, in RunAsync.
+        if (c.Woke) SpotifyMedia.Launch(SpotOf(c));
         if (HasGestures(c)) { OnDown(c); return; }
         c.Pressed = true;
         c.PressedAt = DateTime.UtcNow;
@@ -556,7 +604,7 @@ internal sealed partial class Plugin
         if (HasGestures(c)) { await OnUp(c); return; }
         c.Pressed = false;
         c.Seq++;
-        if (c.Action != SleepAction) return;
+        if (c.Action != SleepAction || c.Woke) return;
         bool held = DateTime.UtcNow - c.PressedAt >= HoldTime;
         if (!held) ToggleSleep(Number(c, "minutes", 30), Str(c, "whileRunning"));
         else if (_sleepAt != null) ToggleSleep(1, "stop");
@@ -672,7 +720,7 @@ internal sealed partial class Plugin
                 break;
             case NowPlayingAction:
                 if (!track) { Icon("nowPlaying", KeyArt.Dim); break; }
-                Picture(s.KeyCover, "nowPlaying", Flag(c, "showName", true) ? s.Title : "", Flag(c, "showName", true) ? s.Artist : "",
+                Picture(s.KeyCover, "nowPlaying", Flag(c, "showName", true) ? BlockArt.Short(s.Title) : "", Flag(c, "showName", true) ? s.Artist : "",
                     Flag(c, "showTimeline", true) && s.Duration > TimeSpan.Zero ? s.Now / s.Duration : null,
                     !s.Playing ? "pause" : ApiOn && _liked == true && Flag(c, "showLiked", true) ? "liked" : null, s.Playing ? KeyArt.Green : null);
                 break;
@@ -692,8 +740,8 @@ internal sealed partial class Plugin
                 var item = KeyItem(c).Item;
                 if (item == null) { Icon(glyph, c.Action == SearchAction ? white : KeyArt.Dim); break; }
                 bool names = Flag(c, "showName", true);
-                if (framed) { Sleeve(Cover(item), glyph, names ? item.Name : "", rim: true); break; }
-                Picture(Cover(item), glyph, names ? item.Name : "", names ? item.Sub : "", corner: glyph);
+                if (framed) { Sleeve(Cover(item), glyph, names ? NameOf(c, item) : "", rim: true); break; }
+                Picture(Cover(item), glyph, names ? NameOf(c, item) : "", names ? item.Sub : "", corner: glyph);
                 break;
             case DeviceAction:
                 if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
@@ -704,7 +752,7 @@ internal sealed partial class Plugin
             case LyricsAction:
                 if (!track) { Icon("lyrics", KeyArt.Dim); break; }
                 var (lyrics, line, message) = LyricsState(c);
-                if (lyrics == null) { Picture(s.KeyCover, "lyrics", s.Title, message.Length > 0 ? "No lyrics" : ""); break; }
+                if (lyrics == null) { Picture(s.KeyCover, "lyrics", BlockArt.Short(s.Title), message.Length > 0 ? "No lyrics" : ""); break; }
                 int dots = _lyricsDots;
                 look = new KeyLook($"{SongKey(s)}|{line}|{dots}|{s.KeyCover?.Length}", () => LyricsArt.Key(lyrics, line, dots, s.KeyCover));
                 break;
@@ -715,6 +763,15 @@ internal sealed partial class Plugin
             var plain = look;
             look = plain with { Sig = $"{plain.Sig}|border|{back?.ToArgb()}", Paint = () => KeyArt.Dress(plain.Paint, back, false) };
         }
-        c.Motion.Show(look);
+        // A film of its own (Movement.cs); the sleep timer writes the time that is left under it.
+        bool one = c.Action == RepeatAction && s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.Track;
+        bool turned = c.Action switch
+        {
+            PlaybackAction => s.Playing, ShuffleAction => s.Shuffle == true, LikeAction => ApiOn && _liked == true && track,
+            RepeatAction => s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.List, SleepAction => _sleepAt != null, _ => false,
+        };
+        if (c.IsKey && GameVolume.Movement.Show(c.Id, one ? "one" : turned ? "on" : "off", "#1ed760", SendAsync, c.Action == SleepAction || running ? 1 : .4,
+            text: c.Action == SleepAction && _sleepAt is { } ends ? Clock(ends - DateTime.UtcNow) : "")) { c.Motion.Forget(); return; }
+        c.Motion.Show(look, BlockOf(c));
     }
 }

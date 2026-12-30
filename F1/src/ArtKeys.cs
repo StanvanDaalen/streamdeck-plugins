@@ -38,12 +38,14 @@ public static partial class Art
     // ------------------------------------------------------------ the tile
 
     /// <summary>The tile itself with its light and rim; <paramref name="top"/> and <paramref name="bottom"/> colour the whole key.</summary>
-    private static string Frame(string inner, string? rim = null, string top = "#262633", string bottom = Dark, bool on = false) =>
+    private static string Frame(string inner, string? rim = null, string top = "#262633", string bottom = Dark, bool on = false, bool info = false) =>
         Look.Now.Style != "border" ? Plain(inner, on) :
         "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>" +
         $"<defs><linearGradient id='tile' x1='0' y1='0' x2='0.25' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient></defs>" +
-        "<rect width='144' height='144' rx='20' fill='url(#tile)'/><path d='M144 34V124a20 20 0 0 1-20 20H62z' fill='#fff' opacity='.04'/>" +
-        inner + $"<rect x='2.5' y='2.5' width='139' height='139' rx='18' fill='none' stroke='{rim ?? Rim}' stroke-width='4'/></svg>";
+        // A key that is one color by itself (a flag, a session that is on) keeps that in a block too.
+        (top == "#262633" && (info ? GameVolume.Block.GlowSvg(rim ?? Rim) : GameVolume.Block.WashSvg(rim ?? Rim, rim == DimRim ? 0 : 1)) is { } wash ? wash :
+        "<rect width='144' height='144' rx='20' fill='url(#tile)'/><path d='M144 34V124a20 20 0 0 1-20 20H62z' fill='#fff' opacity='.04'/>") +
+        (info && GameVolume.Block.Now.Joined ? inner.Replace(Soft, GameVolume.Block.SoftHex(rim ?? Rim)).Replace("#c9ccd6", GameVolume.Block.SoftHex(rim ?? Rim)).Replace("#c9ccd4", GameVolume.Block.SoftHex(rim ?? Rim)) : inner) + GameVolume.Block.RimSvg(rim ?? Rim) + "</svg>";
 
     private const string Head = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>";
 
@@ -90,6 +92,8 @@ public static partial class Art
         string? caption = null, string captionColor = Soft, bool on = false, bool dim = false, bool note = false)
     {
         if (!Look.Now.Labels && !note) { label = ""; caption = null; }
+        // In a block every icon is as large and as bright as the ones beside it; the small line only for a session that is live.
+        if (GameVolume.Block.Now.Joined) { dim = false; if (captionColor != Rim) caption = null; }
         if (upper) { label = label.ToUpperInvariant(); caption = caption?.ToUpperInvariant(); }
         double y = label.Length == 0 ? 72 : caption != null ? 50 : 57, scale = label.Length == 0 ? 3.3 : caption != null ? 2.6 : 2.9;
         var body = $"<g transform='translate(72 {N(y)}) scale({N(scale)}) translate(-12 -12)'{(dim ? " opacity='.45'" : "")}>{icon}</g>" +
@@ -109,13 +113,13 @@ public static partial class Art
     public static string InfoKey(string title, string big, string caption, string bigColor, string? captionLead = null) =>
         Look.Now.Classic ? Classic.InfoKey(title, big, caption, bigColor, captionLead) :
         Frame(Text(38, 17, Soft, title.ToUpperInvariant()) + Text(86, 40, bigColor, big, 700, max: 120) +
-              Text(118, 17, Soft, ((captionLead != null ? captionLead + " · " : "") + caption).ToUpperInvariant(), max: 120));
+              Text(118, 17, Soft, ((captionLead != null ? captionLead + " · " : "") + caption).ToUpperInvariant(), max: 120), info: true);
 
     /// <summary>The next session: where, what (FP1, Quali …), when and how long still (amber in the last hour).</summary>
     public static string NextKey(string where, string what, string when, string countdown, bool soon) =>
         Look.Now.Classic ? Classic.NextKey(where, what, when, countdown, soon) :
         Frame(Text(34, 16, Soft, where.ToUpperInvariant()) + Text(72, 34, White, what.ToUpperInvariant(), 700, max: 120) +
-              Text(97, 16, Soft, when.ToUpperInvariant()) + Text(124, 20, soon ? Amber : White, countdown.ToUpperInvariant(), 700));
+              Text(97, 16, Soft, when.ToUpperInvariant()) + Text(124, 20, soon ? Amber : White, countdown.ToUpperInvariant(), 700), info: true);
 
     /// <summary>The words on an information key give way for a moment after a press.</summary>
     public static string Nudge(string keySvg, Motion m)
@@ -133,30 +137,43 @@ public static partial class Art
     private static string Box(double x, double y, double w, double h, double r, string color = White) =>
         $"<rect x='{N(x)}' y='{N(y)}' width='{N(w)}' height='{N(h)}' rx='{N(r)}' fill='{color}'/>";
 
-    /// <summary>Chequered flag (race).</summary>
+    /// <summary>
+    /// Chequered flag (race). The cloth and its squares have one shape, that a wave runs through after a press: still at the
+    /// pole and widest at the other end. Between the white squares you see the key.
+    /// </summary>
     public static string Chequered(Motion m)
     {
-        const string flag = "M5 3.6c3-1.7 5.500-1 8.200.3s5.300 1.600 8.300.1v11c-3 1.500-5.600 1.200-8.300-.1S8 13 5 14.700z";
+        double run = m.T < 1 ? m.T : 1, size = 1 + 1.1 * Math.Sin(Math.PI * run);
+        (double X, double Y) At(double u, double v)
+        {
+            double lift = Math.Sin(u * 2 * Math.PI * .95 - run * 4 * Math.PI) - Math.Sin(-run * 4 * Math.PI);
+            return (5 + u * 16.8 * (1 - .05 * (size - 1)), 2.9 + v * 11.4 - lift * 1.35 * size * Math.Min(1, u * 1.6));
+        }
+        string Edge(double u0, double v0, double u1, double v1, bool first)
+        {
+            var s = "";
+            for (int i = first ? 0 : 1; i <= 4; i++) { var (x, y) = At(u0 + (u1 - u0) * i / 4, v0 + (v1 - v0) * i / 4); s += (first && i == 0 ? "M" : "L") + N(x) + " " + N(y); }
+            return s;
+        }
+        string Cell(double u, double v, double w, double h) => Edge(u, v, u + w, v, true) + Edge(u + w, v, u + w, v + h, false) + Edge(u + w, v + h, u, v + h, false) + "Z";
         var squares = "";
-        double[] rise = { .6, -.5, 1, 1.3 };
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 4; c++)
-                if ((r + c) % 2 == 1) squares += Box(5 + c * 4.15, 2 + r * 3.7 + rise[c], 4.15, 3.7, 0, Dark);
-        return Line("M4 2.500v20", 2.6) + m.Wave($"<defs><clipPath id='flag'><path d='{flag}'/></clipPath></defs>{Fill(flag)}<g clip-path='url(#flag)'>{squares}</g>");
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) if ((r + c) % 2 == 0) squares += Cell(c / 4.0, r / 3.0, .25, 1 / 3.0);
+        return Line("M4 2.2v20", 2.3) + Fill(squares) + $"<path d='{Edge(0, 0, 1, 0, true)}{Edge(1, 0, 1, 1, false)}{Edge(1, 1, 0, 1, false)}Z' fill='none' stroke='{White}' stroke-width='1.2' stroke-linejoin='round'/>";
     }
 
     /// <summary>Stopwatch (qualifying): the button goes in and the hand goes round.</summary>
     public static string Stopwatch(Motion m) =>
-        m.Push(Box(9, .5, 6, 3, 1.2) + Box(10.9, 2, 2.2, 4, 0) + Line("M18.600 5.800l1.700 1.700")) + Dot(12, 13.5, 9.2) +
-        m.Round(Line("M12 13.500V7.600", 2.6, Dark), .9, 12, 13.5) + Dot(12, 13.5, 1.9, Dark);
+        m.Push(Line("M9.5 1.5h5M12 1.5v3")) + Line("M18.7 6l1.300 1.300", 2.2) + $"<circle cx='12' cy='13.500' r='8.200' fill='none' stroke='{White}' stroke-width='2.300'/>" +
+        m.Round(Line("M12 13.500V8.600", 2.3), .9, 12, 13.5) + Dot(12, 13.5, 1.5);
 
     /// <summary>The five start lights in two rows; lit = how many columns are red.</summary>
     public static string Lights(int lit)
     {
-        var s = "<rect x='-4.5' y='3' width='33' height='18' rx='3.5' fill='#050509' stroke='#5a5c6b' stroke-width='1.2'/>";
+        var s = $"<rect x='-4.5' y='3' width='33' height='18' rx='4' fill='none' stroke='{White}' stroke-width='1.500'/>";
         for (int i = 0; i < 5; i++)
             foreach (var y in new[] { 8.2, 15.8 })
-                s += Dot(i * 6, y, 2.5, i < lit ? "#ff2a1a" : "#43161a") + (i < lit ? Dot(i * 6 - .6, y - .7, .9, "#ffc2b8") : "");
+                s += i < lit ? $"<circle cx='{N(i * 6)}' cy='{N(y)}' r='3.300' fill='#ff2a1a' opacity='.35'/>" + Dot(i * 6, y, 2.4, "#ff2a1a") + Dot(i * 6 - .6, y - .7, .8, "#ffc2b8")
+                    : $"<circle cx='{N(i * 6)}' cy='{N(y)}' r='2.300' fill='{White}' opacity='.24'/>";
         return s;
     }
 
@@ -179,11 +196,16 @@ public static partial class Art
         m.Grow(Line(on ? "M2.500 8.500h6v-6M15.500 2.500v6h6M21.500 15.500h-6v6M8.500 21.500v-6h-6" : "M2.500 8.500v-6h6M15.500 2.500h6v6M21.500 15.500v6h-6M8.500 21.500h-6v-6", 2.8)) +
         (on ? "" : m.Grow(Box(7.5, 8.5, 9, 7, 1.2), 1.7));
 
-    /// <summary>An eye; with a stroke through it: press to hide. Open while F1 is out of sight.</summary>
-    public static string Eye(bool hidden, Motion m) =>
-        Fill("M.5 12C3.300 7.200 7.300 4.700 12 4.700S20.700 7.200 23.500 12c-2.800 4.800-6.800 7.300-11.500 7.300S3.300 16.800.5 12z") +
-        Dot(12, 12, 4.3, hidden ? "#d8241a" : Dark) + Dot(13.5, 10.5, 1.3) +
-        (hidden ? "" : m.Drop(Line("M4 21.500L20 2.500", 6, Dark) + Line("M4 21.500L20 2.500", 2.6)));
+    /// <summary>An eye that closes: press to hide. Open while F1 is out of sight; a press opens or closes it.</summary>
+    public static string Eye(bool hidden, Motion m)
+    {
+        double way = m.T < .45 ? m.T / .45 : 1, eased = way * way * (3 - 2 * way), shut = hidden ? 1 - eased : eased;
+        // The upper lid comes down onto the lower one; then the lashes are there and the pupil is not.
+        double lid = 5.2 + shut * 13.6, low = 18.8, lashes = Math.Clamp((shut - .6) / .4, 0, 1), pupil = Math.Clamp(1 - shut * 1.5, 0, 1);
+        return $"<g transform='translate(0 {N(-1.5 * shut)})'>" + Line($"M2 12Q12 {N(low + 1.6)} 22 12", 2.4) + (shut < .98 ? Line($"M2 12Q12 {N(lid - 1.6)} 22 12", 2.4) : "") +
+               (pupil > 0 ? $"<circle cx='12' cy='12' r='{N(2.9 * pupil)}' fill='{White}'/>" : "") +
+               (lashes > 0 ? $"<g opacity='{N(lashes)}'>" + Line("M12 16.500v3.800M6 14.900l-2.200 3.200M18 14.900l2.200 3.200", 2.4) + "</g>" : "") + "</g>";
+    }
 
     /// <summary>A paper plane (send the invite).</summary>
     public static string Plane(Motion m) => m.Fly(Fill("M23 1L.5 9.800l8 3.700z") + Fill("M23 1l-8.300 22-4-8.200z", White, .72));
@@ -191,13 +213,13 @@ public static partial class Art
     /// <summary>Power sign (end the session).</summary>
     public static string Power(Motion m) => m.Round(Line("M6.300 5.600a9 9 0 1 0 11.400 0", 2.8)) + m.Drop(Line("M12 1.800v9.500", 2.8));
 
-    /// <summary>A calendar page (start a session: pick one).</summary>
+    /// <summary>A calendar page (start a session: pick one). The days come up one after the other.</summary>
     public static string Calendar(Motion m)
     {
         var days = "";
         for (int r = 0; r < 2; r++)
-            for (int c = 0; c < 3; c++) days += Box(5.6 + c * 4.9, 11.4 + r * 4.9, 3, 3, .7, Dark);
-        return Box(2, 3.6, 20, 18.4, 3) + Box(2, 8, 20, 1.6, 0, Dark) + days + m.Drop(Line("M7.500 1.800v4M16.500 1.800v4", 2.6));
+            for (int c = 0; c < 3; c++) if (m.T > (r * 3 + c) * .09) days += Box(6 + c * 4.6, 12.2 + r * 4.3, 2.8, 2.8, .7);
+        return Line("M4.500 4.700h15a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM2.500 9.600h19", 2.2) + days + m.Drop(Line("M7.500 2.200v4M16.500 2.200v4", 2.3));
     }
 
     public static string Play(Motion m) => m.Pop(Fill("M5.500 2.500v19L21.500 12z"));
@@ -229,7 +251,7 @@ public static partial class Art
     /// The party: a screen with how many watch and a person for each (four at most). Green: all in sync, amber:
     /// someone is not yet, red: no connection. Not in a party (null): grey, with a play sign.
     /// </summary>
-    public static string PartyIcon(int? count, string color, Motion m)
+    public static string PartyIcon(int? count, string color, Motion m, PartyMove move = PartyMove.None)
     {
         string c = count != null ? White : "#8d919c", people = "";
         int n = count is { } k ? Math.Clamp(k, 1, 4) : 4;
@@ -237,20 +259,23 @@ public static partial class Art
         {
             double x = (i - (n - 1) / 2.0) * 18;
             var one = Dot(x, 17, 5, c) + Fill($"M{N(x - 7)} 36Q{N(x - 7)} 25 {N(x)} 25Q{N(x + 7)} 25 {N(x + 7)} 36Z", c);
-            people += count != null ? m.Row(one, Math.Min(i, 2)) : one;
+            people += count == null ? one : move switch { PartyMove.Joined => i == n - 1 ? m.Arrive(one, x) : one, PartyMove.Started => m.Hop(one, i), _ => m.Row(one, Math.Min(i, 2)) };
         }
         // on an own background the screen is dark, so the colour of the number reads on every one
         bool own = Look.Now.Style == "color" && count != null;
         if (own) color = color.ToUpperInvariant();
         return (own ? "<rect x='-38' y='-40' width='76' height='46' rx='6' fill='#06060a'/>" : "") +
                $"<rect x='-38' y='-40' width='76' height='46' rx='6' fill='{(count != null ? color : "#000")}' fill-opacity='{(count != null ? ".14" : "0")}' stroke='{c}' stroke-width='5'/>" +
-               (count is { } v ? Text(-5.5, 33, color, v.ToString(), 700, 0, max: 60) : Fill("M-7 -26L9 -17L-7 -8Z", c)) + people;
+               (count is { } v ? move == PartyMove.Started && m.T < 1 ? m.Swell(Fill("M-9 -29L12 -17L-9 -5Z", c), 0, -17) : m.Swell(Text(-5.5, 33, color, v.ToString(), 700, 0, max: 60), 0, -17) : Fill("M-7 -26L9 -17L-7 -8Z", c)) + people;
     }
 
-    public static string PartyKey(int? count, string color, Motion m)
+    /// <summary>What just happened: someone came in (that one pops up), or the session starts (everyone jumps).</summary>
+    public enum PartyMove { None, Joined, Started }
+
+    public static string PartyKey(int? count, string color, Motion m, PartyMove move = PartyMove.None)
     {
         bool named = Look.Now.Labels;
-        return Frame($"<g transform='translate(72 {(named ? 59 : 74)}) scale({(named ? "1.06" : "1.2")})'>{PartyIcon(count, color, m)}</g>" +
+        return Frame($"<g transform='translate(72 {(named ? 59 : 74)}) scale({(named ? "1.06" : "1.2")})'>{PartyIcon(count, color, m, move)}</g>" +
                      (named ? Under("PARTY", count != null ? White : "#8d919c") : ""), count != null ? null : DimRim);
     }
 
@@ -301,7 +326,7 @@ public static partial class Art
             $"<g transform='translate(18 118) scale(.25)'>{Bulb(Soft)}</g>" + Line("M10 127L26 109", 5, bottom) + Line("M10 127L26 109", 2.2, Soft);
         return Frame((labels ? "" : "<g transform='translate(0 16)'>") + m.Hit(art) + (labels ? "" : "</g>") +
             bulb + (labels ? bulb.Length > 0 ? Text(124, 16.5, state == TrackState.None ? Soft : White, label, 700, 81, max: 100) : Under(label, state == TrackState.None ? Soft : White) : ""),
-            rim, top, bottom);
+            rim, top, bottom, info: true);
     }
 
     // ------------------------------------------------------------ weather
@@ -321,7 +346,7 @@ public static partial class Art
         };
         return Frame($"<g transform='translate(17 22) scale(1.75)'>{icon}</g>" + Text(58, 38, White, air, 700, 97, max: 66) +
             "<rect x='14' y='78' width='116' height='1.5' fill='#fff' opacity='.16'/>" +
-            Text(100, 17, "#c9ccd6", line, max: 118) + Text(123, 17, wet ? Rainy : "#c9ccd6", rain, max: 118));
+            Text(100, 17, "#c9ccd6", line, max: 118) + Text(123, 17, wet ? Rainy : "#c9ccd6", rain, max: 118), info: true);
     }
 
     // ------------------------------------------------------------ timing towers
@@ -333,14 +358,14 @@ public static partial class Art
     public static string TowerKey(string title, IReadOnlyList<TowerRow> rows, Motion m, string? empty = null)
     {
         var s = Box(14, 14, 116, 23, 4, Bar) + Text(31.5, 16, "#ffffff", title.ToUpperInvariant(), 700, max: 108);
-        if (rows.Count == 0) return Frame(s + Text(88, 18, Soft, empty ?? "–", max: 116));
+        if (rows.Count == 0) return Frame(s + Text(88, 18, Soft, empty ?? "–", max: 116), info: true);
         for (int i = 0; i < Math.Min(3, rows.Count); i++)
         {
             double y = 62 + i * 31;
             s += m.Row(Text(y, 18, Soft, (i + 1).ToString(), 600, 22) + Box(32, y - 17, 5, 21, 1.5, rows[i].Color) +
                        Text(y, 22, White, rows[i].Name, 700, 43, "start", 44) + Text(y, 16, "#c9ccd4", rows[i].Value, 600, 131, "end", 43), i);
         }
-        return Frame(s);
+        return Frame(s, info: true);
     }
 
     // ------------------------------------------------------------ the race weekend
@@ -361,6 +386,9 @@ public static partial class Art
     private static string Block(string inner, bool left, bool right, string fill = Rim, double opacity = 0)
     {
         if (Look.Now.Style != "border") return Plain(inner, false);
+        if (GameVolume.Block.WashSvg(Rim, .4) is not null)
+            return Head + GameVolume.Block.GlowSvg(Rim, always: true) + (opacity > 0 ? $"<rect width='144' height='144' rx='20' fill='{fill}' opacity='{N(opacity)}'/>" : "") +
+                "<defs><clipPath id='whole'><rect width='144' height='144' rx='20'/></clipPath></defs>" + $"<g clip-path='url(#whole)'>{inner}</g>" + GameVolume.Block.RimSvg(Rim) + "</svg>";
         double x = left ? -30 : 2, w = (right ? 174 : 142) - x;
         string r = $"x='{N(x)}' y='2' width='{N(w)}' height='140' rx='18'";
         return "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='144' height='144' viewBox='0 0 144 144'>" +
@@ -381,7 +409,7 @@ public static partial class Art
         return Block("<defs><linearGradient id='fade' x1='0' y1='0' x2='0' y2='1'><stop offset='.25' stop-color='#000' stop-opacity='0'/><stop offset='.62' stop-color='#000' stop-opacity='.78'/><stop offset='1' stop-color='#000' stop-opacity='.95'/></linearGradient></defs>" +
             m.Slide(flag) + "<rect width='144' height='144' fill='url(#fade)'/>" +
             (round > 0 ? "<rect x='94' y='12' width='38' height='24' rx='6' fill='#000' opacity='.62'/>" + Text(30, 17, White, "R" + round, 700, 113, max: 34) : "") +
-            m.Slide(Text(105, 28, White, name.ToUpperInvariant(), 700)) + Text(127, 16, "#d5d8de", "GRAND PRIX", 600), left, right);
+            m.Slide(Text(105, 28, White, name, 700)) + Text(127, 16, "#d5d8de", "Grand Prix", 400), left, right);
     }
 
     public enum SessionLook { Coming, Next, Live, Done }
@@ -399,9 +427,9 @@ public static partial class Art
             for (int i = 0; i < 18; i++) blocks += Box(i * 8, i % 2 == 1 ? 134 : 126, 8, 8, 0);
         return Block(m.Hit($"<g opacity='{(look == SessionLook.Done ? ".5" : "1")}'>" +
             (race ? $"<g opacity='{(lit ? ".5" : ".32")}'>{blocks}</g>" : "") +
-            Text(race ? 32 : 36, 20, lit || race ? White : "#c9ccd4", name.ToUpperInvariant(), race ? 700 : 600) +
+            Text(race ? 32 : 36, 20, lit || race ? White : "#c9ccd4", name, race ? 700 : 600) +
             Text(race ? 78 : 84, 42, White, time, 700) +
-            Text(race ? 108 : 117, 18, lit ? White : "#aab0bc", line.ToUpperInvariant(), 600) + "</g>"),
+            Text(race ? 108 : 117, 18, lit ? White : "#aab0bc", line, 600) + "</g>"),
             left, right, Rim, look == SessionLook.Live ? .85 : look == SessionLook.Next ? .62 : race ? .16 : 0);
     }
 

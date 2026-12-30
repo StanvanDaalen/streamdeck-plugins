@@ -59,6 +59,13 @@ public readonly record struct Motion(double T)
     /// <summary>The whole key gives way for a moment (key units).</summary>
     public string Hit(string art) => Play(art, .3, 0, 72, 72, new(0), new(.35, Sx: .92, Sy: .92), new(1));
 
+    /// <summary>Someone new: comes up from below, a little too large, and stays (around their own place).</summary>
+    public string Arrive(string art, double x) => Play(art, .7, .1, x, 27, new(0, Y: 16, Sx: .3, Sy: .3, Opacity: 0), new(.45, Y: -4, Sx: 1.35, Sy: 1.35), new(.75, Y: 1, Sx: .92, Sy: .92), new(1));
+    /// <summary>A jump, one after the other.</summary>
+    public string Hop(string art, int row) => Play(art, .5, row * .12, 0, 0, new(0), new(.4, Y: -9), new(.75, Y: 1.5), new(1));
+    /// <summary>Larger for a moment around a point of its own.</summary>
+    public string Swell(string art, double x, double y) => Play(art, .5, 0, x, y, new(0), new(.35, Sx: 1.3, Sy: 1.3), new(1));
+
     /// <summary>Lamps that fade down and up again, for as long as the key says (seconds since the change).</summary>
     public static double Blink(double since, double shift = 0) =>
         since < BlinkSeconds ? .675 + .325 * Math.Cos((since + shift) / 1.4 * 2 * Math.PI) : 1;

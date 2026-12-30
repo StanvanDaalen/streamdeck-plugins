@@ -134,6 +134,7 @@
   </details>
   <details class="section" id="secKeyLook" data-for="serieskey upcoming" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>In the color of the series</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row" data-for="upcoming" id="comingRow"><span class="lbl">Still to come<span class="info" tabindex="0">i<span class="tip"><div><span>Band</span><span>The day in a band in the color of the service</span></div><div><span>Grey</span><span>The picture has hardly any color, with the day large</span></div><div><span></span><span>For all Upcoming Keys on this page</span></div></span></span></span><div class="seg" id="coming"><button value="band">Band</button><button value="grey">Grey</button></div></div>
   <div class="row" id="colorRow"><label class="lbl" for="keyColor">Background</label><input type="color" id="keyColor" class="pick"></div>
   </details>
   <details class="section dial" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
@@ -187,6 +188,8 @@ function render() {
   for (const k of CHOICES) for (const b of $(k).children) b.classList.toggle('on', b.value === (settings[k] || DEFAULTS[k]));
   for (const b of $('size').children) b.classList.toggle('on', b.value === dialSize);
   const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border'; // keep in step with Look.Of in SeriesArt.cs
+  for (const b of $('coming').children) b.classList.toggle('on', b.value === (settings.coming === 'grey' ? 'grey' : 'band')); // keep in step with UpcomingImage in PluginSeries.cs
+  $('comingRow').classList.toggle('hide', look !== 'border');
   for (const b of $('keyLook').children) b.classList.toggle('on', b.value === look);
   $('colorRow').classList.toggle('hide', look !== 'color');
   $('keyColor').value = /^#[0-9a-f]{6}$/i.test(settings.color || '') ? settings.color : '#2b4a7a';
@@ -201,6 +204,7 @@ for (const k of CHECKS) $(k).onchange = e => set(k, e.target.checked);
 for (const k of SELECTS) $(k).onchange = e => set(k, e.target.value);
 for (const k of CHOICES) $(k).onclick = e => e.target.value && set(k, e.target.value);
 $('size').onclick = e => { if (e.target.value) { dialSize = e.target.value; settings.sizeAt = String(Date.now()); set('size', dialSize); } };
+$('coming').onclick = e => e.target.value && set('coming', e.target.value);
 $('keyLook').onclick = e => e.target.value && set('look', e.target.value);
 $('keyColor').onchange = e => set('color', e.target.value);
 $('series').onchange = e => set('series', e.target.value);

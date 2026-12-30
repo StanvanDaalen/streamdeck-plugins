@@ -94,6 +94,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(m);
             if (_host.Take(m)) continue;
             await WithGate(() => HandleAsync(m));
         }
@@ -540,6 +541,7 @@ internal sealed partial class Plugin(int port, string uuid, string register)
 
     private async Task Render(Ctx c)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         var code = ShownOf(c);
         var (look, text) = StateOf(code);
         string image;

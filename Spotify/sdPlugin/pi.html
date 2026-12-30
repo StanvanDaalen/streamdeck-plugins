@@ -106,6 +106,8 @@
   <p class="muted hide" id="loginNote"></p>
 
   <h4 id="secLook">Look<span class="info" tabindex="0">i<span class="tip">Style, Spotify green, liked mark and size, with previews of the dial. Nothing changes on the dial until you click Apply.</span></span></h4>
+  <div class="row" id="belowRow"><label for="below">Below the title</label>
+    <select id="below"><option value="artist">Artist</option><option value="artistYear">Artist and year</option><option value="artistAlbum">Artist and album</option><option value="year">Year</option><option value="album">Album</option><option value="none">Nothing</option></select></div>
   <div class="lookrow"><button id="editLook">Edit look</button></div>
 
   <div id="winMount"></div>
@@ -246,6 +248,7 @@ function render() {
   }
   $('preferVolume').value = value('preferVolume') ? '1' : '0';
   $('pressRotate').value = value('pressRotate');
+  $('below').value = settings.below || 'artist';
   $('volumeStep').value = String(value('volumeStep'));
   $('volumeOfRow').classList.toggle('hide', !accountOn()); $('sonosRow').classList.toggle('hide', !accountOn()); $('sonosStep').classList.toggle('hide', value('sonosVolume') === 'spotify');
   $('volumeOfNote').classList.toggle('hide', value('volumeOf') !== 'spotify' || !accountOn() || apiOn());
@@ -329,6 +332,7 @@ $('preferVolume').addEventListener('change', e => { settings.preferVolume = e.ta
 $('pressRotate').addEventListener('change', e => { settings.pressRotate = e.target.value; save(); });
 for (const id of ['volumeOf', 'sonosVolume']) $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => { settings[id] = b.value; save(); }));
 $('volumeStep').addEventListener('change', e => { settings.volumeStep = Number(e.target.value); save(); });
+$('below').addEventListener('change', e => { settings.below = e.target.value; save(); });
 $('seekStep').addEventListener('change', e => { settings.seekStep = Number(e.target.value); save(); });
 
 // Look: the Look window (look.html, shared with Volume & Launcher) shows the options with previews the plugin draws;

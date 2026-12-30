@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace GameVolume;
 
@@ -64,11 +64,74 @@ internal static class Program
             await WatchKeys.LookTest(watchDir, Arg("--strip"));
             return 0;
         }
+        if (Arg("--framing-find") is { } findIn) { await Framing.Find(findIn); return 0; }
+        if (Arg("--framing-look") is { } framingDir)
+        {
+            // Diagnostic: the PNG files in a folder on the keys, with where Windows sees faces and words.
+            foreach (var png in Directory.GetFiles(framingDir, "*.png").Where(f => !Path.GetFileName(f).StartsWith('_')).ToList())
+            {
+                using var read = new System.Drawing.Bitmap(png);
+                double scale = Math.Min(1, 640.0 / read.Height);
+                var art = new System.Drawing.Bitmap(read, (int)(read.Width * scale), (int)(read.Height * scale));
+                await Framing.Look(art);
+                var seen = Framing.Of(art);
+                Console.WriteLine($"{Path.GetFileName(png)}: {seen.Faces.Length} faces, {seen.Words.Length} words, cuts {Framing.Choose(art.Size, seen, 3, 3).Cuts}");
+                var service = Path.GetFileNameWithoutExtension(png).Split('-')[0];
+                File.WriteAllBytes(Path.Combine(framingDir, "_" + Path.GetFileNameWithoutExtension(png) + "-key.svg"), Convert.FromBase64String(SeriesArt.Series(SeriesArt.Look.Border,
+                    service == "netflix" ? "Unforgettable" : service == "disney" ? "Only Murders in the Building" : service == "youtube" ? "Medieval Marty" : "FBI", service, default, "S5 E17", .4, false, false, null, BlockArt.Single(art, service == "youtube")).Split(',')[1]));
+                foreach (bool plays in new[] { false, true })
+                {
+                    var scene = new BlockArt.Scene(service == "youtube" ? "Medieval Marty" : service == "disney" ? "Only Murders in the Building" : "FBI", service == "youtube" ? "How to build a steering wheel in Raft" : "S5 E17  Imminent Threat \u2013 Part Two", service, ("#334455", "#111827"), .4, "43 min left", plays ? "Ends at 21:40" : "", plays, "");
+                    for (int i = 0; i < 40 && SeriesArt.LogoPicture(service) == null; i++) await Task.Delay(100);
+                    var name = Path.Combine(framingDir, "_" + Path.GetFileNameWithoutExtension(png) + (plays ? "-plays" : ""));
+                    using (var b = BlockArt.Picture(scene, art, 3)) b.Save(name + "-large.png");
+                    using (var b = BlockArt.Picture(scene, art, 3))
+                    using (var words = Arg("--ids") is { } about && service == "youtube" && await VideoFacts.Load(about) is { } facts ? BlockArt.About(facts, 3) : null)
+                        for (int i = 0; i < 9; i++)
+                            File.WriteAllBytes($"{name}-piece{i}.jpg", Convert.FromBase64String(BlockArt.Piece(b, null, 1, i % 3, i / 3, true, i > 5 ? words : null, (System.Drawing.ColorTranslator.FromHtml(SeriesArt.ServiceColor(service)), 3)).Split(',')[1]));
+                    using (var b = BlockArt.Continue(scene, art, SeriesArt.Look.Border, 2)) b.Save(name + "-continue.png");
+                    using (var b = BlockArt.Title(scene, SeriesArt.Look.Border, 3)) b.Save(name + "-title.png");
+                }
+            }
+            return 0;
+        }
+        if (Arg("--info-look") is { } infoDir)
+        {
+            // Diagnostic: a picture (--art) with text on its keys, in each size and place, playing and paused; --ids: with what YouTube tells about that video.
+            Directory.CreateDirectory(infoDir);
+            using var art = new System.Drawing.Bitmap(Arg("--art")!);
+            await Framing.Look(art);
+            var facts = Arg("--ids") is { } id ? await VideoFacts.Load(id) : null;
+            var scene = facts != null ? new BlockArt.Scene("How to build a steering wheel in Raft without losing your mind", "Medieval Marty", "youtube", ("#333333", "#111111"), .4, "23 min left", "Ends at 23:45", true, "")
+                : new BlockArt.Scene("Only Murders in the Building", "S5 E17  Imminent Threat \u2013 Part Two", "disney", ("#333333", "#111111"), .4, "23 min left", "Ends at 23:45", true, "");
+            for (int i = 0; i < 40 && SeriesArt.LogoPicture(scene.Service) == null; i++) await Task.Delay(100);
+            InfoLook.Draw(infoDir, art, scene, facts);
+            Console.WriteLine(await new Plugin(0, "", "").ShareTest());
+            return 0;
+        }
         if (Arg("--series-look") is { } seriesDir)
         {
             // Diagnostic: every key for series and the opened dials, as SVG and PNG files.
             Directory.CreateDirectory(seriesDir);
             await SeriesArt.LookTest(seriesDir);
+            return 0;
+        }
+        if (Arg("--video-facts") is { } factsDir)
+        {
+            // Diagnostic: what YouTube tells about these videos (--ids a|b), and the row for it as a PNG file.
+            foreach (var id in (Arg("--ids") ?? "").Split('|'))
+            {
+                var f = await VideoFacts.Load(id);
+                Console.WriteLine(f == null ? id + ": nothing" : $"{id}: {f.Followers} subs, {f.Views} views, {f.Likes} likes, live {f.Live}, {f.Out:yyyy-MM-dd} = {f.Age()}, picture {f.Channel?.Length}");
+                if (f == null) continue;
+                foreach (int keys in new[] { 3, 4 }) using (var b = BlockArt.About(f, keys)) b.Save(Path.Combine(factsDir, $"{id}-{keys}.png"));
+            }
+            return 0;
+        }
+        if (Arg("--pair-look") is { } pairDir)
+        {
+            // Diagnostic: the same series as you can watch them and as they come out, in each way to tell them apart (--series "FBI|NCIS").
+            await SeriesArt.PairTest(pairDir, (Arg("--series") ?? "").Split('|'));
             return 0;
         }
         if (Arg("--page-test") is { } pageOut)
@@ -77,6 +140,51 @@ internal static class Program
             var pages = new List<string>();
             foreach (var x in (Arg("--series") ?? "").Split('|')) pages.Add($"{x}: {WatchHistory.PageOf(await EpisodeArt.OfficialSite(x), true)}");
             File.WriteAllLines(pageOut, pages);
+            return 0;
+        }
+        if (Arg("--game-art") is { } artDir)
+        {
+            // Diagnostic: every installed game in both styles, closed, and the first ones running too.
+            var library = new GameLibrary();
+            GameArt.WithoutHints = args.Contains("--no-hints");
+            library.Reload();
+            Directory.CreateDirectory(artDir);
+            int n = 0;
+            foreach (var game in library.Entries)
+            {
+                foreach (var style in new[] { "art", "color" })
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    GameArt.Made? made = null;
+                    while ((made = GameArt.TryGet(game, library.SteamRoot, style, -1)) == null && clock.Elapsed.TotalSeconds < 1.5) await Task.Delay(10);
+                    Console.WriteLine($"{n:00} {game.Id} {game.Name}: {style} {(made == null ? "none" : made.Color)} {clock.ElapsedMilliseconds} ms");
+                    if (made != null) File.WriteAllBytes(Path.Combine(artDir, $"{style}{n:00}.png"), Convert.FromBase64String(GameArt.Key(made.Picture, made.Color, n < 4 && style == "art", n < 4 && style == "art" ? "1h 12m" : "").Split(',')[1]));
+                }
+                n++;
+            }
+            return 0;
+        }
+        if (Arg("--where-test") is { } names)
+        {
+            // Diagnostic: the service of each series in your country, e.g. --where-test "Chicago Fire|The Pitt".
+            foreach (var name in names.Split('|'))
+            {
+                await EpisodeArt.OfficialSite(name);
+                WhereToWatch.Of(name);
+                await WhereToWatch.Ready(name);
+                Console.WriteLine($"{name}: {WhereToWatch.Of(name)?.Name ?? "-"} {(WhereToWatch.Of(name) is { } s ? WhereToWatch.Page(name, s.Id) : "")}");
+            }
+            return 0;
+        }
+        if (Arg("--series-test") is { } called)
+        {
+            // Diagnostic: the English name of a series and how long its picture takes, e.g. --series-test "Avatar: Zeven Havens".
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string? english = null;
+            while ((english = EpisodeArt.EnglishName(called)) == null && clock.Elapsed.TotalSeconds < 10) await Task.Delay(20);
+            var picture = BigArt.Scene(english ?? called);
+            while (picture == null && clock.Elapsed.TotalSeconds < 20) { await Task.Delay(20); picture = BigArt.Scene(english ?? called); }
+            Console.WriteLine($"{called} -> {english ?? "(not found)"}, picture {(picture != null ? "ready" : "missing")} after {clock.ElapsedMilliseconds} ms");
             return 0;
         }
         if (Arg("--logos-test") is { } logoDir) { await ServiceLogos.WriteAll(logoDir); return 0; }

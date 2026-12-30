@@ -2,8 +2,8 @@
   "UUID": "com.stan.videosnap",
   "Name": "Video Snap",
   "Author": "Stan",
-  "Description": "Three keys for the video you watch in Chrome: to one side of the screen, filling a wide screen, and in a small window on top. Needs the Video Snap extension.",
-  "Version": "1.1.2.0",
+  "Description": "Keys for the video you watch in Chrome: to one side of the screen, fullscreen, filling a wide screen, and in a small window on top. Needs the Video Snap extension.",
+  "Version": "1.2.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Video Snap",
@@ -13,6 +13,24 @@
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "6.5" },
   "Actions": [
+    {
+      "UUID": "com.stan.videosnap.video",
+      "Name": "Video",
+      "Tooltip": "One key for all: a press puts the video beside your other windows, or fullscreen when it has the shape of the screen. Twice: picture-in-picture. Hold: always fullscreen.",
+      "Icon": "images/snap",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/snapkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.videosnap.full",
+      "Name": "Fullscreen",
+      "Tooltip": "Puts the video fullscreen, and back with the next press.",
+      "Icon": "images/full",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/fullkey", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
     {
       "UUID": "com.stan.videosnap.snap",
       "Name": "Video Snap",

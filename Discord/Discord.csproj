@@ -12,6 +12,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
+    <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
     <Compile Include="..\DialStack\shared\DoubleTap.cs" Link="Shared\DoubleTap.cs" />

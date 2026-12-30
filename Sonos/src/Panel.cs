@@ -80,6 +80,30 @@ internal sealed partial class Plugin
         cover.Start(cover.Dials);
         await RenderAll();
         Wake();
+        if (Str(c, "bring", "on") == "on") BringAll(c);
+    }
+
+    /// <summary>
+    /// What Spotify plays somewhere else goes to every speaker; on the dials you then choose which ones. Music that plays on the
+    /// speakers already stays as it is.
+    /// </summary>
+    private void BringAll(Ctx c)
+    {
+        if (c.Busy) return;
+        c.Busy = true;
+        _ = Task.Run(async () =>
+        {
+            await _work.WaitAsync();
+            try
+            {
+                var all = _home.Now.Rooms.Select(r => r.Id).ToHashSet();
+                if (all.Count > 0 && await Follow.Elsewhere(HasMusic(all))) await TogetherWithMusic(all);
+            }
+            catch (Exception e) { Log.Write("bring: " + (e is SpotifyException || Soap.Expected(e) ? e.Message : e.ToString())); await WithGate(() => Alert(c)); }
+            finally { _work.Release(); c.Busy = false; }
+            await _home.Refresh(true);
+            await Update();
+        });
     }
 
     private void ClosePanel()

@@ -66,10 +66,11 @@ internal static class Art
         try
         {
             if (look.Own) using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) using (var fill = new SolidBrush(Hex(look.Color))) g.FillPath(fill, tile);
+            else if (!look.Icon && (state && top > 0 ? Block.Wash(g, Hex(color), 1, true) : Block.Glow(g, Hex(color)))) { }
             else if (!look.Icon && glow) Glow(g, color, top, bottom);
             else if (!look.Icon) Tile(g, color, top, bottom);
             draw(g);
-            if (look.Style == "border") Rim(g, 0, 4, Hex(color));
+            if (look.Style == "border") Block.Rim(g, Hex(color));
             else if (look.Own && state)
             {
                 // The line inside it keeps the rim visible on a background of nearly the same color.
@@ -246,6 +247,33 @@ internal static class Art
         Text(g, r.Time, left, y, size, Ink, true);
         Text(g, Fit(g, r.Title, x + width - name, size), name, y, size, Names);
     }
+
+    /// <summary>What comes next, as many as you choose: one large, or two to four below each other with the color of their calendar.</summary>
+    /// <param name="moment">Above a single one: the day, or how long it still takes.</param>
+    public static string KeyAgenda(IReadOnlyList<(string Day, string Time, string Title, string Color)> items, string moment, string color, bool state, bool stale, Look look) => Picture(look, color, 66, 12, state, g =>
+    {
+        const StringAlignment Mid = StringAlignment.Center;
+        if (items.Count == 1)
+        {
+            var one = items[0];
+            Shrink(g, moment, 72, 34, 19, 120, look.Own ? Ink : Color.FromArgb(215, Ink), false, Mid);
+            Shrink(g, one.Time, 72, 78, 43, 124, Ink, true, Mid);
+            var lines = Lines(g, one.Title, 120, 19);
+            for (int i = 0; i < lines.Count; i++) Text(g, lines[i], 72, (lines.Count == 1 ? 112 : 104) + i * 21, 19, Ink, false, Mid);
+        }
+        else if (items.Count == 2)
+            for (int i = 0; i < 2; i++)
+            {
+                var (day, time, title, own) = items[i];
+                float y = 17 + i * 58;
+                using (var bar = new SolidBrush(Hex(own))) using (var p = PanelArt.Rounded(new RectangleF(13, y, 6, 50), 3)) { g.FillPath(bar, p); Edge(g, p); }
+                Text(g, time, 27, y + 21, 25, Ink, true);
+                if (day.Length > 0) Text(g, day, 131, y + 20, 15.5f, Color.FromArgb(190, Ink), false, StringAlignment.Far);
+                Text(g, Fit(g, title, 105, 18), 27, y + 45, 18, Color.FromArgb(225, Ink));
+            }
+        else for (int i = 0; i < items.Count; i++) Line(g, new Row(items[i].Time, items[i].Title, items[i].Color), 11, (items.Count == 3 ? 43 : 35) + i * (items.Count == 3 ? 35 : 29), 122, 18);
+        if (stale) Warning(g, 116, 8, 17);
+    });
 
     /// <summary>Two lines of text with the calendar above it: not set up yet, nothing planned, no connection.</summary>
     public static string KeyMessage(string first, string second, Look look) => Picture(look, Agenda.Gray, 66, 12, false, g =>

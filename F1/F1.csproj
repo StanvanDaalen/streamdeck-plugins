@@ -14,6 +14,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- keys that belong together, drawn as one block -->
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
     <!-- The country flags of the Grand Prix key (flagcdn.com, public domain). -->
     <EmbeddedResource Include="flags\*.png" LogicalName="flags.%(Filename).png" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->

@@ -67,6 +67,7 @@ internal sealed class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            Block.Heard(m);
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -131,14 +132,20 @@ internal sealed class Plugin
     private static int Orange(Ctx c) => Int(c.Settings, "orange", 15);
     private static int Red(Ctx c) => Int(c.Settings, "red", 5);
 
-    /// <summary>The calendar this key shows, or null for all of them (also when that one was removed).</summary>
-    private string? Only(Ctx c) => Str(c.Settings, "calendar", "all") is var id && _calendars.Find(id) != null ? id : null;
+    /// <summary>The calendars this key shows, or null for all of them (also when those were removed).</summary>
+    private HashSet<string>? Only(Ctx c)
+    {
+        // "calendar" is the single choice from before more than one could be chosen.
+        var chosen = (c.Settings["calendars"] as JsonArray)?.Select(x => x?.ToString() ?? "") ?? [Str(c.Settings, "calendar", "all")];
+        var ids = chosen.Where(id => _calendars.Find(id) != null).ToHashSet();
+        return ids.Count > 0 ? ids : null;
+    }
 
     private IEnumerable<Item> ItemsOf(Ctx c)
     {
         var only = Only(c);
         bool allDay = Str(c.Settings, "allDay", "off") == "on", free = Str(c.Settings, "free", "on") == "on";
-        return _calendars.Items.Where(i => (only == null || i.Cal == only) && (allDay || !i.AllDay) && (free || !i.Free));
+        return _calendars.Items.Where(i => (only == null || only.Contains(i.Cal)) && (allDay || !i.AllDay) && (free || !i.Free));
     }
 
     private string ColorOf(Item i) => _calendars.Find(i.Cal)?.Color ?? "#5B8DEF";
@@ -315,6 +322,7 @@ internal sealed class Plugin
 
     private async Task RenderAsync(Ctx c)
     {
+        using var block = Block.Use(Block.Of(c.Id));
         var now = DateTime.UtcNow;
         if (!Peeking(c) && (c.Peek != null || c.List)) c.Home();
         var only = Only(c);
@@ -323,7 +331,7 @@ internal sealed class Plugin
         string style = c.Dial ? "dial" : Str(c.Settings, "style", "countdown"), ring = Agenda.Gray, sign;
         Func<string> draw;
 
-        var cals = _calendars.All.Where(x => only == null || x.Id == only).ToList();
+        var cals = _calendars.All.Where(x => only == null || only.Contains(x.Id)).ToList();
         if (cals.Count == 0) (sign, draw) = Message(c, panel, "Add calendar", "in the settings");
         else if (cals.All(x => x.LastOk == DateTime.MinValue)) (sign, draw) = cals.Any(x => x.Error != null) ? Message(c, panel, cals.First(x => x.Error != null).Error == Calendars.Offline ? "No connection" : "Check the link", "see the settings") : Message(c, panel, "Loading", "");
         else if (c.List)
@@ -346,10 +354,25 @@ internal sealed class Plugin
             else
             {
                 var v = Agenda.Look(item, queue, now, Orange(c), Red(c), ColorOf(item));
-                string? dot = only == null && _calendars.All.Count > 1 ? ColorOf(item) : null;
+                string? dot = cals.Count > 1 ? ColorOf(item) : null;
                 ring = v.Color;
                 sign = $"{style}|{panel}|{stale}|{dot}|{v.Phase}|{v.Big}|{v.Sub}|{v.Minutes}|{v.Color}|{v.More}|{v.Item.Title}|{v.Item.Call != null}";
                 draw = () => c.Dial ? Art.Dial(v, dot, stale, panel) : Art.Key(style, v, dot, stale, look);
+                if (style == "agenda")
+                {
+                    int count = Math.Clamp(Int(c.Settings, "count", 2), 1, 4);
+                    // One that you looked further to comes first.
+                    var next = queue.Skip(Math.Max(0, queue.IndexOf(item))).Take(count).Select(i =>
+                    {
+                        var day = i.Start.ToLocalTime().Date;
+                        return (Day: day == DateTime.Today ? "" : day.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture), Time: i.AllDay ? "All day" : Agenda.Clock(i.Start), i.Title, Color: ColorOf(i));
+                    }).ToList();
+                    bool alarm = v.Phase is Phase.Now or Phase.Running || v.Color is Agenda.Orange or Agenda.Red;
+                    var moment = v.Phase is Phase.Now or Phase.Running || v.Phase == Phase.Soon && v.Minutes < 100 ? Art.Label(v) : Agenda.DayName(item.Start, now);
+                    var rim = alarm ? v.Color : next[0].Color;
+                    sign = $"agenda|{stale}|{moment}|{rim}|{alarm}|{string.Join('|', next)}";
+                    draw = () => Art.KeyAgenda(next, moment, rim, alarm, stale, look);
+                }
                 if (style == "calendar") { sign = $"{style}|{stale}|{v.Phase}|{Art.Label(v)}|{v.Color}|{v.Other}"; draw = () => Art.KeyCalendar(v, stale, look); }
             }
         }

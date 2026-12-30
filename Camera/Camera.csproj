@@ -13,6 +13,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
+    <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <!-- Look → Size (Panel | Full) and the color ring, shared with the other dials. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />

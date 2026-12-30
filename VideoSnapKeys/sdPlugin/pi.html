@@ -11,6 +11,7 @@
   .lbl { flex: 0 0 96px; color: #9a9a9a; }
   button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
   button:hover { background: #474747; }
+  select { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 4px; font: inherit; }
   .seg { flex: 1; min-width: 0; display: flex; border: 1px solid #4a4a4a; border-radius: 4px; overflow: hidden; }
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
@@ -31,7 +32,13 @@
 </head>
 <body>
   <p id="what"></p>
-  <p id="problem" class="hide">No video found. Open one in Chrome, with version 1.14 or newer of the Video Snap extension.</p>
+  <p id="problem" class="hide">No video found. Open one in Chrome, with version 1.16 or newer of the Video Snap extension.</p>
+  <div id="presses">
+    <h4>Presses</h4>
+    <div class="row"><label class="lbl" for="press1">1&times; press<span class="info" tabindex="0">i<span class="tip">Snap or fullscreen: beside your other windows, or fullscreen when the video has the shape of the screen or there is no room. The next press goes back.</span></span></label><select id="press1"></select></div>
+    <div class="row"><label class="lbl" for="press2">2&times; press</label><select id="press2"></select></div>
+    <div class="row"><label class="lbl" for="hold">Hold</label><select id="hold"></select></div>
+  </div>
   <h4>Look</h4>
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a blue border. Filled while it is on</span></div><div><span>Icon</span><span>Only the icon. Blue while it is on</span></div><div><span>Color</span><span>Your own background. A ring while it is on</span></div></span></span></span><div class="seg" data-key="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
@@ -43,11 +50,18 @@
 const $ = id => document.getElementById(id);
 // Keep in step with Look.Of in Art.cs.
 const DEFAULTS = { look: 'border', color: '#1f6f94', block: 'off' };
+const PRESSES = { press1: 'best', press2: 'pip', hold: 'full' }; // in step with Key.Does in Program.cs
+const DOES = { best: 'Snap or fullscreen', snap: 'Video Snap', full: 'Fullscreen', pip: 'Picture-in-picture', zoom: 'Zoom to fill', none: 'Nothing' };
+for (const id in PRESSES) {
+  $(id).innerHTML = Object.entries(DOES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  $(id).onchange = () => { settings[id] = $(id).value; save(); };
+}
 let ws, context, settings = {};
 const value = k => settings[k] ?? DEFAULTS[k];
 function render() {
   document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));
   $('color').value = value('color');
+  for (const id in PRESSES) $(id).value = settings[id] ?? PRESSES[id];
   $('colorRow').classList.toggle('hide', value('look') !== 'color');
   $('blockRow').classList.toggle('hide', value('look') !== 'border');
 }
@@ -59,6 +73,8 @@ $('reset').onclick = () => ask(true);
 $('no').onclick = () => ask(false);
 $('yes').onclick = () => { for (const k in DEFAULTS) delete settings[k]; ask(false); save(); };
 const WHAT = {
+  video: 'One key for the video you watch in Chrome.',
+  full: 'Puts the video you watch fullscreen. Press again to go back.',
   snap: 'Puts the video you watch on one side of the screen. Press again to go back.',
   zoom: 'Fills a wide screen with the video you watch. Press again to go back.',
   pip: 'Puts the video you watch in a small window that stays on top. Press again to go back.',
@@ -69,6 +85,7 @@ function connectElgatoStreamDeckSocket(port, uuid, register, info, action) {
   settings = payload?.settings || {};
   render();
   $('what').textContent = WHAT[id.split('.').pop()];
+  $('presses').classList.toggle('hide', !id.endsWith('.video'));
   ws = new WebSocket('ws://127.0.0.1:' + port);
   ws.onopen = () => {
     ws.send(JSON.stringify({ event: register, uuid }));

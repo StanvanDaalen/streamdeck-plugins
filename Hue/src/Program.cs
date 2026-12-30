@@ -237,6 +237,7 @@ internal sealed class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var message = JsonNode.Parse(text)!.AsObject();
+            GameVolume.Block.Heard(message);
             if (_cover.Take(message)) continue;
             await WithGate(() => HandleAsync(message));
         }
@@ -996,6 +997,18 @@ internal sealed class Plugin
     private async Task Do(Ctx c, string what, string gesture)
     {
         if (what == "none") return;
+        if (what == "page")
+        {
+            // A page of the profile you are in, for instance the one with all your lights: the Pages plugin goes there.
+            int page = int.TryParse(c.Settings[gesture + "Page"]?.ToString(), out var n) && n > 0 ? n : 1;
+            _ = Task.Run(async () =>
+            {
+                try { if ((bool?)(await StanRemote.Remote.Ask("pages", new JsonObject { ["cmd"] = "go", ["page"] = page }, 4))?["ok"] == true) return; }
+                catch (Exception e) { Log.Write("page: " + e.Message); }
+                await WithGate(() => Alert(c));
+            });
+            return;
+        }
         if (!_bridge.Paired || GroupOf(c) is not { } g || _bridge.Lamps(g).Count == 0) { await Alert(c); return; }
         var r = Room(g);
         switch (what)
@@ -1134,6 +1147,7 @@ internal sealed class Plugin
 
     private async Task RenderKey(Ctx c)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         var g = GroupOf(c);
         bool ready = _bridge.Paired && _bridge.Online && g != null;
         var r = g != null ? Room(g) : new RoomView();

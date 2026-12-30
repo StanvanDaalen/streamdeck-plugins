@@ -11,6 +11,8 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required bool Dial { get; init; }
     public JsonObject Settings { get; set; } = new();
+    /// <summary>The icon of a Hold Dial Stack is in the corner. An older one does not tell: then it may be.</summary>
+    public bool Corner;
     public string? Drawn, Ring;
     public bool LayoutSent, Pressed, HoldFired, Turned;
     public int Count, Seq;
@@ -116,6 +118,9 @@ internal sealed class Plugin
     private static string Gesture(Ctx c, string key) => key == "hold" && DialStack.StackLink.Stacked(c.Id) ? "none"
         : Str(c.Settings, key, key switch { "press1" => c.Dial ? "open" : "list", "hold" => c.Dial ? "list" : "refresh", "tap" => "refresh", "touchHold" => "list", _ => "none" });
 
+    private static bool CornerTaken(string id, JsonObject? payload) =>
+        DialStack.StackLink.Stacked(id) && !(payload?["stackIcon"] is JsonValue v && v.TryGetValue<bool>(out var on) && !on);
+
     // ---------- events ----------
 
     private async Task HandleAsync(JsonObject m)
@@ -127,7 +132,7 @@ internal sealed class Plugin
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var c = _contexts[id] = new Ctx { Id = id, Dial = ((string?)m["action"])?.EndsWith(".dial") == true, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = _contexts[id] = new Ctx { Id = id, Dial = ((string?)m["action"])?.EndsWith(".dial") == true, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), Corner = CornerTaken(id, payload) };
             if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveAsync(c);
             if (_watch.Due) Refresh();
             await RenderAsync(c);
@@ -139,6 +144,7 @@ internal sealed class Plugin
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
+                ctx.Corner = CornerTaken(id, payload);
                 if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
                 await RenderAsync(ctx);
                 break;
@@ -275,9 +281,9 @@ internal sealed class Plugin
         var show = new Art.Show(On("showNumber"), On("showTicket"), On("showTitle", false), On("showReviews"), On("showOwner"), On("showRepository"), On("showCount"));
         var pull = Chosen(c);
         var (first, second) = now.Message is { } wrong ? (wrong, now.Setup ? "in the settings" : "Tap to try again") : now.Groups == null ? ("Loading", "") : ("All clear", now.Stale ? "No connection" : "Nothing open");
-        var signed = pull == null ? $"{panel}|{first}|{second}" : $"{panel}|{now.Stale}|{show}|{pull.Key}|" + string.Join('|', now.Groups!.Select(x => x.Label + ":" + string.Join(',', x.Pulls)));
+        var signed = pull == null ? $"{panel}|{first}|{second}" : $"{panel}|{now.Stale}|{c.Corner}|{show}|{pull.Key}|" + string.Join('|', now.Groups!.Select(x => x.Label + ":" + string.Join(',', x.Pulls)));
         var payload = new JsonObject();
-        if (c.Drawn != signed) { c.Drawn = signed; payload["canvas"] = new JsonObject { ["value"] = pull == null ? Art.DialMessage(first, second, panel) : Art.Dial(now.Groups!, pull.Key, now.Stale, panel, DialStack.StackLink.Stacked(c.Id), show) }; }
+        if (c.Drawn != signed) { c.Drawn = signed; payload["canvas"] = new JsonObject { ["value"] = pull == null ? Art.DialMessage(first, second, panel) : Art.Dial(now.Groups!, pull.Key, now.Stale, panel, c.Corner, show) }; }
         var line = PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" ? null : now.Message != null ? Art.Amber : pull != null ? Art.Green : Art.Gray, panel);
         if (c.Ring != line) { c.Ring = line; payload["ring"] = new JsonObject { ["value"] = line }; }
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });

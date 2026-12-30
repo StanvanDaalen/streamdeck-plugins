@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>StanPages</AssemblyName>
+    <RootNamespace>Pages</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <!-- how far keys are apart -->
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
+    <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
+    <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+  </ItemGroup>
+</Project>

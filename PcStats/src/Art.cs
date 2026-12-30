@@ -36,7 +36,7 @@ internal static class Art
     /// <summary>The stat in the colors of the look.</summary>
     private static Shown Dress(Shown s, Look look, bool list)
     {
-        (Ink, Dim, Track, _own) = (White, Gray, Rail, look.Style == "color");
+        (Ink, Dim, Track, _own) = (White, look.Style == "border" ? Block.Soft(s.Color) : Gray, Rail, look.Style == "color");
         if (!_own) return s;
         var c = s.Hot && !list ? TooHot : ColorTranslator.FromHtml(look.Color);
         Ink = .299 * c.R + .587 * c.G + .114 * c.B > 150 ? Color.FromArgb(17, 17, 17) : White;
@@ -114,14 +114,13 @@ internal static class Art
     /// <summary>The house key style: dark with a soft glow and a border in the stat's color.</summary>
     private static void Tile(Graphics g, Color c, bool hot)
     {
+        if (hot ? Block.Wash(g, c, 1, hot) : Block.Glow(g, c)) { Block.Rim(g, c); return; }
         using var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20);
         g.SetClip(tile);
-        g.Clear(Back);
-        using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(hot ? 120 : 46, c), Color.FromArgb(hot ? 40 : 0, c))) g.FillRectangle(wash, 0, 0, K, K);
+        Block.FillGlow(g, tile, c, new RectangleF(0, 0, K, K));
+        if (hot) using (var wash = new LinearGradientBrush(new PointF(0, -1), new PointF(0, K), Color.FromArgb(120, c), Color.FromArgb(40, c))) g.FillRectangle(wash, 0, 0, K, K);
         g.ResetClip();
-        using var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18);
-        using var pen = new Pen(c, 4);
-        g.DrawPath(pen, path);
+        Block.Rim(g, c);
     }
 
     /// <summary>The number with a small line in the corner: quieter, for beside a wide key.</summary>
@@ -149,22 +148,25 @@ internal static class Art
 
     private static void Glow(Graphics g, Shown s)
     {
+        if (s.Hot ? Block.Wash(g, s.Color, 1, s.Hot) : Block.Glow(g, s.Color)) { Block.Rim(g, s.Color); return; }
         using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20))
         {
-            using var back = new SolidBrush(Back);
-            g.FillPath(back, tile);
-            using var round = new GraphicsPath();
-            round.AddEllipse(0, 0, K, K);
-            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(s.Hot ? 170 : 107, s.Color), SurroundColors = new[] { Color.FromArgb(0, s.Color) } };
-            g.FillPath(glow, round);
+            Block.FillGlow(g, tile, s.Color, new RectangleF(0, 0, K, K));
+            if (s.Hot)
+            {
+                using var round = new GraphicsPath();
+                round.AddEllipse(0, 0, K, K);
+                using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(s.Hot ? 170 : 107, s.Color), SurroundColors = new[] { Color.FromArgb(0, s.Color) } };
+                g.FillPath(glow, round);
+            }
         }
-        using (var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
+        Block.Rim(g, s.Color);
     }
 
     // ---------- the wide key: one picture over two keys ----------
 
     /// <summary>The space between two keys. The picture goes on behind it, so a line looks straight across both.</summary>
-    private const int Gap = 21, Wide = 2 * K + Gap;
+    private const int Gap = Block.Gap, Wide = 2 * K + Gap;
 
     /// <summary>Number on the left, the last minute over both keys. With details those are on the right and the number stays.</summary>
     public static (string Left, string Right) WideKey(Shown s, List<(string Left, string Right)>? details, Look look)
@@ -182,17 +184,16 @@ internal static class Art
             if (_own) OwnTile(g, s, look, Wide, false);
             if (look.Style == "border") using (var tile = PanelArt.Rounded(new RectangleF(0, 0, Wide, K), 20))
             {
-                using var back = new SolidBrush(Back);
-                g.FillPath(back, tile);
-                using var wash = new LinearGradientBrush(new PointF(-1, -1), new PointF(Wide, K), Color.FromArgb(s.Hot ? 170 : 128, s.Color), Color.FromArgb(s.Hot ? 60 : 20, s.Color));
-                g.FillPath(wash, tile);
+                // A calm glow, like every key that tells something; the full color comes in when it gets hot.
+                Block.FillGlow(g, tile, s.Color, new RectangleF(0, 0, Wide, K));
+                if (s.Hot) { using var wash = new LinearGradientBrush(new PointF(-1, -1), new PointF(Wide, K), Color.FromArgb(166, s.Color), Color.FromArgb(120, s.Color)); g.FillPath(wash, tile); }
             }
             bool number = look.Parts != "graph" || details != null;
             if (details == null) WideGraph(g, s, number);
-            if (look.Style == "border") using (var path = PanelArt.Rounded(new RectangleF(2, 2, Wide - 4, K - 4), 18)) using (var pen = new Pen(s.Color, 4)) g.DrawPath(pen, path);
+            if (look.Style == "border") using (var rim = new SolidBrush(s.Color)) Block.WideRim(g, rim, Wide);
             if (number)
             {
-                Text(g, s.Stat.Short, new RectangleF(12, 18, K - 24, 26), _own ? Dim : Color.FromArgb(190, 194, 204), 22, StringAlignment.Center);
+                Text(g, s.Stat.Short, new RectangleF(12, 18, K - 24, 26), Dim, 22, StringAlignment.Center);
                 Number(g, s, new RectangleF(8, 46, K - 16, 62), 52, brief: true);
             }
             if (details != null)

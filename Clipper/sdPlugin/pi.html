@@ -86,6 +86,7 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">Color<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>The accent color you chose in Clipper. Change it there and it changes here</span></div><div><span>Own</span><span>A color of your own</span></div></span></span></span><div class="seg" id="colorMode"><button value="clipper">Clipper</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
+  <div class="row forKeys"><span class="lbl">Picture<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>A film strip that fills, and your newest clip</span></div><div><span>What it does</span><span>The time it saves in an arrow back, a record dot, or your newest clip with a sign for copy</span></div></span></span></span><div class="seg" data-key="style"><button value="film">Clipper</button><button value="time">What it does</button></div></div>
   <div class="row notLast"><span class="lbl">Game logo</span><div class="seg" data-key="logo"><button value="on">On</button><button value="off">Off</button></div></div>
   <div class="row forClip"><span class="lbl">Reminder<span class="info up" tabindex="0">i<span class="tip">The rim fades in and out when a game runs while clipping is off.</span></span></span><div class="seg" data-key="remind"><button value="on">On</button><button value="off">Off</button></div></div>
   <div class="row forLast"><span class="lbl">Age</span><div class="seg" data-key="age"><button value="on">On</button><button value="off">Off</button></div></div>
@@ -104,9 +105,9 @@ let ACTION_UUID = 'com.stan.clipper.clip', kind = 'clip';
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 const SELECTS = ['pressTurn', 'step', ...GESTURES];
 // Keep in step with Gesture, Turn and the drawing part in Plugin.cs.
-const DEFAULTS = { pressTurn: 'trim', step: '5', logo: 'on', remind: 'on', age: 'on', ring: 'app' };
+const DEFAULTS = { style: 'film', pressTurn: 'trim', step: '5', logo: 'on', remind: 'on', age: 'on', ring: 'app' };
 const OWN = { clip: { press1: 'clip', press2: 'record', hold: 'toggle' }, last: { press1: 'copy', press2: 'play', hold: 'delete' }, dial: { press1: 'auto', hold: 'toggle', tap: 'play' } };
-const PARTS = { controls: SELECTS, look: ['color', 'logo', 'remind', 'age', 'ring', 'size', 'sizeAt'] };
+const PARTS = { controls: SELECTS, look: ['color', 'style', 'logo', 'remind', 'age', 'ring', 'size', 'sizeAt'] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null;
 let state = { installed: true, running: true, editing: false, stacked: false, accent: '#60CDFF', keys: {} };
 

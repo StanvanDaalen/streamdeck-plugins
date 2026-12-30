@@ -16,15 +16,15 @@ PLUGIN = Path(tempfile.mkdtemp(prefix='monitor-plugin-'))
 shutil.copytree(ROOT / 'sdPlugin', PLUGIN, dirs_exist_ok=True); shutil.copytree(ROOT / 'out', PLUGIN / 'bin')
 EXE = PLUGIN / 'bin/Monitor.exe'
 OLD = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-MAIN, TOP, LEFT, RIGHT, EDGE = (rf'\\?\DISPLAY#{t}#{u}#{{e6f07b5f}}' for t, u in (('DELA246', 'a1'), ('DELA212', 'a2'), ('DELA15F', 'a3'), ('DELA15F', 'a4'), ('CRXED00', 'a5')))
+MAIN, TOP, LEFT, RIGHT, EDGE = (rf'\\?\DISPLAY#{t}#{u}#{{e6f07b5f}}' for t, u in (('AAA0001', 'a1'), ('AAA0002', 'a2'), ('AAA0003', 'a3'), ('AAA0003', 'a4'), ('AAA0005', 'a5')))
 results = []
 
 
 def displays():
     def s(key, d, model, x, y, light, hdr, primary=False, inputs=(15, 17, 18)):
         return dict(key=key, display=d, model=model, x=x, y=y, brightness=light, hdr=hdr, primary=primary, inputs=list(inputs), input=15)
-    return {'night': False, 'screens': [s(EDGE, 5, 'XENEON EDGE', 726, 2160, 65, None), s(RIGHT, 6, 'AW2521HFA', 3840, 19, 65, None), s(LEFT, 1, 'AW2521HFA', -1080, 1, 65, None),
-                                        s(TOP, 2, 'AW3423DWF', 216, -1440, 65, False), s(MAIN, 3, 'AW3225QF', 0, 0, 70, False, True)]}
+    return {'night': False, 'screens': [s(EDGE, 5, 'STRIP14', 726, 2160, 65, None), s(RIGHT, 6, 'SIDE25', 3840, 19, 65, None), s(LEFT, 1, 'SIDE25', -1080, 1, 65, None),
+                                        s(TOP, 2, 'WIDE34', 216, -1440, 65, False), s(MAIN, 3, 'MAIN4K', 0, 0, 70, False, True)]}
 
 
 class Deck:
@@ -199,7 +199,7 @@ async def dial():
         await d.press('D', 'screen', .6, .5); d.check('hold again: everything back', d.lights() == before and d.calls()[-6:].count('night off') == 1, (before, d.lights()))
         # panel
         await d.send('sendToPlugin', 'D', 'screen', {'rename': LEFT, 'name': 'Left'}, .3); p = d.panel()
-        d.check('settings panel with names', [s['label'] for s in p['screens']] == ['AW3225QF', 'Left', 'AW3423DWF', 'XENEON EDGE', 'AW2521HFA right'], [s['label'] for s in p['screens']])
+        d.check('settings panel with names', [s['label'] for s in p['screens']] == ['MAIN4K', 'Left', 'WIDE34', 'STRIP14', 'SIDE25 right'], [s['label'] for s in p['screens']])
         await d.send('sendToPlugin', 'D', 'screen', {'skip': [EDGE, RIGHT]}, .2); k = d.lights(); await d.send('dialRotate', 'D', 'screen', {'ticks': -2, 'pressed': False}, .4)
         d.check('displays that are not ticked stay as they are', d.lights()[5] == k[5] and d.lights()[6] == k[6] and d.lights()[3] < k[3], d.lights())
         await d.send('sendToPlugin', 'D', 'screen', {'reset': 'all'}, .2); d.check('reset', d.saved('D')[-1] == {}, d.saved('D')[-1])

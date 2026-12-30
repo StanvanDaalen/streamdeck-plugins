@@ -15,7 +15,10 @@ public static class ServiceLogos
 {
     private enum Pick { Alpha, Light, Red, Pink, Blue, Green, Orange }
 
-    private sealed record Source(string Url, Pick Pick, RectangleF? Crop = null);
+    /// <summary><c>Kept</c>: in the name of its files, another one when the logo was replaced, so the old one is not used any longer.</summary>
+    private sealed record Source(string Url, Pick Pick, RectangleF? Crop = null, string Kept = "");
+
+    private static string LogoFile(string id) => Path.Combine(Dir, id + Sources.GetValueOrDefault(id)?.Kept + ".png");
 
     private static string Favicon(string domain, int size = 128) => $"https://www.google.com/s2/favicons?domain={domain}&sz={size}";
 
@@ -30,7 +33,7 @@ public static class ServiceLogos
         ["paramount"] = new("https://commons.wikimedia.org/wiki/Special:FilePath/Paramount_Plus.svg?width=330", Pick.Alpha, new(0.22f, 0f, 0.56f, 0.62f)),
         ["viaplay"] = new(Favicon("viaplay.com"), Pick.Pink),
         ["videoland"] = new("https://v2.videoland.com/assets/images/icons/touch/apple-touch-icon-ipad-retina.png", Pick.Light),
-        ["skyshowtime"] = new(Favicon("www.skyshowtime.com", 256), Pick.Light),
+        ["skyshowtime"] = new("https://commons.wikimedia.org/wiki/Special:FilePath/Showtime.svg?width=960", Pick.Alpha, new(0f, 0f, 0.3583f, 1f), "-sho"), // the circle alone: "sky" beside it makes it tiny,
         ["f1tv"] = new(Favicon("f1tv.formula1.com"), Pick.Light),
         // F2 and F3 (on F1 TV): the big "F2"/"F3", without the FIA badge and "Championship" below.
         ["f2"] = new(Favicon("fiaformula2.com"), Pick.Blue, new(0f, 0f, 1f, 0.58f)),
@@ -38,7 +41,7 @@ public static class ServiceLogos
         ["motogp"] = new("https://static.dorna.com/assets/logos/mgp/brand/mgp-favicon-on-dark-180x180.png", Pick.Light),
         ["wec"] = new(Favicon("fiawec.com"), Pick.Blue, new(0f, 0.25f, 1f, 0.22f)), // the letters, not "World Endurance Championship"
         ["disney"] = new("https://www.disneyplus.com/apple-touch-icon.png", Pick.Blue),
-        ["appletv"] = new(Favicon("tv.apple.com"), Pick.Light),
+        ["appletv"] = new("https://commons.wikimedia.org/wiki/Special:FilePath/Apple_TV_logo.svg?width=500", Pick.Alpha, null, "-tv"),
         ["prime"] = new(Favicon("primevideo.com"), Pick.Light),
         ["spotify"] = new(Favicon("open.spotify.com", 256), Pick.Green),
         ["ziggo"] = new(Favicon("www.ziggogo.tv"), Pick.Light),
@@ -73,7 +76,7 @@ public static class ServiceLogos
         Directory.CreateDirectory(folder);
         foreach (var id in Sources.Keys)
         {
-            var file = Path.Combine(Dir, id + ".png");
+            var file = LogoFile(id);
             if (File.Exists(file)) File.Copy(file, Path.Combine(folder, id + ".png"), true);
         }
     }
@@ -89,7 +92,7 @@ public static class ServiceLogos
 
     private static async Task<string?> Load(string id, bool online)
     {
-        var file = Path.Combine(Dir, id + ".png");
+        var file = LogoFile(id);
         try
         {
             bool fresh = File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < MaxAge;
@@ -119,7 +122,7 @@ public static class ServiceLogos
     private const int TileSize = 108;
     private static readonly ConcurrentDictionary<string, Task<Bitmap?>> Tiles = new(StringComparer.OrdinalIgnoreCase);
 
-    private static string TileFile(string id) => Path.Combine(Dir, id + "-tile.png");
+    private static string TileFile(string id) => Path.Combine(Dir, id + Sources.GetValueOrDefault(id)?.Kept + "-tile.png");
 
     /// <summary>The logo as a white shape without a circle, once it is ready; null until then, or when there is none.</summary>
     public static Bitmap? Tile(string id, bool online)

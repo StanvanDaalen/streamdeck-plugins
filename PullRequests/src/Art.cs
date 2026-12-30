@@ -138,7 +138,7 @@ internal static class Art
     /// The list, four lines at a time. The name of the repository of the chosen one stays on top, and only what comes after
     /// that repository can be below it: nothing is ever under the wrong name.
     /// </summary>
-    public static string Dial(IReadOnlyList<Group> groups, string chosen, bool stale, bool panel, bool stacked, Show show) => Screen(panel, g =>
+    public static string Dial(IReadOnlyList<Group> groups, string chosen, bool stale, bool panel, bool corner, Show show) => Screen(panel, g =>
     {
         var all = groups.SelectMany(x => x.Pulls).ToList();
         int at = Math.Max(0, all.FindIndex(p => p.Key == chosen));
@@ -151,9 +151,9 @@ internal static class Art
         float left = panel ? 13 : 9, right = panel ? 187 : 191, top = panel ? 25.5f : 22, row = panel ? 15.8f : 19, size = panel ? 12 : 13.5f;
         var count = $"{at + 1}/{all.Count}";
         // In a Hold Dial Stack its icon is in the corner.
-        float corner = stacked ? 161 : right;
-        float end = corner;
-        if (show.Count) { Text(g, count, corner, top - 5, size - 1, Dim, false, StringAlignment.Far); end -= Width(g, count, size - 1) + 6; }
+        float edge = corner ? 161 : right;
+        float end = edge;
+        if (show.Count) { Text(g, count, edge, top - 5, size - 1, Dim, false, StringAlignment.Far); end -= Width(g, count, size - 1) + 6; }
         if (stale) { Warning(g, end - 11, top - 15.5f, 11); end -= 16; }
         // Its short name, then whose it is and what it is called on GitHub.
         var name = Fit(g, group.Label, end - left - 4, size);

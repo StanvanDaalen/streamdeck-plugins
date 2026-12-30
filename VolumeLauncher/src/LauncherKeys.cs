@@ -23,6 +23,8 @@ internal sealed class LauncherKeys
         public required string Action { get; init; }
         public JsonObject Settings { get; set; } = new();
         public string? Hash;
+        /// <summary>The art of its game was not ready the first time.</summary>
+        public bool Waited;
         public bool HoldFired;
         public CancellationTokenSource? HoldTimer;
         public int Clicks;
@@ -149,7 +151,6 @@ internal sealed class LauncherKeys
                 k.Clicks = 0;
                 if (k.Action == AppKey && Str(k, "holdAction", "close") != "close") { await RunApp(k, Str(k, "holdAction", "close")); return; }
                 Close(k);
-                await _send(new JsonObject { ["event"] = "showOk", ["context"] = k.Id });
             });
         });
     }
@@ -238,7 +239,7 @@ internal sealed class LauncherKeys
         if (action == "micmute")
         {
             var muted = Microphone.ToggleMute();
-            await _send(new JsonObject { ["event"] = muted == null ? "showAlert" : "showOk", ["context"] = k.Id });
+            if (muted == null) await _send(new JsonObject { ["event"] = "showAlert", ["context"] = k.Id });
             return;
         }
         if (app.Length == 0 || action == "none") return;
@@ -252,7 +253,6 @@ internal sealed class LauncherKeys
             case "window": PressApp(k); break;
             case "close":
                 Close(k);
-                await _send(new JsonObject { ["event"] = "showOk", ["context"] = k.Id });
                 break;
             default: await _appAction(app, action); break; // playpause, next, previous, mute, fullscreen
         }
@@ -351,9 +351,27 @@ internal sealed class LauncherKeys
 
     private Task Render(Key k) => k.Action == AppKey ? RenderApp(k) : IsFixed(k) ? RenderFixed(k) : RenderCurrent(k);
 
-    private async Task SetImage(Key k, string hash, Bitmap icon, string name, string time, bool active, string? ring = null)
+    private async Task SetImage(Key k, string hash, Bitmap icon, string name, string time, bool active, string? ring = null, GameEntry? game = null)
     {
-        bool logoOnly = k.Action == GameKey && Str(k, "keyStyle", "name") == "logo";
+        var style = k.Action == GameKey ? Str(k, "keyStyle", "name") : "name";
+        if (GameArt.Is(style) && game != null)
+        {
+            var made = GameArt.TryGet(game, _library.SteamRoot, style, int.TryParse(Str(k, "artAt", ""), out var at) ? Math.Clamp(at, 0, 100) : -1);
+            // Nothing yet: what the key shows stays for a moment, so there is no other picture in between.
+            if (made == null && k.Hash == null && !k.Waited) { k.Waited = true; return; }
+            var color = Str(k, "ring", "game") == "game" ? made?.Color ?? ring : ring;
+            var look = $"{game.Id}|{style}|{Str(k, "artAt", "")}|{made != null}|{(made == null ? hash : "")}|{time}|{active}|{color}";
+            if (look == k.Hash) return;
+            k.Hash = look;
+            using var place = Block.Use(Block.Of(k.Id)); // the version without rims
+            using var own = made == null ? GameArt.OnColor(icon, ring ?? "#5b6472") : null;
+            await _send(new JsonObject
+            {
+                ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = GameArt.Key(own ?? made!.Picture, color, active, time), ["target"] = 0 },
+            });
+            return;
+        }
+        bool logoOnly = style == "logo";
         if (logoOnly) name = "";
         hash += "|" + ring + "|" + logoOnly;
         if (hash == k.Hash) return;
@@ -379,7 +397,7 @@ internal sealed class LauncherKeys
         var name = _game == null ? "No game" : Bool(k, "showNamePlaying", true) ? DisplayName(_game.Entry) : "";
         var time = _game != null && Bool(k, "showPlaytime", true) ? Playtime(_game) : "";
         var art = _game != null ? _art.ForGame(_game) : _art.NoGame;
-        return SetImage(k, $"{art.Id}|{name}|{time}", art.KeyIcon, name, time, _game != null, KeyRing(k, art.Accent));
+        return SetImage(k, $"{art.Id}|{name}|{time}", art.KeyIcon, name, time, _game != null, KeyRing(k, art.Accent), _game?.Entry);
     }
 
     private Task RenderFixed(Key k)
@@ -398,7 +416,7 @@ internal sealed class LauncherKeys
         bool showName = Bool(k, running != null ? "showNamePlaying" : "showName", true);
         var name = entry == null ? "Choose a game" : showName ? DisplayName(entry) : "";
         var time = running != null && Bool(k, "showPlaytime", true) ? Playtime(running) : "";
-        return SetImage(k, $"{art.Id}|{name}|{time}|{running != null}", art.KeyIcon, name, time, running != null, KeyRing(k, art.Accent));
+        return SetImage(k, $"{art.Id}|{name}|{time}|{running != null}", art.KeyIcon, name, time, running != null, KeyRing(k, art.Accent), entry);
     }
 
     private async Task RenderApp(Key k)
@@ -561,12 +579,12 @@ internal sealed class LauncherKeys
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "singleAction", "doubleAction", "holdAction" };
-            string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "ring", "keyStyle" };
+            string[] look = { "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "ring", "keyStyle", "artAt" };
             var window = WindowPlacement.Keys;
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "window" ? window : part == "all" ? controls.Concat(look).Concat(window) : [])
                 changed |= k.Settings.Remove(key);
         }
-        foreach (var field in new[] { "app", "gameId", "ring", "keyStyle", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
+        foreach (var field in new[] { "app", "gameId", "ring", "keyStyle", "artAt", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
         changed |= WindowPlacement.Take(p, k.Settings);
         if (changed)
@@ -614,7 +632,7 @@ internal sealed class LauncherKeys
                 ["customImage"] = target != null ? G.Overrides.GetValueOrDefault(target)?.Image ?? "" : "",
                 ["showPlaytime"] = Bool(k, "showPlaytime", true),
                 ["ring"] = Str(k, "ring", "game"),
-                ["keyStyle"] = Str(k, "keyStyle", "name"),
+                ["keyStyle"] = Str(k, "keyStyle", "name"), ["artAt"] = Str(k, "artAt", ""),
                 ["showName"] = Bool(k, "showName", true),
                 ["showNamePlaying"] = Bool(k, "showNamePlaying", true),
                 ["showMedia"] = Bool(k, "showMedia", true),

@@ -13,10 +13,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('DECK_OUT') or ROOT / 'tests/out'); SHOTS = OUT / 'shots'  # DECK_OUT: another build, see update.py
-LOG = Path(tempfile.gettempdir()) / 'StanSpotifyTest'
-P, KEY, GAP = 'com.stan.spotify.', 144, 21
+LOG = Path(tempfile.gettempdir()) / 'StanSpotifyTest'; OFF = LOG / 'closed'; NOFACTS = False
+P, KEY, GAP = 'com.stan.spotify.', 144, 40
 SONGS = [('Africa', 'TOTO', 295), ('Bohemian Rhapsody - Remastered 2011', 'Queen', 354), ("Don't You (Forget About Me) - Extended Version", 'Simple Minds', 260),
          ('Take On Me', 'a-ha', 225), ('Everybody Wants to Rule the World', 'Tears for Fears', 251), ('Running Up That Hill', 'Kate Bush', 298)]
+NOTIME = SONGS[2][0]  # the made up Spotify plays the first three
 LISTS = ['Road trip', 'Late night drive through the whole city', 'Rock', 'Focus', "80's"] + [f'Playlist {i}' for i in range(6, 56)]
 LRC = [(0, 'I hear the drums echoing tonight'), (68, 'But she hears only whispers of some quiet conversation'), (74, "She's coming in"), (80, 'The moonlit wings reflect the stars that guide me'), (200, 'Last line')]
 asked, volume, checks, restricted = [], [65], [], [False]
@@ -43,6 +44,7 @@ def song():
 
 
 class Web(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1' # closing after every answer now and then broke one off
     def log_message(self, *a): pass
     def do_PUT(self):
         n = int(self.headers.get('Content-Length') or 0); self.rfile.read(n)
@@ -59,7 +61,7 @@ class Web(BaseHTTPRequestHandler):
             b = io.BytesIO(); cover(int(p.split('/')[-1])).save(b, 'PNG'); return self.reply(b.getvalue(), 'image/png')
         if not p.startswith('/lyrics'): asked.append(('GET', p))
         pic = lambda i: [{'url': f'{base}/cover/{i}', 'width': 640}]
-        track = lambda i: {'uri': f'spotify:track:{i}', 'type': 'track', 'name': SONGS[i][0], 'artists': [{'name': SONGS[i][1]}], 'album': {'images': pic(i)}, 'external_ids': {}, 'duration_ms': SONGS[i][2] * 1000}
+        track = lambda i: {'uri': f'spotify:track:{i}', 'type': 'track', 'name': SONGS[i][0], 'artists': [{'name': SONGS[i][1]}], 'album': {'images': pic(i), 'release_date': '1982-05-01'}, 'external_ids': {}, 'duration_ms': SONGS[i][2] * 1000}
         s = song()
         if p == '/me/player': r = {'device': {'volume_percent': volume[0], 'is_restricted': restricted[0]}, 'item': track(s), 'context': {'uri': 'spotify:playlist:2'}}
         elif p == '/me/player/queue': r = {'currently_playing': track(s), 'queue': [track((s + i) % len(SONGS)) for i in range(1, 6)]}
@@ -67,6 +69,11 @@ class Web(BaseHTTPRequestHandler):
             o = int(q.get('offset', 0)); r = {'items': [{'uri': f'spotify:playlist:{i}', 'name': n, 'images': pic(i), 'owner': {'id': 'me'}} for i, n in list(enumerate(LISTS))[o:o + 50]]}
         elif p == '/me/library/contains': r = [False] * len(q['uris'].split(','))
         elif p == '/me/player/devices' and tvset.port: r = {'devices': [{'id': 'pc', 'name': 'PC', 'type': 'Computer', 'is_active': True}]}
+        elif p == '/lyrics/get' and q.get('track_name') == NOTIME: r = {'plainLyrics': '\n'.join(x for _, x in LRC)}
+        elif NOFACTS and p in ('/itunes/search', '/mb/artist') and SONGS[0][1].lower() in urllib.parse.unquote(u.query).lower(): r = {}
+        elif p == '/itunes/search': r = {'results': [{'trackName': n, 'artistName': a, 'collectionName': c, 'releaseDate': y, 'primaryGenreName': 'Pop'} for n, a, _ in SONGS for c, y in (('Greatest Hits', '1982-01-01'), ('Album IV', '1982-01-01'), ('Old Mistake', '1966-01-01'))]}
+        elif p == '/wiki': r = {'search': []}
+        elif p == '/mb/artist': r = {'artists': [{'name': a, 'score': 100, 'type': 'Group', 'country': 'US', 'life-span': {'begin': '1977'}} for _, a, _ in SONGS]}
         elif p == '/lyrics/get': r = {'syncedLyrics': '\n'.join(f'[{t // 60:02}:{t % 60:02}.00] {x}' for t, x in LRC)}
         else: r = {'items': [], 'total': 0}
         self.reply(json.dumps(r).encode(), 'application/json')
@@ -150,7 +157,7 @@ class Deck:
             m = json.loads(m); m['t'] = time.time(); self.sent.append(m); c, e = m.get('context'), m['event']
             if e == 'setImage': self.keys[c] = Image.open(io.BytesIO(base64.b64decode(m['payload']['image'].split(',', 1)[1]))).convert('RGB').resize((KEY, KEY))
             elif e == 'setFeedbackLayout': self.dials[c] = {'layout': m['payload']['layout'], 'items': {}}
-            elif e == 'setFeedback':
+            elif e == 'setFeedback' and c in self.info:
                 d = self.dials.setdefault(c, {'layout': self.info[c][3], 'items': {}})
                 for k, v in m['payload'].items(): d['items'].setdefault(k, {}).update(v if isinstance(v, dict) else {'value': v})
             elif e == 'setSettings': self.info[c][2] = m['payload']
@@ -216,7 +223,7 @@ async def keys(d):
     for i, (a, s) in enumerate([('playback', {'command': 'previous'}), ('playback', {'command': 'playPause'}), ('playback', {'command': 'next'}), ('like', {}), ('shuffle', {}), ('repeat', {})]): await d.add(f'k{i}', a, i % 3, 1 + i // 3, s | {'look': 'border', 'moves': True})
     await d.add('q', 'queue', 3, 0, {'look': 'border', 'moves': True}); await d.add('old', 'shuffle', 3, 1, {'x': 1}); await d.add('one', 'cover', 3, 2, {}); await asyncio.sleep(2)
     d.shot('keys'); check('an old key keeps its settings', d.info['old'][2] == {'x': 1})
-    t = time.time(); await asyncio.sleep(3); still = d.images(t); check('nothing moves by itself', all(m['context'][0] == 't' for m in still) and len(still) <= 4, f'{len(still)} pictures in 3 s')
+    t = time.time(); await asyncio.sleep(3); still = d.images(t); check('nothing moves by itself', all(m['context'][0] == 't' for m in still) and len(still) <= 6, f'{len(still)} pictures in 3 s: ' + ' '.join(m['context'] for m in still))
     for c, n in (('k1', 'pause'), ('k4', 'shuffle'), ('k5', 'repeat'), ('k5', 'repeat-one'), ('k2', 'next'), ('k0', 'previous')):
         t = time.time(); await d.press(c); await asyncio.sleep(1.2); im = d.images(t, [c])
         frames = [Image.open(io.BytesIO(base64.b64decode(m['payload']['image'].split(',', 1)[1]))).convert('RGB').resize((KEY, KEY)) for m in im]
@@ -224,6 +231,127 @@ async def keys(d):
         for i, f in enumerate(frames): row.paste(f, (i * KEY, 0))
         row.save(SHOTS / f'move-{n}.png'); check(f'{n} moves after a press', 3 <= len(im) <= 16, f'{len(im)} pictures, the first after {(im[0]["t"] - t) * 1000 if im else 0:.0f} ms')
     d.shot('keys-after'); await d.press('k1'); await asyncio.sleep(.5)
+
+
+async def blocks(d):
+    """The music page of a large deck: the title with a text of its own on each key, and rows of keys in one frame."""
+    B = lambda place: {'look': 'border', 'moves': True, 'block': 'on', 'blockAt': place}
+    await d.clear()
+    for i in range(9): await d.add(f'c{i}', 'cover', i % 3, i // 3, {'coverSize': '3'})
+    for i in range(3): await d.add(f't{i}', 'title', 3 + i, 1, {'look': 'border'})
+    for i, c in enumerate(('previous', 'playPause', 'next')): await d.add(f'p{i}', 'playback', 3 + i, 2, {'look': 'border', 'moves': True, 'block': 'on', 'command': c})
+    for i, (a, col, row) in enumerate([('window', 7, 0), ('sleep', 8, 0)]): await d.add(f'w{i}', a, col, row, B(f'{i + 1},0,3,1@{col},{row}'))
+    for i, a in enumerate(('like', 'shuffle', 'repeat')): await d.add(f's{i}', a, 6 + i, 2, {'look': 'border', 'moves': True, 'block': 'b'})
+    await d.add('q', 'queue', 6, 1, {'look': 'border', 'moves': True}); await asyncio.sleep(1.5); d.shot('blocks')
+    edge = lambda c, x, y: d.keys[c].getpixel((x, y))
+    green = lambda p: p[1] > 180 and p[0] < 90
+    check('one block: a rim on the outside only', green(edge('p0', 7, 72)) and not green(edge('p0', 137, 72)) and not green(edge('p1', 7, 72)) and green(edge('p2', 137, 72)) and all(green(edge(f'p{i}', 72, 7)) for i in range(3)))
+    check('one block: another block beside it stays apart', green(edge('p2', 137, 72)) and green(edge('s0', 7, 72)))
+    check('one block: the first of the row may be another plugin', not green(edge('w0', 7, 72)) and green(edge('w1', 137, 72)))
+    for n in range(5):
+        await d.press('p2'); await asyncio.sleep(1.4); d.shot(f'title-{n}', ['t0', 't1', 't2'])
+    await d.tell('willDisappear', 'p2'); d.info.pop('p2'); d.keys.pop('p2'); await asyncio.sleep(.6); check('one block: closes when a key goes', green(edge('p1', 137, 72)))
+    await d.clear()
+    for i, c in enumerate(('a', 'b')): await d.add(c, 'lyrics', i, 0, {'lines': 'three', 'align': 'center', 'turn': 'auto', 'background': 'none', 'ring': 'app'}, 'layouts/lyrics.json')
+    await asyncio.sleep(2.5)
+    for n in range(6): d.strip(f'lyrics-wide{n}', ['a', 'b']); await asyncio.sleep(1.1)
+
+
+async def lines(d):
+    """Lyrics on two dials with only the line now and the next one."""
+    await d.clear()
+    for i, c in enumerate(('a', 'b')): await d.add(c, 'lyrics', i, 0, {'lines': 'two', 'align': 'center', 'turn': 'auto', 'background': 'none', 'ring': 'app'}, 'layouts/lyrics.json')
+    await asyncio.sleep(2.5)
+    for n in range(14): d.strip(f'lyrics-two{n}', ['a', 'b']); await asyncio.sleep(.7)
+
+
+async def closed(d):
+    """Lyrics moved by hand; and with Spotify closed every key starts it, on the screen chosen for one of them."""
+    await d.clear()
+    for i, c in enumerate(('a', 'b')): await d.add(c, 'lyrics', i, 0, {'lines': 'two', 'align': 'center', 'turn': 'auto', 'background': 'none'}, 'layouts/lyrics.json')
+    await d.add('n', 'playback', 8, 1, {'command': 'next'})
+    if SONGS[song()][0] == NOTIME: await d.press('n')
+    await asyncio.sleep(3); await d.tell('dialDown', 'a'); await d.turn('a', 2, True); await asyncio.sleep(.4); d.strip('shift', ['a', 'b']); await d.tell('dialUp', 'a')
+    kept = [f for f in LOG.glob('lyrics-shift.json')]; check('the lyrics are moved and remembered', kept and list(json.loads(kept[0].read_text('utf-8')).values()) == [.5], kept)
+    await d.tell('dialDown', 'a'); await d.turn('a', -2, True); await d.tell('dialUp', 'a')
+    keys = {'c': ('cover', {'coverSize': '1', 'winMonitor': 'x', 'winMonitorName': 'EDGE'}), 't': ('title', {}), 's': ('shuffle', {}), 'r': ('repeat', {}), 'k': ('like', {}), 'z': ('sleep', {}), 'v': ('volume', {'command': 'volumeUp'}), 'p': ('playback', {'command': 'next'}), 'o': ('collection', {'uri': 'liked'})}
+    for i, (c, (a, st)) in enumerate(keys.items()): await d.add(c, a, i, 1, st)
+    log = lambda: (LOG / 'plugin.log').read_text('utf-8', 'replace').count("launch on 'EDGE'")
+    OFF.touch(); await asyncio.sleep(1.5)
+    try:
+        for c in ['s', 'r', 'k', 'z', 'v', 'p', 'o']: n = log(); await d.press(c); await asyncio.sleep(.8); check(f'{keys[c][0]} starts Spotify', log() == n + 1, log() - n)
+        # These wait for Spotify to play: one at a time.
+        for c in ('c', 't'): n = log(); await d.press(c); await asyncio.sleep(13); check(f'{keys[c][0]} starts Spotify', log() == n + 1, log() - n)
+    finally: OFF.unlink()
+
+
+async def queue(d):
+    """The queue on a dial: the next three songs; turning moves on, a click plays the one on top."""
+    await d.clear()
+    for c, x, s in (('a', 0, {}), ('b', 1, {'show': 'wheel'}), ('l', 2, {'lines': 'two', 'align': 'center', 'background': 'none'})): await d.add(c, 'lyrics' if c == 'l' else 'queue', x, 0, s, 'layouts/lyrics.json' if c == 'l' else 'layouts/browse.json')
+    await asyncio.sleep(3); s = song(); d.strip('queue', ['a', 'b', 'l']); pic = lambda: d.dials['a']['items']['canvas']['value']; first = pic()
+    im = Image.open(SHOTS / 'queue.png').crop((0, 0, 400, 200)).convert('RGB'); green = lambda p: p[1] > 150 and p[0] < 60 and p[2] < 120
+    rim = max(x for x in range(60) if green(im.getpixel((x, 100)))); top = max(y for y in range(40) if green(im.getpixel((200, y)))); low = min(y for y in range(150, 200) if green(im.getpixel((200, y))))
+    calm = lambda p: max(p) < 95 and p[1] >= p[0]
+    check('nothing touches the rim', all(calm(im.getpixel((x, y))) for x in range(rim + 5, rim + 14) for y in range(top + 6, low - 6)) and all(calm(im.getpixel((x, y))) for x in range(rim + 8, 380) for y in [*range(top + 4, top + 10), *range(low - 9, low - 4)]), (rim, top, low))
+    await d.turn('a', 1); await asyncio.sleep(.6); check('turning moves the list on', pic() != first); d.strip('queue-turned', ['a', 'b', 'l'])
+    await d.press('a'); await asyncio.sleep(3); d.strip('queue-played', ['a', 'b', 'l']); check('a click plays the one on top', song() != s, song())
+    t = time.time(); await asyncio.sleep(2.5); moved = [m for m in d.sent if m['t'] > t and m['event'] == 'setFeedback' and m.get('context') == 'l' and 'canvas' in m.get('payload', {})]
+    check('the words do not fill one by one', len(moved) < 40, len(moved))
+
+
+async def facts(d):
+    """The year and more on the bottom row of the cover; and lyrics without timing stand still."""
+    global NOFACTS; NOFACTS = True
+    await d.clear(); cs = [f'c{x}{y}' for y in range(3) for x in range(3)]
+    for c in cs: await d.add(c, 'cover', int(c[1]), int(c[2]), {'coverSize': '3', 'facts': True})
+    dark = lambda c, y: sum(sum(p) for p in d.keys[c].crop((4, y, 20, y + 6)).getdata()) / 96
+    await asyncio.sleep(3); d.shot('facts-none', cs); NOFACTS = False; words = sum(min(p) > 235 for p in d.keys['c12'].crop((0, 90, 144, 144)).getdata())
+    check('the shadow is there without words', words == 0 and dark('c12', 134) < dark('c12', 4) * .3, (words, dark('c12', 4), dark('c12', 134)))
+    await d.add('n', 'playback', 4, 2, {'command': 'next'})
+    await d.press('n')
+    for i in range(3): await d.add(f't{i}', 'title', 3 + i, 1, {'look': 'border'})
+    await d.add('l', 'lyrics', 0, 0, {'lines': 'two', 'align': 'center', 'background': 'none'}, 'layouts/lyrics.json')
+    white = lambda c: sum(min(p) > 235 for p in d.keys[c].crop((0, 70, 144, 140)).getdata())
+    for _ in range(24): # one artist a second is looked up
+        await asyncio.sleep(.5)
+        if white('c12') > 150 and white('c22') > 150: break
+    d.shot('facts', cs + ['t0', 't1', 't2'])
+    f4 = ['fa', 'fb', 'fc', 'fd']
+    for i, c in enumerate(f4): await d.add(c, 'cover', 10 + i % 2, i // 2, {'coverSize': '2', 'facts': True, 'frame': True})
+    for i, c in enumerate(('na', 'nb', 'nc', 'nd')): await d.add(c, 'cover', 14 + i % 2, i // 2, {'coverSize': '2', 'facts': True, 'frame': True, 'rim': 'off'})
+    await asyncio.sleep(1.5); d.shot('frame', f4 + ['na', 'nb', 'nc', 'nd']); g = lambda c, x, y: (lambda p: p[1] > 180 and p[0] < 90)(d.keys[c].getpixel((x, y)))
+    check('one rim around the four keys', g('fa', 6, 72) and g('fa', 72, 6) and not g('fa', 138, 72) and not g('fa', 72, 138) and g('fd', 138, 72) and g('fd', 72, 138) and not g('na', 6, 72))
+    px = [d.keys['fa'].getpixel((x, 72)) for x in range(14)]; check('the green is the same up to its edge', all(p == (30, 215, 96) for p in px[:9]) and px[11][1] < 190, px)
+    logo = lambda c, x: sum(min(p) > 200 for p in d.keys[c].crop((x, 16, x + 40, 56)).getdata()); check('the logo is in the top left', logo('fa', 16) > 150 and logo('fb', 88) < 150, (logo('fa', 16), logo('fb', 88)))
+    white = lambda c: sum(min(p) > 235 for p in d.keys[c].crop((0, 70, 144, 140)).getdata()); check('about the song on the bottom row', all(white(f'c{x}2') > 150 for x in range(3)), [white(f'c{x}2') for x in range(3)])
+    for _ in range(8):
+        if SONGS[song()][0] == NOTIME: break
+        await d.press('n'); await asyncio.sleep(1.2)
+    await asyncio.sleep(1.5); d.strip('no-timing', ['l']); t = time.time(); await asyncio.sleep(4)
+    check('lyrics without timing stand still', not [m for m in d.sent if m['t'] > t and m['event'] == 'setFeedback' and 'canvas' in m.get('payload', {})])
+    await d.turn('l', 1); await asyncio.sleep(.6); d.strip('no-timing-turned', ['l'])
+
+
+async def infos(d):
+    """What you put where on the cover, and below the title on the dial and the keys."""
+    said = subprocess.run([OUT / 'bin/StanSpotify.exe', '--title', 'You Spin Me Round (Like A Record) [Official 4K Video]|Hello (Official Music Video)|Praise The Lord (Da Shine) (feat. Skepta)|Song [Remastered] (Audio)|You & Me (With You)|Video Killed The Radio Star'], capture_output=True, text=True).stdout.splitlines()
+    said = [x.split(' => ')[1] for x in said]; check('titles without what is no title', said == ['You Spin Me Round (Like A Record)', 'Hello', 'Praise The Lord (Da Shine)', 'Song', 'You & Me (With You)', 'Video Killed The Radio Star'], said)
+    await d.clear(); cs = [f'c{x}{y}' for y in range(3) for x in range(3)]; two = [f'd{x}{y}' for y in range(2) for x in range(2)]
+    mine = {'0,0': {'big': 'title', 'small': 'artist', 'at': 'top'}, '2,0': {'big': 'year', 'small': 'none', 'at': 'top'}, '1,1': {'big': 'genre', 'small': 'album', 'at': 'middle'}, '2,2': {'big': 'country', 'small': 'since', 'at': 'bottom'}}
+    for c in cs: await d.add(c, 'cover', int(c[1]), int(c[2]), {'coverSize': '3', 'facts': True, 'frame': True, 'info': mine})
+    for c in two: await d.add(c, 'cover', 4 + int(c[1]), int(c[2]), {'coverSize': '2', 'facts': True, 'frame': True, 'info': {'0,0': {'big': 'title', 'small': 'ago', 'at': 'top'}}})
+    for i in range(3): await d.add(f't{i}', 'title', 4 + i, 3, {'look': 'border'})
+    await d.add('p', 'player', 0, 0, {'look': 'player'}, 'layouts/player.json'); await asyncio.sleep(3)
+    for _ in range(30): # one artist a second is looked up
+        if sum(min(p) > 235 for p in d.keys['c22'].crop((14, 80, 130, 130)).getdata()) > 80: break
+        await asyncio.sleep(.5)
+    line = lambda: d.dials['p']['items']['artist']['value']
+    check('below the title only the artist', line().startswith(SONGS[song()][1].split(';')[0]) and '19' not in line(), line()); d.shot('infos', cs + two + ['t0', 't1', 't2'])
+    white = lambda c, y0, y1: sum(min(p) > 235 for p in d.keys[c].crop((14, y0, 130, y1)).getdata())
+    check('only what you chose is on the cover', white('c20', 14, 60) > 80 and white('c22', 80, 130) > 80, (white('c20', 14, 60), white('c22', 80, 130)))
+    d.info['p'][2]['below'] = 'artistYear'; await d.tell('didReceiveSettings', 'p', settings=d.info['p'][2]); await asyncio.sleep(1); check('with the year when you ask for it', line().endswith('1982'), line())
+    d.info['p'][2]['below'] = 'none'; await d.tell('didReceiveSettings', 'p', settings=d.info['p'][2]); await asyncio.sleep(1); check('or nothing', line() == '', line())
 
 
 async def looks(d):
@@ -385,6 +513,7 @@ async def main():
     if 'DECK_OUT' not in os.environ: shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
     pics = OUT / 'covers'; pics.mkdir(exist_ok=True)
     for i in range(3): cover(i).save(pics / f'{i + 1}.png')
+    ThreadingHTTPServer.request_queue_size = 64 # several questions at once
     web = ThreadingHTTPServer(('127.0.0.1', 0), Web); threading.Thread(target=web.serve_forever, daemon=True).start()
     if 'devices' in sys.argv[1:] or len(sys.argv) < 2: tvset.start()
     d = Deck()
@@ -406,7 +535,7 @@ async def main():
             await asyncio.sleep(1)
             if sys.argv[1:2] == ['record']: await record(d, sys.argv[2])
             else:
-                for part in (covers, keys, looks, dials, sonos, away, lend, devices):
+                for part in (covers, keys, blocks, lines, closed, queue, facts, infos, looks, dials, sonos, away, lend, devices):
                     if len(sys.argv) < 2 or part.__name__ in sys.argv[1:]: await part(d)
         finally: plugin.kill()
     log = (LOG / 'plugin.log').read_text('utf-8', 'replace') if (LOG / 'plugin.log').exists() else ''

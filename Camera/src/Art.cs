@@ -94,9 +94,7 @@ internal static class Art
 
     private static void Border(Graphics g, Color c)
     {
-        using var path = PanelArt.Rounded(new RectangleF(2, 2, K - 4, K - 4), 18);
-        using var pen = new Pen(c, 4);
-        g.DrawPath(pen, path);
+        Block.Rim(g, c);
     }
 
     /// <summary>One key in the look that was chosen for it. A state shows in every look: chosen, looking away, or no camera.</summary>
@@ -221,9 +219,10 @@ internal static class Art
         using var g = Open(b);
         active &= connected;
         away &= connected;
-        using (var tile = PanelArt.Rounded(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
+        using (var tile = Block.Shape(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
         g.Clear(Back);
-        if (connected)
+        if (Block.Wash(g, Pink, connected ? dim ? .7 : 1 : .4, active)) { }
+        else if (connected)
         {
             using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(dim ? 30 : 107, Pink), SurroundColors = new[] { Color.FromArgb(0, Pink) } }; g.FillPath(soft, glow); }
             if (active) using (var fill = new SolidBrush(Color.FromArgb(140, Pink))) g.FillRectangle(fill, 0, 0, K, K);
@@ -232,13 +231,13 @@ internal static class Art
         var picture = Photo(photo);
         if (picture != null)
         {
-            using (var clip = PanelArt.Rounded(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
+            using (var clip = Block.Shape(new RectangleF(4, 4, K - 8, K - 8), 16)) g.SetClip(clip);
             Fill(g, picture, new RectangleF(4, 4, K - 8, K - 8));
             using (var shade = new LinearGradientBrush(new PointF(0, 75), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0))) g.FillRectangle(shade, 0, 76, K, K - 76);
             if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
             g.ResetClip();
         }
-        Border(g, !connected || picture != null && !active ? Track : dim ? Color.FromArgb(120, Pink) : Pink);
+        Border(g, Block.Now.Joined ? Pink : !connected || picture != null && !active ? Track : dim ? Color.FromArgb(120, Pink) : Pink);
         icon = Plain(icon);
         if (picture == null || away)
         {

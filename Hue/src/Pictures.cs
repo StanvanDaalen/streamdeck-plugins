@@ -37,11 +37,12 @@ internal static class Pictures
         return bmp;
     }
 
+    /// <summary>The background of a lamp key in a block, or without a rim: the lamp itself shows the color of the light.</summary>
+    private const string Purple = "#9b7ede";
+
     private static void Edge(Graphics g, Color color, float width, float inset, float radius)
     {
-        using var pen = new Pen(color, width);
-        using var path = GameVolume.PanelArt.Rounded(new RectangleF(inset, inset, K - 2 * inset, K - 2 * inset), radius);
-        g.DrawPath(pen, path);
+        GameVolume.Block.Rim(g, color, Math.Max(width, 4));
     }
 
     private static void Label(Graphics g, string text, bool bright = true) =>
@@ -169,7 +170,7 @@ internal static class Pictures
     public static string Scene(string name, IReadOnlyList<Color> colors, string? label, bool active, Look look = default)
     {
         var file = OwnIcon(name);
-        var id = $"scene|{name}|{string.Join(',', colors.Select(c => c.ToArgb()))}|{label}|{active}|{look.Id}|{(file == null ? 0 : File.GetLastWriteTimeUtc(file).Ticks)}";
+        var id = $"{GameVolume.Block.Now}scene|{name}|{string.Join(',', colors.Select(c => c.ToArgb()))}|{label}|{active}|{look.Id}|{(file == null ? 0 : File.GetLastWriteTimeUtc(file).Ticks)}";
         return Art.Cached(id, () =>
         {
             var (a, b) = TwoColors(colors);
@@ -192,6 +193,8 @@ internal static class Pictures
     private static string Rim(Color a, Color b, bool filled)
     {
         if (filled) return $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.3\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.7\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" fill=\"{(a == b ? Art.Hex(a) : "url(#f)")}\"/>";
+        if (GameVolume.Block.Now.Bare) // without a rim the color itself is the key
+            return $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.3\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.7\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#f)\" opacity=\"0.5\"/>";
         string Glow(string id, Color c, int x) => $"<defs><radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"{x}\" cy=\"72\" r=\"76\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.5\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.08\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#{id})\"/>";
         return "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (a == b ? Glow("g", a, 72) : Glow("g1", a, 36) + Glow("g2", b, 108));
     }
@@ -199,10 +202,9 @@ internal static class Pictures
     private static void RimEdge(Graphics g, Color a, Color b)
     {
         if (a == b) { Edge(g, a, 5, 2.5f, 18); return; }
+        if (GameVolume.Block.Now.Bare) return;
         using var brush = new LinearGradientBrush(new Rectangle(-1, 0, K + 2, K), a, b, 0f);
-        using var pen = new Pen(brush, 5);
-        using var path = GameVolume.PanelArt.Rounded(new RectangleF(2.5f, 2.5f, K - 5, K - 5), 18);
-        g.DrawPath(pen, path);
+        GameVolume.Block.WideRim(g, brush, K);
     }
 
     /// <summary>The color most lamps have in a scene, and the one that differs most from it (the same color when none does).</summary>
@@ -244,7 +246,7 @@ internal static class Pictures
 
     /// <summary>The lamps of a room or zone as a drawn lamp that gives their light; grey when off.</summary>
     public static string LampKey(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline, Look look = default) =>
-        Art.Cached($"lamp|{look.Id}|{kind}|{color?.ToArgb()}|{string.Join(',', kind == "strip" ? each.Select(c => c.ToArgb()) : [])}|{label}|{offline}", () => look.Own ? OwnLamp(look, kind, color, label, offline) : Lamp(kind, color, each, label, offline, look.Icon));
+        Art.Cached($"{GameVolume.Block.Now}lamp|{look.Id}|{kind}|{color?.ToArgb()}|{string.Join(',', kind == "strip" ? each.Select(c => c.ToArgb()) : [])}|{label}|{offline}", () => look.Own ? OwnLamp(look, kind, color, label, offline) : Lamp(kind, color, each, label, offline, look.Icon));
 
     /// <summary>The same drawing as the tile at the left of a dial.</summary>
     public static string LampCover(string kind, Color? color, IReadOnlyList<Color> each) =>
@@ -284,7 +286,7 @@ internal static class Pictures
                 + $"<rect x=\"60\" y=\"88\" width=\"24\" height=\"6\" rx=\"3\" fill=\"{metal}\"/><rect x=\"63\" y=\"97\" width=\"18\" height=\"6\" rx=\"3\" fill=\"{metal}\"/>",
         };
         // Without a name the lamp stands in the middle.
-        return Draw(defs + (bare ? "" : "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>") + (on && !bare ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
+        return Draw(defs + (bare ? "" : GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>") + (on && !bare ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
             + (label != null ? body : $"<g transform=\"translate(0 {(kind == "strip" ? 15 : 12)})\">{body}</g>"), g =>
         {
             if (label != null) Label(g, label, on);
@@ -314,8 +316,9 @@ internal static class Pictures
         (on ? Halo(c, label == null ? 72 : 56, 72) : "") + $"<path transform=\"translate(72 {(label == null ? "72" : "54")}) scale({(label == null ? ".3" : ".235")})\" fill=\"{(on ? Art.Hex(c) : "#fff")}\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>",
         g => { if (label != null) Label(g, label, on); }) : Draw(
         $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0\"/></radialGradient></defs>"
-        + "<rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>"
-        + $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"#fff\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>", g =>
+        + (GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>")
+        + $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"#fff\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>"
+        + (on ? $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"{Art.Hex(c)}\" stroke=\"#fff\" stroke-width=\"8\" stroke-linejoin=\"round\" d=\"{HuePath[..(HuePath.IndexOfAny(['z', 'Z']) + 1)]}\"/>" : ""), g =>
         {
             if (label != null) Label(g, label, on);
             Edge(g, c, 4, 2, 18);
@@ -324,7 +327,7 @@ internal static class Pictures
     // ---------- Sleep ----------
 
     /// <summary>Sleep: a moon, in the style of the other keys; filled, with the minutes left, while the lights are going down.</summary>
-    public static string Sleep(string? label, bool active, Look look = default) => Art.Cached($"sleep|{label}|{active}|{look.Id}", () =>
+    public static string Sleep(string? label, bool active, Look look = default) => Art.Cached($"{GameVolume.Block.Now}sleep|{label}|{active}|{look.Id}", () =>
     {
         var c = ColorTranslator.FromHtml("#7D8BFF");
         if (look.Icon || look.Own)
@@ -349,18 +352,19 @@ internal static class Pictures
     public static string Ring(Color light, double fill, bool on, string? label, bool offline, Look look = default)
     {
         int step = (int)Math.Round(fill * 100);
-        return Art.Cached($"ringlight|{light.ToArgb()}|{step}|{on}|{label}|{offline}|{look.Id}", () =>
+        return Art.Cached($"{GameVolume.Block.Now}ringlight|{light.ToArgb()}|{step}|{on}|{label}|{offline}|{look.Id}", () =>
         {
-            string c = Art.Hex(light), ink = look.Own ? Art.Hex(look.Ink) : "#fff", empty = look.Own ? Art.Hex(look.Back) : "#5d5870";
+            string c = Art.Hex(light), ink = look.Own ? Art.Hex(look.Ink) : "#fff";
             string solid = on ? "1" : offline ? "0.3" : look.Own ? "0.7" : "0.8";
             const double length = 2 * Math.PI * 29;
             string back = look.Own ? OwnBack(look, on) : look.Icon ? on ? Halo(light, 58, 72) : ""
-                : "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (on ? $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>" : "");
+                : GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (on ? $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>" : "");
             const string ring = "cx=\"72\" cy=\"58\" r=\"29\" fill=\"none\"";
-            string body = $"<path d=\"M72 93v23M55 119h34\" stroke=\"{ink}\" stroke-width=\"7\" stroke-linecap=\"round\" fill=\"none\" stroke-opacity=\"{solid}\"/>"
-                + $"<circle {ring} stroke=\"{ink}\" stroke-width=\"19\" stroke-opacity=\"{solid}\"/><circle {ring} stroke=\"{(look.Own ? empty : on ? "#2b2140" : empty)}\" stroke-width=\"12.5\"/>"
-                + (step >= 100 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"12.5\"/>" : step > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"12.5\" stroke-dasharray=\"{F(length * step / 100)} {F(length * 2)}\" transform=\"rotate(-90 72 58)\"/>" : "")
-                + $"<circle cx=\"72\" cy=\"58\" r=\"8.5\" fill=\"{ink}\" fill-opacity=\"{solid}\"/>";
+            string body = $"<path d=\"M72 103v15M56 121h32\" stroke=\"{ink}\" stroke-width=\"6\" stroke-linecap=\"round\" fill=\"none\" stroke-opacity=\"{solid}\"/>"
+                + // Two thin rings with room between them: the light in the middle stays clear of both, so you see that it is on.
+                $"<circle cx=\"72\" cy=\"58\" r=\"41.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4\" stroke-opacity=\"{solid}\"/><circle cx=\"72\" cy=\"58\" r=\"16.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4\" stroke-opacity=\"{solid}\"/>"
+                + (step >= 100 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"11\"/>" : step > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"11\" stroke-dasharray=\"{F(length * step / 100)} {F(length * 2)}\" transform=\"rotate(-90 72 58)\"/>" : "")
+                + $"<circle cx=\"72\" cy=\"58\" r=\"5\" fill=\"{ink}\" fill-opacity=\"{solid}\"/>";
             return Draw(back + (label == null ? body : $"<g transform=\"translate(14.4 -1) scale(.8)\">{body}</g>"), g =>
             {
                 if (label != null) Art.Text(g, label, new RectangleF(12, 100, K - 24, 28), look.Own ? look.Ink : on ? Color.White : Color.FromArgb(170, 255, 255, 255), 21, 1);

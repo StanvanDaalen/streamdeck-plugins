@@ -101,6 +101,11 @@ internal sealed partial class SpotifyMedia
 
     public static void Launch(WindowPlacement.Spot? spot = null)
     {
+#if TEST
+        Log.Write($"launch on '{spot?.MonitorName}'");
+        return;
+#pragma warning disable CS0162
+#endif
         try { Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true }); }
         catch (Exception e) { Log.Write("launch: " + e.Message); return; }
         if (spot != null) WindowPlacement.AfterLaunch(SpotifyWindow.Find, spot);
@@ -211,7 +216,7 @@ internal sealed partial class SpotifyMedia
         catch (Exception e) { Log.Write("cover: " + e.Message); return null; }
     }
 
-    private static string DataUrl(Bitmap bmp)
+    internal static string DataUrl(Bitmap bmp)
     {
         using var ms = new MemoryStream();
         bmp.Save(ms, ImageFormat.Png);

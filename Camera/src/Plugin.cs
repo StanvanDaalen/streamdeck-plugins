@@ -12,6 +12,9 @@ internal sealed class Ctx
     public required string Kind { get; init; } // dial, setups, setup, tracking, away, move or spot
     public bool Dial => Kind is "dial" or "setups";
     public JsonObject Settings { get; set; } = new();
+    /// <summary>Which Stream Deck, and where on it; see <see cref="GameVolume.Block"/>.</summary>
+    public (string Device, int Column, int Row) At = ("", -1, -1);
+    public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public readonly Dictionary<string, string> Sent = new();
     public bool LayoutSent, Pressed, HoldFired, Turned;
     public int Count, Seq, TurnSeq;
@@ -63,6 +66,7 @@ internal sealed class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(m);
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -156,13 +160,14 @@ internal sealed class Plugin
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), At = GameVolume.Block.Where(m) };
             _camera.Watched = true;
             if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveAsync(c);
             await RenderAsync(c);
+            BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); _camera.Watched = _contexts.Count > 0; return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); _camera.Watched = _contexts.Count > 0; return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -170,6 +175,7 @@ internal sealed class Plugin
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
                 await RenderAsync(ctx);
+                BlocksChanged(ctx);
                 break;
             case "keyDown": await KeyDown(ctx); break;
             case "keyUp":
@@ -301,6 +307,10 @@ internal sealed class Plugin
         switch (MoveOf(c))
         {
             case "ahead": _camera.Center(); break;
+            case "page":
+                if (int.TryParse(Str(c.Settings, "page", ""), out var page) && page > 0)
+                    _ = Task.Run(async () => { try { await StanRemote.Remote.Ask("pages", new JsonObject { ["cmd"] = "go", ["page"] = page }, 4); } catch (Exception e) { Log.Write("page: " + e.Message); } });
+                break;
             case "zoom1": _camera.NudgeZoom(-Camera.ZoomMax); break;
             case "fine": _fine = !_fine; break;
             default:
@@ -380,7 +390,7 @@ internal sealed class Plugin
     private string MoveKey(Ctx c, bool connected)
     {
         var what = MoveOf(c);
-        var icon = what switch { "zoom1" => "text:1×", "fine" => _fine ? "text:1°" : "text:5°", "down" or "left" or "right" or "zoomIn" or "zoomOut" or "ahead" => what, _ => "up" };
+        var icon = what switch { "page" => "ahead", "zoom1" => "text:1×", "fine" => _fine ? "text:1°" : "text:5°", "down" or "left" or "right" or "zoomIn" or "zoomOut" or "ahead" => what, _ => "up" };
         return Art.LookKey(NewLook(c), null, icon, null, what == "fine" && _fine, false, connected);
     }
 
@@ -498,6 +508,38 @@ internal sealed class Plugin
 
     // ---------- drawing ----------
 
+    // ---------- one block ----------
+
+    private int _blockSeq;
+
+    private GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private void BlocksChanged(Ctx c)
+    {
+        if (!GameVolume.Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => WithGate(async () => { if (seq == _blockSeq) await RenderAllAsync(); }));
+    }
+
+    /// <summary>A key with a film of its own (Movement.cs): that draws it.</summary>
+    private bool Moves(Ctx c, Setup? active, bool connected, bool tracking, bool away)
+    {
+        if (c.Kind == "spot") return false;
+        var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
+        var s = c.Kind == "setup" ? Find(Str(c.Settings, "setup", "")) : null;
+        bool on = c.Kind switch
+        {
+            "setup" => LooksAway(c) ? chosen && !turned : s != null && s == active,
+            "move" => MoveOf(c) == "fine" && _fine || MoveOf(c) == "page" && away, // the camera on it turns along
+            "tracking" => LooksAway(c) ? chosen && !turned : tracking && !away,
+            _ => away,
+        };
+        if (!GameVolume.Movement.Show(c.Id, chosen && turned ? "away" : on ? "on" : "off", "#ff6fa3", SendAsync, connected || c.Kind == "move" && MoveOf(c) == "page" ? 1 : .4)) return false; // the icon turns green, as on Discord's keys
+        c.Sent.Remove("key");
+        return true;
+    }
+
     private async Task RenderAllAsync() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
     private async Task RenderAsync(Ctx c)
@@ -507,7 +549,10 @@ internal sealed class Plugin
         var active = _camera.Active(list);
         if (!c.Dial)
         {
+            if (Moves(c, active, connected, tracking, away)) return;
             string image;
+            using (GameVolume.Block.Use(PlaceOf(c)))
+            {
             var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
             bool slash = chosen && turned;
             var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
@@ -528,6 +573,7 @@ internal sealed class Plugin
             else if (Cycles(c)) image = Art.LookKey(look, null, "tracking", null, tracking && !away, away, connected, dim: !tracking && !away);
             else image = c.Kind == "tracking" ? Art.LookKey(look, null, "tracking", null, LooksAway(c) ? chosen && !turned : tracking, slash, connected)
                 : Art.LookKey(look, null, "away", null, away, false, connected);
+            }
             if (c.Sent.GetValueOrDefault("key") == image) return;
             c.Sent["key"] = image;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });

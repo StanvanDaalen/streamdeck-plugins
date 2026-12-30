@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace DiscordControl;
 
-/// <summary>Your own short names for people ("Jeremy Claude" → "Jer"), kept in nicknames.json and used on every dial and key.
+/// <summary>Your own short names for people ("Alexander Smith" → "Alex"), kept in nicknames.json and used on every dial and key.
 /// Each entry also keeps the person's Discord name, so the settings can show who it is while they are not in your call.</summary>
 public static class Nicknames
 {

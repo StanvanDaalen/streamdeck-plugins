@@ -9,6 +9,9 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required string Action { get; init; }
     public JsonObject Settings { get; set; } = new();
+    /// <summary>Its place among the keys; see <see cref="GameVolume.Block"/>.</summary>
+    public int Row = -1;
+    public GameVolume.Block.Key Cell => new(Settings, Device, Column, Row);
     public string Device { get; init; } = "";
     /// <summary>Which dial (0 is the left one).</summary>
     public int Column;
@@ -111,6 +114,7 @@ internal static partial class Program
                     ms.Write(buffer, 0, r.Count);
                 } while (!r.EndOfMessage);
                 var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+                GameVolume.Block.Heard(message);
                 await Locked(() => Handle(message));
             }
             return 0;
@@ -189,14 +193,15 @@ internal static partial class Program
             {
                 Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(),
                 Encoder = payload?["controller"]?.GetValue<string>() == "Encoder",
-                Device = (string?)m["device"] ?? "", Column = (int?)payload?["coordinates"]?["column"] ?? 0,
+                Device = (string?)m["device"] ?? "", Column = (int?)payload?["coordinates"]?["column"] ?? 0, Row = GameVolume.Block.Where(m).Row,
             };
             Contexts[id] = c;
             await KeepDialId(c);
             await Render(c);
+            BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) DropTap(gone); return; }
+        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) { DropTap(gone); BlocksChanged(gone); } return; }
         if (id == null || !Contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -206,6 +211,7 @@ internal static partial class Program
                 await KeepDialId(ctx);
                 ctx.KeyHash = null;
                 await Render(ctx);
+                BlocksChanged(ctx);
                 break;
             case "dialRotate":
                 bool pressed = payload?["pressed"]?.GetValue<bool>() ?? false;
@@ -367,7 +373,21 @@ internal static partial class Program
     }
 
     private static Task Alert(Ctx c) => Send(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
-    private static Task Ok(Ctx c) => Send(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
+    private static Task Ok(Ctx _) => Task.CompletedTask; // no check mark of Stream Deck: the key shows it itself
+
+    // ---------- one block ----------
+
+    private static int _blockSeq;
+
+    private static GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, Contexts.Values.Select(k => k.Cell));
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private static void BlocksChanged(Ctx c)
+    {
+        if (!GameVolume.Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => Locked(async () => { if (seq == _blockSeq) await RenderAll(); }));
+    }
 
     private static async Task RenderAll()
     {

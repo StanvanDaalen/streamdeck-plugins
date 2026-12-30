@@ -26,7 +26,7 @@ internal static class ScreenArt
     public const string Blue = "#4d90ff", HdrGrey = "#9aa3b2", NightGrey = "#8b93a3", Yellow = "#ffd34d";
     private const int K = 144;
     /// <summary>The room between two keys, so that a frame over two keys goes on straight.</summary>
-    private const int Gap = 21;
+    private const int Gap = GameVolume.Block.Gap;
 
     // ---------- icons: 24 x 24, drawn for these plugins ----------
 
@@ -64,9 +64,11 @@ internal static class ScreenArt
         using var g = Open(b);
         if (look.Kind == "border")
         {
-            Glow(g, ColorTranslator.FromHtml(accent));
-            Svg(g, (on && filled ? $"<rect x='4' y='4' width='136' height='136' rx='16' fill='{accent}' opacity='.55'/>" : ""));
-            if (!on) Veil(g);
+            bool wash = GameVolume.Block.Wash(g, ColorTranslator.FromHtml(accent), 1, on && filled);
+            if (wash) GameVolume.Block.Rim(g, ColorTranslator.FromHtml(accent));
+            else Glow(g, ColorTranslator.FromHtml(accent));
+            Svg(g, (on && filled && !wash ? $"<rect x='4' y='4' width='136' height='136' rx='16' fill='{accent}' opacity='.55'/>" : ""));
+            if (!on && !wash) Veil(g);
         }
         else if (look.Kind == "color") Tile(g, look, on);
         float strength = on ? 1 : look.Kind == "icon" ? .38f : .5f;
@@ -96,20 +98,19 @@ internal static class ScreenArt
                 {
                     using (var back = new SolidBrush(ColorTranslator.FromHtml("#111115"))) g.FillPath(back, tile);
                     // Across the corners, as on the design: 50% to 8%.
-                    using var fade = new LinearGradientBrush(new PointF(0, 0), new PointF(1, 1), Color.FromArgb(128, blue), Color.FromArgb(20, blue)) { WrapMode = WrapMode.TileFlipXY };
+                    using var fade = new LinearGradientBrush(new PointF(0, 0), new PointF(1, 1), Color.FromArgb(128, blue), Color.FromArgb(34, blue)) { WrapMode = WrapMode.TileFlipXY };
                     fade.ScaleTransform(w, K);
                     g.FillPath(fade, tile);
                 }
-                using (var rim = new Pen(blue, 4)) using (var edge = Rounded(2, 2, w - 4, K - 4, 18)) g.DrawPath(rim, edge);
-                if (on) using (var full = new SolidBrush(Color.FromArgb(191, blue))) using (var fill = Rounded(part == 1 ? K + Gap : 6, 6, part < 0 ? 132 : 138, 132, 15)) g.FillPath(full, fill);
+                using (var rim = new SolidBrush(blue)) GameVolume.Block.WideRim(g, rim, w);
+                if (on) using (var full = new SolidBrush(Color.FromArgb(191, blue))) using (var fill = Rounded(part == 1 ? K + Gap : 0, 0, K, K, 20)) g.FillPath(full, fill);
                 g.Restore(whole);
             }
             else if (look.Kind == "color") Tile(g, look, on);
 
             float strength = on ? 1 : look.Kind == "icon" ? .38f : .5f, size = look.Kind == "icon" ? 3.6f : 2.65f;
-            float at = 72 - 12 * size;
             if (Custom(iconPath, look.Ink, strength) is { } own) using (own) g.DrawImage(own, 72 - 13 * size, 72 - 13 * size, 26 * size, 26 * size);
-            else if (device is "pc" or "ps5") Icon(g, device == "pc" ? Pc : Pad, at, at, size, look.Ink, strength);
+            else if (device is "pc" or "ps5") Icon(g, device == "pc" ? Pc : Pad, 72 - 12 * (device == "pc" ? size * 1.45f : size), 72 - (device == "pc" ? 12.5f * size * 1.45f : 12 * size), device == "pc" ? size * 1.45f : size, look.Ink, strength);
             else using (var glyph = Art.DeviceGlyph(device, 288, look.Ink)) Faded(g, glyph, new RectangleF(72 - 15 * size, 72 - 15 * size, 30 * size, 30 * size), strength);
             if (look.Kind == "icon" && on) Bar(g);
         }

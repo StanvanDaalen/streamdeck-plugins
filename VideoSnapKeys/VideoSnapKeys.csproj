@@ -12,5 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- keys that belong together, drawn as one block -->
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
   </ItemGroup>
 </Project>

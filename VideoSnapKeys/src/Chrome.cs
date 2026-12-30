@@ -8,9 +8,11 @@ using System.Text.Json.Nodes;
 namespace VideoSnapKeys;
 
 /// <summary>What the extension tells about the video you watch.</summary>
-internal readonly record struct State(bool Video, bool Playing, double Used, bool Snap, bool Zoom, bool Pip)
+internal readonly record struct State(bool Video, bool Playing, double Used, bool Snap, bool Zoom, bool Pip, bool Full, bool Same)
 {
-    public bool On(string kind) => kind switch { "snap" => Snap, "zoom" => Zoom, _ => Pip };
+    public bool On(string kind) => kind switch { "snap" => Snap, "zoom" => Zoom, "full" => Full, "video" => Snap || Full, _ => Pip };
+    /// <summary>What the first press of the Video key does now: the same rule as "best" in deck.js.</summary>
+    public bool Beside => Snap || !Full && !Same;
 }
 
 /// <summary>The Video Snap extension (VideoSnap\extension\deck.js) connects here, on this PC only; one connection per Chrome profile.</summary>
@@ -72,7 +74,7 @@ internal sealed class Chrome
         if (m["state"] is JsonObject s)
         {
             bool Is(string key) => (bool?)s[key] == true;
-            c.State = new State(Is("video"), Is("playing"), (double?)s["used"] ?? 0, Is("snap"), Is("zoom"), Is("pip"));
+            c.State = new State(Is("video"), Is("playing"), (double?)s["used"] ?? 0, Is("snap"), Is("zoom"), Is("pip"), Is("full"), Is("same"));
             Changed?.Invoke();
         }
         else if ((string?)m["note"] is { } note) Log.Write(note.Length > 200 ? note[..200] : note);

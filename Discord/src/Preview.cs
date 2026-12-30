@@ -13,23 +13,25 @@ internal static partial class Program
 {
     private static int Preview(string path)
     {
-        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
-        var people = new[] { "Jer", "Sam", "Mo", "Bo", "Lisa", "Tom", "Kai", "Noor", "Daan" }
+        GameVolume.TouchStrip.ProfilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\ProfilesV3");
+        var people = new[] { "Alex", "Sam", "Max", "Drew", "Taylor", "Casey", "Jordan", "Charlie", "Jamie" }
             .Select((n, i) => new DiscordMember("p" + i, n, null, 100, false, false, false)).ToList();
         List<DiscordMember> Few(int n) => people.Take(n).ToList();
         var none = new List<DiscordMember>();
         var colors = new Dictionary<string, Color> { ["G"] = Color.FromArgb(0x58, 0x65, 0xF2), ["B"] = Color.FromArgb(0xC0, 0x39, 0x2B), ["M"] = Color.FromArgb(0x16, 0xA0, 0x85) };
 
         Image? Load(string file) { try { return new Bitmap(new MemoryStream(File.ReadAllBytes(file))); } catch { return null; } }
-        var real = Load(@"\\localhost\c$\Users\stann\AppData\Roaming\StanDiscord\servers\976402244763283486_10e2135297713a3af108453de6da9b7f.png");
-        var other = Load(@"\\localhost\c$\Users\stann\AppData\Roaming\StanDiscord\servers\1287714877896392726_08759f0979498676ea06172a50b09ca6.png");
+        // A made-up server picture.
+        Image Drawn(Color color) { var b = new Bitmap(128, 128); using var g = Graphics.FromImage(b); g.Clear(color); g.FillEllipse(Brushes.White, 34, 34, 60, 60); return b; }
+        var real = Drawn(Color.FromArgb(0x58, 0x65, 0xF2));
+        var other = Drawn(Color.FromArgb(0x16, 0xA0, 0x85));
         var pictures = new Dictionary<string, Image?> { ["G"] = real, ["B"] = real, ["M"] = other };
         var scenarios = new List<(string Title, Func<Graphics, List<ListRow>> Rows, int At, string Style)>();
         foreach (var style in new[] { "details", "logo", "backdrop" })
         {
             var name = style switch { "logo" => "Big logo", "backdrop" => "Logo backdrop", _ => "Details (now)" };
-            scenarios.Add((name + ": your 2 calls", g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3)), ("Het Kleine Wiet Schuurtje", "B", none)), 0, style));
-            scenarios.Add((name + ": 1 call", g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3))), 0, style));
+            scenarios.Add((name + ": your 2 calls", g => Calls(g, ("Late Night Gaming", "G", Few(3)), ("The Quiet Corner", "B", none)), 0, style));
+            scenarios.Add((name + ": 1 call", g => Calls(g, ("Late Night Gaming", "G", Few(3))), 0, style));
         }
 
         List<ListRow> Calls(Graphics g, params (string Name, string Logo, List<DiscordMember> People)[] calls) =>
@@ -41,7 +43,7 @@ internal static partial class Program
                 using var fill = new SolidBrush(colors[x.Logo]);
                 g.FillPath(fill, clip);
                 DrawCentered(g, x.Logo, Rectangle.Round(box), box.Width * 0.5f, Color.White);
-            }, x.People, Picture: pictures[x.Logo], Server: x.Logo == "G" ? "Gamers United" : x.Logo == "B" ? "Bros" : "Movie club")).ToList();
+            }, x.People, Picture: pictures[x.Logo], Server: x.Logo == "G" ? "Server One" : x.Logo == "B" ? "Server Two" : "Server Three")).ToList();
 
         const int scale = 3, cols = 2, cellW = 200 * scale + 40, cellH = 100 * scale + 70;
         int rowsN = (scenarios.Count + cols - 1) / cols;
@@ -74,15 +76,15 @@ internal static partial class Program
         }
         sheet.Save(path, ImageFormat.Png);
 
-        // The touch strip as on the Stream Deck: the user's background with four dials on it, once as panels and once full.
-        var bgFile = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3\7F6ECE09-CED4-4333-8FF0-56C82AB43164.sdProfile\Images\HCWP4K6A0T6JW16HEGL5ASH85CZ.png";
+        // The touch strip as on the Stream Deck: your background (DISCORD_PREVIEW_BACKGROUND) with four dials on it, once as panels and once full.
+        var bgFile = Environment.GetEnvironmentVariable("DISCORD_PREVIEW_BACKGROUND") ?? "";
         var strip = Load(bgFile);
         var dials = new (Func<Graphics, List<ListRow>> Rows, int At, string Style)[]
         {
-            (g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3)), ("Het Kleine Wiet Schuurtje", "B", none)), 0, "details"),
-            (g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3)), ("Het Kleine Wiet Schuurtje", "B", none)), 0, "logo"),
-            (g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3)), ("Het Kleine Wiet Schuurtje", "B", none)), 0, "backdrop"),
-            (g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3))), 0, "details"),
+            (g => Calls(g, ("Late Night Gaming", "G", Few(3)), ("The Quiet Corner", "B", none)), 0, "details"),
+            (g => Calls(g, ("Late Night Gaming", "G", Few(3)), ("The Quiet Corner", "B", none)), 0, "logo"),
+            (g => Calls(g, ("Late Night Gaming", "G", Few(3)), ("The Quiet Corner", "B", none)), 0, "backdrop"),
+            (g => Calls(g, ("Late Night Gaming", "G", Few(3))), 0, "details"),
         };
         using var both = new Bitmap(1600, 470);
         using var bg2 = Graphics.FromImage(both);
@@ -147,10 +149,10 @@ internal static partial class Program
                     }
                     using (dial) return Png(c, dial);
                 }
-                using (var a = FromUrl(Draw(g => Calls(g, ("Gamers United", "G", none), ("Bros", "B", none), ("Movie club", "M", none), ("Gamers", "G", none)), false))) rg.DrawImage(a, 0, 0, 200, 100);
+                using (var a = FromUrl(Draw(g => Calls(g, ("Server One", "G", none), ("Server Two", "B", none), ("Server Three", "M", none), ("Server Four", "G", none)), false))) rg.DrawImage(a, 0, 0, 200, 100);
                 using (var a = FromUrl(ClosedCanvas(c))) rg.DrawImage(a, 200, 0, 200, 100);
-                using (var a = FromUrl(Draw(g => Calls(g, ("Het Grote Wiet Schuurtje", "G", Few(3))), true))) rg.DrawImage(a, 400, 0, 200, 100);
-                using (var a = FromUrl(Draw(g => Calls(g, ("Grote Schuur", "G", Few(2)), ("Kleine Schuur", "B", none), ("onboard-radio", "M", Few(1))), true))) rg.DrawImage(a, 600, 0, 200, 100);
+                using (var a = FromUrl(Draw(g => Calls(g, ("Late Night Gaming", "G", Few(3))), true))) rg.DrawImage(a, 400, 0, 200, 100);
+                using (var a = FromUrl(Draw(g => Calls(g, ("Large Room", "G", Few(2)), ("Small Room", "B", none), ("music-room", "M", Few(1))), true))) rg.DrawImage(a, 600, 0, 200, 100);
             }
             mg.InterpolationMode = InterpolationMode.NearestNeighbor;
             mg.PixelOffsetMode = PixelOffsetMode.Half;
@@ -159,7 +161,7 @@ internal static partial class Program
         more.Save(Path.ChangeExtension(path, null) + "-more.png", ImageFormat.Png);
 
         // What the Look window shows, for Panel and Full (with made-up servers, as there is no Discord here).
-        _servers ??= new() { new("1", "Gamers United", null), new("2", "Bros", null), new("3", "Movie club", null) };
+        _servers ??= new() { new("1", "Server One", null), new("2", "Server Two", null), new("3", "Server Three", null) };
         foreach (var size in new[] { "panel", "full" })
         {
             var lc = new Ctx { Id = "look", Action = DialAction, Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["lobbyStyle"] = "backdrop" } };
@@ -211,9 +213,9 @@ internal static partial class Program
             int x = 0;
             foreach (var icon in new[] { "mic", "headphones", "share", "camera", "claude" })
                 Put(DrawFace(new(icon, on, !on && icon is "share" or "camera" or "claude" && !on, "Name", on ? "On" : "Off"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
-            Put(DrawFace(new("call", on, !on, "Het Grote Wiet Schuurtje", ""), "rim", pictures.FirstOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
-            Put(DrawFace(new("call", on, !on, "Algemeen", ""), "rim", pictures.LastOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
-            Put(DrawFace(new("call", on, !on, "Algemeen", "", "", "Bros"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "Late Night Gaming", ""), "rim", pictures.FirstOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "General", ""), "rim", pictures.LastOrDefault(), 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
+            Put(DrawFace(new("call", on, !on, "General", "", "", "Server Two"), "rim", null, 1), 10 + 154 * x++, 10 + 154 * row, 144, 144);
             row++;
         }
         foreach (var (icon, on) in new[] { ("mic", true), ("share", true), ("share", false) })
@@ -234,7 +236,7 @@ internal static partial class Program
         int y0 = 30 + 154 * (row + 1);
         var tiles = new[]
         {
-            EveryoneTile(true, 60, 100, false), PersonTile(true, "1", null, "Jeremy", 120, 200, false, "", true, Green, -1),
+            EveryoneTile(true, 60, 100, false), PersonTile(true, "1", null, "Alexander", 120, 200, false, "", true, Green, -1),
             PersonTile(true, "2", null, "Alexandria the Great", 65, 200, true, "Muted for you", false, Green, 2),
             PersonTile(true, "3", null, "You", 80, 100, false, "", false, Green, 0), EmptyTile(true), EveryoneTile(false, 0, 100, true),
         };

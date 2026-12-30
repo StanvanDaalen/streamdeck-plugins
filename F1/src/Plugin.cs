@@ -145,7 +145,9 @@ internal sealed partial class Plugin
                 if (r.MessageType == WebSocketMessageType.Close) return;
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
-            _inbox.Writer.TryWrite(JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject());
+            var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(message);
+            _inbox.Writer.TryWrite(message);
         }
     }
 
@@ -321,7 +323,8 @@ internal sealed partial class Plugin
 
     // A remote request without its key on the Stream Deck has no context to show the result on.
     private Task Alert(Ctx c) => c.Id == "" ? Task.CompletedTask : SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
-    private Task Ok(Ctx c) => c.Id == "" ? Task.CompletedTask : SendAsync(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
+    /// <summary>It worked: the key itself moves and shows it, without the check mark of Stream Deck over it.</summary>
+    private static Task Ok(Ctx _) => Task.CompletedTask;
 
     private async Task PollLoop()
     {
@@ -363,7 +366,7 @@ internal sealed partial class Plugin
                 var party = await F1Party.InfoAsync();
                 await WithGate(async () =>
                 {
-                    _party = party;
+                    TakeParty(party);
                     // F1 Party decides where F1 opens: its own desktop (with its name) or the current one
                     if (party?.Desktop is { } d)
                     {
@@ -474,6 +477,7 @@ internal sealed partial class Plugin
     private async Task KeyDown(Ctx c)
     {
         c.PressedAt = DateTime.UtcNow;
+        if (c.Action == Sync) _partyMove = Art.PartyMove.None;
         Move(c);
         if (c.Action is Race or Quali or Mode or Sync or Hide)
         {
@@ -545,8 +549,20 @@ internal sealed partial class Plugin
                 Note(c, 2);
                 break;
             case GrandPrix:
-                // one weekend further; after 15 seconds back to the one that is on or comes next
-                _ahead++;
+                // One weekend further, a double-click one back; after 15 seconds the one that is on or comes next again.
+                _prixClicks++;
+                int click = ++_prixClick;
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(280);
+                    await WithGate(async () =>
+                    {
+                        if (click != _prixClick) return;
+                        _ahead += _prixClicks == 2 ? -1 : _prixClicks;
+                        _prixClicks = 0;
+                        await RenderWeekendAsync();
+                    });
+                });
                 var until = _aheadUntil = DateTime.UtcNow.AddSeconds(15);
                 _ = Task.Run(async () =>
                 {
@@ -703,7 +719,7 @@ internal sealed partial class Plugin
         };
         await (ok ? Ok(c) : Alert(c));
         var party = await F1Party.InfoAsync();
-        await WithGate(async () => { _party = party; await RenderAllAsync(); });
+        await WithGate(async () => { TakeParty(party); await RenderAllAsync(); });
     }
 
     /// <summary>
@@ -1616,6 +1632,7 @@ internal sealed partial class Plugin
 
     private async Task RenderKey(Ctx c)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         var look = Look.Now = LookOf(c);
         var m = MotionOf(c);
         string? svg = look.Classic && c.Action != Session ? ClassicKey(c) : c.Action switch
@@ -1630,7 +1647,7 @@ internal sealed partial class Plugin
             Quali => Art.Key(Art.Stopwatch(m), "Quali", IsWorking(Quali) ? "…" : null, caption: Opens("quali", out var qc), captionColor: qc),
             Close => StartEndKey(m),
             Start => StartKey(m),
-            Replay => Art.Key(Art.Rewind(10, m), "Replay", dim: _mv.Main == null),
+            Replay => Art.Key(Art.Rewind(10, m), GameVolume.Block.Now.Joined ? "Back" : "Replay", dim: _mv.Main == null),
             Hide => HideKey(c, m),
             RefreshKey => RefreshStateKey(c, m, Art.Key(Art.Refresh(m), "Refresh", dim: !_mv.Online)),
             Invite => Art.Key(Art.Plane(m), "Invite"),
@@ -1714,7 +1731,7 @@ internal sealed partial class Plugin
     // ------------------------------------------------------------ the race weekend
 
     /// <summary>How many weekends further the Grand Prix key was pressed, and until when.</summary>
-    private int _ahead;
+    private int _ahead, _prixClicks, _prixClick;
     private DateTime _aheadUntil;
 
     private async Task RenderWeekendAsync()
@@ -1905,7 +1922,7 @@ internal sealed partial class Plugin
         var main = _mv.Main;
         double shown = ShownLatency;
         var icon = Art.Live(m);
-        if (main == null) return Art.Key(icon, "No stream", labelColor: Art.Soft, dim: true);
+        if (main == null) return GameVolume.Block.Now.Joined ? Art.Key(icon, "Live") : Art.Key(icon, "No stream", labelColor: Art.Soft, dim: true);
         if (!main.Live)
             return Math.Abs(shown) < 1
                 ? Art.Key(icon, "Replay", labelColor: Art.Soft, dim: true)
@@ -1982,11 +1999,25 @@ internal sealed partial class Plugin
     {
         if (!F1Party.Installed) return Art.Key(Art.Refresh(m), "Sync");
         if (_party is not { Mode: "host" or "guest" } p) return Art.PartyKey(null, Art.Grey, m);
-        // you are in it yourself: never 0, also while F1 Party is still connecting and has no member list yet
-        return Art.PartyKey(Math.Max(1, p.Members), p.Sync switch { "ok" => "#1fe06a", "warn" => "#ffc21a", _ => Art.Bar }, m);
+        // Alone in it: open, but nothing to count yet.
+        if (p.Members < 2) return Art.PartyKey(null, Art.White, m);
+        return Art.PartyKey(p.Members, p.Sync switch { "ok" => "#1fe06a", "warn" => "#ffc21a", _ => Art.Bar }, m, _partyMove);
     }
 
     private F1Party.Info? _party;
+    private Art.PartyMove _partyMove;
+
+    /// <summary>What F1 Party says now. The Party key moves when someone comes in, when the party begins and when the session starts.</summary>
+    private void TakeParty(F1Party.Info? now)
+    {
+        static int In(F1Party.Info? p) => p is { Mode: "host" or "guest" } ? Math.Max(1, p.Members) : 0;
+        int before = In(_party), after = In(now);
+        bool starts = now?.Countdown > 0 && !(_party?.Countdown > 0), known = _party != null;
+        _party = now;
+        if (!known || after == 0 || !starts && after <= before) return;
+        _partyMove = starts ? Art.PartyMove.Started : before > 0 ? Art.PartyMove.Joined : Art.PartyMove.None;
+        foreach (var k in _contexts.Values.Where(k => k.Action == Sync).ToList()) { k.PressedAt = DateTime.UtcNow; Move(k); }
+    }
 
     /// <summary>With F1 Party: no session open (F1 Party says so, or it doesn't run and MultiViewer shows nothing).</summary>
     private bool NoSession => _party is { } p ? !p.Session : _mv.Main == null;

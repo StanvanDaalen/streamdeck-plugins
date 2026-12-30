@@ -114,8 +114,9 @@ internal static class KeyArt
     /// <summary>The green frame with a soft glow behind the icon.</summary>
     private static void Frame(Graphics g, bool asleep)
     {
-        using var shape = PanelArt.Rounded(new RectangleF(0, 0, 144, 144), 20);
+        using var shape = Block.Shape(new RectangleF(0, 0, 144, 144), 20);
         using (var fill = new SolidBrush(Under)) g.FillPath(fill, shape);
+        if (!Block.Wash(g, Green, asleep ? 0.55 : 1))
         using (var circle = new GraphicsPath())
         {
             circle.AddEllipse(0, 0, 144, 144);
@@ -160,9 +161,7 @@ internal static class KeyArt
 
     private static void Rim(Graphics g, bool asleep)
     {
-        using var rim = PanelArt.Rounded(new RectangleF(2, 2, 140, 140), 18);
-        using var pen = new Pen(Color.FromArgb(asleep ? 100 : 255, Green), 4);
-        g.DrawPath(pen, rim);
+        Block.Rim(g, Color.FromArgb(asleep && !Block.Now.Joined ? 100 : 255, Green));
     }
 
     /// <summary>One frame around several keys in a row; this draws the part on key <paramref name="key"/>.</summary>
@@ -173,13 +172,11 @@ internal static class KeyArt
         g.TranslateTransform(-key * step, 0);
         using (var shape = PanelArt.Rounded(new RectangleF(0, 0, wide, 144), 20))
         {
-            using (var fill = new SolidBrush(back ?? Under)) g.FillPath(fill, shape);
-            if (back != null) { g.Restore(state); return; }
-            using var glow = new LinearGradientBrush(new RectangleF(-1, -1, wide + 2, 146), Color.FromArgb(running ? 115 : 45, Green), Color.FromArgb(18, Green), 35f);
-            g.FillPath(glow, shape);
+            if (back is { } own) { using (var fill = new SolidBrush(own)) g.FillPath(fill, shape); g.Restore(state); return; }
+            // A calm glow: it tells what plays. The full green is for keys with an icon that does something.
+            Block.FillGlow(g, shape, Green, new RectangleF(0, 0, wide, 144));
         }
-        using (var rim = PanelArt.Rounded(new RectangleF(2, 2, wide - 4, 140), 18))
-        using (var pen = new Pen(Color.FromArgb(running ? 255 : 100, Green), 4)) g.DrawPath(pen, rim);
+        using (var rim = new SolidBrush(Color.FromArgb(running ? 255 : 100, Green))) Block.WideRim(g, rim, wide);
         g.Restore(state);
     }
 

@@ -22,6 +22,19 @@ internal static class Program
         if (Arg("--paint") is { } list) { TestPaint.Run(list); return 0; }
 #endif
 
+        if (Arg("--title") is { } titles) { foreach (var x in titles.Split('|')) Console.WriteLine($"{x} => {BlockArt.Short(x)}"); return 0; }
+        if (Arg("--facts") is { } about)
+        {
+            // --facts "title|artist|seconds": what is found, and how long it takes.
+            var p = about.Split('|');
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var who = await SongFacts.FindArtist(p[1]); long one = clock.ElapsedMilliseconds;
+            var what = await SongFacts.FindSong(p[0], p[1]); long two = clock.ElapsedMilliseconds;
+            var text = await new LyricsFinder().Find(p[0], p[1], TimeSpan.FromSeconds(double.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)));
+            Console.WriteLine($"{about}: {who} {one} ms, {what} {two - one} ms, words {text?.Words != null}");
+            foreach (var l in text?.Lines.Where(l => l.Text.Length > 0).Take(4) ?? []) Console.WriteLine($"  {l.At.TotalSeconds:0.00} {l.Text}");
+            return 0;
+        }
         if (Arg("--nearby") is { } near)
         {
             // Diagnostic output: the devices on the home network.

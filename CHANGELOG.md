@@ -7,15 +7,70 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
-- **Volume & Launcher**: **Series Picture**, a new key. Place it on 2x2, 3x3 or 4x4 keys and together they show the picture of the episode you watch. While nothing plays it is what you watched last. Click: play / pause, double-click: fullscreen, hold: open the service. You can change all three
+- **Pages**: a new plugin. Keys that open a page of your profile; the color behind the open page slides to the one you choose
+- **Video Snap Keys**: **Video**, one key for a video: click snaps it, or makes it fullscreen when it has the shape of your screen; double click is picture in picture; hold is always fullscreen
+- **All key plugins**: keys can form one block across plugins, with one color and one border around all of them, or without any border
+- **Volume & Launcher**: **Series Picture**, a new key. Place it on 2x2, 3x3 or 4x4 keys and together they show the picture of the episode you watch. While nothing plays it is what you watched last. Click: play / pause, double-click: fullscreen, hold: open the service. You can change all three. There is one rim around all of it, in the color of the service
+- **Volume & Launcher**: **Series Picture** on 3x3 keys or more tells about a YouTube video on its lowest row, where the picture runs on: the channel, views, likes and how old it is. For a live stream: how many are watching and since when.
+- **Volume & Launcher**: choose what each key of a **Series Picture** tells, where, and along which side: the episode, time left, when it ends and more; for YouTube also views, likes and the channel
+- **Volume & Launcher**: a click, double-click or hold on **Series Picture**, **Series Title** and **Continue Watching Wide** can open a page of your profile (with **Pages**)
 - **Volume & Launcher**: **Series Title**, a new key for a row of keys, three is best: the series, the episode, how many minutes are left and what time it ends
 - **Volume & Launcher**: **Continue Watching Wide**, a new key for two keys beside each other: what you watched last with its picture and the time left. Click: go on, or pause
 - **Volume & Launcher**: **Seek**, a new dial with the timeline of what you watch and what time it ends. Turn: 10 seconds back or forward (press and turn: a minute). Click: skip the intro, or the next episode. Hold: the start of the episode. While nothing plays you turn through the episodes that come out soon
+- **Clipper**: a second picture for the keys, **What it does**: the time a press saves inside an arrow that turns back, with what a double-click saves under it, a record dot, or a copy sign. They move when you press them
+- **Calendar**: the style **Next ones**: the next one to four appointments with the color of their calendar. A key or dial can show several calendars that you choose
+- **Hue Control**: a click, double-click, triple-click or hold can open a page of your profile (with **Pages**)
+- **Sonos Control**: opening your speakers brings the music you play in Spotify elsewhere to all rooms; then you choose the rooms. You can turn this off
+- **Better Spotify Dial**: the year the song came out
+- **Better Spotify Dial**: lyrics as **Now and next**: the line now large, and the next one below it, large enough to sing along
+- **Pages**: on a page that you open from several others, the key of the page you came from stays lit and takes you back there
+- **Pages**: **Load at start** opens every page once when Stream Deck starts, so no key is black the first time you see it
+- **Camera Control**: a **Camera Move Key** can open a page; the camera on it turns away when yours does
+- **Volume & Launcher**: two more styles for a **Game Key**: **Picture**, the art of the game with its logo, and **Color**, its logo on its own color. They come from Steam and Epic, so a game you just installed has them too
+- **Volume & Launcher**: hold a **Series Key** to take a series from your keys, after a second press. It comes back once you watch it again
 
 ### Improved
+- **Video Snap**: a video with the same shape as the screen goes fullscreen instead of filling the window
+- **Better Spotify Dial**: the **Album Cover** can tell about the song on its bottom row: the year it first came out, where the artist is from and since when, the genre and the album. It can also have one green rim around all its keys, with or without the Spotify logo in the corner
+- **Better Spotify Dial**: with Spotify closed every key starts it. Choose the screen for its window on one key or dial and the others use it too
+- **Better Spotify Dial**: a hold or click can open a page of your profile (with **Pages**)
+- **Better Spotify Dial**: lyrics no longer come in early; and press and turn the **Lyrics** dial to move the lyrics of a song by hand, which is remembered
+- **Better Spotify Dial**: what the **Album Cover** tells about a song comes much sooner, and is ready before the next song starts
+- **Better Spotify Dial**: choose what the **Album Cover** tells on each key: the title, artist, year, how long ago, genre, album, or where the artist is from, at the top, in the middle or at the bottom, and along which side. Or nothing
+- **Better Spotify Dial**: the line below the title is only the artist; the year or the album is there when you choose it. The year is the one the song first came out in, also for a song that is on many collections
+- **Clipper Control**: **Copy last clip** shows the picture of your newest clip in the style **What it does** too, with a small sign for copy in the corner
+- **Pull Requests** and **Hold Dial Stack**: in a stack the counter only makes room for the stack icon when that icon is there. Update both plugins
+- **Better Spotify Dial**: titles without what is no part of them, such as "[Official 4K Video]" and "- Remastered 2011", on every dial and key
+- **Better Spotify Dial**: lyrics without timing no longer run along out of step with the song; turn the dial to read them
+- **Better Spotify Dial**: the **Queue** dial is a list to scroll through, like the games on Game Volume; or it shows a large cover or three covers. The old view with one song in the middle is still there under Look. In the lyrics words only light up one by one when their real moments are known, no longer by estimate
+- **Better Spotify Dial**: the title and the artist across keys are as large as fits, words stay whole, and the year stands small below the artist
+- **Better Spotify Dial**: the wide title is now a key each for the title, the artist and the time. Covers and pictures across keys fit the space between the keys of a Stream Deck + XL
 - **Volume & Launcher**: tells **VPN Control** (1.10.0 or newer) when it opens a service that has no country under **VPN first**, so the VPN can turn itself off again. You choose that in VPN Control; it is off until you turn it on
+- **All key plugins**: icons can move when you press a key or when something goes on or off, once and then still. The color behind a key is for keys with an icon; keys that tell something (PC Stats, the song title, F1 times and standings, episodes) have a calmer glow, with the second line of text in a light tint of their color. Every rim is as wide as the others and runs to the edge of the key
+- **Better Spotify Dial**: lyrics in three lines never take two rows: a long line comes by in pieces, at the moment they are sung. Lyrics dials side by side are one panel with one ring
+- **Better Spotify Dial**: the sleep timer key shows the time left under its clock; the song title, artist and time are centered
+- **Volume & Launcher**: a **Series Key** shows the picture of the episode, and long names fit. Everything about a series has the color of its service as its rim
+- **Volume & Launcher**: pictures over several keys keep faces in the middle of a key and do not cut through a title in the picture; Windows finds those on your own PC. **Continue Watching Wide** always tells which episode it is, with its whole title
+- **F1 Race Control**, **Hue Control**, **Discord**: keys in a block follow the color of the block
+- **F1 Race Control**: new icons in one line style, only white. The flag waves with its squares, the eye closes, the calendar fills. The party key moves when someone joins and when the session starts
+- **F1 Race Control**: double-click on the Grand Prix key goes back one race weekend
+- **Volume & Launcher**: **Series Key** and **Upcoming Key** now have one design, with everything in the same place and long names in full. What is still to come has a band with the day, or a grey picture (Still to come: Band / Grey)
+- **Volume & Launcher**: **Upcoming Key** shows a picture of the series with its streaming service in the corner, also for a series you did not watch yet
+- **Volume & Launcher**: a key for a service can play a film of your own when you press it (`motion`)
+- **Volume & Launcher**: the **Now Open Key** shows the logo of the service while a series is open
+- **Camera Control**, **OBS Control**: the icon tells what is on; the color behind it stays the same
+- **Hue Control**: the **Stream Light** key has more room around the light, so you see that it is on
+- **Monitor**: the PC on the switch is as large as the controller
+- **All key plugins**: no check mark of Stream Deck over a key any more; the key shows it itself
+- **F1 Race Control**: the party key counts from two people on; alone in a party it shows no number
+- **Volume & Launcher**: pictures of series and of **Upcoming** are kept on your PC and ready before you open the page. A series that its site calls by a Dutch name gets its English one, with its picture (SkyShowtime)
+- **Volume & Launcher**: sharper logo of Apple TV, and SkyShowtime as its circle alone, as large as the others
+- **Volume & Launcher**: a **Series Key** tells how long an episode is that you did not begin yet
+- **Volume & Launcher**: a series from Trakt or Simkl and the **Upcoming Key** show the service that has it in your country, as JustWatch lists it, and a press opens it there
 
 ### Fixed
+- **Camera Control**: the picture of the **Look away** key was the wrong way round
+- **Volume & Launcher**: the **Now Open Key** goes back to your AI again, also when that runs in herdr
 
 ## 1.1.142 (2026-12-29)
 
@@ -808,7 +863,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### New
 
-- **Discord Control**: give people your own short name ("Jeremy Claude" → "Jer") under **Names** in the settings; it shows on the dial and the keys, is shared by all of them, and stays when the person leaves. Leave it empty for their Discord name.
+- **Discord Control**: give people your own short name ("Alexander Smith" → "Alex") under **Names** in the settings; it shows on the dial and the keys, is shared by all of them, and stays when the person leaves. Leave it empty for their Discord name.
 - **Better Spotify Dial**: **Reset to defaults** section (above the Spotify login) to reset Controls, Look, Playlists or All to the suggested settings, with a Reset / Cancel question first; the login stays.
 
 ### Improved

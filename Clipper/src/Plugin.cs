@@ -12,6 +12,9 @@ internal sealed class Ctx
     public required string Kind { get; init; } // clip, last or dial
     public bool Dial => Kind == "dial";
     public JsonObject Settings { get; set; } = new();
+    /// <summary>Which Stream Deck, and where on it; see <see cref="GameVolume.Block"/>.</summary>
+    public (string Device, int Column, int Row) At = ("", -1, -1);
+    public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public readonly Dictionary<string, string> Sent = new();
     public string? Drawn; // what the picture was made of, so it is only drawn again when that changes
     public bool LayoutSent, Pressed, HoldFired, Turned;
@@ -176,13 +179,14 @@ internal sealed class Plugin
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), At = GameVolume.Block.Where(m) };
             if (c.Dial && DialSize.EnsureId(c.Settings)) await SaveAsync(c);
             Look();
             await RenderAsync(c);
+            BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -190,6 +194,7 @@ internal sealed class Plugin
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 if (ctx.Dial && DialSize.EnsureId(ctx.Settings)) await SaveAsync(ctx);
                 await RenderAsync(ctx);
+                BlocksChanged(ctx);
                 break;
             case "keyDown": case "dialDown": OnDown(ctx); break;
             case "keyUp": case "dialUp": await OnUp(ctx); break;
@@ -218,6 +223,7 @@ internal sealed class Plugin
         c.HoldFired = c.Turned = false;
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
         c.DownAt = DateTime.UtcNow;
+        if (!c.Dial && Tells(c)) Move(c);
         c.Count++;
         int seq = ++c.Seq;
         var hold = Gesture(c, "hold");
@@ -365,6 +371,20 @@ internal sealed class Plugin
 
     public static string Time(double s) => s >= 3600 ? $"{(int)s / 3600}:{(int)s / 60 % 60:00}:{(int)s % 60:00}" : $"{(int)s / 60}:{(int)s % 60:00}";
 
+    // ---------- one block ----------
+
+    private int _blockSeq;
+
+    private GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private void BlocksChanged(Ctx c)
+    {
+        if (!GameVolume.Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => WithGate(async () => { if (seq == _blockSeq) await RenderAllAsync(); }));
+    }
+
     private async Task RenderAllAsync() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
     private async Task RenderAsync(Ctx c)
@@ -374,9 +394,13 @@ internal sealed class Plugin
         if (now > c.ShownUntil) { c.Shown = null; c.Trim = 0; }
         if (c.Dial) { await RenderDial(c); return; }
         var (state, draw) = c.Kind == "last" ? LastKey(c, now) : ClipKey(c, now);
+        var place = PlaceOf(c);
+        state += place;
         if (c.Drawn == state) return;
         c.Drawn = state;
-        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
+        string image;
+        using (GameVolume.Block.Use(place)) image = draw();
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
     }
 
     private Bitmap? Logo(Ctx c) => Str(c.Settings, "logo", "on") == "on" ? GameLogo.Of(_app.Game, _app.GamePid) : null;
@@ -398,16 +422,53 @@ internal sealed class Plugin
         float? pulse = null;
         if (_forgot && Str(c.Settings, "remind", "on") == "on")
             pulse = now - _forgotSince > TimeSpan.FromMinutes(2) ? 1 : (float)Math.Round(.6 + .4 * Math.Cos((now - _forgotSince).TotalSeconds * Math.PI / 1.2), 1);
+        if (Tells(c))
+        {
+            double t = Moved(c, now);
+            if (Gesture(c, "press1") == "record") return ($"record {tint} {_app.Game != null || _app.Enabled} {t}", () => Art.RecordKey(color, true, t));
+            var (number, unit) = Parts(_app.Length(size));
+            var sub = Gesture(c, "press2") is ("clip" or "short" or "long") and var two && two != size ? "2\u00d7 " + Length(_app.Length(two)) : null;
+            return ($"time {number}{unit}{sub} {tint} {filled:0.00} {_app.Enabled} {t}", () => Art.TimeKey(color, number, unit, sub, filled, _app.Enabled, t));
+        }
         var length = size == "clip" ? null : Length(_app.Length(size));
         var logo = length == null ? Logo(c) : null;
         return ($"{length} {tint} {filled:0.000} {_app.Enabled} {(logo == null ? "" : _app.Game)} {pulse} {sweep}", () => Art.ClipKey(color, filled, _app.Enabled, logo, pulse, sweep, length));
     }
+
+    /// <summary>The style that says what a press does: how much it saves, record, or copy.</summary>
+    private static bool Tells(Ctx c) => Str(c.Settings, "style", "film") == "time";
+
+    private static (string Number, string Unit) Parts(int s) => s < 60 ? ($"{s}", "sec") : s % 60 == 0 ? ($"{s / 60}", "min") : ($"{s / 60}:{s % 60:00}", "min");
+
+    /// <summary>Seconds since the press while the picture moves, else 9.</summary>
+    private static double Moved(Ctx c, DateTime now) => (now - c.DownAt).TotalSeconds is >= 0 and < .85 and var t ? Math.Round(t, 2) : 9;
+
+    /// <summary>Twenty pictures a second for as long as it moves.</summary>
+    private void Move(Ctx c) => _ = Task.Run(async () =>
+    {
+        for (int i = 0; i < 19; i++)
+        {
+            await WithGate(async () => { if (_contexts.GetValueOrDefault(c.Id) == c) await RenderAsync(c); });
+            await Task.Delay(48);
+        }
+    });
 
     private (string State, Func<string> Draw) LastKey(Ctx c, DateTime now)
     {
         var color = ColorOf(c);
         var tint = ColorTranslator.ToHtml(color);
         var clip = Newest;
+        if (Tells(c) && c.Mark == null && !(c.Pressed && Gesture(c, "hold") == "delete" && now - c.DownAt > TimeSpan.FromMilliseconds(400)))
+        {
+            double t = Moved(c, now);
+            // The newest clip with a small sign for copy; only the sign, large, while there is no picture.
+            if (clip != null && _clips.End(clip) is { } seen)
+            {
+                var old = Str(c.Settings, "age", "on") == "on" ? clip.Age(DateTime.Now) : null;
+                return ($"copy {clip.Key} {old} {tint} {t}", () => Art.Picture(color, seen, clip.Name, old, null, 0, t));
+            }
+            return ($"copy {tint} {clip != null} {t}", () => Art.CopyKey(color, clip != null, t));
+        }
         if (clip == null) return ("none", () => Art.Picture(color, null, null, "No clips", null));
         var image = _clips.End(clip);
         var held = (now - c.DownAt - TimeSpan.FromMilliseconds(400)) / (BinTime - TimeSpan.FromMilliseconds(400));

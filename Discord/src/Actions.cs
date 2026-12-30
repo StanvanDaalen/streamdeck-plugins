@@ -415,7 +415,7 @@ internal static partial class Program
     private static async Task Say(Ctx c, string text)
     {
         if (c.Encoder) await ShowOverlay(c, text);
-        else await Alert(c);
+        else { Store.Log($"warning on the {c.Action[(c.Action.LastIndexOf('.') + 1)..]} key: {text}"); await Alert(c); }
     }
 
     /// <summary>Discord could not do it: the reason (not logged in, Discord closed, …) on the dial, an alert on a key.</summary>

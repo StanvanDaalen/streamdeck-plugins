@@ -16,7 +16,8 @@ internal sealed class Ctx
     public readonly Dictionary<string, string> Sent = new();
 
     // Press detection
-    public bool Pressed, HoldFired, Turned;
+    public bool Pressed, HoldFired, Turned, Woke;
+    public DateTime ShiftUntil;
     public DateTime PressedAt = DateTime.MinValue;
     public int Count, Seq;
     public DateTime LastUp = DateTime.MinValue;
@@ -62,6 +63,9 @@ internal sealed class Ctx
     public int PlaceColumn, PlaceCount = 1;
     /// <summary>The piece of the cover this key shows; anything else is sent.</summary>
     public volatile string Picture = "";
+    public (string Sig, string Url) ListPicture = ("", "");
+    /// <summary>Where the chosen song is in the list; a tap above or below it goes there.</summary>
+    public (float Top, float Bottom) Band;
     /// <summary>The page went away: nothing is sent to it any more.</summary>
     public volatile bool Gone;
     /// <summary>The pictures of a key, with their movement.</summary>
@@ -201,6 +205,7 @@ internal sealed partial class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var m = JsonNode.Parse(text)!.AsObject();
+            GameVolume.Block.Heard(m);
             if (_cover.Take(m)) continue; // the dial is lent to another plugin
             await WithGate(() => HandleAsync(m));
         }
@@ -330,6 +335,7 @@ internal sealed partial class Plugin
                     if (u != null && SpotifyApi.Same(name, title))
                     {
                         // The same answer has a sharper cover, for the cover over several keys.
+                        _year = (key, _api.PlayingYear);
                         if (_api.PlayingCover is { } picture) _sharp = (key, picture);
                         uris.Add(u);
                         if (linked != null && linked != u) uris.Add(linked);
@@ -708,7 +714,7 @@ internal sealed partial class Plugin
         if (!play) return;
         if (!SpotifyMedia.IsRunning && c.BrowseKind != "devices")
         {
-            SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
+            SpotifyMedia.Launch(SpotOf(c));
             if (!await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12))) return;
             await Task.Delay(1500);
         }
@@ -921,6 +927,7 @@ internal sealed partial class Plugin
                 var c = new Ctx { Id = context, Action = action, IsKey = key, Device = (string?)msg["device"] ?? "", Settings = payload?["settings"] as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0, Row = (int?)payload?["coordinates"]?["row"] ?? -1 };
                 if (_contexts.TryGetValue(context, out var before)) { before.Gone = true; before.Motion?.Stop(); }
                 _contexts[context] = c;
+                KeepSpot(c);
                 c.Blank = c.Settings.Count == 0;
                 Moved(context, PlaceOf(c));
                 if (FixedList(c) is { } kind) { c.Browse = true; c.BrowseKind = kind; c.BrowseUri = CollectionOf(c); }
@@ -930,6 +937,7 @@ internal sealed partial class Plugin
                 if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
                 await _media.RefreshAsync();
                 await RenderAsync(c);
+                BlocksChanged(c);
                 await TakeNew(c);
                 return;
             case "willDisappear":
@@ -939,6 +947,7 @@ internal sealed partial class Plugin
                     gone.Motion?.Stop();
                     Moved(context, PlaceOf(gone));
                     if (InBlock(gone)) LayoutSoon();
+                    BlocksChanged(gone);
                 }
                 return;
         }
@@ -949,6 +958,7 @@ internal sealed partial class Plugin
             case "didReceiveSettings":
                 int size = CoverSize(ctx);
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
+                KeepSpot(ctx);
                 if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
                 if (Prepare(ctx))
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = ctx.Settings.DeepClone() });
@@ -974,6 +984,8 @@ internal sealed partial class Plugin
                 else await OnRotate(ctx, (int?)payload?["ticks"] ?? 0);
                 break;
             case "touchTap" when ctx.Browse:
+                int tapped = (int?)payload?["tapPos"]?[1] ?? 50;
+                if (ctx.Band.Bottom > 0 && (bool?)payload?["hold"] != true && (tapped < ctx.Band.Top || tapped > ctx.Band.Bottom)) { await BrowseRotate(ctx, tapped < ctx.Band.Top ? -1 : 1); break; }
                 await BrowseTap(ctx, (bool?)payload?["hold"] ?? false);
                 break;
             case "touchTap":
@@ -1067,6 +1079,7 @@ internal sealed partial class Plugin
         }
         if (c.Pressed) c.Turned = true;
         var turn = c.Action == LyricsAction && !c.Pressed ? TurnOf(c) : "";
+        if (c.Action == LyricsAction && c.Pressed) { await ShiftLyrics(c, ticks); return; }
         if (turn == "scroll") { await ScrollLyrics(c, ticks); return; }
         if (turn == "seek" || c.Pressed && (IsVolumeDial(c) ? Str(c, "pressTurn") == "seek" : PressSeeks(c)))
         {
@@ -1120,9 +1133,16 @@ internal sealed partial class Plugin
                 _lyricsShown = _contexts.Values.Any(ShowsLyrics);
                 await RenderAsync(c);
                 return;
+            case "page":
+                int page = Number(c, gesture + "Page", 1);
+                _ = Task.Run(async () =>
+                {
+                    try { await StanRemote.Remote.Ask("pages", new JsonObject { ["cmd"] = "go", ["page"] = page }, 4); }
+                    catch (Exception e) { Log.Write("page: " + e.Message); await AlertAsync(c); }
+                });
+                return;
             case "sleep":
                 ToggleSleep(Number(c, gesture + "Minutes", 30), "stop");
-                await SendAsync(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
                 await RenderAll();
                 return;
             case "item" when c.Action == DeviceAction:
@@ -1134,7 +1154,7 @@ internal sealed partial class Plugin
         if (!SpotifyMedia.IsRunning)
         {
             // Like the official plugin: anything wakes Spotify up; play/pause also starts the music.
-            SpotifyMedia.Launch(WindowPlacement.From(c.Settings));
+            SpotifyMedia.Launch(SpotOf(c));
             if (action is "playPause" or "play" or "playlist" or "collection" && await _media.WaitForSessionAsync(TimeSpan.FromSeconds(12)))
             {
                 await Task.Delay(1500);
@@ -1159,7 +1179,7 @@ internal sealed partial class Plugin
                 break;
             case "addTo":
                 bool added = await ToggleInPlaylistAsync(c.Action == AddToAction ? Str(c, "playlist") : Str(c, gesture + "Playlist"));
-                if (!added || !c.IsKey) await SendAsync(new JsonObject { ["event"] = added ? "showOk" : "showAlert", ["context"] = c.Id });
+                if (!added) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
                 break;
             case "collection": await PlayPlaylistAsync(c, CollectionOf(c)); break;
             case "item": await PressItemAsync(c); break;
@@ -1171,13 +1191,12 @@ internal sealed partial class Plugin
                 // With the account: through the Web API. Without: Spotify's own shortcut for "Save to Liked Songs"
                 // (it toggles: a second time removes the song again).
                 bool liked = ApiOn ? await ToggleLikedAsync() : SpotifyWindow.SendShortcut(0x42, alt: true, shift: true);
-                if (!liked || c.Action != LikeAction || !ApiOn) // the Like key shows it itself, with the account
-                    await SendAsync(new JsonObject { ["event"] = liked ? "showOk" : "showAlert", ["context"] = c.Id });
+                if (!liked) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
                 break;
             case "volumeUp": await ChangeVolume(c, Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "volumeDown": await ChangeVolume(c, -Step(c)); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
             case "mute": await ToggleMute(c); c.VolumeUntil = DateTime.UtcNow + VolumeShown; break;
-            case "window": SpotifyWindow.Toggle(WindowPlacement.From(c.Settings)); break;
+            case "window": SpotifyWindow.Toggle(SpotOf(c)); break;
             case "playlist":
                 await PlayPlaylistAsync(c, PlaylistOf(c, gesture));
                 break;
@@ -1197,6 +1216,7 @@ internal sealed partial class Plugin
 
     private async Task RenderBrowse(Ctx c)
     {
+        if (c.Action == QueueAction && c.BrowseKind == "queue" && Str(c, "show") != "wheel") { await RenderComing(c); return; }
         await UseLayout(c, "layouts/browse.json");
         var (list, empty) = ListOf(c);
         int i = IndexOf(c, list);
@@ -1212,15 +1232,50 @@ internal sealed partial class Plugin
         {
             ["base"] = new() { ["opacity"] = DialSize.IsPanel(c.Settings) ? 0 : 1 },
             ["prevCover"] = new() { ["value"] = hasPrev ? Cover(i - 1) : "imgs/black.svg", ["opacity"] = hasPrev ? 0.45 : 0 },
-            ["prevName"] = new() { ["value"] = hasPrev ? list[i - 1].Name : "" },
+            ["prevName"] = new() { ["value"] = hasPrev ? NameOf(c, list[i - 1]) : "" },
             ["cover"] = new() { ["value"] = list.Count > 0 ? Cover(i) : Icons.Get("noArtwork") },
-            ["name"] = new() { ["value"] = list.Count > 0 ? list[i].Name : empty },
+            ["name"] = new() { ["value"] = list.Count > 0 ? NameOf(c, list[i]) : empty },
             ["position"] = new() { ["value"] = sub },
             ["nextCover"] = new() { ["value"] = hasNext ? Cover(i + 1) : "imgs/black.svg", ["opacity"] = hasNext ? 0.45 : 0 },
-            ["nextName"] = new() { ["value"] = hasNext ? list[i + 1].Name : "" },
+            ["nextName"] = new() { ["value"] = hasNext ? NameOf(c, list[i + 1]) : "" },
             ["ring"] = new() { ["value"] = PanelArt.Ring(FixedList(c) != null ? RingColor(c) : null, DialSize.IsPanel(c.Settings), 1f) },
         };
         await SendChanged(c, items);
+    }
+
+    /// <summary>The queue as a list: the next song large, the two after it below. Turning moves the list up.</summary>
+    private async Task RenderComing(Ctx c)
+    {
+        await UseLayout(c, "layouts/lyrics.json");
+        var (list, empty) = ListOf(c);
+        int i = IndexOf(c, list);
+        Func<Task> loaded = () => WithGate(async () => { if (c.Browse) await RenderAsync(c); });
+        bool panel = DialSize.IsPanel(c.Settings);
+        if (list.Count > 1 && Str(c, "show") is not ("cover" or "covers"))
+        {
+            // What plays is on the keys and the other dials already: the list starts at the next song.
+            int at = Math.Max(1, i) - 1, first = Math.Clamp(at - 1, 0, Math.Max(0, list.Count - 4));
+            var all = list.Skip(1).Select((x, n) => new QueueArt.Row(BlockArt.Short(x.Name), x.Sub, n >= first && n < first + 3 ? PlaylistCovers.Get(x, loaded) : null)).ToList();
+            var now = $"{at}/{all.Count}|{string.Join('|', all.Skip(first).Take(3).Select(r => $"{r.Name}/{r.Sub}/{r.Cover?.GetHashCode()}"))}|{panel}";
+            if (c.ListPicture.Sig != now) (c.ListPicture, c.Band) = QueueArt.Scroll(all, at, panel) is var p ? ((now, p.Url), (p.Top, p.Bottom)) : default;
+            await SendQueue(c, panel);
+            return;
+        }
+        c.Band = default;
+        var rows = list.Skip(i).Take(3).Select((x, n) => new QueueArt.Row(BlockArt.Short(x.Name), i + n == 0 ? "Playing now" : x.Sub, PlaylistCovers.Get(x, loaded))).ToList();
+        var sig = $"{string.Join('|', rows.Select(r => $"{r.Name}/{r.Sub}/{r.Cover?.GetHashCode()}"))}|{empty}|{panel}|{Str(c, "show")}";
+        if (c.ListPicture.Sig != sig) c.ListPicture = (sig, QueueArt.Draw(rows, empty, panel, Str(c, "show")));
+        await SendQueue(c, panel);
+    }
+
+    private async Task SendQueue(Ctx c, bool panel)
+    {
+        await SendChanged(c, new()
+        {
+            ["base"] = new() { ["opacity"] = panel ? 0 : 1 },
+            ["canvas"] = new() { ["value"] = c.ListPicture.Url },
+            ["ring"] = new() { ["value"] = PanelArt.Ring(RingColor(c), panel, 1f) },
+        });
     }
 
     private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)
@@ -1330,7 +1385,7 @@ internal sealed partial class Plugin
     }
 
     /// <summary>The layout and items for a dial with these settings showing <paramref name="v"/>.</summary>
-    private static (string Layout, Dictionary<string, JsonObject> Items) Draw(Ctx c, View v)
+    private (string Layout, Dictionary<string, JsonObject> Items) Draw(Ctx c, View v)
     {
         var s = v.S;
         bool running = v.Running, showVolume = v.ShowVolume, muted = v.Muted;
@@ -1338,7 +1393,7 @@ internal sealed partial class Plugin
         bool hasTrack = running && s.HasSession && s.Title.Length > 0;
         var position = v.Position;
         int progress = s.Duration.TotalSeconds > 0 ? (int)Math.Round(100 * position.TotalSeconds / s.Duration.TotalSeconds) : 0;
-        string titleText = hasTrack ? s.Title : running ? "Nothing playing" : "";
+        string titleText = hasTrack ? BlockArt.Short(s.Title) : running ? "Nothing playing" : "";
 
         var look = Look(c);
         var show = Indicators(c);
@@ -1375,14 +1430,14 @@ internal sealed partial class Plugin
             case "player":
                 items["artwork"] = new() { ["value"] = hasTrack && s.Artwork != null ? s.Artwork : Icons.Get("noArtwork") };
                 items["title"] = new() { ["value"] = titleText };
-                items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
+                items["artist"] = new() { ["value"] = hasTrack ? Below(c, s) : "" };
                 break;
             case "picture":
                 items["backdrop"] = new() { ["value"] = Fit(c, (hasTrack ? (showVolume ? s.BackdropDim : s.Backdrop) : null) ?? "imgs/black.svg", FullScreen) };
                 // Calm, dark base under the volume.
                 items["volumePanel"] = new() { ["value"] = Fit(c, "imgs/panel.svg", VolumePanelRect), ["opacity"] = showVolume ? 1 : 0 };
                 items["title"] = new() { ["value"] = titleText };
-                items["artist"] = new() { ["value"] = hasTrack ? s.Artist : "" };
+                items["artist"] = new() { ["value"] = hasTrack ? Below(c, s) : "" };
                 break;
         }
         AddLikedMark(c, items, look, v.Liked && hasTrack);

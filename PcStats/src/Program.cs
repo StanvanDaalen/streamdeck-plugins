@@ -156,6 +156,7 @@ internal sealed class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(m);
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -641,6 +642,7 @@ internal sealed class Plugin
 
     private async Task RenderAsync(Ctx c)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         if (OtherHalf(c) is { } other)
         {
             // Drawn once for both, so the two halves always fit.

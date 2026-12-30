@@ -82,6 +82,48 @@ public static class EpisodeArt
     public static string TryOfficialSite(string series) =>
         series.Length > 0 && Shows.GetOrAdd(series, FindShowSafe) is { IsCompletedSuccessfully: true, Result: { } show } ? Text(show, "officialSite") : "";
 
+    /// <summary>
+    /// The English name of a series that its site calls by a Dutch one ("Avatar: Zeven Havens"), once it is looked up; null when it
+    /// is not known, or something else was found.
+    /// </summary>
+    public static string? EnglishName(string name)
+    {
+        if (name.Length == 0 || !SettingsStore.Current.EpisodeArt || Shows.GetOrAdd(name, FindShowSafe) is not { IsCompletedSuccessfully: true, Result: { } show }) return null;
+        static HashSet<string> Words(string s) => System.Text.RegularExpressions.Regex.Matches(s.ToLowerInvariant(), @"[\p{L}\p{N}]+").Select(m => m.Value).ToHashSet();
+        var (mine, found) = (Words(name), Words(Text(show, "name")));
+        return found.Count > 0 && mine.Intersect(found).Count() * 2 >= Math.Max(mine.Count, found.Count) ? Text(show, "name") : null;
+    }
+
+    /// <summary>
+    /// Where the series comes out, when its answer is in (Trakt gives this only to its own apps); otherwise starts looking it up.
+    /// The streaming service itself, or the one that has the series of that TV channel.
+    /// </summary>
+    public static StreamingService? TryService(string series)
+    {
+        if (series.Length == 0 || Shows.GetOrAdd(series, FindShowSafe) is not { IsCompletedSuccessfully: true, Result: { } show }) return null;
+        string From(string what) => show.TryGetProperty(what, out var x) && x.ValueKind == JsonValueKind.Object ? Text(x, "name") : "";
+        foreach (var name in new[] { From("webChannel"), From("network") })
+        {
+            if (name.Length == 0) continue;
+            var id = name.ToLowerInvariant() switch
+            {
+                "hulu" or "abc" or "fx" or "fxx" or "freeform" or "disney channel" or "national geographic" => "disney",
+                "cbs" or "showtime" or "paramount+ with showtime" or "comedy central" or "mtv" => "paramount",
+                "hbo" or "max" or "tnt" or "the cw" => "hbomax",
+                "nbc" or "usa network" or "bravo" or "syfy" => "peacock",
+                "amc" => "amcplus",
+                "prime video" or "amazon prime video" => "prime",
+                _ => null,
+            };
+            if ((id != null ? StreamingServices.All.FirstOrDefault(s => s.Id == id) : StreamingServices.All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) is { } found) return found;
+        }
+        return StreamingServices.ForUrl(Text(show, "officialSite"));
+    }
+
+    /// <summary>The number of the series at IMDb; empty when it is not known.</summary>
+    internal static async Task<string> Imdb(string series) =>
+        await Shows.GetOrAdd(series, FindShowSafe) is { } show && show.TryGetProperty("externals", out var x) && x.ValueKind == JsonValueKind.Object ? Text(x, "imdb") : "";
+
     /// <summary>How long the episode is, once known.</summary>
     public static int? Minutes(string series, int? season, int? episode, string title)
     {
@@ -95,6 +137,25 @@ public static class EpisodeArt
     internal static async Task<(string? Still, string? Poster)> LargeUrls(string series, int? season, int? episode, string title) =>
         series.Length > 0 && await Shows.GetOrAdd(series, FindShowSafe) is { } show
             ? (EpisodeOf(show, season, episode, title) is { } e ? Image(e, "original") : null, Image(show, "original")) : default;
+
+    /// <summary>The widest picture of the series itself, without its name on it; else its poster.</summary>
+    internal static async Task<string?> SceneUrl(string series)
+    {
+        if (series.Length == 0 || await Shows.GetOrAdd(series, FindShowSafe) is not { } show) return null;
+        if (Int(show, "id") is { } id)
+            try
+            {
+                await Turn();
+                using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.tvmaze.com/shows/{id}/images"));
+                var scenes = doc.RootElement.EnumerateArray().Where(p => Text(p, "type") == "background").ToList();
+                var best = scenes.FirstOrDefault(p => p.TryGetProperty("main", out var m) && m.ValueKind == JsonValueKind.True);
+                if (best.ValueKind == JsonValueKind.Undefined) best = scenes.FirstOrDefault();
+                if (best.ValueKind == JsonValueKind.Object && best.TryGetProperty("resolutions", out var sizes) && sizes.TryGetProperty("original", out var o) && Text(o, "url") is { Length: > 0 } url)
+                    return url.Replace("http://", "https://");
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { SettingsStore.Log("series scene: " + e.Message); }
+        return Image(show, "original");
+    }
 
     private static readonly ConcurrentDictionary<string, Task<Bitmap?>> Posters = new(StringComparer.OrdinalIgnoreCase);
 
@@ -125,6 +186,15 @@ public static class EpisodeArt
     }
 
     // FindShow for a lookup that nobody awaits: a failed one is forgotten after a minute, so it is asked again.
+    private static readonly SemaphoreSlim Asking = new(1);
+
+    /// <summary>TVmaze answers 20 questions in 10 seconds: a page full of series waits its turn.</summary>
+    private static async Task Turn()
+    {
+        await Asking.WaitAsync();
+        _ = Task.Delay(600).ContinueWith(_ => Asking.Release());
+    }
+
     private static async Task<JsonElement?> FindShowSafe(string series)
     {
         try { return await FindShow(series); }
@@ -172,10 +242,29 @@ public static class EpisodeArt
 
     private static async Task<JsonElement?> FindShow(string series)
     {
+        if (Kept.Read("show", series) is { } kept && kept.Age < TimeSpan.FromDays(30))
+            try
+            {
+                using var there = JsonDocument.Parse(kept.Text);
+                // Shown at once; an older one is asked again meanwhile, for new episodes.
+                if (kept.Age > TimeSpan.FromHours(12))
+                    _ = Task.Run(async () => { try { var now = await AskShow(series); Shows[series] = Task.FromResult(now); } catch (Exception e) { SettingsStore.Log("episode name: " + e.Message); } });
+                return there.RootElement.ValueKind == JsonValueKind.Object ? there.RootElement.Clone() : null;
+            }
+            catch (JsonException) { }
+        return await AskShow(series);
+    }
+
+    private static async Task<JsonElement?> AskShow(string series)
+    {
         var url = "https://api.tvmaze.com/singlesearch/shows?embed=episodes&q=" + Uri.EscapeDataString(series);
+        await Turn();
         using var response = await Http.GetAsync(url);
-        if (!response.IsSuccessStatusCode) return null; // 404: not a known series (sport, films, …)
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) { Kept.Write("show", series, "null"); return null; } // not a known series (sport, films, …)
+        response.EnsureSuccessStatusCode(); // too many questions, or down: asked again in a minute
+        var text = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(text);
+        Kept.Write("show", series, text);
         return doc.RootElement.Clone();
     }
 

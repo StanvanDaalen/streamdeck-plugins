@@ -23,6 +23,8 @@ internal sealed partial class Plugin
         /// <summary>Several quick presses count from where the one before went to.</summary>
         public TimeSpan JumpTo;
         public DateTime JumpUntil;
+        /// <summary>Held: until then a press takes the series away.</summary>
+        public DateTime AskUntil;
         /// <summary>A key that shows a part (PluginBlocks.cs): waits for a second press, and what its block was drawn from.</summary>
         public CancellationTokenSource? Click;
         public string? Drawn;
@@ -66,9 +68,17 @@ internal sealed partial class Plugin
             case "didReceiveSettings":
                 k.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 if (IsBlock(action)) await ShareWithBlock(k);
+                // How an episode to come is shown counts for all of them on the page.
+                if (action == UpcomingKey && k.Settings["coming"] is { } how)
+                    foreach (var o in _keys.Values.Where(o => o != k && o.Action == UpcomingKey && o.Device == k.Device && !JsonNode.DeepEquals(o.Settings["coming"], how)).ToList())
+                    {
+                        o.Settings["coming"] = how.DeepClone();
+                        await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = o.Id, ["payload"] = o.Settings.DeepClone() });
+                    }
                 await RenderKeys();
                 break;
             case "propertyInspectorDidAppear" or "propertyInspectorDidDisappear": await _watch.Panel(id, ev == "propertyInspectorDidAppear"); break;
+            case "sendToPlugin" when payload != null && action == PictureKey: await TellPlace(k); break;
             case "sendToPlugin" when payload != null: await _watch.FromPi(payload); break;
             case "keyDown":
                 k.Down = true;
@@ -112,7 +122,14 @@ internal sealed partial class Plugin
     {
         if (k.Action == SeriesKey)
         {
-            if (k.Str("hold", "service") is not "none" and var what) await _watch.Do(SeriesOn(k)?.Item, what, "", k.Id);
+            if (k.Str("hold", "service") == "remove")
+            {
+                if (SeriesOn(k) is null) return;
+                k.AskUntil = DateTime.UtcNow.AddSeconds(4);
+                await RenderKeys();
+                _ = Task.Delay(4100).ContinueWith(_ => WithGate(RenderKeys));
+            }
+            else if (k.Str("hold", "service") is not "none" and var what) await _watch.Do(SeriesOn(k)?.Item, what, "", k.Id);
         }
         else if (k.Action == UpcomingKey)
         {
@@ -177,6 +194,13 @@ internal sealed partial class Plugin
     private async Task PressSeries(SKey k)
     {
         if (SeriesOn(k) is not { } on) { await Alert(k); return; }
+        if (DateTime.UtcNow < k.AskUntil)
+        {
+            k.AskUntil = default;
+            WatchHistory.RemoveSeries(on.Item);
+            await RenderKeys();
+            return;
+        }
         if (on.Video is { Playing: true } playing) { _videos.Hold(playing); _videos.Play(playing, false); return; }
         OpenSeries(on.Item, k.Id);
         await RenderKeys();
@@ -203,7 +227,7 @@ internal sealed partial class Plugin
 
     private string SeriesLine(Watched w, BrowserVideo? v)
     {
-        if (v is { Playing: true }) return "Playing";
+        if (v is { Playing: true } && w.Episode == null) return "Playing"; // else which episode, also while it plays
         if (_opening.TryGetValue(SeriesId(w), out var o) && DateTime.UtcNow < o.Until) return o.Say;
         if (w.Marked || v != null && WatchHistory.IsMarked(w)) return "Watched";
         if (w.Episode is { } e) return w.Season is { } s ? $"S{s} E{e}" : $"E{e}";
@@ -219,10 +243,12 @@ internal sealed partial class Plugin
     private string SeriesImage(SKey k)
     {
         if (SeriesOn(k) is not var (w, v)) return SeriesArt.Nothing(k.Look);
+        if (DateTime.UtcNow < k.AskUntil) return SeriesArt.AskRemove(k.Look, w.Series.Length > 0 ? w.Series : w.Title);
         var service = WatchKeys.ServiceOf(w);
         bool plays = v is { Playing: true };
-        return SeriesArt.Series(k.Look, w.Series.Length > 0 ? w.Series : w.Title, service?.Id, SeriesArt.ColorsOf(w.Series, w.Art, service?.Color),
-            SeriesLine(w, v), DonePart(w, v), plays, Trackers.IsNew(w), k.Flag("corner") ? plays ? "pause" : "play" : null);
+        return SeriesArt.Series(k.Look, w.Series.Length > 0 ? w.Series : w.Title, service?.Id, k.Look.IsBorder ? default : SeriesArt.ColorsOf(w.Series, w.Art, service?.Color),
+            SeriesLine(w, v), DonePart(w, v), plays, Trackers.IsNew(w), k.Flag("corner") ? plays ? "pause" : "play" : null, k.Look.IsBorder ? BigArt.OnKey(w) : null,
+            w.Series.Length > 0 ? EpisodeArt.Minutes(w.Series, w.Season, w.Episode, w.Title) : null);
     }
 
     // ---------- the block that controls what plays ----------
@@ -263,6 +289,15 @@ internal sealed partial class Plugin
         await RenderKeys();
     }
 
+    /// <summary>A key with a film of its own (Movement.cs): that draws it.</summary>
+    private bool ControlMoves(SKey k)
+    {
+        var what = k.Str("button", "play");
+        var v = what is "play" or "watched" ? _videos.Watching() : null;
+        bool on = what == "play" ? v is { Playing: true } : what == "watched" && v != null && WatchHistory.Of(v, DateTime.UtcNow) is { } w && WatchHistory.IsMarked(w);
+        return Movement.Show(k.Id, on ? "on" : "off", "#35b27a", SendAsync, 1, on && what == "watched");
+    }
+
     private string ControlImage(SKey k)
     {
         // Only when both want it, else one of them would miss its edge. Only a border can go on over two keys.
@@ -284,9 +319,21 @@ internal sealed partial class Plugin
         await RenderKeys();
     }
 
+    /// <summary>Where you watch it: the service you saw it on last, else the one of its page.</summary>
+    private static StreamingService? ServiceOf(Trackers.Coming c) =>
+        !SettingsStore.Current.SeriesService.ContainsKey(c.Series) && WatchHistory.ListWithTrackers("", false).FirstOrDefault(w => !w.FromTracker && w.Series.Equals(c.Series, StringComparison.OrdinalIgnoreCase)) is { Info: { } seen }
+            ? seen : WhereToWatch.Of(c.Series);
+
+    /// <summary>The pictures of your series and of what comes out soon, before you open their page.</summary>
+    private void Prefetch()
+    {
+        foreach (var w in WatchHistory.ListWithTrackers("", false).DistinctBy(SeriesId).Take(14)) BigArt.OnKey(w);
+        foreach (var c in Trackers.Upcoming().Take(14)) { BigArt.Scene(c.Series, under: true); ServiceOf(c); }
+    }
+
     private string UpcomingImage(SKey k)
     {
-        if (ComingOn(k) is { } c) return SeriesArt.Upcoming(k.Look, c.Series, SeriesArt.ColorsOf(c.Series, "", null), c.Airs, $"S{c.Season} E{c.Episode}", Reminders.Has(c.Key));
+        if (ComingOn(k) is { } c) return SeriesArt.Upcoming(k.Look, c.Series, k.Look.IsBorder ? default : SeriesArt.ColorsOf(c.Series, "", null), c.Airs, $"S{c.Season} E{c.Episode}", Reminders.Has(c.Key), ServiceOf(c)?.Id, BigArt.Scene(c.Series, under: k.Look.IsBorder && k.Str("coming", "band") != "grey"), k.Str("coming", "band") == "grey");
         // Once, on the first one: why there is nothing.
         return SeriesArt.Nothing(k.Look, Row(UpcomingKey).IndexOf(k) > 0 ? "" : Trackers.TraktOn ? "None soon" : "Connect Trakt");
     }
@@ -312,6 +359,8 @@ internal sealed partial class Plugin
         LookAtVideos();
         foreach (var k in _keys.Values.Where(k => !IsBlock(k.Action)).ToList())
         {
+            if (k.Action == ControlKey && ControlMoves(k) || k.Action == TraktKey && Movement.Show(k.Id, "off", "#6236cc", SendAsync)) { k.Sent = ""; continue; }
+            using var block = Block.Use(Block.Of(k.Id));
             var image = k.Action switch
             {
                 SeriesKey => SeriesImage(k), ControlKey => ControlImage(k), UpcomingKey => UpcomingImage(k), TraktKey => SeriesArt.Trakt(k.Look), _ => NowOpenImage(k),

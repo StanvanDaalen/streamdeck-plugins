@@ -75,18 +75,21 @@ internal static class Art
     /// <param name="even">The glow fades evenly up to the border.</param>
     public static void Tile(Graphics g, Color accent, int glowing, bool even = false)
     {
-        using (var tile = Rounded(new RectangleF(0, 0, K, K), 20))
+        using (var tile = Block.Shape(new RectangleF(0, 0, K, K), 20))
         {
             using var back = new SolidBrush(Color.FromArgb(17, 17, 21));
             g.FillPath(back, tile);
             using var round = new GraphicsPath();
-            if (even) round.AddEllipse(0, 0, K, K); else round.AddEllipse(-6, -6, K + 12, K + 12);
-            using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(glowing, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
-            if (!even) glow.SetSigmaBellShape(1f);
-            g.FillPath(glow, even ? round : tile);
+            // In a block the color runs on in the next key; 107 is how a key glows at rest.
+            if (!Block.Wash(g, accent, glowing / 107.0))
+            {
+                if (even) round.AddEllipse(0, 0, K, K); else round.AddEllipse(-6, -6, K + 12, K + 12);
+                using var glow = new PathGradientBrush(round) { CenterColor = Color.FromArgb(glowing, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } };
+                if (!even) glow.SetSigmaBellShape(1f);
+                g.FillPath(glow, even ? round : tile);
+            }
         }
-        using (var path = Rounded(new RectangleF(2, 2, K - 4, K - 4), 18))
-        using (var border = new Pen(accent, 4f)) g.DrawPath(border, path);
+        Block.Rim(g, accent);
     }
 
     /// <summary>A background of one color; a ring means on, which shows on every color.</summary>

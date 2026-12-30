@@ -57,6 +57,7 @@ internal static class KeySheet
             Save("m-race" + n, Art.Key(Art.Chequered(m), "Race")); Save("m-quali" + n, Art.Key(Art.Stopwatch(m), "Quali"));
             Save("m-live" + n, Art.Key(Art.Live(m), "Live")); Save("m-replay" + n, Art.Key(Art.Rewind(10, m), "Replay"));
             Save("m-refresh" + n, Art.Key(Art.Refresh(m), "Refresh")); Save("m-full" + n, Art.Key(Art.Fullscreen(false, m), "Fullscreen"));
+            Save("m-join" + n, Art.PartyKey(3, "#1fe06a", m, Art.PartyMove.Joined)); Save("m-go" + n, Art.PartyKey(3, "#1fe06a", m, Art.PartyMove.Started)); Save("m-pick" + n, Art.Key(Art.Calendar(m), "Pick")); Save("m-show" + n, Art.Key(Art.Eye(true, m), "Show"));
             Save("m-hide" + n, Art.Key(Art.Eye(false, m), "Hide")); Save("m-invite" + n, Art.Key(Art.Plane(m), "Invite"));
             Save("m-close" + n, Art.Key(Art.Power(m), "End session")); Save("m-pause" + n, Art.Key(Art.Pause(m), "Pause"));
             Save("m-party" + n, Art.PartyKey(4, "#1fe06a", m)); Save("m-gp" + n, Art.GrandPrixKey("bh", "Bahrain", 1, false, false, m));

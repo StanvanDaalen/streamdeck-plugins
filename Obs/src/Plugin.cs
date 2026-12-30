@@ -10,7 +10,11 @@ internal sealed class Ctx
     public required string Id { get; init; }
     public required string Kind { get; init; } // scene, source, live, record or clip
     public JsonObject Settings { get; set; } = new();
+    /// <summary>Which Stream Deck, and where on it; see <see cref="GameVolume.Block"/>.</summary>
+    public (string Device, int Column, int Row) At = ("", -1, -1);
+    public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public Look? Drawn;
+    public GameVolume.BlockPlace DrawnAt;
     public bool Pressed, HoldFired;
     public int Seq;
     public string? Note; // a word instead of the name, for a moment
@@ -64,6 +68,7 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(m);
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -129,12 +134,13 @@ internal sealed partial class Plugin
         if (id == null) return;
         if (ev == "willAppear")
         {
-            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            var c = _contexts[id] = new Ctx { Id = id, Kind = ((string?)m["action"] ?? "").Split('.')[^1], Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), At = GameVolume.Block.Where(m) };
             await NoteBreak(c);
             await RenderAsync(c);
+            BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -142,6 +148,7 @@ internal sealed partial class Plugin
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 await NoteBreak(ctx);
                 await RenderAsync(ctx);
+                BlocksChanged(ctx);
                 await SendPi(ctx);
                 break;
             case "keyDown": OnDown(ctx); if (Hold(ctx) == null) await Press(ctx); break;
@@ -253,15 +260,35 @@ internal sealed partial class Plugin
 
     // ---------- drawing ----------
 
+    // ---------- one block ----------
+
+    private int _blockSeq;
+
+    private GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private void BlocksChanged(Ctx c)
+    {
+        if (!GameVolume.Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => WithGate(async () => { if (seq == _blockSeq) await RenderAllAsync(); }));
+    }
+
     private async Task RenderAllAsync() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
     private async Task RenderAsync(Ctx c)
     {
         if (DateTime.UtcNow > c.NoteUntil) c.Note = null;
         var look = LookOf(c);
-        if (c.Drawn == look) return;
-        c.Drawn = look;
-        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = Art.Key(look), ["target"] = 0 } });
+        var place = PlaceOf(c);
+        if (c.Drawn == look && c.DrawnAt == place) return;
+        (c.Drawn, c.DrawnAt) = (look, place);
+        // A film of its own, unless the key has something to say: the time, or a word for a moment.
+        if (c.Note == null && !(c.Kind is "live" or "record" && (look.Mode is Mode.Lit or Mode.Red || _state.Stream.Busy && c.Kind == "live"))
+            && GameVolume.Movement.Show(c.Id, look.Mode is Mode.Off or Mode.Dim ? "off" : "on", look.Color, SendAsync, look.Mode == Mode.Grey ? .3 : 1, look.Mode == Mode.Lit && c.Kind != "source")) return; // a source is on as a rule: only off stands out
+        string image;
+        using (GameVolume.Block.Use(place)) image = Art.Key(look);
+        await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
     }
 
     private Look LookOf(Ctx c)

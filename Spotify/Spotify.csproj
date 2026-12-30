@@ -17,6 +17,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
+    <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <!-- dotnet build -p:TestDeck=true: a build for tests/deck.py, with a made up Spotify. Never installed. -->
     <Compile Include="tests\FakeSpotify.cs" Condition="'$(TestDeck)' == 'true'" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->

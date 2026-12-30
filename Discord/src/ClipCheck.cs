@@ -14,11 +14,11 @@ internal static partial class Program
 {
     private static int ClipCheck(string path)
     {
-        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        GameVolume.TouchStrip.ProfilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\ProfilesV3");
         Bitmap Solid(Color color) { var b = new Bitmap(64, 64); using (var g = Graphics.FromImage(b)) g.Clear(color); return b; }
         using var red = Solid(Color.Red);
         using var green = Solid(Color.Lime);
-        var people = new List<DiscordMember> { new("p0", "Jer", null, 100, false, false, false) };
+        var people = new List<DiscordMember> { new("p0", "Alex", null, 100, false, false, false) };
         int total = 0;
         var shots = new List<Bitmap>();
         foreach (var size in new[] { "full", "panel" })
@@ -29,7 +29,7 @@ internal static partial class Program
                         Bitmap Render(Image pic)
                         {
                             var c = new Ctx { Id = "x", Action = "x", Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["lobbyStyle"] = style, ["size"] = size, ["sizeAt"] = "9999999999999", ["ring"] = ring } };
-                            var rows = Enumerable.Range(0, count).Select(i => new ListRow("Het Grote Wiet Schuurtje", null, people, Picture: pic)).ToList();
+                            var rows = Enumerable.Range(0, count).Select(i => new ListRow("Late Night Gaming", null, people, Picture: pic)).ToList();
                             rows = rows.Select(r => r with { Logo = box => RoundLogo(_g!, pic, box) }).ToList();
                             using var dial = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
                             using (var g = Graphics.FromImage(dial))
@@ -90,9 +90,9 @@ internal static partial class Program
     /// <summary>"--tilesample out.png a.png b.png [full]": two calls in the Logo backdrop look with these two pictures, as the dial sends it.</summary>
     private static int TileSample(string path, string a, string b, bool full)
     {
-        GameVolume.TouchStrip.ProfilesRoot = @"\\localhost\c$\Users\stann\AppData\Roaming\Elgato\StreamDeck\ProfilesV3";
+        GameVolume.TouchStrip.ProfilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\ProfilesV3");
         var pics = new[] { new Bitmap(new MemoryStream(File.ReadAllBytes(a))), new Bitmap(new MemoryStream(File.ReadAllBytes(b))) };
-        var people = new List<DiscordMember> { new("p0", "Jer", null, 100, false, false, false) };
+        var people = new List<DiscordMember> { new("p0", "Alex", null, 100, false, false, false) };
         var c = new Ctx { Id = "x", Action = "x", Encoder = true, Settings = new System.Text.Json.Nodes.JsonObject { ["lobbyStyle"] = "backdrop", ["size"] = full ? "full" : "panel", ["sizeAt"] = "9999999999999" } };
         using var dial = new Bitmap(200, 100, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(dial))
@@ -102,7 +102,7 @@ internal static partial class Program
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Transparent);
-            var rows = new List<ListRow> { new("Het Grote Wiet Schuurtje", null, people, Picture: pics[0]), new("Algemeen", null, null, Picture: pics[1]) };
+            var rows = new List<ListRow> { new("Late Night Gaming", null, people, Picture: pics[0]), new("General", null, null, Picture: pics[1]) };
             CallList(g, c, rows, 0, null, "", tiles: true);
         }
         var url = Png(c, dial);
@@ -116,8 +116,8 @@ internal static partial class Program
         const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
         void Put(string name, object value) => typeof(DiscordRpc).GetProperty(name, any)!.SetValue(null, value);
         var members = (System.Collections.Concurrent.ConcurrentDictionary<string, DiscordMember>)typeof(DiscordRpc).GetField("MembersById", any)!.GetValue(null)!;
-        Put("UserId", "p0"); Put("UserName", "You"); Put("ChannelName", "Het Grote Wiet Schuurtje");
-        var names = new[] { "You", "Jeremy", "Gijs", "Bo", "Lisa", "Tom", "Kai", "Noor", "Daan", "Sam", "Mo", "Puk" };
+        Put("UserId", "p0"); Put("UserName", "You"); Put("ChannelName", "Late Night Gaming");
+        var names = new[] { "You", "Alexander", "Robin", "Drew", "Taylor", "Casey", "Jordan", "Charlie", "Jamie", "Sam", "Max", "Billie" };
         var counts = new[] { 1, 2, 3, 4, 5, 8, 12 };
         const int k = 3;
         using var sheet = new Bitmap(2 * (200 * k + 10), counts.Length * (100 * k + 10));

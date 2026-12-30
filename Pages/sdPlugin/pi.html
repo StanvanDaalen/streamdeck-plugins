@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  input[type=number], input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 6px; font: inherit; }
+  select { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 6px; font: inherit; }
+  input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
+  p { color: #8a8a8a; font-size: 11px; line-height: 1.45; }
+</style>
+</head>
+<body>
+  <div class="row"><label class="lbl" for="page">Page</label><input type="number" id="page" min="1" max="50"></div>
+  <div class="row"><label class="lbl" for="icon">Picture</label><input type="text" id="icon" placeholder="C:\...\icon.png"></div>
+  <div class="row"><label class="lbl" for="lit">Lit</label><select id="lit"><option value="off">Never</option><option value="on">Always: it is this page</option><option value="from">When you came from there</option></select></div>
+  <div class="row" id="hereRow"><label class="lbl" for="here">This page is</label><input type="number" id="here" min="1" max="50"></div>
+  <div class="row"><label class="lbl" for="warm">Load at start</label><input type="checkbox" id="warm"><span>Opens every page once</span></div>
+  <div class="row" id="colorRow"><label class="lbl" for="color">Color</label><input type="color" id="color"></div>
+  <p>"When you came from there" is for a page that you open from several others: the key of the page you came from stays lit and goes back to it. Works in the profile that came with this plugin.</p>
+<script>
+const $ = id => document.getElementById(id);
+let ws, context, settings = {};
+function render() {
+  $('page').value = settings.page || 1; $('icon').value = settings.icon || '';
+  $('warm').checked = settings.warm === 'on';
+  $('lit').value = settings.lit || 'off'; $('here').value = settings.here || ''; $('hereRow').style.display = settings.lit === 'on' ? '' : 'none'; $('color').value = settings.color || '#4d90ff';
+  $('colorRow').style.display = settings.lit === 'on' ? '' : 'none';
+}
+const save = () => { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
+$('page').onchange = () => { settings.page = String(Math.max(1, +$('page').value || 1)); save(); };
+$('warm').onchange = () => { settings.warm = $('warm').checked ? 'on' : 'off'; save(); };
+$('icon').onchange = () => { settings.icon = $('icon').value.trim().replace(/^"|"$/g, ''); save(); };
+$('lit').onchange = () => { settings.lit = $('lit').value; save(); };
+$('here').onchange = () => { settings.here = $('here').value; save(); };
+$('color').oninput = () => { settings.color = $('color').value; save(); };
+function connectElgatoStreamDeckSocket(port, uuid, register, info, action) {
+  context = uuid;
+  settings = JSON.parse(action).payload?.settings || {};
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => ws.send(JSON.stringify({ event: register, uuid }));
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } };
+}
+</script>
+</body>
+</html>

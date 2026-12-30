@@ -87,10 +87,11 @@ internal static class Art
         bool grey = look.Mode == Mode.Grey, dim = look.Mode == Mode.Dim;
         var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
-        using (var tile = PanelArt.Rounded(new RectangleF(1, 1, K - 2, K - 2), 19))
+        using (var tile = Block.Shape(new RectangleF(1, 1, K - 2, K - 2), 19))
         {
             using (var back = new SolidBrush(Back)) g.FillPath(back, tile);
-            if (!grey)
+            if (Block.Wash(g, c, grey || dim ? .3 : 1, look.Mode is Mode.Lit or Mode.Red)) { }
+            else if (!grey)
             {
                 g.SetClip(tile);
                 using var glow = new GraphicsPath();
@@ -101,7 +102,7 @@ internal static class Art
                 g.ResetClip();
             }
         }
-        using (var rim = new Pen(grey ? Track : dim ? Color.FromArgb(105, c) : c, 4)) using (var path = PanelArt.Rounded(new RectangleF(2.5f, 2.5f, K - 5, K - 5), 18)) g.DrawPath(rim, path);
+        Block.Rim(g, Block.Now.Joined ? c : grey ? Track : dim ? Color.FromArgb(105, c) : c);
 
         var ink = grey ? Grey : dim ? Color.FromArgb(150, 154, 164) : look.Mode is Mode.Off or Mode.Red ? Red : Color.White;
         g.DrawImage(Layer(look.Icon, ink, look.Mode == Mode.Off, grey ? Grey : c), 0, 0, K, K);

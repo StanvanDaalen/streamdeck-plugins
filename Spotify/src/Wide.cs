@@ -95,11 +95,116 @@ internal sealed partial class Plugin
     private bool _coverDim, _coverStarted, _coverLoop;
     private int _coverVersion;
     private (string Song, string Url)? _sharp;
+    private static (string Song, string? Year) _year;
+
+    /// <summary>The line below the title: the artist, with more or something else when you chose that.</summary>
+    private string Below(Ctx c, MediaState s) => string.Join(" \u00b7 ", (Str(c, "below") switch
+    {
+        "none" => new string?[0], "year" => [YearNow(s)], "album" => [AboutNow(s)?.Album], "artistYear" => [s.Artist, YearNow(s)], "artistAlbum" => [s.Artist, AboutNow(s)?.Album],
+        _ => [s.Artist],
+    }).Where(x => x is { Length: > 0 }));
+
+    /// <summary>What is known about the song that plays, only asked for when something shows it.</summary>
+    private SongFacts.Song? AboutNow(MediaState s) => SongFacts.Get(s.Title, s.Artist, () => WithGate(RenderAll)).Song;
+
+    /// <summary>The year the song first came out. Spotify knows only that of the album, which is right when it is older, or all there is.</summary>
+    private string? YearNow(MediaState s)
+    {
+        var album = _year.Song == SongKey(s) ? _year.Year : null;
+        if (AboutNow(s)?.Year is { } first) return album != null && string.CompareOrdinal(album, first) < 0 ? album : first;
+        return SongFacts.Looking(s.Title, s.Artist) ? null : album;
+    }
+
+    // ---------- what you put on the cover ----------
+
+    /// <summary>What a key of the cover shows: chosen by you for its place ("info": {"0,2": {"big": "year", "small": "ago", "at": "bottom", "side": "left"}}),
+    /// else about the song on the bottom row. A top or bottom row where one key has something gets its shadow over all of it.</summary>
+    private static BlockArt.Told? ToldOn(Ctx c, int size, int column, int row, string song)
+    {
+        if (size < 2 || !Flag(c, "facts", false)) return null;
+        if (c.Settings["info"] is not JsonObject info)
+            return row != size - 1 ? null : FactOn(column, size, song) is { } f ? new(f.Big, f.Small, "bottom", size > 2 ? column == 0 : column == 1, size == 2 && column == 0) : new("", "", "bottom");
+        static string S(JsonObject? o, string key) => o?[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+        JsonObject? At(int x) => info[$"{x},{row}"] is JsonObject o && (S(o, "big") is not ("" or "none") || S(o, "small") is not ("" or "none")) ? o : null;
+        var own = At(column);
+        if ((own ?? Enumerable.Range(0, size).Select(At).FirstOrDefault(o => o != null)) is not { } any) return null;
+        var at = S(any, "at") is "top" or "middle" ? S(any, "at") : "bottom";
+        if (own == null) return at == "middle" ? null : new("", "", at);
+        return new(FieldOf(S(own, "big"), song), FieldOf(S(own, "small"), song), at, S(own, "big") is "year", S(own, "big") is "title", S(own, "side"));
+    }
+
+    private static string FieldOf(string field, string song)
+    {
+        var name = song.Split('\u0001');
+        var (of, about, artist) = _facts;
+        if (field == "title") return BlockArt.Short(name[0]);
+        if (field == "artist") return name.ElementAtOrDefault(1) ?? "";
+        if (of != song) return "";
+        return field switch
+        {
+            "year" => about?.Year ?? "",
+            "ago" => Ago(about?.Year),
+            "genre" => about?.Genre ?? "",
+            "album" => about?.Album ?? "",
+            "country" => artist?.Country ?? "",
+            "since" => artist?.Since == null ? "" : (artist.Person ? "Born " : "Since ") + artist.Since,
+            _ => "",
+        };
+    }
+
+    private static string Ago(string? year) => int.TryParse(year, out var y) ? (DateTime.Now.Year - y) switch { <= 0 => "This year", 1 => "1 year ago", var n => $"{n} years ago" } : "";
+
+    /// <summary>What is known of the song on the cover (Cover → About the song).</summary>
+    private static (string Song, SongFacts.Song? About, SongFacts.Artist? Artist) _facts = ("", null, null);
+
+    private bool FactsShown => _coverKeys.Any(k => k.Size > 1 && k.Row == k.Size - 1 && Flag(k.C, "facts", false));
+
+    private string _factsAhead = "";
+    private static bool _noArtist;
+
+    private void LookUpFacts(MediaState s)
+    {
+        if (!FactsShown) return;
+        var (song, artist) = SongFacts.Get(s.Title, s.Artist, () => WithGate(RenderAll));
+        var year = _year.Song == SongKey(s) ? _year.Year : null;
+        // An album can not be older than its songs: when Spotify's is, that one is right.
+        if (song != null && year != null && string.CompareOrdinal(year, song.Year) < 0) song = song with { Year = year };
+        song ??= year != null && !SongFacts.Looking(s.Title, s.Artist) ? new(year, null, null) : null;
+        var now = (s.Cover?.Song ?? SongKey(s), song, artist);
+        bool none = artist == null && !SongFacts.LookingFor(s.Artist);
+        // The next songs already, so it is there at once when they start.
+        if (song != null && (artist != null || none) && _factsAhead != now.Item1 && ApiOn && QueueList().Items is { Count: > 1 } queue && SpotifyApi.Same(queue[0].Name, s.Title))
+        {
+            _factsAhead = now.Item1;
+            foreach (var next in queue.Skip(1).Take(2)) SongFacts.Get(next.Name, next.Sub, () => Task.CompletedTask);
+        }
+        if (_facts == now && _noArtist == none) return;
+        lock (_coverLock) { (_facts, _noArtist) = (now, none); _coverVersion++; }
+    }
+
+    /// <summary>On the bottom row, over nine keys or more: the year with how long ago, where the artist is from and since when, the genre with the album.</summary>
+    private static (string Big, string Small)? FactOn(int column, int size, string song)
+    {
+        // Over four keys: the song itself on the left, its year on the right.
+        if (size == 2 && column == 0) return song.Split('\u0001') is [{ Length: > 0 } title, var by] ? (BlockArt.Short(title), by) : null;
+        var (of, about, artist) = _facts;
+        if (of != song) return null;
+        if (column == (size == 2 ? 1 : 0) && about?.Year is { } year)
+            return (year, Ago(year));
+        if (column == 1 && size > 2 && artist != null && (artist.Country ?? artist.Since) != null)
+            return artist.Country == null ? (artist.Since!, artist.Person ? "Born" : "Since") : (artist.Country, artist.Since == null ? "" : (artist.Person ? "Born " : "Since ") + artist.Since);
+        // Nothing known about the artist: the album goes there.
+        bool album = size > 2 && _noArtist && artist == null && about?.Album != null;
+        if (column == 1 && album) return (about!.Album!, "Album");
+        if (column == size - 1 && about?.Genre is { } genre) return (genre, album ? "" : about.Album ?? "");
+        return null;
+    }
 
     /// <summary>What all cover keys should show now. A new cover flows over the old one; paused it gets darker.</summary>
     private void ShowCover(MediaState s, bool track)
     {
         if (_coverKeys.Length == 0) return;
+        if (track) LookUpFacts(s);
         if (track && _sharp is { } sharp && sharp.Song == SongKey(s))
         {
             _sharp = null;
@@ -170,13 +275,17 @@ internal sealed partial class Plugin
             if (mix < 1) mix = Math.Max(mix, frame / time * 0.7);
             foreach (var (c, size, column, row) in keys)
             {
-                var sig = $"{now?.Id}|{(mix < 1 ? before?.Id + mix.ToString("0.00") : "")}|{dim:0.00}|{size}|{column}|{row}";
+                var words = now == null ? null : ToldOn(c, size, column, row, now.Song);
+                bool framed = size > 1 && Flag(c, "frame", false);
+                bool logo = framed && Flag(c, "logo", true), rim = framed && !Block.NoRim(c.Settings);
+                var sig = $"{logo}{framed}{Block.NoRim(c.Settings)}|{words}|{now?.Id}|{(mix < 1 ? before?.Id + mix.ToString("0.00") : "")}|{dim:0.00}|{size}|{column}|{row}";
                 if (c.Gone || c.Picture == sig) continue;
                 c.Picture = sig;
                 try
                 {
-                    using var bmp = BlockArt.Piece(now, before, mix, dim, size, column, row);
-                    await SendImageAsync(c, BlockArt.JpegUrl(bmp));
+                    using var bmp = BlockArt.Piece(now, before, mix, dim, size, column, row, words, logo, rim);
+                    // A JPEG smears the green over the cover: only while it moves.
+                    await SendImageAsync(c, rim && !moving ? SpotifyMedia.DataUrl(bmp) : BlockArt.JpegUrl(bmp));
                 }
                 catch (Exception e) { Log.Write("cover: " + e.Message); }
             }
@@ -189,28 +298,83 @@ internal sealed partial class Plugin
 
     // ---------- title and artist ----------
 
-    private readonly Dictionary<string, BlockArt.Line> _spread = new();
+    private static readonly Dictionary<string, BlockArt.Lines> _fits = new();
 
-    private BlockArt.Line Spread(string text, bool title, int keys)
+    private static BlockArt.Lines Fit(string text, float most, float least, int rows, bool bold)
     {
-        var key = $"{keys}|{title}|{text}";
-        if (_spread.TryGetValue(key, out var line)) return line;
-        if (_spread.Count > 40) _spread.Clear();
-        return _spread[key] = BlockArt.Spread(text, title, keys);
+        var key = $"{most}|{least}|{rows}|{bold}|{text}";
+        if (_fits.TryGetValue(key, out var lines)) return lines;
+        if (_fits.Count > 40) _fits.Clear();
+        return _fits[key] = BlockArt.Fit(text, most, least, rows, bold);
+    }
+
+    private static BlockArt.Lines Large(string text, float most, float high, int key, int keys)
+    {
+        var id = $"large|{most}|{high}|{key}|{keys}|{text}";
+        if (_fits.TryGetValue(id, out var lines)) return lines;
+        if (_fits.Count > 40) _fits.Clear();
+        return _fits[id] = BlockArt.Large(text, most, 17, high, key, keys);
+    }
+
+    /// <summary>A title in large letters.</summary>
+    private static BlockArt.Lines TitleFit(string title, int keys)
+    {
+        return Large(title, 35, 82, 0, keys);
+    }
+
+    /// <summary>The title on the first key, the artist with the year below on the second, the time on the third.</summary>
+    internal static BlockArt.Words SongWords(int key, int keys, string title, string artist, string? year, TimeSpan now, TimeSpan length) => key switch
+    {
+        0 => new(TitleFit(title, keys), BlockArt.Lines.None),
+        1 => new(Large(artist, 30, year == null ? 88 : 64, key, keys), year == null ? BlockArt.Lines.None : Fit(year, 19, 15, 1, false)),
+        2 when length > TimeSpan.Zero => new(Fit(Clock(now), 30, 20, 1, true), new([Clock(length)], 19)),
+        _ => new(BlockArt.Lines.None, BlockArt.Lines.None),
+    };
+
+    /// <summary>On one key the title and artist together; on more a text of its own on each.</summary>
+    private BlockArt.Words WordsOn(Ctx c, int key, int keys, MediaState s, bool running, bool track)
+    {
+        var none = BlockArt.Lines.None;
+        if (!track) return key == 0 ? new(Fit(running ? "Nothing playing" : "Spotify is closed", 24, 18, 2, true), none) : new(none, none);
+        var title = BlockArt.Short(s.Title);
+        if (keys == 1) return new(Fit(title, 24, 17, 2, true), Fit(Below(c, s), 17, 15, 1, false));
+        return SongWords(key, keys, title, s.Artist, key != 1 ? null : Str(c, "below") switch { "artistYear" => YearNow(s), "artistAlbum" => AboutNow(s)?.Album, _ => null }, s.Now, s.Duration);
     }
 
     private KeyLook TitleLook(Ctx c, MediaState s, bool running, bool track)
     {
         int keys = Math.Max(1, c.PlaceCount), key = Math.Clamp(c.PlaceColumn, 0, keys - 1);
-        var title = Spread(track ? s.Title : running ? "Nothing playing" : "Spotify is closed", true, keys);
-        var artist = Spread(track ? s.Artist : "", false, keys);
         bool framed = LookOf(c) != "icon";
         var back = BackOf(c);
         double? played = track && Flag(c, "showTimeline", true) && s.Duration > TimeSpan.Zero ? s.Now / s.Duration : null;
+        var words = WordsOn(c, key, keys, s, running, track);
         // The timeline only changes the key where it ends.
-        int end = played is { } p ? Math.Clamp(BlockArt.BarEnd(p, keys), key * BlockArt.Side - 8, (key + 1) * BlockArt.Side + 8) : -1;
-        return new KeyLook($"{title.Parts[key]}|{title.Size}|{artist.Parts[key]}|{artist.Size}|{end}|{framed}|{back?.ToArgb()}|{running}|{key}|{keys}",
-            () => BlockArt.Title(title, artist, played, 1, framed, running, key, keys, back), Fade: SongKey(s) + running);
+        const int step = BlockArt.Side + BlockArt.Gap;
+        int end = played is { } p ? Math.Clamp(BlockArt.BarEnd(p, keys), key * step - 8, key * step + BlockArt.Side + 8) : -1;
+        return new KeyLook($"{words.Id}|{end}|{framed}|{back?.ToArgb()}|{running}|{key}|{keys}",
+            () => BlockArt.Title(words, played, framed, running, key, keys, back), Fade: SongKey(s) + running);
+    }
+
+    // ---------- one block ----------
+
+    private BlockPlace BlockOf(Ctx c) => !c.IsKey || LookOf(c) != "border" ? BlockPlace.Alone
+        : c.Action is CoverAction or TitleAction ? BlockPlace.Alone with { Bare = Block.NoRim(c.Settings) } // these have a frame of their own
+        : Block.Find(CellIn(c), _contexts.Values.Where(k => k.IsKey && k.Action is not (CoverAction or TitleAction) && LookOf(k) == "border").Select(CellIn));
+
+    private static Block.Key CellIn(Ctx c) => new(c.Settings, c.Device, c.Column, c.Row);
+
+    private int _blockSeq;
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private void BlocksChanged(Ctx c)
+    {
+        if (!c.IsKey || !Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => WithGate(async () =>
+        {
+            if (seq != _blockSeq) return;
+            foreach (var k in _contexts.Values.Where(k => k.IsKey && Block.Wants(k.Settings)).ToList()) await RenderAsync(k);
+        }));
     }
 
     // ---------- keys: the look ----------
@@ -340,8 +504,8 @@ internal sealed partial class Plugin
         string below;
         if (!running) below = "Spotify is closed";
         else if (DateTime.UtcNow < c.SeekUntil) below = Clock(c.SeekTarget) + " / " + Clock(s.Duration);
-        else if (!Flag(c, "showNext", true) || !ApiOn || !track) below = track ? s.Title : "";
-        else below = QueueList().Items is { Count: > 1 } next ? "Up next: " + next[1].Name : "";
+        else if (!Flag(c, "showNext", true) || !ApiOn || !track) below = track ? BlockArt.Short(s.Title) : "";
+        else below = QueueList().Items is { Count: > 1 } next ? "Up next: " + BlockArt.Short(next[1].Name) : "";
 
         await UseLayout(c, "layouts/volume.json");
         bool panel = DialSize.IsPanel(c.Settings);

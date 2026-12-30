@@ -151,6 +151,7 @@ const ACTIONS = [
   ['here', 'Last scene, only here'],
   ['save', 'Save as a scene'],
   ['back', 'Back to the scene'],
+  ['page', 'Open a page\u2026'],
 ];
 const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'tap2', 'touchHold'];
 // Keep in step with Gesture, PressTurn, Step and RingSetting in Program.cs.
@@ -168,7 +169,7 @@ const LAMPS = [['auto', 'Lamp that fits the room'], ['bulb', 'Bulb'], ['ceiling'
 // On a key "only the color" is the style Filled.
 const PICTURES = { key: LAMPS.slice(0, -1), light: LAMPS.slice(0, -1), dial: LAMPS };
 const PARTS = {
-  controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), 'pressTurn', 'step'],
+  controls: [...GESTURES, ...GESTURES.map(g => g + 'Scene'), ...GESTURES.map(g => g + 'Page'), 'pressTurn', 'step'],
   look: ['ring', 'size', 'sizeAt', 'showLevel', 'showName', 'picture', 'label', 'name', 'look', 'color'],
   scenes: ['scenes', 'scenesFrom'],
 };
@@ -183,6 +184,13 @@ for (const sel of document.querySelectorAll('select.action')) {
   row.innerHTML = `<label for="${sel.id}Scene">Scene</label><select id="${sel.id}Scene"></select>`;
   sel.parentElement.after(row);
   row.querySelector('select').addEventListener('change', e => { settings[sel.id + 'Scene'] = e.target.value; save(); });
+  // The page of this profile under a gesture set to Open a page.
+  const to = document.createElement('div');
+  to.className = 'row sub hide';
+  to.id = sel.id + 'PageRow';
+  to.innerHTML = `<label for="${sel.id}Page">Page</label><input type="number" id="${sel.id}Page" min="1" max="50">`;
+  row.after(to);
+  to.querySelector('input').addEventListener('change', e => { settings[sel.id + 'Page'] = String(Math.max(1, Number(e.target.value) || 1)); save(); });
   sel.addEventListener('change', e => { settings[sel.id] = e.target.value; save(); });
 }
 
@@ -252,6 +260,8 @@ function render() {
     $(k).value = value(k);
     const uses = value(k) === 'scene';
     $(k + 'SceneRow').classList.toggle('hide', !uses);
+    $(k + 'PageRow').classList.toggle('hide', value(k) !== 'page');
+    $(k + 'Page').value = settings[k + 'Page'] ?? 1;
     if (uses) {
       const sel = $(k + 'Scene'), cur = settings[k + 'Scene'] || '';
       sel.innerHTML = '';

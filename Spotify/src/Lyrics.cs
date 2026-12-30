@@ -22,6 +22,67 @@ internal sealed record Lyrics(bool Synced, IReadOnlyList<(TimeSpan At, string Te
     /// <summary>Per line when its last word ends; null: not known.</summary>
     public IReadOnlyList<TimeSpan?>? Ends { get; init; }
 
+    /// <summary>The same words with every line that does not fit cut into pieces that do, each with its own moment. Pieces are
+    /// about as long as each other and rather end at a comma. <paramref name="width"/>: how much of the room a text takes, 1 is all of it.</summary>
+    public Lyrics InPieces(Func<string, double> width)
+    {
+        var lines = new List<(TimeSpan At, string Text)>();
+        var words = new List<(int, TimeSpan)[]?>();
+        var ends = new List<TimeSpan?>();
+        for (int i = 0; i < Lines.Count; i++)
+        {
+            var (at, text) = Lines[i];
+            var starts = Pieces(text, width);
+            var moments = starts.Select(s => s == 0 ? at : MomentOf(i, s)).ToArray();
+            for (int p = 0; p < starts.Count; p++)
+            {
+                int from = starts[p], to = p + 1 < starts.Count ? starts[p + 1] : text.Length;
+                lines.Add((moments[p], text[from..to].TrimEnd()));
+                words.Add(Words?[i]?.Where(w => w.Letter >= from && w.Letter < to).Select(w => (w.Letter - from, w.At)).ToArray());
+                ends.Add(p + 1 < starts.Count ? moments[p + 1] : Ends?[i]);
+            }
+        }
+        return lines.Count == Lines.Count ? this : new Lyrics(Synced, lines) { Words = Words == null ? null : words, Ends = ends };
+    }
+
+    /// <summary>When the letter at this place in the line is sung.</summary>
+    private TimeSpan MomentOf(int line, int letter)
+    {
+        if (Words?[line] is { } words)
+            foreach (var w in words) if (w.Letter == letter) return w.At;
+        TimeSpan from = Lines[line].At, to = line + 1 < Lines.Count ? Lines[line + 1].At : from + TimeSpan.FromSeconds(20);
+        for (int n = 0; n < 24; n++) { var mid = (from + to) / 2; if (SungAt(line, mid) < letter) from = mid; else to = mid; }
+        return to;
+    }
+
+    /// <summary>At which letters the pieces of a line begin.</summary>
+    private static List<int> Pieces(string text, Func<string, double> width)
+    {
+        if (text.Length == 0 || width(text) <= 1) return new() { 0 };
+        var at = new List<int> { 0 };
+        for (int i = 1; i < text.Length; i++) if (text[i - 1] == ' ' && text[i] != ' ') at.Add(i);
+        at.Add(text.Length);
+        // The cheapest way to cut it, from the end back: many short pieces and very uneven ones cost more.
+        var cost = new double[at.Count];
+        var next = new int[at.Count];
+        for (int i = at.Count - 2; i >= 0; i--)
+        {
+            cost[i] = double.MaxValue;
+            for (int j = i + 1; j < at.Count; j++)
+            {
+                var piece = text[at[i]..at[j]].TrimEnd();
+                double w = width(piece);
+                if (w > 1 && j > i + 1) break; // one word that is too wide still has to go somewhere
+                bool comma = j < at.Count - 1 && piece[^1] is ',' or '.' or ';' or '?' or '!' or ')';
+                double c = cost[j] + 1 + (1 - w) * (1 - w) - (comma ? 0.25 : 0);
+                if (c < cost[i]) { cost[i] = c; next[i] = j; }
+            }
+        }
+        var starts = new List<int>();
+        for (int i = 0; i < at.Count - 1; i = next[i]) starts.Add(at[i]);
+        return starts;
+    }
+
     private static readonly TimeSpan Break = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan LongestWord = TimeSpan.FromMilliseconds(900), LongestHeld = TimeSpan.FromSeconds(6), ShortestEnd = TimeSpan.FromMilliseconds(150);
 
@@ -127,6 +188,31 @@ internal sealed record Lyrics(bool Synced, IReadOnlyList<(TimeSpan At, string Te
         paces.Sort();
         if (paces[paces.Count / 2] is < 0.94 or > 1.06) return null;
         return this with { Words = found, Ends = ends };
+    }
+
+    /// <summary>All of it this much later.</summary>
+    public Lyrics Later(TimeSpan by)
+    {
+        TimeSpan To(TimeSpan at) => at <= TimeSpan.Zero ? at : at + by < TimeSpan.Zero ? TimeSpan.Zero : at + by;
+        return new(Synced, Lines.Select(l => (To(l.At), l.Text)).ToList())
+        {
+            Words = Words?.Select(w => w?.Select(x => (x.Letter, To(x.At))).ToArray()).ToList(),
+            Ends = Ends?.Select(e => e is { } at ? To(at) : (TimeSpan?)null).ToList(),
+        };
+    }
+
+    /// <summary>How much later the same lines are sung here than in another version, when that is the same nearly everywhere: a longer
+    /// intro. Null when it differs from line to line.</summary>
+    public TimeSpan? LaterThan(Lyrics other)
+    {
+        string Bare(string s) => string.Concat(Tokens(s).Select(t => t.Word));
+        // Only lines that come once: of a chorus it is not known which one it is.
+        Dictionary<string, TimeSpan> Once(Lyrics l) => l.Lines.Where(x => x.Text.Length > 8).GroupBy(x => Bare(x.Text)).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().At);
+        var theirs = Once(other);
+        var off = Once(this).Where(x => theirs.ContainsKey(x.Key)).Select(x => (x.Value - theirs[x.Key]).TotalSeconds).Order().ToList();
+        if (off.Count < 6) return null;
+        double middle = off[off.Count / 2];
+        return off.Count(o => Math.Abs(o - middle) < .6) >= off.Count * .7 ? TimeSpan.FromSeconds(middle) : null;
     }
 
     /// <summary>The words of a line as letters and digits only, with where they start.</summary>
@@ -358,6 +444,7 @@ internal sealed class LyricsFinder
         // Another release of the same recording often does have the moments: take the one closest in length.
         var bare = Bare(title);
         var first = artist.Split(new[] { ',', ';', '&' }, StringSplitOptions.TrimEntries)[0];
+        bool looked = false;
         foreach (var by in new[] { artist, first }.Distinct())
         {
             await Task.Delay(250);
@@ -368,6 +455,8 @@ internal sealed class LyricsFinder
                 if (Words(r.Node) is { } w && (hit == null || Math.Abs((First(w) - First(hit)).TotalSeconds) < 1.5)) return w;
             if (hit != null)
             {
+                if (!looked) hit = ForIntro(hit, (double?)exact?["duration"] ?? 0, duration.TotalSeconds, results);
+                looked = true;
                 // Only another version has the words: use its pace for the lines of this one.
                 foreach (var r in results.Where(r => (bool?)r?["hasWordSync"] == true && SpotifyApi.Same((string?)r["trackName"], bare)).Take(6))
                     if (Words(r) is { } w && hit.WithWordsOf(w) is { } filled) return filled;
@@ -381,6 +470,24 @@ internal sealed class LyricsFinder
         }
         if (hit != null) return hit;
         return (string?)exact?["plainLyrics"] is { } plain ? Lyrics.Plain(plain, duration) : null;
+    }
+
+    /// <summary>
+    /// A version with a longer intro (a music video) comes in several lengths. When the text is for one that is a little shorter or
+    /// longer than this one, and another version shows that its extra time is all in the intro, then so is that difference.
+    /// </summary>
+    private static Lyrics ForIntro(Lyrics hit, double length, double real, JsonArray results)
+    {
+        double miss = real - length;
+        if (length <= 0 || Math.Abs(miss) is < .3 or > 3) return hit;
+        foreach (var r in results.Where(r => (string?)r?["syncedLyrics"] is { Length: > 0 } && Math.Abs(length - ((double?)r["duration"] ?? 0)) is > 2.5 and < 60)
+            .Take(20))
+            if (Synced(r) is { } other && hit.LaterThan(other) is { } later && Math.Abs(later.TotalSeconds) > 2 && Math.Abs(later.TotalSeconds - (length - (double)r!["duration"]!)) < 1)
+            {
+                Log.Write($"lyrics: intro {later.TotalSeconds:0.0} s longer, text {miss:0.0} s later");
+                return hit.Later(TimeSpan.FromSeconds(miss));
+            }
+        return hit;
     }
 
     private static TimeSpan First(Lyrics l) => l.Lines.FirstOrDefault(x => x.Text.Length > 0).At;

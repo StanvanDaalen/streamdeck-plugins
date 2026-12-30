@@ -130,6 +130,7 @@ internal sealed partial class Plugin
             await WithGate(async () =>
             {
                 var m = JsonNode.Parse(text)!.AsObject();
+                GameVolume.Block.Heard(m);
                 if (_cover.Take(m)) return;
                 await HandleAsync(m);
             });
@@ -682,6 +683,7 @@ internal sealed partial class Plugin
 
     private async Task RenderKey(Ctx c)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         if (c.Action == OpenAction)
         {
             await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), Str(c, "logo", ""), _panel?.Device == c.Device, !_home.Online));
@@ -692,6 +694,7 @@ internal sealed partial class Plugin
         var look = c.Busy ? Look.Busy : c.Failed != null ? Look.Failed : !_home.Online ? Look.Offline : Active(c) is { } on && Lit(on) ? Look.On : Look.Off;
         var text = c.Failed ?? (Str(c, "showName", "on") == "off" ? "" : NameOf(c, now, wanted));
         int rooms = Str(c, "rooms", "all") == "all" && now.Groups.Count == 0 ? 3 : wanted.Count;
+        if (text.Length == 0 && GameVolume.Movement.Show(c.Id, look == Look.On ? "on" : "off", "#1ed760", SendAsync, look == Look.Offline ? .4 : 1)) { c.Sent.Remove("key"); return; }
         await SendKey(c, Art.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), look, rooms, text));
     }
 

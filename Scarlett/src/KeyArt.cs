@@ -97,9 +97,7 @@ internal static class KeyArt
             if (ease < 1) DrawWhite(g, headphones, -Size * ease, ready ? 1f : 0.4f);
             if (ease > 0) DrawWhite(g, speakers, Size * (1 - ease), ready ? 1f : 0.4f);
             g.Restore(state);
-            using var edge = PanelArt.Rounded(new RectangleF(2, 2, Size - 4, Size - 4), 18);
-            using var pen = new Pen(ready ? Red : Color.FromArgb(0x55, 0x55, 0x55), 4);
-            g.DrawPath(pen, edge);
+            Block.Rim(g, ready ? Red : Color.FromArgb(0x55, 0x55, 0x55));
         }
         return ArtworkService.DataUrl(bmp);
     }
@@ -133,13 +131,14 @@ internal static class KeyArt
         using var bmp = new Bitmap(Size, Size, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(bmp))
         {
-            if (look.Style != "icon")
+            bool wash = look.Style == "border" && Block.Wash(g, Red, lit ? 1 : .3);
+            if (look.Style != "icon" && !wash)
             {
                 using var shape = PanelArt.Rounded(new RectangleF(0, 0, Size, Size), 20);
                 using var back = new SolidBrush(look.Style == "color" ? ColorTranslator.FromHtml(look.Color) : Color.FromArgb(0x11, 0x11, 0x15));
                 g.FillPath(back, shape);
             }
-            if (look.Style == "border" && lit)
+            if (look.Style == "border" && lit && !wash)
             {
                 using var circle = new GraphicsPath();
                 circle.AddEllipse(0, 0, Size, Size);
@@ -149,9 +148,7 @@ internal static class KeyArt
             g.DrawImage(icons, 0, 0, Size, Size);
             if (look.Style == "border")
             {
-                using var edge = PanelArt.Rounded(new RectangleF(2, 2, Size - 4, Size - 4), 18);
-                using var pen = new Pen(!ready ? Color.FromArgb(0x55, 0x55, 0x55) : on ? Red : Color.FromArgb(102, Red), 4);
-                g.DrawPath(pen, edge);
+                Block.Rim(g, !ready ? Color.FromArgb(0x55, 0x55, 0x55) : on ? Red : Color.FromArgb(102, Red));
             }
             else if (look.Style == "color" && lit)
             {

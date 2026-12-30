@@ -13,6 +13,15 @@ internal static class Program
         GameVolume.DialSize.Logger = Log.Write;
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
         // Diagnostics: every picture, from the real clips.
+        if (Arg("--times") is { } times)
+        {
+            Directory.CreateDirectory(times);
+            var blue = System.Drawing.ColorTranslator.FromHtml("#5cc8f5");
+            void Save(string n, string url) => File.WriteAllBytes(Path.Combine(times, n + ".png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
+            int i = 0;
+            foreach (var t in new[] { 9, .06, .16, .28, .4, .52, .66, .76 }) { Save($"a{i}", Art.TimeKey(blue, "45", "sec", "2\u00d7 5 min", 1, true, t)); Save($"b{i}", Art.TimeKey(blue, "5", "min", null, .4, true, t)); Save($"c{i}", Art.RecordKey(blue, true, t)); Save($"d{i++}", Art.CopyKey(blue, true, t)); }
+            return 0;
+        }
         if (Arg("--art") is { } art) { await Pictures(art); return 0; }
         // --state "" says what the plugin sees in Clipper now; --do "copy|cut 15" does it with the newest clip.
         if (Arg("--state") != null) { State(); return 0; }
@@ -79,6 +88,13 @@ internal static class Program
         {
             Save("last-" + i, Art.Picture(c, clips.End(all[i]), all[i].Name, all[i].Age(DateTime.Now), i == 1 ? "copy" : i == 2 ? "check" : null, i == 3 ? .6 : 0));
             Save("dial-clip-" + i, Art.Browse(c, all[i], clips.End(all[i]), Plugin.Time(clips.Length(all[i]) ?? 0), all[i].Age(DateTime.Now), i == 1 ? "Copied" : null, i, all.Count, i % 2 == 0));
+        }
+        for (int i = 0; i < Math.Min(3, all.Count); i++) Save("copy-" + i, Art.Picture(c, clips.End(all[i]), all[i].Name, all[i].Age(DateTime.Now), null, 0, i == 1 ? .2 : 9));
+        // As the left one of two keys with one rim.
+        using (GameVolume.Block.Use(new GameVolume.BlockPlace(false, false, true, false, 0, 0, 2, 1)))
+        {
+            if (all.Count > 0) Save("copy-block", Art.Picture(c, clips.End(all[0]), all[0].Name, all[0].Age(DateTime.Now), null, 0, 9));
+            Save("copy-none", Art.CopyKey(c, false, 9));
         }
         Save("dial-trim", Art.Trim(c, Enumerable.Range(0, 4).Select(k => clips.Moment(all[0], k)).ToList(), .4, "Last 15 s", true));
         Save("dial-ready", Art.Status(c, "film", true, "Desktop", "45 s ready", null, 1, c, true));

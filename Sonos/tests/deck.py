@@ -223,6 +223,20 @@ async def together(d):
     check('one silent room: its key is off, the one that plays is on', d.keys['kast'] == off and d.keys['tv'] != off or d.keys['kast'] != d.keys['tv'])
 
 
+async def opens(d):
+    """The key that puts the speakers on the dials also brings the music."""
+    h = d.h; h.app = 'pc'
+    for i in range(6): await d.add(f'd{i}', D, i)
+    await d.add('o', O); await asyncio.sleep(1.5); await d.press('o', 4)
+    check('open: Spotify goes to all rooms', h.sets() == [ALL] and (h.app or '').startswith('dev'), (h.groups, h.app)); check('open: and the dials are taken', d.layout['d0'] == '$A0', d.layout)
+    await d.press('o', 1.5); await d.clear(); h.groups = [['KAST'], ['DESK'], ['TV']]; h.play('KAST'); h.app = None
+    for i in range(6): await d.add(f'd{i}', D, i)
+    await d.add('o', O); await asyncio.sleep(1.5); await d.press('o', 3); check('open: music on a speaker stays as it is', len(h.groups) == 3 and h.rooms['KAST']['queue'][0] == 'Old song', h.groups)
+    await d.press('o', 1.5); await d.clear(); h.groups = [['KAST'], ['DESK'], ['TV']]; h.app = 'pc'
+    for i in range(6): await d.add(f'd{i}', D, i)
+    await d.add('o', O, bring='off'); await asyncio.sleep(1.5); await d.press('o', 3); check('open: stays when you want that', h.app == 'pc' and len(h.groups) == 3, (h.app, h.groups))
+
+
 async def follow(d):
     h = d.h; h.app = 'pc'; await d.add('all', S); await asyncio.sleep(1); await d.press('all', 2.5); lead = h.groups[0][0]
     check('Spotify on the headphones goes to the speakers', h.sets() == [ALL] and h.app == 'dev' + lead and h.rooms[lead]['queue'] == ['Headphone song'], (h.groups, h.app)); check('the soundbar does not lead it', lead != 'TV')
@@ -393,7 +407,7 @@ async def one(part, data):
 
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
-    parts = [p for p in (together, follow, balance, spotify, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
+    parts = [p for p in (together, opens, follow, balance, spotify, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
     await asyncio.gather(*(one(p, DATA / p.__name__) for p in parts))
     print(f'{sum(checks)} of {len(checks)} ok'); sys.exit(0 if all(checks) else 1)
 

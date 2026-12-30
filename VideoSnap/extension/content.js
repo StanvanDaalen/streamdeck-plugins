@@ -231,7 +231,7 @@ if (!self.sideVideoStart) {
   }
 
   // The keys a program presses for us; their code is empty. The helper: Ctrl+Alt+Shift+F24, the video goes fullscreen.
-  // The Stream Deck plugin: Ctrl+Shift+F24, picture-in-picture. That one can never make anything fullscreen.
+  // The Stream Deck plugin: Ctrl+Shift+F24, picture-in-picture or fullscreen, whichever that key asked for just before.
   addEventListener('keydown', e => {
     if (!chrome.runtime?.id) return; // the extension was updated: the key is for the new one, which is in this page too
     if (e.key !== 'F24' || !e.isTrusted || !(e.ctrlKey && e.shiftKey)) return;
@@ -239,12 +239,13 @@ if (!self.sideVideoStart) {
     e.stopImmediatePropagation();
     // Once for each press on the Stream Deck, and not when the key comes much later. With Alt too: plugin 1.1.1 and older.
     if (Date.now() - floatAsked < 3000) { floatAsked = 0; float(); }
+    else if (Date.now() - fullAsked < 3000) { fullAsked = 0; goFull(); }
     else if (e.altKey) self.sideVideoStart();
   }, true);
 
   // ---------- the keys of the Stream Deck: see deck.js ----------
   const YOUTUBE = /(^|\.)youtube\.com$/.test(location.hostname);
-  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0, floatClosed = 0;
+  let shown = null, used = 0, deckTold = '', deckAt = 0, floatAsked = 0, floatClosed = 0, fullAsked = 0;
 
   // The video you watch: not a preview, trailer or advert, unless the page's own video was there already.
   function watching() {
@@ -289,12 +290,25 @@ if (!self.sideVideoStart) {
       }
   }
 
+  // The video already has the shape of this monitor, so there is nothing to put beside it.
+  const same = v => {
+    const monitor = screen.width / screen.height, near = shape => Math.abs(monitor / shape - 1) < .04;
+    return near(16 / 9) || !!v?.videoWidth && near(v.videoWidth / v.videoHeight);
+  };
+
+  async function goFull() {
+    tell({ deck: { came: true } });
+    const result = await self.sideVideoStart();
+    deckReport();
+    tell({ deck: { result: result === 'on' ? 'ok' : result === 'none' ? 'no video' : result } });
+  }
+
   function deckReport(force) {
     if (!chrome.runtime?.id) return;
     const v = shown = watching();
     if (fillOn || filled) fill(v);
     if (v && !used) used = v.paused ? 1 : Date.now();
-    const state = v && { playing: !v.paused && !v.ended, used, pip: !!document.pictureInPictureElement, zoom: zoomed(v), full: !!document.fullscreenElement };
+    const state = v && { playing: !v.paused && !v.ended, used, pip: !!document.pictureInPictureElement, zoom: zoomed(v), full: !!document.fullscreenElement, same: same(v) };
     const json = JSON.stringify(state);
     if (!force && json === deckTold && (!v || Date.now() - deckAt < 15000)) return; // now and then also without news: the extension may have slept
     if (!v && !deckTold) return;
@@ -357,6 +371,10 @@ if (!self.sideVideoStart) {
       else if (m.deck === 'float') {
         floatAsked = Date.now();
         if (document.activeElement?.matches('iframe')) document.activeElement.blur(); // the key has to come here
+        answer(true);
+      } else if (m.deck === 'full') {
+        fullAsked = Date.now();
+        if (document.activeElement?.matches('iframe')) document.activeElement.blur();
         answer(true);
       }
     });

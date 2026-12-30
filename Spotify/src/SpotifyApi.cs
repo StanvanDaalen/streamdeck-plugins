@@ -335,6 +335,7 @@ internal sealed partial class SpotifyApi
         PlayingIsrc = (string?)n?["item"]?["external_ids"]?["isrc"];
         PlayerVolumeSeen = (int?)n?["device"]?["volume_percent"];
         if (n?["device"] != null) Restricted = (bool?)n["device"]!["is_restricted"] == true;
+        PlayingYear = (string?)n?["item"]?["album"]?["release_date"] is { Length: >= 4 } date ? date[..4] : null;
         PlayingCover = (string?)((n?["item"]?["album"]?["images"] ?? n?["item"]?["images"]) as JsonArray)?.FirstOrDefault()?["url"];
         if (n?["item"] != null) PlayingFrom = (string?)n["context"]?["uri"];
         return ((string?)n?["item"]?["uri"], (string?)n?["item"]?["linked_from"]?["uri"], (string?)n?["item"]?["name"]);
@@ -345,6 +346,9 @@ internal sealed partial class SpotifyApi
 
     /// <summary>The largest cover (640 px) of what <see cref="CurrentTrackFull"/> found last.</summary>
     public string? PlayingCover { get; private set; }
+
+    /// <summary>The year its album came out.</summary>
+    public string? PlayingYear { get; private set; }
 
     /// <summary>The playlist or album the music comes from, as last seen or started; "liked" for Liked Songs. Null when not known.</summary>
     public string? PlayingFrom

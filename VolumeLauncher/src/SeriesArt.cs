@@ -10,7 +10,7 @@ namespace GameVolume;
 /// The pictures of the keys for series (Series Key, Video Control, Upcoming, Trakt) and of the dials when they open up:
 /// drawn as SVG, 144x144 for a key and 200x100 for a dial.
 /// </summary>
-internal static class SeriesArt
+internal static partial class SeriesArt
 {
     public const string Gold = "#e3ad35", Green = "#46d39a";
     private const string Soft = "#d5d8de", Grey = "#b9bec9";
@@ -22,8 +22,13 @@ internal static class SeriesArt
     private static string Text(string value, double x, double y, int size, string fill, int weight, string anchor = "start") =>
         $"<text x=\"{N(x)}\" y=\"{N(y)}\" font-family=\"Segoe UI\" font-size=\"{size}\" font-weight=\"{weight}\" text-anchor=\"{anchor}\" fill=\"{fill}\">{WebUtility.HtmlEncode(value)}</text>";
 
-    private static string Border(string color, double width, double opacity) =>
+    /// <summary>As wide as the rim of every other key.</summary>
+    private static string Border(string color, double width, double opacity) => GameVolume.Block.Now.Bare ? "" : opacity >= .4 ? GameVolume.Block.RimSvg(color) :
         $"<rect x=\"{N(width / 2)}\" y=\"{N(width / 2)}\" width=\"{N(144 - width)}\" height=\"{N(144 - width)}\" rx=\"{N(20 - width / 2)}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"{N(width)}\" stroke-opacity=\"{N(opacity)}\"/>";
+
+    /// <summary>The color of the service, for the rim and the timeline of everything that shows a series; white for a service without a color.</summary>
+    public static string ServiceColor(string? service) =>
+        service == null ? Gold : (StreamingServices.All.FirstOrDefault(s => s.Id == service)?.Color ?? "#d5d8de").ToLowerInvariant();
 
     // ---------- the look of a key ----------
 
@@ -113,7 +118,7 @@ internal static class SeriesArt
     /// <summary>The largest size at which the name fits; on two lines when it is long.</summary>
     private static string Name(string name, double x, double bottom, int most, int room)
     {
-        for (int size = most; size >= 23; size--)
+        for (int size = most; size >= (name.Trim().Contains(' ') ? 23 : 15); size--)
             if (KeyMedia.Fit(name, size, true, room) == name.Trim()) return Text(name.Trim(), x, bottom, size, "#fff", 700);
         const int two = 22;
         var words = name.Trim().Split(' ');
@@ -122,28 +127,59 @@ internal static class SeriesArt
         return Text(string.Join(' ', words[..split]), x, bottom - 24, two, "#fff", 700) + Text(KeyMedia.Fit(string.Join(' ', words[split..]), two, true, room), x, bottom, two, "#fff", 700);
     }
 
+    /// <summary>A name that does not fit on two rows: on three small ones, the last one ending here. Null when two are enough.</summary>
+    private static string? LongName(string name, double x, double bottom, int room)
+    {
+        const int size = 17;
+        bool Fits(string s, int at) => KeyMedia.Fit(s, at, true, room) == s;
+        List<string> Fill(int at)
+        {
+            var rows = new List<string>();
+            foreach (var word in name.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                if (rows.Count > 0 && Fits(rows[^1] + " " + word, at)) rows[^1] += " " + word; else rows.Add(word);
+            return rows;
+        }
+        if (Fill(22) is var two && two.Count <= 2 && (two.Count == 1 || two.All(r => Fits(r, 22)))) return null;
+        var three = Fill(size);
+        if (three.Count > 3) three = three.Take(2).Append(string.Join(' ', three.Skip(2))).ToList();
+        return string.Concat(three.Select((row, i) => Text(KeyMedia.Fit(row, size, true, room), x, bottom - 19 * (three.Count - 1 - i), size, "#fff", 700)));
+    }
+
     private static string Gradient((string Light, string Dark) c) =>
         $"<defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c.Light}\"/><stop offset=\"1\" stop-color=\"{c.Dark}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" rx=\"20\" fill=\"url(#g)\"/>";
 
     /// <param name="line">Below the name: "S5 E12", "Playing", "Opening…".</param>
     /// <param name="done">How far you are, 0 to 1; null without a bar.</param>
     /// <param name="corner">"play" or "pause": the sign at the top right on a key for what you watched last.</param>
-    public static string Series(Look look, string name, string? service, (string, string) colors, string line, double? done, bool playing, bool fresh, string? corner)
+    public static string Series(Look look, string name, string? service, (string, string) colors, string line, double? done, bool playing, bool fresh, string? corner, string? picture = null, int? minutes = null)
     {
+        if (look.IsBorder) return Watchable(name, service, line, done, playing, fresh, corner, picture, minutes);
         var sb = new StringBuilder();
-        if (service != null) sb.Append(Logo(service, 13, 26, 28, dark: look.Light));
+        if (service != null) sb.Append(Logo(service, 18, 30, 26, dark: look.Light));
         if (corner == "pause") sb.Append("<path d=\"M110 16v18M121 16v18\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\"/>");
         else if (corner == "play") sb.Append("<path d=\"M108 15v20l17-10z\" fill=\"#fff\" stroke=\"#fff\" stroke-width=\"3\" stroke-linejoin=\"round\"/>");
         else if (fresh) sb.Append($"<circle cx=\"123\" cy=\"24\" r=\"6\" fill=\"{Gold}\"/>");
-        sb.Append(Name(name, 13, 85, 36, 118));
-        sb.Append(Text(KeyMedia.Fit(line, 17, false, 118), 13, 110, 17, playing ? "#fff" : Soft, playing ? 700 : 400));
+        var longName = LongName(name, 18, 103, 110); // then which episode stands beside the logo
+        sb.Append(longName ?? Name(name, 18, 85, 34, 110));
+        sb.Append(Text(KeyMedia.Fit(line, 17, false, longName == null ? 110 : 60), longName == null ? 18 : 50, longName == null ? 107 : 36, 17, playing ? "#fff" : look.IsBorder ? GameVolume.Block.SoftHex(ServiceColor(service)) : Soft, playing ? 700 : 400));
         if (done is { } part)
         {
-            sb.Append("<rect x=\"13\" y=\"121\" width=\"118\" height=\"6\" rx=\"3\" fill=\"#fff\" fill-opacity=\".25\"/>");
-            if (part > 0) sb.Append($"<rect x=\"13\" y=\"121\" width=\"{N(Math.Max(6, Math.Round(118 * part)))}\" height=\"6\" rx=\"3\" fill=\"{Gold}\"/>");
+            sb.Append("<rect x=\"18\" y=\"117\" width=\"108\" height=\"6\" rx=\"3\" fill=\"#fff\" fill-opacity=\".25\"/>");
+            if (part > 0) sb.Append($"<rect x=\"18\" y=\"117\" width=\"{N(Math.Max(6, Math.Round(108 * part)))}\" height=\"6\" rx=\"3\" fill=\"{ServiceColor(service)}\"/>");
         }
-        return Key(look, Gradient(colors), playing ? Border("#fff", 4, 1) : Border(Gold, 2.5, .45), sb.ToString(), playing);
+        else if (minutes is { } long_) // not begun yet: how long it is, where the bar would be
+            sb.Append($"<g fill=\"none\" stroke=\"#fff\" stroke-opacity=\".85\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"24.500\" cy=\"121\" r=\"6\"/><path d=\"M24.500 117.500v3.800l2.500 1.500\"/></g>")
+                .Append(Text(long_ >= 60 ? $"{long_ / 60}h {long_ % 60:00}" : $"{long_} min", 36, 126.5, 15, "#fff", 600));
+        // Its picture, dark where the words are.
+        var back = picture == null ? GameVolume.Block.GlowSvg(ServiceColor(service), always: true)! : "<defs><clipPath id=\"k\"><rect width=\"144\" height=\"144\" rx=\"20\"/></clipPath><linearGradient id=\"d\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-opacity=\".5\"/><stop offset=\".3\" stop-opacity=\".12\"/><stop offset=\".62\" stop-opacity=\".78\"/><stop offset=\"1\" stop-opacity=\".95\"/></linearGradient></defs>"
+            + $"<g clip-path=\"url(#k)\"><image width=\"144\" height=\"144\" xlink:href=\"{picture}\"/><rect width=\"144\" height=\"144\" fill=\"url(#d)\"/></g>";
+        return Key(look, back, Border(ServiceColor(service), 5, 1), sb.ToString(), playing);
     }
+
+    /// <summary>Asks whether this series may go from your keys; the next press does it.</summary>
+    public static string AskRemove(Look look, string name) => Key(look, GameVolume.Block.GlowSvg("#ff4545", always: true)!, Border("#ff4545", 5, 1),
+        Text(KeyMedia.Fit(name, 17, true, 112), 72, 36, 17, "#fff", 700, "middle") + "<path d=\"M58 52l28 28M86 52L58 80\" stroke=\"#ff6b6b\" stroke-width=\"8\" stroke-linecap=\"round\"/>"
+        + Text("Press again", 72, 107, 17, "#fff", 600, "middle") + Text("to remove", 72, 126, 16, "#ffb3b3", 400, "middle"));
 
     /// <summary>A key for which there is no series (yet).</summary>
     public static string Nothing(Look look, string? say = null) => Key(look, "", Border("#fff", 2.5, .18),
@@ -174,21 +210,35 @@ internal static class SeriesArt
         string shape = $"<rect x=\"{N(x)}\" y=\"2\" width=\"{N(end - x)}\" height=\"140\" rx=\"18\"";
         if (look.IsIcon) return Key(icon);
         if (look.Own) return Key($"{shape} fill=\"{look.Color}\" stroke=\"{look.Ink}\" stroke-width=\"3\" stroke-opacity=\".3\"/>{icon.Replace("#fff\"", look.Ink + "\"")}");
+        if (GameVolume.Block.WashSvg(Green, 1, on) is { } wash) return Key(wash + icon + GameVolume.Block.RimSvg(Green));
         return Key($"{shape} fill=\"#17191e\"/>{shape} fill=\"{Green}\" fill-opacity=\"{(on ? ".6" : ".13")}\" stroke=\"{Green}\" stroke-width=\"3\"/>{icon}");
     }
 
-    public static string Upcoming(Look look, string name, (string Light, string Dark) colors, DateTime airs, string episode, bool remind)
+    public static string Upcoming(Look look, string name, (string Light, string Dark) colors, DateTime airs, string episode, bool remind, string? service = null, string? scene = null, bool grey = false)
     {
+        if (look.IsBorder) return Coming(name, airs, episode, remind, service, scene, grey);
         var local = airs.ToLocalTime();
         int days = (local.Date - DateTime.Today).Days;
         var day = days <= 0 ? "Today" : days == 1 ? "Tomorrow" : local.ToString("ddd d MMM", CultureInfo.InvariantCulture);
         var sb = new StringBuilder();
-        var back = Gradient(("#23262d", "#111317")) + ($"<path d=\"M0 44V20A20 20 0 0 1 20 0H124A20 20 0 0 1 144 20V44z\" fill=\"{colors.Light}\"/>");
-        sb.Append(Text(day, 13, 30, remind ? 17 : 20, "#fff", 700)); // the bell stands beside it
-        if (remind) sb.Append($"<path d=\"M113 28c2.500-2.500 2.500-5 2.500-8a7.500 7.500 0 0 1 15 0c0 3 0 5.500 2.500 8zM120 32h6\" fill=\"{Gold}\" stroke=\"{Gold}\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>");
-        sb.Append(Name(name, 13, 88, 32, 118));
-        sb.Append(Text($"{episode} \u00b7 {local.ToString("HH:mm", CultureInfo.InvariantCulture)}", 13, 118, 18, Grey, 400));
-        return Key(look, back, remind ? Border(Gold, 4, 1) : Border("#6b7280", 2.5, 1), sb.ToString(), remind);
+        var own = service == null ? "#6b7280" : ServiceColor(service);
+        var back = GameVolume.Block.GlowSvg(own, always: true)!;
+        sb.Append(Text(day, 18, 34, remind ? 16 : 20, "#fff", 700)); // the bell stands beside it
+        if (remind) sb.Append($"<path transform=\"translate(-6 6)\" d=\"M113 28c2.500-2.500 2.500-5 2.500-8a7.500 7.500 0 0 1 15 0c0 3 0 5.500 2.500 8zM120 32h6\" fill=\"{Gold}\" stroke=\"{Gold}\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>");
+        sb.Append(LongName(name, 18, 95, 110) ?? Name(name, 18, 88, 31, 110));
+        sb.Append(Text($"{episode} \u00b7 {local.ToString("HH:mm", CultureInfo.InvariantCulture)}", 18, 117, 17, look.IsBorder ? GameVolume.Block.SoftHex(own) : Grey, 400));
+        return Key(look, back, Border(service == null ? "#6b7280" : ServiceColor(service), 5, 1), sb.ToString(), remind);
+    }
+
+    /// <summary>On one line as large as it fits, else on two.</summary>
+    private static string UnderPicture(string name, double x, double bottom, int room)
+    {
+        name = name.Trim();
+        for (int size = 21; size >= 17; size--) if (KeyMedia.Fit(name, size, true, room) == name) return Text(name, x, bottom, size, "#fff", 700);
+        var words = name.Split(' ');
+        int split = Enumerable.Range(1, words.Length).TakeWhile(n => string.Join(' ', words[..n]) is var s && KeyMedia.Fit(s, 17, true, room) == s).DefaultIfEmpty(0).Last();
+        if (split == 0 || split == words.Length) return Text(KeyMedia.Fit(name, 17, true, room), x, bottom, 17, "#fff", 700);
+        return Text(string.Join(' ', words[..split]), x, bottom - 19, 17, "#fff", 700) + Text(KeyMedia.Fit(string.Join(' ', words[split..]), 17, true, room), x, bottom, 17, "#fff", 700);
     }
 
     public static string Trakt(Look look) => Key(look, "<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"#6236cc\"/>", Border("#fff", 2, .18),
@@ -219,7 +269,7 @@ internal static class SeriesArt
             sb.Append(Picture(front, 16, 16, 80)).Append($"<rect x=\"75\" y=\"75\" width=\"58\" height=\"58\" rx=\"14\" fill=\"{ground}\"/>").Append(Picture((front + 1) % pictures.Count, 80, 80, 48));
             for (int i = 0; i < pictures.Count; i++) sb.Append($"<circle cx=\"118\" cy=\"{26 + i * 15}\" r=\"4.5\" fill=\"{(i == front ? Front : "#7b808b")}\"/>");
         }
-        return Key(look, $"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{Tile}\"/>", Border("#fff", 2.5, .3), sb.ToString());
+        return Key(look, $"<rect width=\"144\" height=\"144\" rx=\"20\" fill=\"{Tile}\"/>", "", sb.ToString());
     }
 
     // ---------- the list of actions in Stream Deck ----------
@@ -264,12 +314,12 @@ internal static class SeriesArt
         return ArtworkService.DataUrl(b);
     }
 
-    private static string Panel(string fill, bool chosen, string inside) =>
-        $"<rect x=\"6\" y=\"8\" width=\"188\" height=\"84\" rx=\"9\" fill=\"{fill}\"/>{inside}<rect x=\"{(chosen ? 7.5 : 6.75).ToString(CultureInfo.InvariantCulture)}\" y=\"{(chosen ? 9.5 : 8.75).ToString(CultureInfo.InvariantCulture)}\" width=\"{(chosen ? 185 : 186.5).ToString(CultureInfo.InvariantCulture)}\" height=\"{(chosen ? 81 : 82.5).ToString(CultureInfo.InvariantCulture)}\" rx=\"8\" fill=\"none\" stroke=\"#fff\" stroke-width=\"{(chosen ? "3" : "1.5")}\" stroke-opacity=\"{(chosen ? "1" : ".18")}\"/>";
+    private static string Panel(string fill, bool chosen, string inside, string? rim = null) =>
+        $"<rect x=\"6\" y=\"8\" width=\"188\" height=\"84\" rx=\"9\" fill=\"{fill}\"/>{inside}<rect x=\"{(chosen ? 7.5 : 6.75).ToString(CultureInfo.InvariantCulture)}\" y=\"{(chosen ? 9.5 : 8.75).ToString(CultureInfo.InvariantCulture)}\" width=\"{(chosen ? 185 : 186.5).ToString(CultureInfo.InvariantCulture)}\" height=\"{(chosen ? 81 : 82.5).ToString(CultureInfo.InvariantCulture)}\" rx=\"8\" fill=\"none\" stroke=\"{(chosen ? "#fff" : rim ?? "#fff")}\" stroke-width=\"{(chosen ? "3" : rim != null ? "2" : "1.5")}\" stroke-opacity=\"{(chosen || rim != null ? "1" : ".18")}\"/>";
 
     public static string SeriesDial(string name, string? service, (string Light, string Dark) colors, string line, double? done, bool chosen)
     {
-        var sb = new StringBuilder($"<path d=\"M15 8H66V92H15A9 9 0 0 1 6 83V17A9 9 0 0 1 15 8z\" fill=\"{colors.Light}\"/>");
+        var sb = new StringBuilder($"<path d=\"M15 8H66V92H15A9 9 0 0 1 6 83V17A9 9 0 0 1 15 8z\" fill=\"{Mix(ServiceColor(service), .7)}\"/>");
         if (service != null) sb.Append(Logo(service, 36, 50, 34, true));
         int size = Enumerable.Range(0, 5).Select(i => 17 - i).FirstOrDefault(n => KeyMedia.Fit(name, n, true, 108) == name.Trim(), 13);
         sb.Append(Text(KeyMedia.Fit(name, size, true, 108), 76, 40, size, "#fff", 700));
@@ -277,9 +327,9 @@ internal static class SeriesArt
         if (done is { } part)
         {
             sb.Append("<rect x=\"76\" y=\"73\" width=\"106\" height=\"5\" rx=\"2.5\" fill=\"#fff\" fill-opacity=\".25\"/>");
-            if (part > 0) sb.Append($"<rect x=\"76\" y=\"73\" width=\"{N(Math.Max(5, 106 * part))}\" height=\"5\" rx=\"2.5\" fill=\"{Gold}\"/>");
+            if (part > 0) sb.Append($"<rect x=\"76\" y=\"73\" width=\"{N(Math.Max(5, 106 * part))}\" height=\"5\" rx=\"2.5\" fill=\"{ServiceColor(service)}\"/>");
         }
-        return Dial(Panel(colors.Dark, chosen, sb.ToString()));
+        return Dial(Panel("#000", chosen, sb.ToString(), ServiceColor(service)));
     }
 
     public static string AppDial(AppTile app, string line, bool chosen)
@@ -312,7 +362,10 @@ internal static class SeriesArt
             var (name, service, line, done) = shows[i];
             var colors = ColorsOf(name, "", null);
             Save($"a{i}", Series(Look.Border, name, service, colors, line, done, line == "Playing", i == 2, i == 0 ? "play" : null));
+            Save($"m{i}", Series(Look.Border, name, service, colors, "S5 E12", null, false, true, null, BigArt.Scene(name), i == 3 ? 72 : 43));
             if (i < 6) Save($"c{i}", Upcoming(Look.Border, name, colors, DateTime.Now.Date.AddDays(i == 5 ? 9 : i).AddHours(21).ToUniversalTime(), "S3 E9", i == 1));
+            if (BigArt.Scene(name) == null) for (int n = 0; n < 40 && BigArt.Scene(name) == null; n++) await Task.Delay(250);
+            Save($"u{i}", Upcoming(Look.Border, name, colors, DateTime.Now.Date.AddDays(i + (i > 3 ? 5 : 0)).AddHours(21).ToUniversalTime(), "S3 E9", i == 1, i == 2 ? null : service, BigArt.Scene(name)));
             if (i < 5) Save($"e{i}", SeriesDial(name, service, colors, line, done, line == "Playing"));
         }
         var parts = new[] { "back", "play", "forward", "next", "fullscreen", "watched" };

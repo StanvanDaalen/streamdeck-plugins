@@ -239,7 +239,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             case "service" when item is { FromTracker: true }: _ = Task.Run(() => OpenTracked(item, true, id)); break;
             case "service" or "continue":
                 // Nothing watched there yet: the service itself.
-                if (WatchHistory.Home(item?.Service ?? service) is { } home) _ = Task.Run(() => OpenService(home, item?.Service ?? service, item?.App, id));
+                if (WatchHistory.Start(item?.Service ?? service) is { } home) _ = Task.Run(() => OpenService(home, item?.Service ?? service, item?.App, id));
                 else await send(new JsonObject { ["event"] = "showAlert", ["context"] = id });
                 break;
             case "remove" when item is { FromTracker: false }:
@@ -385,7 +385,10 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     {
         string site = "";
         try { site = await EpisodeArt.OfficialSite(w.Series); } catch (Exception e) { SettingsStore.Log("site: " + e.Message); }
-        if (WatchHistory.PageOf(site, SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US") is not { } page) { Open(w.Url, null); return true; }
+        var own = WatchHistory.PageOf(site, SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US");
+        // The service that has it in your country: its page of the series, else its first page.
+        if (WhereToWatch.Of(w.Series) is { } there && there.Id != own?.Service && (WhereToWatch.Page(w.Series, there.Id) ?? WatchHistory.Home(there.Id)) is { } url) own = (there.Id, url);
+        if (own is not { } page) { Open(w.Url, null); return true; }
         return await OpenService(home ? WatchHistory.Home(page.Service)! : page.Url, page.Service, null, id);
     }
 
@@ -456,8 +459,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     internal static StreamingService? ServiceOf(Watched? w)
     {
         if (w is not { FromTracker: true }) return w?.Info;
-        var page = WatchHistory.PageOf(EpisodeArt.TryOfficialSite(w.Series), SettingsStore.Current.ServiceVpn.GetValueOrDefault("paramount") == "US");
-        return page is { } p ? StreamingServices.All.FirstOrDefault(s => s.Id == p.Service) : null;
+        return WhereToWatch.Of(w.Series);
     }
 
     private static readonly string PluginDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
@@ -497,6 +499,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
     private static string Screen(string color) =>
         $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"144\" viewBox=\"0 0 144 144\"><g fill=\"none\" stroke=\"{color}\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"24\" y=\"34\" width=\"96\" height=\"64\" rx=\"10\"/><path d=\"M52 114h40\"/></g><path d=\"M62 51v30l26-15z\" fill=\"{color}\"/></svg>";
 
+    private static string ServiceColorOf(Ctx c) => SeriesArt.ServiceColor(Str(c, "service") is { Length: > 0 } s ? s : null);
+
     private static string Svg(string svg) => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
 
     private static string Empty(string? service)
@@ -514,6 +518,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         var (w, index, count) = Current(c);
         if (!c.Dial)
         {
+            // A film of its own: the logo of the service, that plays its intro at a press (Movement.cs).
+            if (Movement.Show(c.Id, "", ServiceColorOf(c), send)) { c.Sent = null; return; }
             var image = KeyImage(w, Str(c, "service"));
             if (image == c.Sent) return;
             c.Sent = image;

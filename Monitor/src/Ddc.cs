@@ -49,7 +49,7 @@ public static class Ddc
     /// </summary>
     public static string? EdidName(string key)
     {
-        // Key: \\?\DISPLAY#GSM5C7C#5&24873784&0&UID4355#{guid} -> Enum\DISPLAY\GSM5C7C\5&24873784&0&UID4355
+        // Key: \\?\DISPLAY#ABC1234#5&1a2b3c4d&0&UID1234#{guid} -> Enum\DISPLAY\ABC1234\5&1a2b3c4d&0&UID1234
         var parts = key.Split('#');
         if (parts.Length < 3) return null;
         try

@@ -36,7 +36,7 @@ internal static class Icons
     public static void Draw(Graphics g, string icon, float cx, float cy, float size, Color color, SavedSetup? setup, bool orange = false)
     {
         // Your own picture for these two. Not on a light background: it may be white.
-        if ((icon == "pad" || icon == "ai" && orange) && color == Color.White && Own(icon) is { } own)
+        if ((icon is "pad" or "telly" || icon == "ai" && orange) && color == Color.White && Own(icon) is { } own)
         {
             float side = size * 144 / 74;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -122,7 +122,7 @@ internal static class Icons
     private static readonly Dictionary<string, Bitmap?> Owned = new();
     public static bool HasOwn(string icon) => Own(icon) != null;
 
-    /// <summary>ai.png or pad.png in the folder "look" beside the setups: a square picture of the whole key, see-through around the icon.</summary>
+    /// <summary>ai.png, pad.png or telly.png in the folder "look" beside the setups: a square picture of the whole key, see-through around the icon.</summary>
     private static Bitmap? Own(string icon)
     {
         lock (Owned)

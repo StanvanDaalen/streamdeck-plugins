@@ -1,0 +1,26 @@
+{
+  "UUID": "com.stan.pages",
+  "Name": "Pages",
+  "Author": "Stan",
+  "Description": "Keys that open a page of your profile. The color behind the open page slides to the one you choose.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Pages",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StanPages.exe",
+  "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.6" },
+  "Actions": [
+    {
+      "UUID": "com.stan.pages.page",
+      "Name": "Page",
+      "Tooltip": "Opens a page of the profile.",
+      "Icon": "images/page",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}

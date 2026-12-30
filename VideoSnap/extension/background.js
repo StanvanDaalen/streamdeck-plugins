@@ -285,6 +285,13 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if ('seek' in m) { chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', func: netflixSeek, args: [m.seek] }).catch(() => {}); return; }
   if ('fits' in m) { if (v.port) say(v.port, { cmd: 'fits', fits: m.fits }); return; }
   if (m.fullscreen) v.back = m.place && { id: sender.tab.windowId, place: m.place };
+  // On a monitor with the shape of the video there is nothing to put beside it: just fullscreen, and back.
+  if (m.button && !runs(v) && told.get(tab)?.same) {
+    v.plain = Date.now();
+    if (m.button === 'toggle') chrome.scripting.executeScript({ target: { tabId: tab }, func: () => document.exitFullscreen() }).catch(() => {});
+    answer({ full: false });
+    return;
+  }
   if (m.button === 'start') {                    // the player's button: the fullscreen that follows is for us
     neighbours(tab).then(async ({ full }) => { if (!full) { expect(tab); if (!runs(v)) await cover(tab); } answer({ full }); });
     return true;
@@ -311,6 +318,7 @@ function expect(tab) {
 async function onFullscreen(tab, on) {
   if (!on) { if (runs(video(tab))) say(video(tab).port, { cmd: 'off' }); return; }
   const asked = video(tab).own = wanted.delete(tab);
+  if (!asked && Date.now() - (video(tab).plain || 0) < 4000) return; // the Stream Deck asked for fullscreen only
   if (asked || (await settings()).auto && !(await neighbours(tab)).full) await turnOn(tab);
 }
 
@@ -319,8 +327,11 @@ const shake = tab => chrome.scripting.executeScript({ target: { tabId: tab }, fu
 // The button: the video on this page goes fullscreen.
 async function start(tab) {
   if ((await neighbours(tab.id)).full) return shake(tab.id);
-  expect(tab.id);
-  if (!runs(video(tab.id))) await cover(tab.id);
+  if (!runs(video(tab.id)) && told.get(tab.id)?.same) video(tab.id).plain = Date.now(); // see onMessage
+  else {
+    expect(tab.id);
+    if (!runs(video(tab.id))) await cover(tab.id);
+  }
   try {
     const [{ result } = {}] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => self.sideVideoStart?.() });
     // A page only goes fullscreen after a click or key on the page itself: then the helper presses a key on it.

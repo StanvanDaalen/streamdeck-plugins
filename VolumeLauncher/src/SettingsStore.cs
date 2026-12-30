@@ -70,6 +70,10 @@ public sealed class GlobalSettings
     public Dictionary<string, float> AppVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Continue Watching: the country (US) VPN Control connects to first, per streaming service (paramount).</summary>
     public Dictionary<string, string> ServiceVpn { get; set; } = new();
+    /// <summary>Upcoming keys: the service (prime) where you watch a series, when that is not the one that made it.</summary>
+    public Dictionary<string, string> SeriesService { get; set; } = new();
+    /// <summary>Series you took from the keys, and when: they come back once you watch them again.</summary>
+    public Dictionary<string, DateTime> HiddenSeries { get; set; } = new();
     /// <summary>Upcoming keys: the episodes you want a notification for when they come out (Reminders.cs).</summary>
     public Dictionary<string, Reminder> Reminders { get; set; } = new();
     public string? LastGameId { get; set; }

@@ -88,12 +88,16 @@ internal sealed class Child
     public bool Chosen;
     /// <summary>Of another maker, and it left its screen empty: a line about that is shown until it draws.</summary>
     public bool Silent;
+    /// <summary>What it was told about the stack icon; null: nothing yet.</summary>
+    public bool? Icon;
 }
 
 internal sealed class Stack
 {
     public required string Context { get; init; }
     public JsonObject Settings = new();
+    /// <summary>The small stack icon is in the corner of the screen.</summary>
+    public bool Icon => Children.Count > 1 && !(Settings["showIcon"] is JsonValue v && v.TryGetValue<string>(out var on) && on == "off");
     public JsonNode? Coordinates;
     public string? Device;
     public List<Child> Children = new();
@@ -345,7 +349,15 @@ internal sealed class Plugin(int port, string uuid, string register, string info
         return answer;
     }
 
-    private static JsonObject About(Stack s, Child c) => new()
+    private static JsonObject About(Stack s, Child c)
+    {
+        var about = Basics(s, c);
+        // So that a dial of our own can use the corner when the stack icon is not there. Other makers get what Stream Deck sends.
+        if (!c.Kind.Other) about["stackIcon"] = c.Icon = s.Icon;
+        return about;
+    }
+
+    private static JsonObject Basics(Stack s, Child c) => new()
     {
         ["settings"] = c.Settings.DeepClone(), ["controller"] = "Encoder", ["coordinates"] = s.Coordinates?.DeepClone(), ["isInMultiAction"] = false, ["resources"] = new JsonObject(),
     };
@@ -630,7 +642,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
     }
 
     private static JsonObject StackIcon(Stack s) =>
-        new() { ["enabled"] = s.Children.Count > 1 && !(s.Settings["showIcon"] is JsonValue v && v.TryGetValue<string>(out var on) && on == "off") };
+        new() { ["enabled"] = s.Icon };
 
     private async Task Show(Stack s)
     {
@@ -687,6 +699,7 @@ internal sealed class Plugin(int port, string uuid, string register, string info
             if (c.Kind.Other) { saved["plugin"] = c.Kind.Plugin; saved["name"] = c.Kind.Name; }
             return (JsonNode)saved;
         }).ToArray());
+        foreach (var c in s.Children.Where(c => c.Icon != null && c.Icon != s.Icon)) ToChild(c, "didReceiveSettings", About(s, c), s.Device);
         return SendAsync("setSettings", s.Context, (JsonObject)s.Settings.DeepClone());
     }
 

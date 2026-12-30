@@ -100,8 +100,19 @@ internal static class WatchHistory
         var list = List(service, youtube);
         if (service.Length > 0) return list;
         var have = list.Select(w => w.Series).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        list.AddRange(Trackers.UpNext().Where(w => have.Add(w.Series)));
+        list.AddRange(Trackers.UpNext().Where(w => !Hidden(w) && have.Add(w.Series)));
         return list.OrderByDescending(w => w.At).ToList();
+    }
+
+    private static bool Hidden(Watched w) => SettingsStore.Current.HiddenSeries.TryGetValue(w.Series.Trim().ToLowerInvariant(), out var since) && w.At <= since;
+
+    /// <summary>The whole series goes from your keys, also when it comes from a tracker, until you watch it again. The tracker itself keeps it.</summary>
+    public static void RemoveSeries(Watched w)
+    {
+        lock (Lock) { _all.RemoveAll(x => x.Key == w.Key || w.Series.Length > 0 && x.Series.Equals(w.Series, StringComparison.OrdinalIgnoreCase)); Save(); }
+        if (w.Series.Length > 0) SettingsStore.Current.HiddenSeries = new(SettingsStore.Current.HiddenSeries) { [w.Series.Trim().ToLowerInvariant()] = DateTime.UtcNow };
+        SettingsStore.MarkDirty();
+        Changed?.Invoke();
     }
 
     public static void Remove(Watched w)
@@ -130,13 +141,22 @@ internal static class WatchHistory
         if (m.Title.Length == 0 || service.TitleNames.Any(n => n.Equals(m.Title, StringComparison.OrdinalIgnoreCase))) return null;
         // "S2:E5" also stands apart from the title (Netflix).
         var code = Regex.Match(v.Album, @"^S(\d+):E(\d+)$");
-        return new Watched
+        return Named(new Watched
         {
             Service = service.Id, Series = v.Artist.Length == 0 && code.Success ? "" : m.Artist, Title = m.Title,
             Season = m.Season ?? (code.Success ? int.Parse(code.Groups[1].Value) : null),
             Episode = m.Episode ?? (code.Success ? int.Parse(code.Groups[2].Value) : null),
             Url = url, Art = v.Art, App = v.App, Position = v.Position, Duration = v.Duration, At = now,
-        };
+        });
+    }
+
+    /// <summary>With the English name of its series. A page that only gave one name (SkyShowtime): a series when there is one with that name and it is no longer than an episode.</summary>
+    private static Watched Named(Watched w)
+    {
+        if (w.Info is not { VideoSite: false }) return w;
+        if (w.Series.Length > 0) { if (EpisodeArt.EnglishName(w.Series) is { } name) w.Series = name; }
+        else if (w.Duration is > 300 and < 75 * 60 && EpisodeArt.EnglishName(w.Title) is { } series) (w.Series, w.Title) = (series, series);
+        return w;
     }
 
     private static Watched? Same(Watched w) => _all.FirstOrDefault(x => x.Key == w.Key && x.Url == w.Url && x.Title == w.Title);
@@ -181,7 +201,8 @@ internal static class WatchHistory
             if (seen.Played < Counts) return;
 
             if (Of(v, now) is not { } w) return;
-            var old = _all.FirstOrDefault(x => x.Key == w.Key);
+            // The same video, from before its English name was known.
+            var old = _all.FirstOrDefault(x => x.Key == w.Key) ?? _all.FirstOrDefault(x => x.Url == w.Url && x.Service == w.Service);
             if (old != null && old.Url == w.Url && old.Title == w.Title) (w.Marked, w.MarkedAt) = (old.Marked, old.MarkedAt);
             var top = _all.MaxBy(x => x.At);
             // A paused video in another tab says something now and then: that does not bring it back on top.

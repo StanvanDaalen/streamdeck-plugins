@@ -141,7 +141,8 @@ public static class Schedule
             .Where(w => w.Sessions.Count > 0).ToList();
         if (all.Count == 0) return null;
         var left = all.Where(w => OverAt(w.Sessions[^1]) > now).ToList();
-        return left.Count == 0 ? all[^1] : left[ahead % left.Count];
+        int now0 = left.Count == 0 ? all.Count - 1 : all.Count - left.Count;
+        return all[((now0 + ahead) % all.Count + all.Count) % all.Count]; // back past the first one comes the last
     }
 
     /// <summary>The last weekends that are over (diagnostics).</summary>

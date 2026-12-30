@@ -69,7 +69,7 @@ internal static class Windows
         return false;
     }
 
-    /// <summary>Ctrl+Shift+F24, the key for picture-in-picture that content.js of the extension listens to.</summary>
+    /// <summary>Ctrl+Shift+F24, the key for picture-in-picture and fullscreen that content.js of the extension listens to.</summary>
     public static void PressKey()
     {
         byte[] keys = [0x11, 0x10, 0x87];

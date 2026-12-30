@@ -191,7 +191,6 @@ internal sealed partial class Plugin
     {
         var muted = Microphone.ToggleMute();
         if (muted == null) { await Alert(c); return; }
-        if (c.Encoder) await SendAsync(new JsonObject { ["event"] = "showOk", ["context"] = c.Id });
         await RenderSystemAll();
     }
 

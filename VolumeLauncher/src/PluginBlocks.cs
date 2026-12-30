@@ -69,11 +69,24 @@ internal sealed partial class Plugin
     // ---------- pressing ----------
 
     // Keep in step with DEFAULTS in series.html.
-    private static string BlockGesture(SKey k, string gesture) => k.Str(gesture, gesture switch
+    private static string BlockGesture(SKey k, string gesture)
     {
-        "click" => "playpause",
-        "double" => k.Action == TitleKey ? "none" : "fullscreen",
-        _ => k.Action == TitleKey ? "none" : "service",
+        var what = k.Str(gesture, gesture switch
+        {
+            "click" => "playpause",
+            "double" => k.Action == TitleKey ? "none" : "fullscreen",
+            _ => k.Action == TitleKey ? "none" : "service",
+        });
+        return what == "page" ? $"page {(int.TryParse(k.Settings[gesture + "Page"]?.ToString(), out var page) && page > 0 ? page : 1)}" : what;
+    }
+
+    /// <summary>A page of the profile, through the Pages plugin.</summary>
+    private void OpenPage(int page, string id) => _ = Task.Run(async () =>
+    {
+        bool went = false;
+        try { went = (bool?)(await StanRemote.Remote.Ask("pages", new JsonObject { ["cmd"] = "go", ["page"] = page }, 4))?["ok"] == true; }
+        catch (Exception e) { SettingsStore.Log("page: " + e.Message); }
+        if (!went) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = id });
     });
 
     private async Task PressBlock(SKey k)
@@ -99,6 +112,7 @@ internal sealed partial class Plugin
     private async Task RunOnSubject(string what, string id)
     {
         if (what == "none") return;
+        if (what.StartsWith("page ")) { OpenPage(int.Parse(what[5..]), id); return; }
         LookAtVideos();
         if (Subject() is not var (w, v)) { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = id }); return; }
         if (what == "service") { await _watch.Do(w, "service", "", id); return; }
@@ -154,6 +168,18 @@ internal sealed partial class Plugin
         }));
     }
 
+    /// <summary>For the settings of a Series Picture: how large its block is and where this key is in it.</summary>
+    private async Task TellPlace(SKey k)
+    {
+        int size = PictureSize(k);
+        var (column, row, _) = k.Row < 0 ? default : Blocks.Squares(_keys.Values.Where(o => o.Action == PictureKey && o.Device == k.Device && o.Row >= 0 && PictureSize(o) == size).Select(CellOf), size).GetValueOrDefault(k.Id);
+        await SendAsync(new JsonObject
+        {
+            ["event"] = "sendToPropertyInspector", ["context"] = k.Id, ["action"] = k.Action,
+            ["payload"] = new JsonObject { ["place"] = new JsonObject { ["size"] = size, ["column"] = column, ["row"] = row, ["video"] = Subject() is var (w, _) && VideoSite(w) } },
+        });
+    }
+
     private Task TakeSettings(SKey k, SKey from)
     {
         k.Settings = (JsonObject)from.Settings.DeepClone();
@@ -176,7 +202,7 @@ internal sealed partial class Plugin
         public DateTime Since, Waiting;
     }
 
-    private readonly Dictionary<int, Large> _large = new();
+    private readonly Dictionary<(int Size, bool Logo, bool Sign), Large> _large = new();
     private bool _flowing;
     private const double FlowMs = 320;
 
@@ -195,7 +221,7 @@ internal sealed partial class Plugin
         var artId = subject is { } b ? $"{BigArt.KeyOf(b.Item)}|{art != null}|{(art == null ? scene!.Colors.Light : "")}|{SeriesArt.LogoPicture(scene!.Service) != null}" : "";
         try
         {
-            await RenderPictures(keys.Where(k => k.Action == PictureKey).ToList(), scene, art, artId, loading);
+            await RenderPictures(keys.Where(k => k.Action == PictureKey).ToList(), scene, art, artId, loading, subject);
             foreach (var k in keys.Where(k => k.Action != PictureKey))
             {
                 // Its place in the row; Continue Watching Wide takes two keys at a time.
@@ -220,6 +246,8 @@ internal sealed partial class Plugin
     /// <summary>Only drawn when something changed, and only sent when that is on this key.</summary>
     private async Task SendKey(SKey k, string from, Func<string> draw)
     {
+        using var block = Block.Use(Block.Of(k.Id));
+        from += Block.Now;
         if (k.Drawn == from) return;
         var image = draw();
         k.Drawn = from;
@@ -237,16 +265,23 @@ internal sealed partial class Plugin
         return Math.Clamp(Math.Min(wide, high), 1, 4);
     }
 
-    private async Task RenderPictures(List<SKey> keys, BlockArt.Scene? scene, Bitmap? art, string artId, bool loading)
+    private async Task RenderPictures(List<SKey> keys, BlockArt.Scene? scene, Bitmap? art, string artId, bool loading, (Watched Item, BrowserVideo? Video)? subject)
     {
         bool moving = false;
         var now = DateTime.UtcNow;
-        foreach (var same in keys.GroupBy(PictureSize).ToList())
+        bool video = subject is var (seen, _) && VideoSite(seen);
+        var about = subject is var (watched, _) ? VideoFacts.Get(watched) : null;
+        foreach (var same in keys.GroupBy(k =>
         {
-            int size = same.Key;
+            int size = PictureSize(k), sign = size % 2 == 1 ? size / 2 : size - 1;
+            var spots = scene == null ? null : PictureInfo.Of(k.Settings, video);
+            return (Size: size, Logo: PictureInfo.On(spots, 0, 0) == null, Sign: PictureInfo.On(spots, sign, sign) == null);
+        }).ToList())
+        {
+            int size = same.Key.Size;
             var id = scene == null ? "none" : $"{artId}|{scene.Playing}|{scene.Busy.Length > 0}";
-            var large = _large.GetValueOrDefault(size);
-            if (large == null) _large[size] = large = new Large { Id = id, Now = BlockArt.Picture(scene, art, size) };
+            var large = _large.GetValueOrDefault(same.Key);
+            if (large == null) _large[same.Key] = large = new Large { Id = id, Now = BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign) };
             else if (large.Id != id)
             {
                 // The picture of the next episode is on its way: the old one stays for a moment.
@@ -254,7 +289,7 @@ internal sealed partial class Plugin
                 if (!loading || now - large.Waiting > TimeSpan.FromSeconds(3))
                 {
                     large.Before?.Dispose();
-                    (large.Id, large.Before, large.Now, large.Since, large.Waiting) = (id, large.Now, BlockArt.Picture(scene, art, size), now, default);
+                    (large.Id, large.Before, large.Now, large.Since, large.Waiting) = (id, large.Now, BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign), now, default);
                 }
             }
             double mix = large.Before == null ? 1 : Math.Clamp(.3 + (now - large.Since).TotalMilliseconds / FlowMs, 0, 1);
@@ -264,7 +299,35 @@ internal sealed partial class Plugin
             foreach (var k in same)
             {
                 var (column, row, _) = places.GetValueOrDefault(k.Id);
-                await SendKey(k, $"{size}|{column}|{row}|{large.Id}|{mix:0.00}", () => BlockArt.Piece(large.Now, large.Before, mix, column, row, true));
+                (Color, int)? rim = size > 1 && scene != null ? (ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), size) : null;
+                var spots = scene == null ? null : PictureInfo.Of(k.Settings, video);
+                if (PictureInfo.On(spots, column, row) is { } spot)
+                {
+                    var (item, playing) = subject!.Value;
+                    double length = TimeOf(item, playing) is { } time ? time.Length : 0;
+                    string Say(string field) => PictureInfo.Say(field, scene!, WatchKeys.ServiceOf(item), length, about);
+                    int middle = size % 2 == 1 ? size / 2 : size - 1;
+                    var text = new PictureInfo.Text(spot.Channel ? "" : Say(spot.Big), Say(spot.Small), spot.Place, PictureInfo.SmallInRow(spots!, row, spot.Place),
+                        spot.Channel ? about?.Channel : null, !scene!.Playing && scene.Busy.Length == 0 && (column, row) == (middle, middle));
+                    var logo = size > 1 && (column, row) == (0, 0) && !spots!.ContainsKey((0, 0)) ? scene.Service : null;
+                    await SendKey(k, $"info|{spot.Side}|{logo}|{text with { Channel = null }}|{text.Channel?.Length}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{row}", () =>
+                    {
+                        using var words = BlockArt.Info(text, PictureInfo.EdgesOf(spot.Side, column, size, rim != null && !Block.Now.Bare), logo);
+                        return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, null, rim, words);
+                    });
+                    continue;
+                }
+                // A video stands whole on the upper rows; the last one tells about it, unless you chose what is on the keys.
+                if (spots == null && art != null && about != null && size > 2 && row == size - 1)
+                {
+                    await SendKey(k, $"about|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{about.Followers}|{about.Views}|{about.Likes}|{about.Live}|{about.Age()}|{about.Out}|{about.Channel?.Length}", () =>
+                    {
+                        using var words = BlockArt.About(about, size, !Block.Now.Bare);
+                        return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, words, rim);
+                    });
+                    continue;
+                }
+                await SendKey(k, $"{rim}|{size}|{column}|{row}|{large.Id}|{mix:0.00}", () => BlockArt.Piece(large.Now, large.Before, mix, column, row, true, null, rim));
             }
         }
         if (!moving || _flowing) return;

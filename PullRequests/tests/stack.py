@@ -59,6 +59,12 @@ async def main():
         check('hold goes to the next dial', (last('setSettings') or {}).get('current') == 1, last('setSettings')); check('and opens nothing', len(opened()) == n, opened())
         await press(); check('the next dial has its own choice', opened()[-1].endswith('/42'), opened())
         await press(.8); await press(); check('back at the first one its choice is still there', opened()[-1].endswith('/35'), opened())
+        # The counter only makes room for the icon of the stack when that is there.
+        def corner(): return Image.open(io.BytesIO(base64.b64decode(last('setFeedback', 'canvas')['canvas']['value'].split(',', 1)[1]))).convert('RGBA').crop((332, 14, 384, 50)).getextrema()[3][1] > 0
+        await stack('propertyInspectorDidAppear')
+        await stack('sendToPlugin', cmd='showIcon', value='off'); check('without the icon the counter is in the corner', corner())
+        await stack('sendToPlugin', cmd='showIcon', value='on'); check('with the icon it makes room', not corner())
+        await stack('sendToPlugin', cmd='remove', id='b'); check('one dial has no icon: the corner again', corner())
         check('no errors in the log', 'error:' not in (DATA / 'plugin.log').read_text('utf-8'))
     finally:
         for p in ps: p.kill()

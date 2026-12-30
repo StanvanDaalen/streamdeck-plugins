@@ -137,7 +137,8 @@ internal sealed partial class Plugin
         _videos.Changed += () => _ = WithGate(RenderKeys);
         WatchHistory.Load();
         Trackers.Start();
-        Trackers.Changed += () => _ = WithGate(async () => { Reminders.Follow(Trackers.Upcoming()); await _watch.TrackersChanged(); await RenderKeys(); });
+        Prefetch();
+        Trackers.Changed += () => _ = WithGate(async () => { Reminders.Follow(Trackers.Upcoming()); await _watch.TrackersChanged(); await RenderKeys(); Prefetch(); });
         WatchHistory.Changed += () => _ = WithGate(async () => { await _watch.RenderAll(); await RenderKeys(); });
     }
 
@@ -176,6 +177,7 @@ internal sealed partial class Plugin
 
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var message = JsonNode.Parse(text)!.AsObject();
+            Block.Heard(message);
             if (!_cover.Take(message)) await WithGate(() => HandleAsync(message));
         }
     }
@@ -1063,7 +1065,7 @@ internal sealed partial class Plugin
     private async Task ToggleMic(Ctx c)
     {
         var muted = Microphone.ToggleMute();
-        await SendAsync(new JsonObject { ["event"] = muted == null ? "showAlert" : "showOk", ["context"] = c.Id });
+        if (muted == null) await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
     }
 
     private int _windowBusy;

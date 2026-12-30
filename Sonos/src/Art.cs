@@ -47,7 +47,7 @@ internal static class Art
 
     /// <param name="style">border (dark with a rim, white when on), icon (only the speakers) or color (your own background).</param>
     /// <param name="text">Below the speakers: the name, or what went wrong.</param>
-    public static string Key(string style, Color own, Look look, int rooms, string text) => Cached($"{style}|{own.ToArgb()}|{look}|{Math.Min(rooms, 3)}|{text}", K, K, g =>
+    public static string Key(string style, Color own, Look look, int rooms, string text) => Cached($"{GameVolume.Block.Now}{style}|{own.ToArgb()}|{look}|{Math.Min(rooms, 3)}|{text}", K, K, g =>
     {
         g.Clear(Color.Black);
         var state = look switch { Look.On => Color.White, Look.Busy => Orange, Look.Failed => Red, Look.Offline => Grey, _ => PanelTiles.Quiet };

@@ -185,6 +185,7 @@ internal sealed partial class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var m = JsonNode.Parse(text)!.AsObject();
+            Block.Heard(m);
             if (_cover.Take(m)) continue; // for the plugin that borrowed the dial
             await WithGate(() => HandleAsync(m));
         }
@@ -518,6 +519,7 @@ internal sealed partial class Plugin
 
     private async Task RenderKey(Ctx c)
     {
+        using var block = Block.Use(Block.Of(c.Id));
         bool ready = Ready(c);
         bool hp = Hp(c);
         if (LookOf(c) is { } look) { await RenderLook(c, look, hp, ready); return; }
@@ -552,7 +554,7 @@ internal sealed partial class Plugin
     private async Task RenderLook(Ctx c, KeyLook look, bool hp, bool ready)
     {
         bool shown = c.Action switch { SpeakersAction => false, HeadphonesAction => true, _ => hp };
-        var hash = $"{look}|{ready}|{hp}|{IconFile(c, true)}|{IconFile(c, false)}|{LogoFile(c, true)}|{LogoFile(c, false)}";
+        var hash = $"{Block.Now}{look}|{ready}|{hp}|{IconFile(c, true)}|{IconFile(c, false)}|{LogoFile(c, true)}|{LogoFile(c, false)}";
         if (hash == c.KeyHash) return;
         c.KeyHash = hash;
         c.SideSeq++;

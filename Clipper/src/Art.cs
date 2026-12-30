@@ -52,9 +52,9 @@ internal static class Art
     {
         var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         g = Open(b);
-        using (var tile = PanelArt.Rounded(new RectangleF(1, 1, K - 2, K - 2), 21)) g.SetClip(tile);
+        using (var tile = Block.Shape(new RectangleF(1, 1, K - 2, K - 2), 21)) g.SetClip(tile);
         g.Clear(Back);
-        if (on)
+        if (!Block.Wash(g, c, on ? 1 : .6) && on)
         {
             using var glow = new GraphicsPath();
             glow.AddEllipse(72 - 70, glowY - 70, 140, 140);
@@ -68,14 +68,15 @@ internal static class Art
     private static void Rim(Graphics g, Color c, double filled = 1, float strength = 1)
     {
         g.ResetClip();
-        const float a = 3, z = K - 3, d = 38;
+        // A block has one rim, so it is whole and does not fill up. Without rims only what fills up is there.
+        if (Block.Now.Joined || filled >= 1) { Block.Rim(g, Color.FromArgb(strength < 1 && (filled < 1 || !Block.Now.Joined) ? (int)(255 * strength) : 255, c)); return; }
+        const float wide = Block.Edge + 2.5f, a = wide / 2, z = K - a, d = 38;
         using var path = new GraphicsPath();
         path.AddLine(72, a, z - 19, a); path.AddArc(z - d, a, d, d, 270, 90);
         path.AddArc(z - d, z - d, d, d, 0, 90); path.AddArc(a, z - d, d, d, 90, 90);
         path.AddArc(a, a, d, d, 180, 90); path.CloseFigure();
-        using var pen = new Pen(Color.FromArgb((int)(255 * strength), c), 5);
-        if (filled >= 1) { g.DrawPath(pen, path); return; }
-        using (var rest = new Pen(Color.FromArgb(70, c), 5)) g.DrawPath(rest, path);
+        using var pen = new Pen(Color.FromArgb((int)(255 * strength), c), wide);
+        using (var rest = new Pen(Color.FromArgb(70, c), wide)) g.DrawPath(rest, path);
         path.Flatten(null, .2f);
         var p = path.PathPoints.Append(new PointF(72, a)).ToArray();
         double Step(int i) => Math.Sqrt(Math.Pow(p[i + 1].X - p[i].X, 2) + Math.Pow(p[i + 1].Y - p[i].Y, 2));
@@ -118,7 +119,7 @@ internal static class Art
         }
         if (on) Rim(g, c, filled!.Value);
         else if (pulse is { } p) Rim(g, c, 1, p);
-        else Rim(g, enabled ? c : Track, 1, enabled ? .45f : 1);
+        else Rim(g, enabled || Block.Now.Joined ? c : Track, 1, enabled ? .45f : 1);
         return Url(b);
     }
 
@@ -133,20 +134,121 @@ internal static class Art
         return Url(b);
     }
 
+    // ---------- the keys that say what they do ----------
+
+    private static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
+    /// <summary>
+    /// How much a press saves, inside an arrow that turns back in time. The bright part of the arrow is how much there is already.
+    /// </summary>
+    /// <param name="sub">Under it: what a double-click does.</param>
+    /// <param name="t">Seconds since the press; the arrow goes once round, back in time.</param>
+    public static string TimeKey(Color c, string number, string unit, string? sub, double? filled, bool enabled, double t)
+    {
+        bool on = filled != null || enabled;
+        using var b = Key(c, on, 72, out var g);
+        using var _ = g;
+        float y = sub != null ? 60 : 72, r = sub != null ? 41 : 46;
+        // First a little the other way, then round and past the end, as something with weight.
+        double x = Math.Clamp(t / .8, 0, 1), turn = x >= 1 ? 0 : x < .14 ? 16 * Smooth(x / .14) : x < .8 ? 16 - 388 * Smooth((x - .14) / .66) : -372 + 12 * Smooth((x - .8) / .2);
+        double beat = t < .8 ? 1 + .1 * Math.Sin(Math.PI * Math.Clamp((t - .12) / .4, 0, 1)) : 1;
+        var ink = on ? Ink : Off;
+        var s = g.Save();
+        g.TranslateTransform(72, y); g.RotateTransform((float)turn);
+        const float from = -128, all = 292;
+        using (var rest = new Pen(Color.FromArgb(filled is < 1 ? 85 : 255, ink), 6.5f) { EndCap = LineCap.Round }) g.DrawArc(rest, -r, -r, 2 * r, 2 * r, from, all);
+        if (filled is { } f and > 0 and < 1) using (var part = new Pen(ink, 6.5f) { EndCap = LineCap.Round }) g.DrawArc(part, -r, -r, 2 * r, 2 * r, from, (float)(all * f));
+        // The head: on the arc, along its direction there, with soft corners.
+        double a = from * Math.PI / 180;
+        g.TranslateTransform((float)(r * Math.Cos(a)), (float)(r * Math.Sin(a))); g.RotateTransform(from - 90);
+        using (var head = new GraphicsPath())
+        {
+            head.AddPolygon(new[] { new PointF(14, 1.5f), new PointF(-3, -10), new PointF(-3, 10) });
+            using var full = new SolidBrush(ink); using var soft = new Pen(ink, 4) { LineJoin = LineJoin.Round };
+            g.FillPath(full, head); g.DrawPath(soft, head);
+        }
+        g.Restore(s);
+        s = g.Save();
+        g.TranslateTransform(72, y); g.ScaleTransform((float)beat, (float)beat);
+        Text(g, number, new RectangleF(-32, -26, 64, 34), ink, sub != null ? 32 : 36, StringAlignment.Center, 18);
+        Text(g, unit, new RectangleF(-30, 5, 60, 20), ink, 16, StringAlignment.Center, 10);
+        g.Restore(s);
+        if (sub != null) Text(g, sub, new RectangleF(10, 108, K - 20, 26), on ? Mix(c, Ink, .62) : Off, 19, StringAlignment.Center, 12);
+        Rim(g, on || Block.Now.Joined ? c : Track);
+        return Url(b);
+    }
+
+    private static Color Mix(Color a, Color b, double p) => Color.FromArgb((int)(a.R + (b.R - a.R) * p), (int)(a.G + (b.G - a.G) * p), (int)(a.B + (b.B - a.B) * p));
+
+    /// <summary>Start recording: the dot gives way and a ring goes out from it.</summary>
+    public static string RecordKey(Color c, bool enabled, double t)
+    {
+        using var b = Key(c, enabled, 72, out var g);
+        using var _ = g;
+        var ink = enabled ? Ink : Off;
+        double x = Math.Clamp(t / .7, 0, 1), dot = x >= 1 ? 1 : x < .3 ? 1 - .35 * Smooth(x / .3) : x < .65 ? .65 + .47 * Smooth((x - .3) / .35) : 1.12 - .12 * Smooth((x - .65) / .35);
+        if (x is > .2 and < 1)
+        {
+            float wide = (float)(37 + 26 * Smooth((x - .2) / .8));
+            using var wave = new Pen(Color.FromArgb((int)(200 * (1 - (x - .2) / .8)), Red), 5);
+            g.DrawEllipse(wave, 72 - wide, 72 - wide, 2 * wide, 2 * wide);
+        }
+        using (var pen = new Pen(ink, 7)) g.DrawEllipse(pen, 72 - 37, 72 - 37, 74, 74);
+        float r = (float)(23 * dot);
+        using (var full = new SolidBrush(enabled ? Red : Off)) g.FillEllipse(full, 72 - r, 72 - r, 2 * r, 2 * r);
+        Rim(g, enabled || Block.Now.Joined ? c : Track);
+        return Url(b);
+    }
+
+    /// <summary>Copy the newest clip: the copy comes out of the clip behind it.</summary>
+    public static string CopyKey(Color c, bool any, double t)
+    {
+        using var b = Key(c, any, 72, out var g);
+        using var _ = g;
+        var ink = any ? Ink : Off;
+        Sheets(g, ink, t);
+        Rim(g, any || Block.Now.Joined ? c : Track);
+        return Url(b);
+    }
+
+    /// <summary>The copy that comes out of the clip behind it, around (72, 72).</summary>
+    private static void Sheets(Graphics g, Color ink, double t)
+    {
+        double x = Math.Clamp(t / .6, 0, 1), way = x >= 1 ? 1 : x < .25 ? 1 - Smooth(x / .25) : x < .75 ? 1.16 * Smooth((x - .25) / .5) : 1.16 - .16 * Smooth((x - .75) / .25);
+        float at = (float)(11 * way);
+        using var pen = new Pen(ink, 6.5f) { LineJoin = LineJoin.Round };
+        var front = new RectangleF(72 - 24 - at, 72 - 24 + at, 48, 48);
+        using (var back = GameVolume.PanelArt.Rounded(new RectangleF(72 - 24 + at, 72 - 24 - at, 48, 48), 10))
+        using (var cut = GameVolume.PanelArt.Rounded(RectangleF.Inflate(front, 9.5f, 9.5f), 18))
+        {
+            // The one behind stops before the one in front, with room between them.
+            var s = g.Save(); g.SetClip(cut, CombineMode.Exclude); g.DrawPath(pen, back); g.Restore(s);
+        }
+        using (var sheet = GameVolume.PanelArt.Rounded(front, 10)) g.DrawPath(pen, sheet);
+        float mx = front.X + 25.5f, my = front.Y + 24;
+        using (var play = new GraphicsPath())
+        {
+            play.AddPolygon(new[] { new PointF(mx - 7, my - 9), new PointF(mx + 8, my), new PointF(mx - 7, my + 9) });
+            using var full = new SolidBrush(ink); using var soft = new Pen(ink, 3.5f) { LineJoin = LineJoin.Round };
+            g.FillPath(full, play); g.DrawPath(soft, play);
+        }
+    }
+
     /// <summary>One icon on a key: a sound problem, Clipper closed, something that did not work.</summary>
     public static string IconKey(string icon, Color c, bool on)
     {
         using var b = Key(c, on, 72, out var g);
         using var _ = g;
         Draw(g, icon, on ? Ink : Off, new RectangleF(37, 37, 70, 70), false);
-        Rim(g, on ? c : Track);
+        Rim(g, on || Block.Now.Joined ? c : Track);
         return Url(b);
     }
 
     /// <summary>A clip as a key: its picture with how old it is, or a mark after you did something with it.</summary>
     /// <param name="mark">"check", "copy", "bin" or null.</param>
     /// <param name="hold">How far holding is, 0 to 1: the rim turns red until it goes to the recycle bin.</param>
-    public static string Picture(Color c, Bitmap? image, string? name, string? text, string? mark, double hold = 0)
+    /// <param name="copy">With a small sign for copy in the corner: seconds since the press, for its movement.</param>
+    public static string Picture(Color c, Bitmap? image, string? name, string? text, string? mark, double hold = 0, double? copy = null)
     {
         using var b = Key(c, image == null, 60, out var g);
         using var _ = g;
@@ -156,6 +258,14 @@ internal static class Art
         {
             if (image != null) using (var shade = new LinearGradientBrush(new PointF(0, 73), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(225, 0, 0, 0))) g.FillRectangle(shade, 0, 74, K, K - 74);
             Text(g, text, new RectangleF(12, 104, K - 24, 28), Ink, 23, StringAlignment.Center, 13);
+        }
+        if (copy is { } moved)
+        {
+            using (var dark = new SolidBrush(Color.FromArgb(175, 0, 0, 0))) g.FillEllipse(dark, 17, 17, 42, 42);
+            var s = g.Save();
+            g.TranslateTransform(38, 38); g.ScaleTransform(.34f, .34f); g.TranslateTransform(-72, -72);
+            Sheets(g, Ink, moved);
+            g.Restore(s);
         }
         if (mark is "copy" or "bin")
         {
@@ -167,7 +277,7 @@ internal static class Art
             using (var dot = new SolidBrush(c)) g.FillEllipse(dot, 95, 15, 34, 34);
             Draw(g, "check", On(c), new RectangleF(101, 21, 22, 22), false, 3.4f);
         }
-        if (hold > 0) { Rim(g, Track); Rim(g, Red, hold); } else Rim(g, name == null ? Track : mark == "bin" ? Red : c);
+        if (hold > 0) { Rim(g, Track); Rim(g, Red, hold); } else Rim(g, name == null && !Block.Now.Joined ? Track : mark == "bin" ? Red : c);
         return Url(b);
     }
 

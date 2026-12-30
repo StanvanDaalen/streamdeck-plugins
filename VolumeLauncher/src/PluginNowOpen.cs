@@ -6,16 +6,16 @@ namespace GameVolume;
 
 /// <summary>
 /// The key Now Open: only what you are really busy with, a game, a series that plays, or AI you worked in during the last
-/// minutes. One thing: a press brings it to the front. More: a press goes to the next one.
+/// hours (as long as its window is open: after an episode you still go back to it). One thing: a press brings it to the front. More: a press goes to the next one.
 /// </summary>
 internal sealed partial class Plugin
 {
     private sealed record OpenThing(string Id, string Picture, Action Show);
 
-    private static readonly string[] AiApps = { "claude", "chatgpt", "codex" };
+    private static readonly string[] AiApps = { "claude", "chatgpt", "codex", "herdr-app", "herdr" };
     /// <summary>An AI chat in the browser, by the title of its tab.</summary>
     private static readonly Regex AiPage = new(@"(^|[-–|] )(Claude|ChatGPT|Google Gemini|Gemini|Codex)( [-–] (Google Chrome|.*Edge|Opera).*)?$");
-    private static readonly TimeSpan AiStays = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan AiStays = TimeSpan.FromHours(4);
 
     private (IntPtr Window, string? Exe, DateTime At) _ai;
     /// <summary>What was in front last, of the things that count.</summary>
@@ -48,8 +48,8 @@ internal sealed partial class Plugin
         {
             var service = WatchHistory.Of(v, DateTime.UtcNow)?.Info;
             var info = BrowserVideos.Info(v) with { Service = v.Service };
-            var picture = EpisodeArt.Poster(w.Series, w.Art) is { } poster ? OpenPicture("series:" + SeriesId(w), poster, true)
-                : service != null && ServiceLogos.Tile(service.Id, G.EpisodeArt) is { } logo ? OpenPicture("service:" + service.Id, logo, true, service.Color) : SeriesArt.Nothing(SeriesArt.Look.Border);
+            // The logo of the service: a small picture of an episode says less.
+            var picture = service != null && ServiceLogos.Tile(service.Id, G.EpisodeArt) is { } logo ? OpenPicture("service:" + service.Id, logo, true, service.Color) : SeriesArt.Nothing(SeriesArt.Look.Border);
             list.Add(new("series", picture, () => _ = Task.Run(() =>
             {
                 if (BrowserTabs.Find(v.App, info) is { } tab) { WindowControl.Activate(tab.Window); if (!tab.Selected) tab.Select(); }

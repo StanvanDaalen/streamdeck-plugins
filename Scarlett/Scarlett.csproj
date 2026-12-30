@@ -13,6 +13,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- keys that belong together, drawn as one block -->
+    <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
+    <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <!-- Lets the Setup key switch this device. -->
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <!-- Icons, image loading, the icon library and the log are shared with Volume & Launcher. -->

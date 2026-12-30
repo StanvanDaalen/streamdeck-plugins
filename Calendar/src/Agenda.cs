@@ -77,7 +77,7 @@ internal static class Agenda
 
     public static string Clock(DateTime utc) => utc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
 
-    private static string DayName(DateTime utc, DateTime now)
+    internal static string DayName(DateTime utc, DateTime now)
     {
         int days = (Day(utc) - Day(now)).Days;
         return days <= 0 ? "Today" : days == 1 ? "Tomorrow" : Day(utc).ToString(days < 7 ? "dddd" : "d MMM", CultureInfo.InvariantCulture);

@@ -258,6 +258,7 @@ internal static class PanelTiles
     internal static void Ground(Graphics g, string style, Color own, Color rim, bool edge)
     {
         if (style == "icon") return;
+        if (style != "color" && Block.Wash(g, rim, edge ? 1 : .5)) { if (edge) Block.Rim(g, rim); return; }
         using var tile = PanelArt.Rounded(new RectangleF(3, 3, 138, 138), 18);
         using (var fill = new SolidBrush(style == "color" ? own : Color.FromArgb(0x10, 0x10, 0x14))) g.FillPath(fill, tile);
         if (style != "color")
@@ -269,7 +270,7 @@ internal static class PanelTiles
             g.FillPath(glow, round);
             g.ResetClip();
         }
-        if (edge) using (var pen = new Pen(rim, 5)) g.DrawPath(pen, tile);
+        if (edge) Block.Rim(g, rim);
     }
 
     /// <summary>The key that puts the speakers on the dials: your logo, or a speaker. A white rim while they are there.</summary>

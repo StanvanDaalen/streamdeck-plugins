@@ -66,6 +66,8 @@ internal static partial class Program
 
     private static async Task Show(Ctx c, string hash, Func<string> picture)
     {
+        using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
+        hash += GameVolume.Block.Now;
         if (hash == c.Hash) return;
         c.Hash = hash;
         var image = picture();
@@ -444,12 +446,14 @@ internal static partial class Program
         {
             var able = Targets(c).Where(s => s.Hdr != null).ToList();
             bool on = able.Any(HdrOn);
+            if (GameVolume.Movement.Show(c.Id, on ? "on" : "off", "#9aa3b2", Send, able.Count > 0 ? on ? 1 : .5 : .4)) { c.Hash = null; return; }
             string text = Str(c, "showText", "on") == "off" ? "" : "HDR";
             await Show(c, $"{on}|{able.Count > 0}|{text}|{look}", () => ScreenArt.Switch(false, on, able.Count > 0, text, false, look));
             return;
         }
         if (c.Kind == "night")
         {
+            if (GameVolume.Movement.Show(c.Id, _night == true ? "on" : "off", "#9aa3b2", Send, _night != null ? 1 : .4, _night == true)) { c.Hash = null; return; }
             string text = Str(c, "showText", "on") == "off" ? "" : "Night light";
             await Show(c, $"{_night}|{text}|{look}", () => ScreenArt.Switch(true, _night == true, _night != null, text, true, look));
             return;

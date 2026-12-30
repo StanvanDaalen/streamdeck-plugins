@@ -1,4 +1,5 @@
 using System.Drawing;
+using GameVolume;
 
 namespace StanSpotify;
 
@@ -28,6 +29,7 @@ internal sealed class KeyMotion(Func<string, Task> send)
     /// <summary>Off: every change is there at once.</summary>
     public bool Moves = true;
     private string _sent = "";
+    private BlockPlace _place = BlockPlace.Alone;
 
     /// <summary>The key was pressed. <paramref name="slide"/>: 1 next, -1 previous, 0 only the dip.</summary>
     public void Press(int slide = 0)
@@ -41,10 +43,12 @@ internal sealed class KeyMotion(Func<string, Task> send)
         Start();
     }
 
-    public void Show(KeyLook look)
+    /// <param name="place">Where it is in a block of keys, when it is in one.</param>
+    public void Show(KeyLook look, BlockPlace? place = null)
     {
         lock (_lock)
         {
+            if (_place != (place ?? BlockPlace.Alone)) { _place = place ?? BlockPlace.Alone; _sent = ""; }
             if (_look?.Sig == look.Sig && _sent == look.Sig) return;
             bool moves = Moves && _look != null && (look.Icon is { } to && _look.Icon is { } from
                 ? from.Glyph != to.Glyph || from.Color != to.Color || from.Dot != to.Dot || from.One != to.One
@@ -79,10 +83,11 @@ internal sealed class KeyMotion(Func<string, Task> send)
             double pressed, changed;
             int slide;
             bool still;
+            BlockPlace place;
             lock (_lock)
             {
                 var now = DateTime.UtcNow;
-                (look, from, slide) = (_look!, _from, _slide);
+                (look, from, slide, place) = (_look!, _from, _slide, _place);
                 pressed = (now - _pressed).TotalMilliseconds;
                 changed = (now - _changed).TotalMilliseconds;
                 double change = look.Icon != null ? MorphMs + 40 : FadeMs;
@@ -94,10 +99,15 @@ internal sealed class KeyMotion(Func<string, Task> send)
             var started = DateTime.UtcNow;
             try
             {
+                string url;
+                using (Block.Use(place))
+                {
                 using var picture = still ? look.Paint()
                     : look.Icon is { } icon ? KeyArt.IconFrame(icon, from?.Icon, changed, pressed, slide)
                     : KeyArt.Fade(from!.Paint, look.Paint, changed / FadeMs);
-                await send(KeyArt.Url(picture));
+                url = KeyArt.Url(picture);
+                }
+                await send(url);
             }
             catch (Exception e) { Log.Write("key picture: " + e.Message); lock (_lock) _running = false; return; }
             var rest = Frame - (DateTime.UtcNow - started);

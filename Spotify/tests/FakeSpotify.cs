@@ -20,7 +20,7 @@ internal sealed partial class SpotifyMedia
     private bool _plays = Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_PAUSED") == null, _shuffles;
     private MediaPlaybackAutoRepeatMode _repeats = MediaPlaybackAutoRepeatMode.None;
 
-    public static bool IsRunning => Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_CLOSED") == null;
+    public static bool IsRunning => Environment.GetEnvironmentVariable("STANSPOTIFY_TEST_CLOSED") == null && !File.Exists(Path.Combine(Path.GetTempPath(), "StanSpotifyTest", "closed"));
 
     private TimeSpan At => _plays ? _from + (DateTime.UtcNow - _since) : _from;
 
@@ -66,6 +66,30 @@ internal static class TestPaint
         var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
         foreach (var d in JsonNode.Parse(File.ReadAllText(file))!.AsArray())
         {
+            if (d!["queue"] is { } queue)
+            {
+                // The queue dial: {queue: [[title, artist, picture file]], look, out}.
+                string Url(JsonNode? f) { using var s = File.OpenRead((string)f!); return SpotifyMedia.Cover(s, 160)!; }
+                var rows = queue.AsArray().Select(r => new QueueArt.Row((string)r![0]!, (string)r[1]!, Url(r[2]))).ToList();
+                var url = (string)d["look"]! == "next" ? QueueArt.Scroll(rows, (int)d["at"]!, true).Url : QueueArt.Draw(rows, "", true, (string)d["look"]!);
+                using var dial = GameVolume.LayoutPainter.Paint(dir, "layouts/lyrics.json", new Dictionary<string, JsonNode?> { ["canvas"] = new JsonObject { ["value"] = url }, ["ring"] = new JsonObject { ["value"] = GameVolume.PanelArt.Ring("#1DB954", true, 1f) } });
+                dial.Save((string)d["out"]!);
+                continue;
+            }
+            if (d!["title"] is { } title)
+            {
+                // The three keys of the wide title: {title, artist, year, at, length (seconds), out}.
+                using var wide = new Bitmap(3 * BlockArt.Side + 2 * BlockArt.Gap, BlockArt.Side);
+                using var on = Graphics.FromImage(wide);
+                TimeSpan at = TimeSpan.FromSeconds((double)d["at"]!), length = TimeSpan.FromSeconds((double)d["length"]!);
+                for (int key = 0; key < 3; key++)
+                {
+                    using var one = BlockArt.Title(Plugin.SongWords(key, 3, (string)title!, (string)d["artist"]!, (string?)d["year"], at, length), at / length, true, true, key, 3);
+                    on.DrawImage(one, key * (BlockArt.Side + BlockArt.Gap), 0, BlockArt.Side, BlockArt.Side);
+                }
+                wide.Save((string)d["out"]!);
+                continue;
+            }
             using var bmp = GameVolume.LayoutPainter.Paint(dir, (string)d!["layout"]!, d["items"]!.AsObject().ToDictionary(p => p.Key, p => p.Value));
             bmp.Save((string)d["out"]!);
         }

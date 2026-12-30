@@ -56,7 +56,7 @@ internal static class Art
         using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using (var g = Canvas(b))
         {
-            g.Clear(Color.Black);
+            Ground(g, look);
             Flag(g, c.Code, new RectangleF(20, text.Length > 0 ? 18 : 37, 104, 70), 10, look is Look.On ? 1f : .38f);
             if (look != Look.Off) using (var ring = Rounded(new RectangleF(3, 3, 138, 138), 18)) using (var pen = new Pen(Of(look), 5)) g.DrawPath(pen, ring);
             if (text.Length > 0) Text(g, text, new RectangleF(10, 97, 124, 30), 22, look == Look.Off ? Color.FromArgb(150, 150, 150) : Color.White, StringAlignment.Center);
@@ -134,7 +134,7 @@ internal static class Art
         using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using (var g = Canvas(b))
         {
-            if (style.Kind == "border") g.Clear(Color.Black);
+            if (style.Kind == "border") Ground(g, look);
             if (style.Kind == "color") using (var shape = Rounded(new RectangleF(0, 0, 144, 144), 20)) using (var back = new SolidBrush(style.Back)) g.FillPath(back, shape);
             draw(g);
             if (style.Kind == "border") Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
@@ -167,7 +167,7 @@ internal static class Art
         using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using (var g = Canvas(b))
         {
-            g.Clear(Color.Black);
+            Ground(g, look);
             Flag(g, c.Code, new RectangleF(22, 38, 100, 68), 10, look is Look.On ? 1f : .45f);
             if (look == Look.On) Check(g, 116, 102, 15, 4);
             Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
@@ -181,7 +181,7 @@ internal static class Art
         using var b = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
         using (var g = Canvas(b))
         {
-            g.Clear(Color.Black);
+            Ground(g, look);
             for (int i = 0; i < Math.Min(4, codes.Count); i++) Flag(g, codes[i], new RectangleF(19 + i % 2 * 56, 33 + i / 2 * 43, 50, 35), 6, 1);
             Edge(g, open ? Color.White : look == Look.Off ? Quiet : Of(look), 5);
         }
@@ -190,11 +190,15 @@ internal static class Art
 
     private static readonly Color Quiet = Color.FromArgb(125, 133, 148);
 
+    private static void Ground(Graphics g, Look look)
+    {
+        g.Clear(Color.Black);
+        GameVolume.Block.Wash(g, look == Look.Off ? Quiet : Of(look), look == Look.Off ? .3 : 1);
+    }
+
     private static void Edge(Graphics g, Color color, float width)
     {
-        using var ring = Rounded(new RectangleF(3, 3, 138, 138), 18);
-        using var pen = new Pen(color, width);
-        g.DrawPath(pen, ring);
+        GameVolume.Block.Rim(g, color, width);
     }
 
     private static void Check(Graphics g, float x, float y, float r, float edge)

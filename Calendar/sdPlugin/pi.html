@@ -78,7 +78,7 @@
     <li>Open Outlook in your browser, then <b>Settings</b>, <b>Calendar</b>, <b>Shared calendars</b>.</li>
     <li>Under <b>Publish a calendar</b>, choose your calendar and <b>Can view all details</b>, and click <b>Publish</b>.</li>
     <li>Copy the <b>ICS</b> link, not the HTML one.</li></ol></details>
-  <div class="row hide" id="onlyRow"><label for="calendar">Shows<span class="info" tabindex="0">i<span class="tip">Only for this key or dial.</span></span></label><select id="calendar"></select></div>
+  <div class="row hide" id="onlyRow"><span class="lbl">Shows<span class="info" tabindex="0">i<span class="tip">Only for this key or dial.</span></span></span><div id="calendar"></div></div>
   <div class="row"><span class="lbl">All-day events</span><div class="seg" id="allDay"><button value="off">Hide</button><button value="on">Show</button></div></div>
   <div class="row"><span class="lbl">Free items<span class="info" tabindex="0">i<span class="tip">Appointments and tasks marked as free: they do not block your time, such as reminders you made for yourself in Outlook.</span></span></span><div class="seg" id="free"><button value="off">Hide</button><button value="on">Show</button></div></div>
   </details>
@@ -101,7 +101,8 @@
   </details>
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
-  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Calendar</span><span>An icon with the time left below it</span></div><div><span>Countdown</span><span>The minutes as large as possible</span></div><div><span>Ring</span><span>A ring that empties during the last hour</span></div><div><span>Card</span><span>The name first</span></div></span></span></span><div class="seg" id="style"><button value="calendar">Calendar</button><button value="countdown">Countdown</button><button value="ring">Ring</button><button value="card">Card</button></div></div>
+  <div class="row notDial"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Calendar</span><span>An icon with the time left below it</span></div><div><span>Countdown</span><span>The minutes as large as possible</span></div><div><span>Ring</span><span>A ring that empties during the last hour</span></div><div><span>Card</span><span>The name first</span></div><div><span>Next ones</span><span>The time and name of the next appointments, one to four</span></div></span></span></span><div class="seg" id="style"><button value="agenda">Next ones</button><button value="calendar">Calendar</button><button value="countdown">Countdown</button><button value="ring">Ring</button><button value="card">Card</button></div></div>
+  <div class="row notDial sub" id="countRow"><span class="lbl">How many</span><div class="seg" id="count"><button value="1">1</button><button value="2">2</button><button value="3">3</button><button value="4">4</button></div></div>
   <div class="row notDial"><span class="lbl">Key<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a rim in the color of the moment</span></div><div><span>Plain</span><span>Dark, without a rim</span></div><div><span>Icon</span><span>No background and no rim; the icon or number takes the color</span></div><div><span>Color</span><span>A background of your own; a rim shows when it is almost time</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="plain">Plain</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row notDial" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color"></div>
   <div class="row"><label for="orange">Orange from</label><select id="orange"></select></div>
@@ -122,11 +123,11 @@ const ACTIONS = [['none', 'Nothing'], ['open', 'Open the call, or the calendar']
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, Orange, Red, ItemsOf and RenderAsync in Plugin.cs.
 const DEFAULTS = { calendar: 'all', allDay: 'off', free: 'on', press1: 'open', press2: 'none', hold: 'list', tap: 'open', touchHold: 'list',
-                   style: 'countdown', orange: '15', red: '5', ring: 'app', color: '#2b4a7a',
+                   style: 'countdown', count: '2', orange: '15', red: '5', ring: 'app', color: '#2b4a7a',
                    look: 'plain' }; // what an older key without these settings has; a new key gets NEW from the plugin
 const NEW = { style: 'calendar', look: 'border' };
-const PARTS = { calendars: ['calendar', 'allDay', 'free'], controls: GESTURES, look: ['style', 'look', 'color', 'orange', 'red', 'ring', 'size', 'sizeAt'] };
-const SEGMENTS = ['allDay', 'free', 'style', 'look', 'ring'];
+const PARTS = { calendars: ['calendar', 'calendars', 'allDay', 'free'], controls: GESTURES, look: ['style', 'count', 'look', 'color', 'orange', 'red', 'ring', 'size', 'sizeAt'] };
+const SEGMENTS = ['allDay', 'free', 'style', 'count', 'look', 'ring'];
 let ws, uuid, settings = {}, dialSize = 'panel', onYes = null;
 let state = { calendars: null, opens: 'google', stacked: false };
 
@@ -151,7 +152,6 @@ $('size').querySelectorAll('button').forEach(b => b.addEventListener('click', ()
 }));
 $('opens').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { state.opens = b.value; toPlugin({ cmd: 'opens', where: b.value }); render(); }));
 $('color').addEventListener('change', () => { settings.color = $('color').value; save(); });
-$('calendar').addEventListener('change', () => { settings.calendar = $('calendar').value; save(); });
 
 function add() {
   const link = $('link').value.trim();
@@ -190,19 +190,33 @@ function renderCalendars() {
     box.append(line, st);
     return box;
   }));
-  $('calendar').replaceChildren(new Option('All calendars', 'all'), ...list.map(c => new Option(c.name, c.id)));
 }
 
 function render() {
   renderCalendars();
   const many = (state.calendars?.length ?? 0) > 1;
   $('onlyRow').classList.toggle('hide', !many);
-  $('calendar').value = value('calendar');
-  if ($('calendar').selectedIndex < 0) $('calendar').value = 'all';
+  // None ticked is the same as all of them (Only in Plugin.cs).
+  const known = (state.calendars ?? []).map(c => c.id);
+  const chosen = (Array.isArray(settings.calendars) ? settings.calendars : [value('calendar')]).filter(id => known.includes(id));
+  $('calendar').replaceChildren(...(state.calendars ?? []).map(c => {
+    const label = document.createElement('label'), tick = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !chosen.length || chosen.includes(c.id) });
+    label.style.cssText = 'display:flex;gap:6px;align-items:center;width:auto;margin:2px 0';
+    tick.style.width = 'auto';
+    tick.addEventListener('change', () => {
+      const now = known.filter(id => id === c.id ? tick.checked : !chosen.length || chosen.includes(id));
+      delete settings.calendar;
+      if (!now.length || now.length === known.length) delete settings.calendars; else settings.calendars = now;
+      save();
+    });
+    label.append(tick, c.name);
+    return label;
+  }));
   for (const k of [...GESTURES, 'orange', 'red']) $(k).value = value(k);
   for (const [id, v] of [...SEGMENTS.map(k => [k, value(k)]), ['size', dialSize], ['opens', state.opens]])
     $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === v));
   $('color').value = value('color');
+  $('countRow').classList.toggle('hide', value('style') !== 'agenda');
   $('colorRow').classList.toggle('hide', value('look') !== 'color');
   document.body.classList.toggle('stacked', !!state.stacked);
 }

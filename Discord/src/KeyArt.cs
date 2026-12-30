@@ -54,6 +54,11 @@ internal static partial class Program
     {
         var before = c.Face;
         c.Face = face;
+        if (face.Icon is "mic" or "headphones" or "share" or "camera")
+        {
+            bool mutes = face.Icon is "mic" or "headphones", offline = face.Value == "Offline" || mutes && face.Dim;
+            if (GameVolume.Movement.Show(c.Id, face.On ? "on" : "off", "#5865f2", Send, offline ? .3 : mutes == face.On ? .5 : 1)) { c.KeyHash = null; c.FaceShown = null; return; }
+        }
         // Something you see changed on a key that was already there: move to it. Not when Discord comes or goes.
         if (before != null && before.Icon == face.Icon && before.Guild == face.Guild && (before.On != face.On || before.Live != face.Live) && face.Value != "Offline" && before.Value != "Offline")
         {
@@ -82,7 +87,7 @@ internal static partial class Program
         }
         if (c.FaceAnim != null) return;
         // Drawn already (this runs for every word someone speaks).
-        var shown = $"{face} {KeyStyle(c)} {KeyColor(c)} {FaceLogo(face) != null}";
+        var shown = $"{PlaceOf(c)} {face} {KeyStyle(c)} {KeyColor(c)} {FaceLogo(face) != null}";
         if (c.KeyHash != null && c.FaceShown == shown) return;
         c.FaceShown = shown;
         await SendFace(c, face, 1);
@@ -93,8 +98,12 @@ internal static partial class Program
 
     private static async Task SendFace(Ctx c, KeyFace face, float p, bool turns = true, bool spark = false)
     {
-        using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p, KeyColor(c), turns, spark);
-        var url = DataUrl(bmp);
+        string url;
+        using (GameVolume.Block.Use(PlaceOf(c)))
+        {
+            using var bmp = DrawFace(face, KeyStyle(c), FaceLogo(face), p, KeyColor(c), turns, spark);
+            url = DataUrl(bmp);
+        }
         if (url == c.KeyHash) return;
         c.KeyHash = url;
         await Send(new System.Text.Json.Nodes.JsonObject
@@ -118,7 +127,8 @@ internal static partial class Program
         // The whole key gives way for a moment, as when you press it.
         if (ms < 300)
         {
-            float q = ms / 300, press = q < 0.35f ? 1 - 0.09f * q / 0.35f : 0.91f + 0.09f * Ease((q - 0.35f) / 0.65f);
+            // In a block only the icon does: the rim is one with the keys beside it.
+            float q = GameVolume.Block.Now.Joined ? 1 : ms / 300, press = q < 0.35f ? 1 - 0.09f * q / 0.35f : 0.91f + 0.09f * Ease((q - 0.35f) / 0.65f);
             g.TranslateTransform(72, 72);
             g.ScaleTransform(press, press);
             g.TranslateTransform(-72, -72);
@@ -127,14 +137,19 @@ internal static partial class Program
         // How bright the rim is: a mute key always, the others while on.
         float light = mutes ? (f.Dim ? 0 : 1) : on;
         if (f.Icon == "call") { DrawCallFace(g, f, logo, on); DrawRim(g, light); return bmp; }
+        bool block = false;
         if (rim)
         {
-            using var path = RoundRect(0, 0, 144, 144, 20);
+            using var path = GameVolume.Block.Shape(new RectangleF(0, 0, 144, 144), 20);
             using (var b = new SolidBrush(Color.FromArgb(0x11, 0x12, 0x15))) g.FillPath(b, path);
+            block = GameVolume.Block.Wash(g, Rim, 0.7 + 0.3 * light);
+            if (!block)
+            {
             using var glow = new GraphicsPath();
             glow.AddEllipse(0, 0, 144, 144);
             using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb((int)(48 + 59 * light), Rim), SurroundColors = [Color.FromArgb(0, Rim)] };
             g.FillPath(soft, path);
+            }
         }
         var tile = ColorTranslator.FromHtml(back);
         if (own)
@@ -198,9 +213,7 @@ internal static partial class Program
 
     private static void DrawRim(Graphics g, float light)
     {
-        using var pen = new Pen(Color.FromArgb((int)(115 + 140 * light), Rim), 4);
-        using var path = RoundRect(2, 2, 140, 140, 18);
-        g.DrawPath(pen, path);
+        GameVolume.Block.Rim(g, Color.FromArgb(GameVolume.Block.Now.Joined ? 255 : (int)(115 + 140 * light), Rim));
     }
 
     private static Color Blend(Color a, Color b, float t) =>
@@ -209,7 +222,7 @@ internal static partial class Program
     /// <summary>The server's picture over the whole key with the call's name on it: in color while you are in it, else grey and darker.</summary>
     private static void DrawCallFace(Graphics g, KeyFace f, Image? logo, float on)
     {
-        using var clip = RoundRect(0, 0, 144, 144, 20);
+        using var clip = GameVolume.Block.Shape(new RectangleF(0, 0, 144, 144), 20);
         if (logo != null)
         {
             using var flat = new Bitmap(144, 144, PixelFormat.Format32bppArgb);

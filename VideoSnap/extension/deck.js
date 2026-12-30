@@ -1,7 +1,7 @@
-// The keys of the Stream Deck plugin Video Snap (folder VideoSnapKeys): Video Snap, Zoom to Fill and picture-in-picture for
-// the video you watch. Only connects while there is a video; nothing leaves this PC.
+// The keys of the Stream Deck plugin Video Snap (folder VideoSnapKeys): Video Snap, Zoom to Fill, fullscreen and
+// picture-in-picture for the video you watch. Only connects while there is a video; nothing leaves this PC.
 const DECK = '127.0.0.1:38624/';
-const told = new Map(); // tab id -> what its page tells: { playing, used, pip, zoom, full }
+const told = new Map(); // tab id -> what its page tells: { playing, used, pip, zoom, full, same }
 let deck = null, deckPing = 0, deckRetry = 0, deckLooking = false, deckSent = '', busy = false;
 const waiting = {}; // what an answer of the plugin or the page is waited for
 
@@ -16,7 +16,7 @@ const floating = () => [...told].find(([, t]) => t.pip)?.[0];
 
 function deckNews(again) {
   const tab = watched(), t = told.get(tab);
-  const state = { video: !!t, playing: !!t?.playing, used: t?.used || 0, snap: isSnapped(tab), zoom: !!t?.zoom, pip: floating() !== undefined };
+  const state = { video: !!t, playing: !!t?.playing, used: t?.used || 0, snap: isSnapped(tab), zoom: !!t?.zoom, full: !!t?.full && !isSnapped(tab), same: !!t?.same, pip: floating() !== undefined };
   const json = JSON.stringify(state);
   if (json === deckSent && again !== true) return;
   deckSent = json;
@@ -82,6 +82,24 @@ async function toFront(tab) {
 
 const host = async tab => { try { return new URL((await chrome.tabs.get(tab)).url).hostname; } catch { return 'unknown page'; } };
 
+// Fullscreen on the whole monitor, and back.
+async function wholeScreen(tab) {
+  const v = video(tab);
+  if (isSnapped(tab)) { say(v.port, { cmd: 'toggle' }); return 'ok'; }
+  if (told.get(tab)?.full) {
+    if (runs(v)) leave(tab);
+    else await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => document.exitFullscreen() });
+    return 'ok';
+  }
+  if (!await toFront(tab)) return 'not in front';
+  v.plain = Date.now(); // also with "automatically" on
+  if (!await page(tab, { deck: 'full' })) return `the page did not answer: ${await host(tab)}`;
+  const answer = later('page', 2500), key = later('key', 1900);
+  deckSay({ press: true, key: 'full' });
+  const result = await answer;
+  return result === 'ok' ? 'ok' : `${result || (await key ? 'fullscreen did not finish' : 'the key did not reach the page')}: ${await host(tab)}`;
+}
+
 /** 'ok', or why not. */
 async function deckDo(what) {
   const tab = what === 'pip' ? floating() ?? watched() : watched();
@@ -101,7 +119,11 @@ async function deckDo(what) {
     const result = await answer;
     return result === 'ok' ? 'ok' : `${result || (await key ? 'opening did not finish' : 'the key did not reach the page')}: ${await host(tab)}`;
   }
+  // Back, whatever it is now; otherwise beside another window when that gives the video more room, and else fullscreen.
+  if (what === 'best') what = isSnapped(tab) ? 'snap' : told.get(tab).full || told.get(tab).same || (await neighbours(tab)).full ? 'full' : 'snap';
+  if (what === 'full') return await wholeScreen(tab);
   if (what !== 'snap') return 'unknown';
+  if (!runs(video(tab)) && told.get(tab)?.same) return await wholeScreen(tab);
   if (runs(video(tab))) { toggle(tab); return 'ok'; }
   if ((await neighbours(tab)).full) { shake(tab); return 'no room'; }
   if (!await toFront(tab)) return 'not in front';

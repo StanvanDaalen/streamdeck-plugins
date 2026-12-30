@@ -84,6 +84,11 @@
   .cardHead .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6a6a6a; }
   .card.on .dot { background: var(--accent); }
   .card.busy .dot { background: #ffb020; }
+  /* The keys of the picture, to choose what is on each. */
+  .grid { display: grid; gap: 5px; flex: none; }
+  .grid button { width: 58px; height: 44px; margin: 0 !important; padding: 2px 3px; border-radius: 5px; font-size: 10px; line-height: 1.2; color: #7a7a7a; overflow: hidden; white-space: normal; }
+  .grid button.has { color: #fff; background: #4a4a4a; }
+  .grid button.on { outline: 2px solid #e6e6e6; }
   .cardHead b { color: #fff; font-weight: 600; }
   .cardHead .what { flex: 1; min-width: 0; color: #8a8a8a; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.on .what { color: var(--accent); }
@@ -108,9 +113,23 @@
   </div>
   <div data-for="seriespicture seriestitle watchwide">
   <p class="muted" id="place"></p>
-  <div class="row"><label for="click">Click</label><select id="click"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="double">Double-click</label><select id="double"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
-  <div class="row"><label for="hold">Hold</label><select id="hold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="none">Nothing</option></select></div>
+  <div class="row"><label for="click">Click</label><select id="click"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="page">Open a page</option><option value="none">Nothing</option></select></div>
+  <div class="row sub" id="clickPageRow"><label for="clickPage">Page</label><select id="clickPage"></select></div>
+  <div class="row"><label for="double">Double-click</label><select id="double"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="page">Open a page</option><option value="none">Nothing</option></select></div>
+  <div class="row sub" id="doublePageRow"><label for="doublePage">Page</label><select id="doublePage"></select></div>
+  <div class="row"><label for="hold">Hold</label><select id="hold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="page">Open a page</option><option value="none">Nothing</option></select></div>
+  <div class="row sub" id="holdPageRow"><label for="holdPage">Page</label><select id="holdPage"></select></div>
+  </div>
+  <div data-for="seriespicture">
+  <div class="grp">On the picture<span class="info" tabindex="0">i<span class="tip">Choose a key, then what it tells. What is not known stays empty, like the length on a site that does not tell it.</span></span></div>
+  <div class="row"><span class="lbl">While you watch</span><div class="seg" id="infoOf"><button value="info">Series, films</button><button value="infoVideo">YouTube</button></div></div>
+  <div class="row"><span class="lbl">Key</span><div class="grid" id="grid"></div></div>
+  <div class="row"><label for="infoBig">Large line</label><select id="infoBig"></select></div>
+  <div class="row"><label for="infoSmall">Small line</label><select id="infoSmall"></select></div>
+  <div class="row" id="infoAtRow"><span class="lbl">Where</span><div class="seg" id="infoAt"><button value="top">Top</button><button value="middle">Middle</button><button value="bottom">Bottom</button></div></div>
+  <div class="row" id="infoSideRow"><span class="lbl">Align<span class="info up" tabindex="0">i<span class="tip">Auto: along the outside on the first and last column, in the middle on those between.</span></span></span><div class="seg" id="infoSide"><button value="auto">Auto</button><button value="left">Left</button><button value="center">Center</button><button value="right">Right</button></div></div>
+  <p class="muted hide" id="logoOff">The logo of the service makes room here.</p>
+  <div class="row"><span class="lbl"></span><button id="infoDefault">Default</button><button id="infoNone">Nothing anywhere</button></div>
   </div>
   <div data-for="control trakt nowopen seriestitle watchwide">
   <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Its own background, with a border</span></div><div><span>Icon</span><span>Only what is on it, without a background or border</span></div><div><span>Color</span><span>Your own background</span></div></span></span></span><div class="seg" id="keyLook"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
@@ -127,19 +146,64 @@ const PLACE = { seriespicture: 'Place it on 2x2, 3x3 or 4x4 keys: together they 
   watchwide: 'Place it on two keys beside each other. These settings are for both.' };
 const GESTURES = ['click', 'double', 'hold'];
 const DEFAULTS = kind => kind === 'seriestitle' ? { click: 'playpause', double: 'none', hold: 'none' } : { click: 'playpause', double: 'fullscreen', hold: 'service' }; // keep in step with BlockGesture in PluginBlocks.cs
-let ws, context, action = '', settings = {};
+let ws, context, action = '', fullAction = '', settings = {}, block = { size: 3, column: 0, row: 0 }, chosen = '0,0', infoOf = 'info';
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo), kind = a.action.split('.').pop();
-  action = kind; $('place').textContent = PLACE[kind] || '';
+  action = kind; fullAction = a.action; $('place').textContent = PLACE[kind] || '';
   context = uuid; settings = a.payload.settings || {};
   for (const e of document.querySelectorAll('[data-for]')) e.classList.toggle('away', !e.dataset.for.split(' ').includes(kind));
   ws = new WebSocket('ws://127.0.0.1:' + port);
-  ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } };
+  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); if (kind === 'seriespicture') ws.send(JSON.stringify({ event: 'sendToPlugin', context, action: fullAction, payload: { cmd: 'place' } })); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); }
+    if (m.event === 'sendToPropertyInspector' && m.payload.place) { block = m.payload.place; chosen = block.column + ',' + block.row; infoOf = block.video ? 'infoVideo' : 'info'; render(); } };
   render();
 }
+// What a key of the picture can tell; keep in step with Say in PictureInfo.cs.
+const FIELDS = {
+  info: [['none', 'Nothing'], ['series', 'Series'], ['episode', 'Episode title'], ['code', 'Season and episode'], ['service', 'Service'], ['left', 'Time left'], ['ends', 'Ends at'], ['progress', 'Percentage watched'], ['length', 'Length']],
+  infoVideo: [['none', 'Nothing'], ['title', 'Title'], ['channel', 'Channel'], ['channelpicture', 'Channel picture'], ['followers', 'Subscribers'], ['views', 'Views'], ['likes', 'Likes'], ['age', 'How old'], ['date', 'Date'], ['left', 'Time left'], ['ends', 'Ends at'], ['progress', 'Percentage watched'], ['length', 'Length']],
+};
+// What it shows by itself, to go on from when you change one key.
+function standard(of, size) {
+  if (of !== 'infoVideo' || size < 3) return {};
+  const y = ',' + (size - 1), at = 'bottom', map = { ['0' + y]: { big: 'channelpicture', small: 'followers', at }, ['1' + y]: { big: 'views', small: size > 3 ? 'none' : 'likes', at }, [size - 1 + y]: { big: 'age', small: 'date', at } };
+  if (size > 3) map['2' + y] = { big: 'likes', small: 'none', at };
+  return map;
+}
+const infoMap = () => settings[infoOf] || standard(infoOf, block.size);
+function setInfo(change) {
+  const map = JSON.parse(JSON.stringify(infoMap())), spot = { big: 'none', small: 'none', at: 'bottom', ...map[chosen], ...change };
+  if (spot.big === 'none' && spot.small === 'none') delete map[chosen]; else map[chosen] = spot;
+  set(infoOf, map);
+}
+function renderInfo() {
+  const map = infoMap(), spot = { big: 'none', small: 'none', at: 'bottom', ...map[chosen] }, name = f => (FIELDS[infoOf].find(([id]) => id === f) || ['', ''])[1];
+  for (const b of $('infoOf').children) b.classList.toggle('on', b.value === infoOf);
+  $('grid').style.gridTemplateColumns = `repeat(${block.size}, 58px)`;
+  $('grid').replaceChildren(...Array.from({ length: block.size * block.size }, (_, i) => {
+    const b = document.createElement('button'), at = i % block.size + ',' + Math.floor(i / block.size), s = map[at];
+    b.value = at; b.textContent = s ? name(s.big !== 'none' ? s.big : s.small) : '\u2013';
+    b.classList.toggle('has', !!s); b.classList.toggle('on', at === chosen);
+    return b;
+  }));
+  for (const [id, value] of [['infoBig', spot.big], ['infoSmall', spot.small]]) {
+    $(id).replaceChildren(...FIELDS[infoOf].filter(([f]) => id === 'infoBig' || f !== 'channelpicture').map(([f, text]) => new Option(text, f)));
+    $(id).value = value;
+  }
+  for (const b of $('infoAt').children) b.classList.toggle('on', b.value === spot.at);
+  for (const b of $('infoSide').children) b.classList.toggle('on', b.value === (spot.side || 'auto'));
+  $('infoSideRow').classList.toggle('hide', !map[chosen]);
+  $('infoAtRow').classList.toggle('hide', !map[chosen] || spot.big === 'channelpicture');
+  $('logoOff').classList.toggle('hide', !(chosen === '0,0' && map[chosen]));
+  $('infoDefault').disabled = !settings[infoOf];
+}
 function render() {
-  for (const id of GESTURES) $(id).value = settings[id] || DEFAULTS(action)[id];
+  if (action === 'seriespicture') renderInfo();
+  for (const id of GESTURES) {
+    $(id).value = settings[id] || DEFAULTS(action)[id];
+    $(id + 'Page').value = settings[id + 'Page'] || 1;
+    $(id + 'PageRow').classList.toggle('hide', $(id).value !== 'page');
+  }
   $('button').value = settings.button || 'play'; // keep the defaults in step with PluginSeries.cs
   $('seconds').value = settings.seconds || '10';
   $('seconds').classList.toggle('hide', !['back', 'forward'].includes($('button').value));
@@ -153,6 +217,18 @@ function render() {
 }
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
 for (const id of ['button', 'seconds', ...GESTURES]) $(id).onchange = e => set(id, e.target.value);
+for (const id of GESTURES) {
+  $(id + 'Page').replaceChildren(...Array.from({ length: 20 }, (_, i) => new Option('Page ' + (i + 1), i + 1)));
+  $(id + 'Page').onchange = e => set(id + 'Page', +e.target.value);
+}
+$('infoOf').onclick = e => { if (e.target.value) { infoOf = e.target.value; render(); } };
+$('grid').onclick = e => { if (e.target.value) { chosen = e.target.value; render(); } };
+$('infoBig').onchange = e => setInfo({ big: e.target.value });
+$('infoSmall').onchange = e => setInfo({ small: e.target.value });
+$('infoAt').onclick = e => e.target.value && setInfo({ at: e.target.value });
+$('infoSide').onclick = e => e.target.value && setInfo({ side: e.target.value });
+$('infoDefault').onclick = () => { delete settings[infoOf]; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
+$('infoNone').onclick = () => set(infoOf, {});
 $('block').onclick = e => e.target.value && set('block', e.target.value);
 $('keyLook').onclick = e => e.target.value && set('look', e.target.value);
 $('keyColor').onchange = e => set('color', e.target.value);

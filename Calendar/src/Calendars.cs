@@ -49,7 +49,7 @@ internal sealed class Calendars
     public Cal? Find(string id) => _cals.FirstOrDefault(c => c.Id == id);
 
     /// <summary>True when nothing came in for over an hour: what the key shows may have changed since.</summary>
-    public bool Stale(string? only) => _cals.Any(c => (only == null || c.Id == only) && c.LastOk != DateTime.MinValue && DateTime.UtcNow - c.LastOk > Old);
+    public bool Stale(HashSet<string>? only) => _cals.Any(c => (only == null || only.Contains(c.Id)) && c.LastOk != DateTime.MinValue && DateTime.UtcNow - c.LastOk > Old);
 
     public bool Due => _cals.Count > 0 && DateTime.UtcNow >= _next;
 

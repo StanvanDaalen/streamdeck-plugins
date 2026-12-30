@@ -76,6 +76,9 @@ internal sealed class Ctx
     /// <summary>One from 1.8.0, no longer in the list: grey without a border unless you choose another look.</summary>
     public bool Plain { get; init; }
     public JsonObject Settings { get; set; } = new();
+    /// <summary>Which Stream Deck, and where on it; see <see cref="GameVolume.Block"/>.</summary>
+    public (string Device, int Column, int Row) At = ("", -1, -1);
+    public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public string? Image;
     public bool Pressed, HoldFired;
     public int Count, Seq;
@@ -191,16 +194,19 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (ev == "willAppear")
         {
             var c = _contexts[id] = new Ctx { Id = id, IsAway = (string?)m["action"] is "com.stan.setup.away" or "com.stan.setup.brb", Plain = (string?)m["action"] == "com.stan.setup.away", Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            c.At = GameVolume.Block.Where(m);
             await RenderAsync(c);
+            BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { _contexts.Remove(id); if (_demo?.Key == id) EndDemo(); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); if (_demo?.Key == id) EndDemo(); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
             case "didReceiveSettings":
                 ctx.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
                 await RenderAsync(ctx);
+                BlocksChanged(ctx);
                 await SendPi();
                 break;
             case "keyDown": OnDown(ctx); break;
@@ -475,9 +481,23 @@ internal sealed class Plugin(int port, string uuid, string register)
         });
     }
 
-    private Task Tell(Ctx c, bool ok) => SendAsync(new JsonObject { ["event"] = ok ? "showOk" : "showAlert", ["context"] = c.Id });
+    private Task Tell(Ctx c, bool ok) => ok ? Task.CompletedTask : SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id });
 
     // ---------- drawing ----------
+
+    // ---------- one block ----------
+
+    private int _blockSeq;
+
+    private GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+
+    /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
+    private void BlocksChanged(Ctx c)
+    {
+        if (!GameVolume.Block.Wants(c.Settings)) return;
+        int seq = ++_blockSeq;
+        _ = Task.Delay(60).ContinueWith(_ => WithGate(async () => { if (seq == _blockSeq) await RenderAll(); }));
+    }
 
     private async Task RenderAll() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
@@ -488,7 +508,9 @@ internal sealed class Plugin(int port, string uuid, string register)
         var choice = MotionOf(c);
         // With "off", or once you stopped the animation, the picture stands still.
         int step = s == null || s.Id != _busy ? -1 : choice.Off ? -1 : choice.Moves != Moves.None ? 1 : _step;
-        var image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
+        string image;
+        using (GameVolume.Block.Use(PlaceOf(c)))
+            image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
             : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, LookOf(c));
         await Show(c, image);
     }

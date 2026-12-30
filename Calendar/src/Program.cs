@@ -31,6 +31,11 @@ internal static class Test
     /// <summary>Every look, style and state of the key on one picture, with made-up appointments. StanCalendar.exe --looks file.png</summary>
     public static void Looks(string file)
     {
+        // The next ones, one to four, beside the sheet.
+        var next = new List<(string, string, string, string)> { ("", "19:30", "Training", "#7fe0a3"), ("Thu", "08:15", "Dentist appointment in town", "#5B8DEF"), ("Thu", "11:00", "Lunch with Kim", "#ffb84d"), ("Fri", "09:00", "Stand-up", "#5B8DEF") };
+        void Save(int n, string u) => File.WriteAllBytes(Path.ChangeExtension(file, $"agenda{n}.png"), Convert.FromBase64String(u[(u.IndexOf(',') + 1)..]));
+        for (int n = 1; n <= 4; n++) Save(n, Art.KeyAgenda(next.Take(n).ToList(), "Today", "#7fe0a3", false, false, Look.Of("border", null)));
+        Save(5, Art.KeyAgenda(next.Skip(1).Take(1).ToList(), "12 min", Agenda.Orange, true, false, Look.Of("border", null)));
         var now = DateTime.SpecifyKind(new DateTime(2027, 1, 4, 13, 35, 0), DateTimeKind.Local).ToUniversalTime();
         Item At(string title, int start, int length, bool call = false) => new("a", title, now.AddMinutes(start), now.AddMinutes(start + length), false, false, call ? "x" : null);
         var moments = new[] { At("Dentist", 145, 30), At("Project review", 25, 60, true), At("Project review", 12, 60, true), At("Haircut", 3, 30), At("Team call", 0, 30, true), At("Team call", -15, 60, true), At("Dinner", 60 * 24, 90) };
