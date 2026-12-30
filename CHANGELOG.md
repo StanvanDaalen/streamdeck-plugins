@@ -67,6 +67,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: sharper logo of Apple TV, and SkyShowtime as its circle alone, as large as the others
 - **Volume & Launcher**: a **Series Key** tells how long an episode is that you did not begin yet
 - **Volume & Launcher**: a series from Trakt or Simkl and the **Upcoming Key** show the service that has it in your country, as JustWatch lists it, and a press opens it there
+- **VPN Control**: the VPN in Chrome keeps working while Stream Deck is closed, restarts or is updated, and pages and downloads that are open go on. A small background program does the work now; it starts with Windows, and goes away when you remove the plugin
 
 ### Fixed
 - **Camera Control**: the picture of the **Look away** key was the wrong way round
