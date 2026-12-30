@@ -748,7 +748,7 @@ internal sealed partial class Plugin
             case DeviceAction:
                 if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
                 var device = KeyItem(c).Item;
-                var label = device != null && _opening == device.Uri ? "Opening…" : ForThisPc(c) ? "This PC" : device?.Name ?? Str(c, "deviceName");
+                var label = device != null && _opening == device.Uri || OpeningSecond(c) ? "Wait…" : ForThisPc(c) ? "This PC" : device?.Name ?? Str(c, "deviceName");
                 Icon("device", device?.Sub == Here ? KeyArt.Green : device != null || ForThisPc(c) ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
                 break;
             case LyricsAction:
@@ -772,7 +772,9 @@ internal sealed partial class Plugin
             PlaybackAction => s.Playing, ShuffleAction => s.Shuffle == true, LikeAction => ApiOn && _liked == true && track,
             RepeatAction => s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.List, SleepAction => _sleepAt != null, _ => false,
         };
-        if (c.IsKey && GameVolume.Movement.Show(c.Id, one ? "one" : turned ? "on" : "off", "#1ed760", SendAsync, c.Action == SleepAction || running ? 1 : .4,
+        // Such a film can have a word of its own in it ("PC"): not while the music goes to the other device.
+        if (c.Action == DeviceAction && OpeningSecond(c)) GameVolume.Movement.Stop(c.Id);
+        else if (c.IsKey && GameVolume.Movement.Show(c.Id, one ? "one" : turned ? "on" : "off", "#1ed760", SendAsync, c.Action == SleepAction || running ? 1 : .4,
             text: c.Action == SleepAction && _sleepAt is { } ends ? Clock(ends - DateTime.UtcNow) : "")) { c.Motion.Forget(); return; }
         c.Motion.Show(look, BlockOf(c));
     }

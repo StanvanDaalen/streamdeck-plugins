@@ -181,7 +181,8 @@ const SCHEMA = {
     ['Look', [{ key: 'showNext', label: 'Up next', type: 'check', text: 'Show the next song', when: () => apiOn() }, ...LOOK], 'dial'], KEYLOOK] },
   sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
     { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]], KEYLOOK] },
-  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'This PC: brings the music back here, for example from your Sonos speakers. The others are the devices Spotify names, and those on your home network. Some take the music only after you open Spotify on them.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
+  device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'This PC: brings the music back here, for example from your Sonos speakers. The others are the devices Spotify names, and those on your home network. Some take the music only after you open Spotify on them.' },
+    { key: 'device2Id', label: 'Double-click', type: 'device', tip: 'Another device for a double-click. A click then waits a moment, to see whether a second one comes.' }], 'key'], ['Look', LOOK, 'dial'], KEYLOOK],
     dialHelp: 'Turn to choose a device. Click or tap to move the music there. The list holds the devices Spotify names and those on your home network. Some take the music only after you open Spotify on them.' },
   window: { help: 'Brings the Spotify window to the front, or minimizes it.', groups: [KEYLOOK] },
 };
@@ -303,9 +304,11 @@ function row(f, s) {
       i.addEventListener('change', () => { linkMsg = ''; if (i.value.trim()) toPlugin({ cmd: 'resolve', link: i.value.trim() }); }); r.append(i); break;
     }
     case 'device': {
-      const list = [['', 'This PC'], ...devices.map(d => [d.id, d.name])];
-      if (v && !list.some(([u]) => u === v)) list.push([v, (settings.deviceName || 'Device') + ' (off)']);
-      r.append(select(list, v || '', x => save({ deviceId: x, deviceName: (devices.find(d => d.id === x) || {}).name || settings.deviceName || '' })));
+      const second = f.key === 'device2Id', nameKey = second ? 'device2Name' : 'deviceName';
+      const list = [...(second ? [['', 'Nothing'], ['here', 'This PC']] : [['', 'This PC']]), ...devices.map(d => [d.id, d.name])];
+      if (v && !list.some(([u]) => u === v)) list.push([v, (settings[nameKey] || 'Device') + ' (off)']);
+      r.append(select(list, v || '', x => save({ [f.key]: x, [nameKey]: (devices.find(d => d.id === x) || {}).name || settings[nameKey] || '' })));
+      if (second) break;
       const b = el('button', '', '↻'); b.title = 'Look again'; b.addEventListener('click', () => toPlugin({ cmd: 'devices' })); r.append(b); break;
     }
   }

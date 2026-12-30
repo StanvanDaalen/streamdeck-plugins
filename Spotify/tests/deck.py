@@ -524,6 +524,11 @@ async def devices(d):
     while text('position') != 'Playing here' and time.time() - t < 25: await asyncio.sleep(.2)
     check('the music is there', (text('name'), text('position')) == ('Living room', 'Playing here'), f'{time.time() - t:.0f} s'); check('the TV was turned on first', [x for x in tvset.log if x in ('power', 'spotify://')] == ['power', 'spotify://'], tvset.log); d.shot('devices-key')
     tvset.log.clear(); await d.press('k'); await asyncio.sleep(5); check('a key with the Chromecast number opens it too', 'spotify://' in tvset.log and 'power' not in tvset.log, tvset.log)
+    # A click for this PC, a double-click for the TV.
+    named[:] = [{'id': 'mypc', 'name': os.environ['COMPUTERNAME'], 'type': 'Computer', 'is_active': False}]
+    await d.add('two', 'device', 5, 0, {'device2Id': 'old', 'device2Name': 'Living room', 'look': 'border'}); await asyncio.sleep(1)
+    to = lambda: [m[1]['device_ids'][0] for m in moved if m[0] == '/me/player']; tvset.log.clear(); moved.clear(); await d.press('two'); await asyncio.sleep(1.5); check('click: this PC only', (to(), tvset.log) == (['mypc'], []), (to(), tvset.log))
+    moved.clear(); await d.press('two'); await d.press('two'); await asyncio.sleep(1.5); d.shot('device-two', ['two']); await asyncio.sleep(4); check('double-click: the TV only', 'spotify://' in tvset.log and to() == ['tvid'], (to(), tvset.log)); named.clear()
     await tell(cmd='tvForget', id='tvid'); check('it can be disconnected', not said()['list'][0]['connected'] and not vault())
 
 

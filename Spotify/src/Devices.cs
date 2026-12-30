@@ -84,6 +84,32 @@ internal sealed partial class Plugin
         return true;
     }
 
+    /// <summary>A key with a second device: a click is for the first one, a double-click for the second.</summary>
+    private async Task PressDevice(Ctx c)
+    {
+        int seq = ++c.TapSeq;
+        if (++c.Taps < 2)
+        {
+            _ = Task.Delay(ClickWindow).ContinueWith(_ => WithGate(async () =>
+            {
+                if (c.TapSeq != seq || c.Taps != 1) return;
+                c.Taps = 0;
+                await PressItemAsync(c);
+                await RenderAsync(c);
+            }));
+            return;
+        }
+        c.Taps = 0;
+        string id = Str(c, "device2Id"), name = Str(c, "device2Name");
+        if (id == "here") { BringHere(c); return; }
+        // Spotify's servers may give a device another number than when you chose it.
+        c.Second = DeviceList().Items?.FirstOrDefault(d => d.Uri == id || name.Length > 0 && d.Name == name)?.Uri ?? id;
+        if (!ApiOn || !await MoveTo(c, c.Second, name)) await AlertAsync(c);
+        await RenderAsync(c);
+    }
+
+    private bool OpeningSecond(Ctx c) => _opening != null && _opening == c.Second;
+
     private Task PlaysOn(string id)
     {
         if (_lists.TryGetValue("devices", out var state) && state.Items != null)

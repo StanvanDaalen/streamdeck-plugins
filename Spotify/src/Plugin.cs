@@ -36,6 +36,8 @@ internal sealed class Ctx
     public string BrowseGesture = "";
 
     public DateTime VolumeUntil = DateTime.MinValue;
+    /// <summary>Play on Device key: the device of the double-click, while the music goes there.</summary>
+    public string? Second;
 
     // Hold + turn = seek: the screen shows where the track will be right away.
     public TimeSpan SeekTarget;
@@ -1147,6 +1149,7 @@ internal sealed partial class Plugin
                 await RenderAll();
                 return;
             case "item" when c.Action == DeviceAction:
+                if (c.IsKey && Str(c, "device2Id").Length > 0) { await PressDevice(c); return; }
                 await PressItemAsync(c);
                 await RenderAsync(c);
                 return;

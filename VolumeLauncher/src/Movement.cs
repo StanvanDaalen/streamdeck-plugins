@@ -93,6 +93,9 @@ internal static class Movement
         return true;
     }
 
+    /// <summary>The key shows something else for a while; the next <see cref="Show"/> starts it again.</summary>
+    public static void Stop(string id) => Keys.TryRemove(id, out _);
+
     private static void Go(string id, Playing k)
     {
         lock (k) { if (k.Running) return; k.Running = true; }
