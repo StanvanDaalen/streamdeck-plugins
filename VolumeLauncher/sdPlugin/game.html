@@ -123,8 +123,8 @@
 const $ = id => document.getElementById(id);
 const DEFAULTS = { click: 'play', hold: 'close' }; // keep in step with Gesture in GamePicture.cs
 // What a key can tell; keep in step with Say in GamePicture.cs.
-const FIELDS = [['none', 'Nothing'], ['logo', 'Logo'], ['name', 'Name'], ['session', 'This session'], ['total', 'Played in total'], ['weeks', 'Last 2 weeks'], ['last', 'Last played'], ['achievements', 'Achievements'],
-  ['next', 'Next achievement'], ['nextshare', 'Players who have the next'], ['fps', 'FPS'], ['ping', 'Ping'], ['gpu', 'GPU temperature'], ['cpu', 'CPU temperature'], ['continue', 'Continue playing']];
+const FIELDS = [['none', 'Nothing'], ['logo', 'Logo'], ['name', 'Name'], ['session', 'This session'], ['total', 'Played in total'], ['times', 'This session and total'], ['weeks', 'Last 2 weeks'], ['last', 'Last played'], ['achievements', 'Achievements'],
+  ['next', 'Next achievement'], ['nextshare', 'Players who have the next'], ['fps', 'FPS'], ['ping', 'Ping'], ['speed', 'FPS and ping'], ['gpu', 'GPU temperature'], ['cpu', 'CPU temperature'], ['continue', 'Continue playing']];
 let ws, context, fullAction = '', settings = {}, block = { size: 3, column: 0, row: 0 }, chosen = '0,0', infoOf = 'info';
 function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
   const a = JSON.parse(actionInfo), kind = a.action.split('.').pop();
@@ -140,10 +140,9 @@ function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
 function standard(of, size) {
   if (size === 1) return {};
   const n = size - 1, playing = of === 'info', map = { '0,0': { show: 'logo', at: 'top' } };
-  if (playing) map[n + ',0'] = { show: 'fps', at: 'top' };
-  if (playing && size === 3) map['1,0'] = { show: 'ping', at: 'top' };
-  map['0,' + n] = { show: 'total', at: 'bottom' };
-  if (size > 2) map['1,' + n] = { show: playing ? 'achievements' : 'last', at: 'bottom' };
+  if (playing) map[n + ',0'] = { show: 'speed', at: 'top' };
+  map['0,' + n] = { show: playing ? 'times' : 'total', at: 'bottom' };
+  if (size > 2 && !playing) map['1,' + n] = { show: 'last', at: 'bottom' };
   map[n + ',' + n] = { show: playing ? 'session' : 'continue', at: 'bottom' };
   return map;
 }

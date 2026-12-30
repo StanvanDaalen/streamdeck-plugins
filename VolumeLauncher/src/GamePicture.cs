@@ -35,37 +35,43 @@ internal sealed partial class LauncherKeys
         if (size == 1) return spots;
         int last = size - 1;
         spots[(0, 0)] = new("logo", "top", "auto");
-        if (playing) spots[(last, 0)] = new("fps", "top", "auto");
-        if (playing && size == 3) spots[(1, 0)] = new("ping", "top", "auto");
-        spots[(0, last)] = new("total", "bottom", "auto");
-        if (size > 2) spots[(1, last)] = new(playing ? "achievements" : "last", "bottom", "auto");
-        spots[(last, last)] = new(playing ? "session" : "continue", "bottom", "auto");
+        // Only the corners, so that the picture stays calm.
+        if (playing) spots[(last, 0)] = new("speed", "top", "auto");
+        spots[(0, last)] = new(playing ? "times" : "total", "bottom", "auto");
+        if (size > 2 && !playing) spots[(1, last)] = new("last", "bottom", "auto");
+        spots[(last, last)] = new(playing ? "achievements" : "continue", "bottom", "auto");
         return spots;
     }
 
-    /// <summary>The two lines of a field, and if a trophy stands in place of the small one; empty when that is not known. Keep in step with FIELDS in game.html.</summary>
-    private static (string Big, string Small, bool Cup) Say(string show, string name, GameFacts.Facts f, RunningGame? game)
+    /// <summary>The two lines of a field, and for achievements how far the bar is; empty when that is not known. Keep in step with FIELDS in game.html.</summary>
+    private static (string Big, string Small, double? Bar) Say(string show, string name, GameFacts.Facts f, RunningGame? game)
     {
-        static (string, string, bool) Two(string big, string small) => big.Length == 0 ? ("", "", false) : (big, small, false);
+        static (string, string, double?) Two(string big, string small) => big.Length == 0 ? ("", "", null) : (big, small, null);
         var time = game == null ? TimeSpan.Zero : DateTime.Now - game.Started;
         return show switch
         {
             "session" => Two(game == null ? "" : $"{(int)time.TotalHours}:{time.Minutes:00}", "this session"),
             "total" => Two(GameFacts.Hours(f.Minutes), "played"),
+            // Two that belong together on one key; the one that is known takes the place of the other.
+            "times" => game == null ? Two(GameFacts.Hours(f.Minutes), "played") : Two($"{(int)time.TotalHours}:{time.Minutes:00}", GameFacts.Hours(f.Minutes) is { Length: > 0 } all ? all + " total" : "this session"),
+            "speed" => Speed(game != null ? PcStats.Rtss.Read(out _) : null, GameFacts.PingNow()),
             "weeks" => Two(GameFacts.Hours(f.Weeks), "last 2 weeks"),
             "last" => Two(game != null ? "Now" : GameFacts.Day(f.Last), "last played"),
-            "achievements" => f.Total == 0 ? ("", "", false) : ($"{f.Done} / {f.Total}", "", true),
+            "achievements" => f.Total == 0 ? ("", "", null) : ($"{f.Done}/{f.Total}", "", (double)f.Done / f.Total),
             "next" => Two(f.Next, "next achievement"),
             "nextshare" => Two(f.NextShare > 0 ? $"{Math.Round(f.NextShare)}%" : "", "have the next"),
             "fps" => Two(game != null && PcStats.Rtss.Read(out _) is { } fps ? Math.Round(fps).ToString() : "", "FPS"),
             "ping" => Two(GameFacts.PingNow() is { } ms ? $"{ms:0} ms" : "", "ping"),
             "gpu" => Two(PcStats.Afterburner.Read().GpuTemp is { } gpu ? $"{gpu:0}\u00b0" : "", "GPU"),
             "cpu" => Two((PcStats.CoreTemp.Read() ?? PcStats.Afterburner.Read().CpuTemp) is { } cpu ? $"{cpu:0}\u00b0" : "", "CPU"),
-            "name" => (name, "", false),
-            "continue" => game == null ? ("Continue", "playing", false) : ("", "", false),
-            _ => ("", "", false),
+            "name" => (name, "", null),
+            "continue" => game == null ? ("Continue", "playing", null) : ("", "", null),
+            _ => ("", "", null),
         };
     }
+
+    private static (string, string, double?) Speed(double? fps, double? ping) =>
+        fps is { } f ? ($"{Math.Round(f)}", ping is { } p ? $"FPS \u00b7 {p:0} ms" : "FPS", null) : ping is { } only ? ($"{only:0} ms", "ping", null) : ("", "", null);
 
     // ---------- the picture ----------
 
@@ -109,16 +115,16 @@ internal sealed partial class LauncherKeys
         var name = DisplayName(entry);
         var spots = SpotsOf(k.Settings, _game != null, size);
         var spot = spots.GetValueOrDefault((column, row));
-        var (big, small, cup) = spot == null ? ("", "", false) : Say(spot.Show, name, GameFacts.Of(entry, _library.SteamRoot), _game);
+        var (big, small, bar) = spot == null ? ("", "", null) : Say(spot.Show, name, GameFacts.Of(entry, _library.SteamRoot), _game);
         bool logo = spot?.Show == "logo" && made?.Logo != null;
         // Without a logo its name, unless that is in the picture already.
         if (spot?.Show == "logo" && !logo && made is not { Named: true }) big = name;
         using var place = Block.Use(Block.Of(k.Id));
-        var look = $"{entry.Id}|{made?.Stamp}|{size}|{column}|{row}|{big}|{small}|{cup}|{logo}|{spot}|{Block.Now.Bare}";
+        var look = $"{entry.Id}|{made?.Stamp}|{size}|{column}|{row}|{big}|{small}|{bar:0.000}|{logo}|{spot}|{Block.Now.Bare}";
         if (look == k.Hash) return;
         k.Hash = look;
         var color = ColorTranslator.FromHtml(made?.Color ?? "#5b6472");
-        await Send(k, BlockArt.Game(made, color, size, column, row, big, small, cup, logo, spot?.At ?? "bottom", spot?.Side ?? "auto"));
+        await Send(k, BlockArt.Game(made, color, size, column, row, big, small, bar, logo, spot?.At ?? "bottom", spot?.Side ?? "auto"));
     }
 
     private Task Send(Key k, string image) => _send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
@@ -169,7 +175,7 @@ internal sealed partial class LauncherKeys
         if (!went) await Alert(k);
     });
 
-    internal static async Task LookTest(string dir, GameLibrary library, string? only)
+    internal static async Task LookTest(string dir, GameLibrary library, string? only, JsonObject? settings = null, bool fps = true)
     {
         int n = 0;
         foreach (var sort in new[] { ("My", "order"), ("Most", "played") }) File.WriteAllBytes(Path.Combine(dir, $"sort{n++}.png"), Convert.FromBase64String(BlockArt.Sort(sort.Item1, sort.Item2).Split(',')[1]));
@@ -185,15 +191,15 @@ internal sealed partial class LauncherKeys
                 using (var g = Graphics.FromImage(all))
                     for (int i = 0; i < 9; i++)
                     {
-                        var spot = SpotsOf(new(), playing, 3).GetValueOrDefault((i % 3, i / 3));
-                        var (big, small, cup) = spot == null ? ("", "", false) : spot.Show switch
+                        var spot = SpotsOf(settings ?? new(), playing, 3).GetValueOrDefault((i % 3, i / 3));
+                        var (big, small, bar) = spot == null ? ("", "", null) : spot.Show switch
                         {
-                            "fps" => ("118", "FPS", false), "ping" => ("18 ms", "ping", false), "session" => ("1:12", "this session", false), "continue" => ("Continue", "playing", false),
+                            "fps" => (fps ? "118" : "", fps ? "FPS" : "", null), "times" when playing => ("1:41", GameFacts.Hours(f.Minutes) + " total", null), "speed" => Speed(fps ? 118 : null, 6), "ping" => ("18 ms", "ping", null), "session" => ("1:12", "this session", null), "continue" => ("Continue", "playing", null),
                             var show => Say(show, DisplayName(e), f, null),
                         };
                         bool logo = spot?.Show == "logo" && made?.Logo != null;
                         if (spot?.Show == "logo" && !logo && made is not { Named: true }) big = DisplayName(e);
-                        var url = BlockArt.Game(made, ColorTranslator.FromHtml(made?.Color ?? "#5b6472"), 3, i % 3, i / 3, big, small, cup, logo, spot?.At ?? "bottom", spot?.Side ?? "auto");
+                        var url = BlockArt.Game(made, ColorTranslator.FromHtml(made?.Color ?? "#5b6472"), 3, i % 3, i / 3, big, small, bar, logo, spot?.At ?? "bottom", spot?.Side ?? "auto");
                         using var key = new Bitmap(new MemoryStream(Convert.FromBase64String(url.Split(',')[1])));
                         g.DrawImage(key, i % 3 * 184, i / 3 * 184, 144, 144);
                     }
@@ -261,7 +267,7 @@ internal sealed partial class LauncherKeys
 internal static partial class BlockArt
 {
     /// <summary>One key of the picture of a game.</summary>
-    public static string Game(GameArt.Big? made, Color color, int size, int column, int row, string big, string small, bool cup, bool logo, string at, string side)
+    public static string Game(GameArt.Big? made, Color color, int size, int column, int row, string big, string small, double? bar, bool logo, string at, string side)
     {
         Bitmap? plain = null;
         if (made == null)
@@ -273,7 +279,7 @@ internal static partial class BlockArt
         }
         bool rim = !GameVolume.Block.Now.Bare;
         var edges = PictureInfo.EdgesOf(side, column, size, rim);
-        using var words = logo ? new Bitmap(Side, Side, PixelFormat.Format32bppArgb) : big.Length + small.Length == 0 ? null : Info(new(big, small, at, small.Length > 0 || cup, null, false), edges, cup);
+        using var words = logo ? new Bitmap(Side, Side, PixelFormat.Format32bppArgb) : big.Length + small.Length == 0 ? null : Info(new(big, small, at, small.Length > 0, null, false), edges, bar);
         if (logo)
         {
             using var g = Start(words!);

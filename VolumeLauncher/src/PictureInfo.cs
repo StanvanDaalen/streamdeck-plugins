@@ -98,8 +98,8 @@ internal static class PictureInfo
 
 internal static partial class BlockArt
 {
-    /// <summary>The text of one key; Piece gives it its shadow. <paramref name="cup"/>: a trophy in place of the small line.</summary>
-    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, bool cup = false)
+    /// <summary>The text of one key; Piece gives it its shadow. <paramref name="done"/>: achievements, a trophy before the large line and a bar below it, from 0 to 1.</summary>
+    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, double? done = null)
     {
         // In the middle of the key it keeps the same distance on both sides.
         float room = edges.Side == "center" ? Side - 2 * Math.Max(edges.Left, edges.Right) : Side - edges.Left - edges.Right;
@@ -108,6 +108,17 @@ internal static partial class BlockArt
         var b = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
         using var g = Start(b);
         static bool IsCut(string[] rows) => string.Concat(rows).EndsWith('\u2026');
+        if (done is { } part)
+        {
+            const float cup = 25, space = 7;
+            var count = Fit(g, t.Big, true, 31, 15, 1, room - cup - space);
+            using var font = FontOf(true, count.Size);
+            float wide = cup + space + Width(g, count.Rows[0], font), left = X(wide), line0 = t.At switch { "top" => 46, "middle" => 76, _ => 95 };
+            Trophy(g, left, line0 - count.Size * .36f - cup / 2, cup);
+            Write(g, count.Rows[0], font, Color.White, left + cup + space, line0);
+            Bar(g, left, line0 + 14, wide, 7, part, Color.FromArgb(110, Color.White), Color.White);
+            return b;
+        }
         // A small line that is too long for one row takes two.
         var small = Fit(g, t.Small, true, 18, 14, 1, room);
         if (IsCut(small.Rows)) small = Fit(g, t.Small, true, 15, 12, 2, room);
@@ -140,7 +151,6 @@ internal static partial class BlockArt
         else Lines(big, true, Color.White, above - extra, line);
         Lines(small, true, Color.White, t.At == "bottom" ? below - lower : below, small.Size * 1.18f);
 
-        if (cup) Trophy(g, X(28), below - 17, 28);
 
         // Paused: a small sign in what is left of the key, as the large one would stand on the text.
         if (!t.Paused || t.Channel != null) return b;

@@ -148,7 +148,7 @@ internal static class Program
             Directory.CreateDirectory(bigDir);
             var library = new GameLibrary();
             library.Reload();
-            await LauncherKeys.LookTest(bigDir, library, Arg("--only"));
+            await LauncherKeys.LookTest(bigDir, library, Arg("--only"), Arg("--settings") is { } look ? System.Text.Json.Nodes.JsonNode.Parse(look)!.AsObject() : null, !args.Contains("--no-fps"));
             return 0;
         }
         if (Arg("--game-art") is { } artDir)
