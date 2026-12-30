@@ -19,6 +19,9 @@ internal sealed partial class Plugin
     /// <summary>Null: Spotify does not play on Sonos.</summary>
     private volatile SonosVolume? _sonos;
     private DateTime _sonosAt = DateTime.MinValue;
+    /// <summary>Where the music was heard last: the speakers, or this PC (false). Null: nothing played yet.</summary>
+    private bool? _heardThere;
+    private bool _playedHere;
     private readonly SemaphoreSlim _sonosAsk = new(1, 1);
 
     private static bool Direct(Ctx c) => Str(c, "sonosVolume") != "spotify";
@@ -57,9 +60,17 @@ internal sealed partial class Plugin
             var r = await Remote.Ask(SonosPlugin, question, 4);
             _sonosAt = DateTime.UtcNow;
             if (r == null) return false; // busy: as it was
-            // From the queue of the speakers, or paused there (they stay linked to Spotify): only while Spotify itself is quiet,
-            // or the dial means the one you hear here.
-            _sonos = (int?)r["volume"] is { } level && ((bool?)r["connect"] != false && (bool?)r["playing"] != false || !_media.State.Playing) ? new(level, (bool?)r["muted"] == true) : null;
+            bool here = _media.State.Playing, known = r["playing"] != null, plays = (bool?)r["playing"] != false;
+            // From a queue of the speakers: only while Spotify itself is quiet, or the dial means the one you hear here.
+            bool there = (int?)r["volume"] != null && ((bool?)r["connect"] != false || !here);
+            // Paused, the speakers stay linked to Spotify. The dial is then for where you heard the music last, so it never turns
+            // speakers that you do not hear.
+            if (there && !plays) there = !here && (_heardThere ?? _api.Restricted);
+            else if (there && known) _heardThere = true;
+            if (here && !there) _heardThere = false;
+            bool was = _sonos != null;
+            _sonos = there ? new((int)r["volume"]!, (bool?)r["muted"] == true) : null;
+            if (was != there) Log.Write("volume dial: for " + (there ? "Sonos" : "this PC"));
             return _sonos != null;
         }
         finally { _sonosAsk.Release(); }
@@ -70,6 +81,14 @@ internal sealed partial class Plugin
     {
         if (DateTime.UtcNow - _sonosAt > TimeSpan.FromSeconds(3)) await AskSonos(new JsonObject { ["cmd"] = "volume" });
         return _sonos != null;
+    }
+
+    /// <summary>Music that starts or stops here can be music that moved: the next turn asks again.</summary>
+    private void CheckMoved()
+    {
+        if (_media.State.Playing == _playedHere) return;
+        _playedHere = _media.State.Playing;
+        _sonosAt = DateTime.MinValue;
     }
 
     /// <summary>Keeps up with a volume that is changed on the speaker or in the Sonos app.</summary>

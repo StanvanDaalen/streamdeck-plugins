@@ -504,6 +504,7 @@ internal sealed partial class Plugin
         string below;
         if (!running) below = "Spotify is closed";
         else if (DateTime.UtcNow < c.SeekUntil) below = Clock(c.SeekTarget) + " / " + Clock(s.Duration);
+        else if (DateTime.UtcNow < c.VolumeUntil && Direct(c) && _sonos != null) below = "On Sonos";
         else if (!Flag(c, "showNext", true) || !ApiOn || !track) below = track ? BlockArt.Short(s.Title) : "";
         else below = QueueList().Items is { Count: > 1 } next ? "Up next: " + BlockArt.Short(next[1].Name) : "";
 

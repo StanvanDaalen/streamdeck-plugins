@@ -452,7 +452,10 @@ async def sonos(d):
     await d.add('w', 'volume', 1, 0, {'volumeOf': 'spotify', 'volumeStep': 5, 'sonosStep': '1'}, 'layouts/volume.json'); await asyncio.sleep(1); await d.turn('w', -3); await asyncio.sleep(1); check('or 1%', level[0] == 21, level)
     # Paused on the speakers, which stay linked to Spotify, while the music plays on this PC.
     there.update(connect=True, playing=False); restricted[0] = False; volume[0] = 60; await asyncio.sleep(4); await d.turn('w', -2); await asyncio.sleep(1.5); check('paused on Sonos: the dial is for this PC', (level[0], volume[0]) == (21, 50), (level, volume))
-    there.update(playing=True); await asyncio.sleep(9); await d.turn('w', 1); await asyncio.sleep(1); check('and for the speakers when they play', level[0] == 22, level); there.clear(); restricted[0] = True
+    there.update(playing=True); await asyncio.sleep(9); await d.turn('w', 1); await asyncio.sleep(1); check('and for the speakers when they play', level[0] == 22, level); check('it says so', d.dials['w']['items']['below']['value'] == 'On Sonos', d.dials['w']['items']['below'])
+    await d.add('pp', 'playback', 4, 0, {'command': 'playPause'}); there.update(playing=False); await d.press('pp'); await asyncio.sleep(4); await d.turn('w', 1); await asyncio.sleep(1); check('paused where you heard it last: still the speakers', (level[0], volume[0]) == (23, 50), (level, volume))
+    await d.press('pp'); await asyncio.sleep(1); await d.turn('w', 1); await asyncio.sleep(1); check('it plays here: this PC at once', (level[0], volume[0]) == (23, 55), (level, volume))
+    await d.press('pp'); await asyncio.sleep(4); await d.turn('w', 1); await asyncio.sleep(1); check('paused here: never the quiet speakers', (level[0], volume[0]) == (23, 60), (level, volume)); await d.press('pp'); await asyncio.sleep(1); there.clear(); restricted[0] = True
     # Back to this PC: a key without a device of its own.
     here = lambda: [m for m in moved if m[0].startswith('/me/player') and 'volume' not in m[0]]
     await d.add('pc', 'device', 2, 0, {}); await d.add('pc2', 'device', 3, 0, {'deviceId': 'here'}); await asyncio.sleep(1); d.shot('here', ['pc', 'pc2'])

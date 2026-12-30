@@ -47,6 +47,7 @@ internal sealed partial class Plugin
             Log.Write($"here: {(songs.Count > 0 ? $"{songs.Count} songs of the speakers" : "moved")}, {(ok ? "ok" : $"failed ({_api.LastStatus})")}");
             if (!ok) return "Spotify did not come to this PC";
             _sonos = null;
+            _heardThere = false;
             _sonosAt = DateTime.MinValue;
             await WithGate(async () => { await PlaysOn(pc.Id); await RenderAll(); });
             return null;

@@ -17,7 +17,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: the Game Key of the game you play looks like the others, with only its time added
 
 ### Fixed
-- **Better Spotify Dial**, **Sonos Control**: with Spotify paused on your Sonos speakers and playing on this PC, the volume dial no longer turns the speakers
+- **Better Spotify Dial**, **Sonos Control**: with Spotify paused on your Sonos speakers and playing on this PC, the volume dial no longer turns the speakers. While nothing plays it is for where you heard the music last, and it says **On Sonos** while it turns the speakers
 
 ## 1.1.143 (2026-12-30)
 

@@ -244,6 +244,7 @@ internal sealed partial class Plugin
                 _lyricsShown = _contexts.Values.Any(ShowsLyrics);
                 if (_contexts.Count == 0) return;
                 await _media.RefreshAsync();
+                CheckMoved();
                 CheckLiked();
                 foreach (var c in _contexts.Values)
                     if (c.Browse && !c.Pressed && DateTime.UtcNow > c.BrowseUntil)
