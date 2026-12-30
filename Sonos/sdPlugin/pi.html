@@ -70,6 +70,7 @@
   <details class="section first forOpen" id="secOpen" open><summary><span class="sumTitle">On the dials</span><span class="info" tabindex="0">i<span class="tip"><div><span>All</span><span>Turn: volume of the rooms that take part. Press: pause. Press and turn: next or previous song</span></div><div><span>A room</span><span>Turn: its volume. Press: take part or not. The last room cannot leave, it pauses</span></div><div><span>Setup</span><span>Turn to choose, press to set</span></div><div><span>What plays</span><span>Turn: next or previous song. Press: pause</span></div><div><span>Four dials</span><span>With three rooms: All and the rooms</span></div></span></span></summary>
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span><select id="stepOpen" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select></div>
   <div class="row"><span class="lbl">Spotify<span class="info" tabindex="0">i<span class="tip">What Spotify plays somewhere else, such as on your headphones, goes to all rooms when you press the key. On the dials you then choose the rooms. Needs the Better Spotify plugin.</span></span></span><div class="seg" id="bring"><button value="on">To all rooms</button><button value="off">Stays</button></div></div>
+  <div class="row"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip">Hold the key: Spotify goes on, on this PC, at the same place in the song. It is also the last choice of the Setup dial. Needs the Better Spotify plugin, connected to Spotify.</span></span></span><div class="seg" id="holdKey"><button value="pc">Back to this PC</button><button value="none">Nothing</button></div></div>
   </details>
 
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle" id="generalTitle">Rooms</span></summary>
@@ -163,9 +164,9 @@ let ACTION_UUID = 'com.stan.sonos.setup', kind = 'setup';
 const ACTIONS = [['none', 'Nothing'], ['playPause', 'Play / pause'], ['next', 'Next song'], ['previous', 'Previous song'], ['mute', 'Mute'], ['together', 'All rooms together'], ['separate', 'Separate the rooms']];
 const GESTURES = ['press1', 'press2', 'press3', 'hold', 'tap', 'touchHold'];
 // Keep in step with Gesture, Step and the Str(...) fallbacks in Program.cs.
-const DEFAULTS = { rooms: 'all', start: 'keep', shuffle: 'off', again: 'separate', style: 'border', color: '#22252c', showName: 'on', name: '', link: '', follow: 'on', bring: 'on', level: 15,
+const DEFAULTS = { rooms: 'all', start: 'keep', shuffle: 'off', again: 'separate', style: 'border', color: '#22252c', showName: 'on', name: '', link: '', follow: 'on', bring: 'on', holdKey: 'pc', level: 15,
                    room: 'auto', volumeOf: 'group', step: 2, pressTurn: 'songs', press1: 'playPause', press2: 'next', press3: 'previous', hold: 'none', tap: 'playPause', touchHold: 'none', ring: 'app' };
-const SEGS = ['bring', 'rooms', 'volumeMode', 'follow', 'shuffle', 'again', 'style', 'showName', 'volumeOf', 'ring'];
+const SEGS = ['bring', 'holdKey', 'rooms', 'volumeMode', 'follow', 'shuffle', 'again', 'style', 'showName', 'volumeOf', 'ring'];
 const SELECTS = ['start', 'room', 'pressTurn', ...GESTURES];
 const PARTS = {
   rooms: ['rooms', 'picked', 'volumes', 'volumeMode', 'level', 'room', 'volumeOf'],

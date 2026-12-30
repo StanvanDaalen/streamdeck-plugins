@@ -7,6 +7,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Better Spotify Dial**: a **Play on Device** key brings the music back to this PC, from your Sonos speakers or any other device, at the same place in the song. That is what a new one does; one without a device did nothing before
+- **Sonos Control**: hold the **Sonos Speakers** key, or choose **Back to this PC** on the Setup dial, and the music goes on, on your PC (needs Better Spotify Dial, connected to Spotify)
 
 ### Improved
 

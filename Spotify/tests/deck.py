@@ -43,14 +43,17 @@ def song():
     except (OSError, IndexError): return 0
 
 
+moved, named = [], [] # what was asked with which text; the devices of the account
+
+
 class Web(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1' # closing after every answer now and then broke one off
     def log_message(self, *a): pass
     def do_PUT(self):
-        n = int(self.headers.get('Content-Length') or 0); self.rfile.read(n)
-        asked.append(('PUT', self.path))
-        if self.path == '/me/player' and not tvset.takes: self.send_response(404); self.end_headers(); return
-        if 'volume_percent=' in self.path and restricted[0]: self.send_response(403); self.end_headers(); return
+        n = int(self.headers.get('Content-Length') or 0); body = self.rfile.read(n)
+        asked.append(('PUT', self.path)); moved.append((self.path, json.loads(body) if body else None))
+        if self.path == '/me/player' and not tvset.takes: self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
+        if 'volume_percent=' in self.path and restricted[0]: self.send_response(403); self.send_header('Content-Length', '0'); self.end_headers(); return
         if 'volume_percent=' in self.path: volume[0] = int(self.path.split('volume_percent=')[1].split('&')[0])
         self.send_response(204); self.end_headers()
     do_POST = do_DELETE = do_PUT
@@ -68,7 +71,8 @@ class Web(BaseHTTPRequestHandler):
         elif p == '/me/playlists':
             o = int(q.get('offset', 0)); r = {'items': [{'uri': f'spotify:playlist:{i}', 'name': n, 'images': pic(i), 'owner': {'id': 'me'}} for i, n in list(enumerate(LISTS))[o:o + 50]]}
         elif p == '/me/library/contains': r = [False] * len(q['uris'].split(','))
-        elif p == '/me/player/devices' and tvset.port: r = {'devices': [{'id': 'pc', 'name': 'PC', 'type': 'Computer', 'is_active': True}]}
+        elif p == '/me/player/devices' and tvset.port and not named: r = {'devices': [{'id': 'pc', 'name': 'PC', 'type': 'Computer', 'is_active': True}]}
+        elif p == '/me/player/devices' and named: r = {'devices': named}
         elif p == '/lyrics/get' and q.get('track_name') == NOTIME: r = {'plainLyrics': '\n'.join(x for _, x in LRC)}
         elif NOFACTS and p in ('/itunes/search', '/mb/artist') and SONGS[0][1].lower() in urllib.parse.unquote(u.query).lower(): r = {}
         elif p == '/itunes/search': r = {'results': [{'trackName': n, 'artistName': a, 'collectionName': c, 'releaseDate': y, 'primaryGenreName': 'Pop'} for n, a, _ in SONGS for c, y in (('Greatest Hits', '1982-01-01'), ('Album IV', '1982-01-01'), ('Old Mistake', '1966-01-01'))]}
@@ -433,7 +437,7 @@ async def sonos(d):
     k = len(slid()); await d.turn('v', 1); await asyncio.sleep(.3); check('half a step waits', len(slid()) == k); await d.turn('v', 1); await asyncio.sleep(.6); check('and adds up', slid()[k:] == [50], slid()[k:])
     await d.turn('v', -2); await asyncio.sleep(.6); check('down', slid()[-1] == 40, slid()[-3:]); await d.press('v'); await asyncio.sleep(.6); check('mute', slid()[-1] == 0); await d.press('v'); await asyncio.sleep(.6); check('and back', slid()[-1] == 40, slid()[-3:])
     # With Sonos Control beside it: straight to the speakers, with its own step.
-    said, level = [], [20]
+    said, level, rest = [], [20], {}
     def serve():
         k = ctypes.windll.kernel32; k.CreateNamedPipeW.restype = ctypes.c_void_p
         while level:
@@ -441,11 +445,20 @@ async def sonos(d):
             k.ConnectNamedPipe(ctypes.c_void_p(h), None); b = ctypes.create_string_buffer(4096); n = ctypes.c_ulong()
             if k.ReadFile(ctypes.c_void_p(h), b, 4096, ctypes.byref(n), None) and n.value and level:
                 q = json.loads(b.raw[:n.value].decode('utf-8-sig')); said.append(q); level[0] += q.get('by', 0)
-                r = (json.dumps({'volume': level[0], 'muted': False}) + '\n').encode(); k.WriteFile(ctypes.c_void_p(h), r, len(r), ctypes.byref(n), None); k.FlushFileBuffers(ctypes.c_void_p(h))
+                r = (json.dumps(rest if q['cmd'] == 'song' else {'volume': level[0], 'muted': False}) + '\n').encode(); k.WriteFile(ctypes.c_void_p(h), r, len(r), ctypes.byref(n), None); k.FlushFileBuffers(ctypes.c_void_p(h))
             k.DisconnectNamedPipe(ctypes.c_void_p(h)); k.CloseHandle(ctypes.c_void_p(h))
     threading.Thread(target=serve, daemon=True).start(); await asyncio.sleep(4); k = len(slid())
     await d.turn('v', 2); await asyncio.sleep(1); check('with Sonos Control: 2% per step on the speakers', level[0] == 24 and len(slid()) == k, (level, said[-3:]))
     await d.add('w', 'volume', 1, 0, {'volumeOf': 'spotify', 'volumeStep': 5, 'sonosStep': '1'}, 'layouts/volume.json'); await asyncio.sleep(1); await d.turn('w', -3); await asyncio.sleep(1); check('or 1%', level[0] == 21, level)
+    # Back to this PC: a key without a device of its own.
+    here = lambda: [m for m in moved if m[0].startswith('/me/player') and 'volume' not in m[0]]
+    await d.add('pc', 'device', 2, 0, {}); await d.add('pc2', 'device', 3, 0, {'deviceId': 'here'}); await asyncio.sleep(1); d.shot('here', ['pc', 'pc2'])
+    named[:] = [{'id': 'phone', 'name': 'Phone', 'type': 'Smartphone', 'is_active': False}, {'id': 'other', 'name': 'Laptop', 'type': 'Computer', 'is_active': False}, {'id': 'mypc', 'name': os.environ['COMPUTERNAME'].lower(), 'type': 'Computer', 'is_active': False}]
+    moved.clear(); await d.press('pc'); await asyncio.sleep(1.5); check('back to this PC, not another computer', here() == [('/me/player', {'device_ids': ['mypc']})], here())
+    rest.update(songs=['spotify:track:a', 'spotify:track:b'], ms=61000); moved.clear(); said.clear(); await d.press('pc2'); await asyncio.sleep(1.5)
+    check('songs of the speakers go on at the same place', [m[0] for m in here()] == ['/me/player/play?device_id=mypc'] and here()[0][1] == {'uris': rest['songs'], 'position_ms': 61000}, here()); check('and then the speakers are quiet', [q['cmd'] for q in said if q['cmd'] in ('song', 'quiet')] == ['song', 'quiet'], said)
+    rest.clear(); keep = named.pop(); named.pop(); moved.clear(); await d.press('pc'); await asyncio.sleep(3); check('it waits until Spotify sees the PC', not here(), here()); named.append(keep); await asyncio.sleep(2.5); check('and then moves', len(here()) == 1, here())
+    named.pop(); t = time.time(); await d.press('pc'); await asyncio.sleep(14); check('a PC that does not come: a warning', any(m['event'] == 'showAlert' and m['context'] == 'pc' for m in d.sent[-60:])); named.clear()
     d.strip('sonos', ['v', 'w']); restricted[0] = False; volume[0] = 65; level.clear(); await d.clear()
 
 

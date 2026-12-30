@@ -1,3 +1,4 @@
+using GameVolume;
 using System.Text.Json.Nodes;
 
 namespace StanSpotify;
@@ -22,6 +23,11 @@ internal sealed partial class Plugin
             if ((string?)m["cmd"] == "song") return await _api.PlayingSong() ?? new JsonObject { ["error"] = $"Spotify did not tell what plays ({_api.LastStatus})" };
             _sonosAt = DateTime.MinValue;
             return new JsonObject { ["ok"] = await _api.PausePlaying() };
+        }
+        if ((string?)m["cmd"] == "here")
+        {
+            var spot = _contexts.Values.Select(c => WindowPlacement.From(c.Settings)).FirstOrDefault(s => s.On) ?? _spot;
+            return await PlayHere(spot ?? WindowPlacement.From(new JsonObject())) is { } wrong ? new JsonObject { ["error"] = wrong } : new JsonObject { ["ok"] = true };
         }
         await WithGate(async () =>
         {

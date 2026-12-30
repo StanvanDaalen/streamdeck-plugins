@@ -17,6 +17,9 @@ internal sealed partial class Plugin
         var now = _home.Now;
         if (!_home.Online || now.Groups.Where(g => now.PlayOf(g) is { State: not "STOPPED", OnTv: false } p && (p.Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) ? p.Uri.Contains("spotify", StringComparison.Ordinal) : p.Now && p.Uri.StartsWith("x-rincon-queue:", StringComparison.Ordinal)))
             .OrderByDescending(g => now.PlayOf(g).Now).FirstOrDefault() is not { } g) return new JsonObject { ["volume"] = null };
+        // Spotify goes back to the PC: what the speakers play from a queue of their own, and quiet once it plays there.
+        if (cmd == "song") return now.PlayOf(g).Connect || !now.PlayOf(g).Now ? new JsonObject() : await Music.Rest(g.Lead);
+        if (cmd == "quiet") { await Home.Pause(g.Lead); Wake(); return new JsonObject { ["ok"] = true }; }
         var level = LevelOf(g, null);
         bool muted = level?.Muted == true;
         await WithGate(async () =>

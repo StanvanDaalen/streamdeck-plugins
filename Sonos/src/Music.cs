@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Security;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -91,6 +92,30 @@ internal static partial class Music
             }
             catch (Exception e) when (Soap.Expected(e)) { Log.Write("take, what comes next: " + e.Message); }
         });
+    }
+
+    [GeneratedRegex("spotify(?:%3a|:)(track|episode)(?:%3a|:)([A-Za-z0-9]{10,40})", RegexOptions.IgnoreCase)]
+    private static partial Regex Song();
+
+    private static string? SongOf(string? uri) => Song().Match(uri ?? "") is { Success: true } m ? $"spotify:{m.Groups[1].Value.ToLowerInvariant()}:{m.Groups[2].Value}" : null;
+
+    /// <summary>The Spotify song that plays from the queue of this speaker, where it is, and the songs after it. Empty when it is something else.</summary>
+    public static async Task<JsonObject> Rest(Room lead)
+    {
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+        var at = await Av(lead, "GetPositionInfo", 5);
+        if (SongOf(at.GetValueOrDefault("TrackURI")) is not { } now) return new JsonObject();
+        var songs = new List<string> { now };
+        if (int.TryParse(at.GetValueOrDefault("Track"), out int track) && track > 0)
+            try
+            {
+                var xml = (await Soap.Call(lead.Host, "ContentDirectory", "Browse", 4, ("ObjectID", "Q:0"), ("BrowseFlag", "BrowseDirectChildren"), ("Filter", "*"),
+                    ("StartingIndex", track), ("RequestedCount", 50), ("SortCriteria", ""))).GetValueOrDefault("Result");
+                songs.AddRange(Home.Didl(xml)?.Elements().Select(x => SongOf(Home.Value(x, "res"))).OfType<string>() ?? []);
+            }
+            catch (Exception e) when (Soap.Expected(e)) { Log.Write("rest of the queue: " + e.Message); }
+        double ms = TimeSpan.TryParse(at.GetValueOrDefault("RelTime"), out var t) ? t.TotalMilliseconds : 0;
+        return new JsonObject { ["songs"] = new JsonArray(songs.Select(s => (JsonNode?)s).ToArray()), ["ms"] = (int)ms + (int)asked.ElapsedMilliseconds };
     }
 
     public static async Task PlaySpotify(Room lead, string link, bool shuffle)

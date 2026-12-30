@@ -562,7 +562,7 @@ internal sealed partial class Plugin
 
     private async Task KeyDown(Ctx c)
     {
-        c.Woke = c.Action is SleepAction or DeviceAction && !SpotifyMedia.IsRunning;
+        c.Woke = (c.Action == SleepAction || c.Action == DeviceAction && !ForThisPc(c)) && !SpotifyMedia.IsRunning;
         // The other keys do this themselves, in RunAsync.
         if (c.Woke) SpotifyMedia.Launch(SpotOf(c));
         if (HasGestures(c)) { OnDown(c); return; }
@@ -620,6 +620,7 @@ internal sealed partial class Plugin
         {
             QueueAction => Math.Clamp(Number(c, "position", 1), 1, 20),
             SearchAction => 0,
+            _ when ForThisPc(c) => list.FindIndex(d => IsThisPc(d.Name)),
             _ => list.FindIndex(d => d.Uri == Str(c, "deviceId") || d.Name == Str(c, "deviceName") && d.Name.Length > 0),
         };
         return (list, index, index >= 0 && index < list.Count ? list[index] : null, empty);
@@ -627,6 +628,7 @@ internal sealed partial class Plugin
 
     private async Task PressItemAsync(Ctx c)
     {
+        if (ForThisPc(c)) { BringHere(c); return; }
         var (list, index, item, _) = KeyItem(c);
         if (item == null && c.Action == DeviceAction && ApiOn && Str(c, "deviceId").Length > 0)
         {
@@ -746,8 +748,8 @@ internal sealed partial class Plugin
             case DeviceAction:
                 if (!ApiOn) { Icon("device", KeyArt.Dim, "Log in"); break; }
                 var device = KeyItem(c).Item;
-                var label = device != null && _opening == device.Uri ? "Opening…" : device?.Name ?? Str(c, "deviceName");
-                Icon("device", device?.Sub == Here ? KeyArt.Green : device != null ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
+                var label = device != null && _opening == device.Uri ? "Opening…" : ForThisPc(c) ? "This PC" : device?.Name ?? Str(c, "deviceName");
+                Icon("device", device?.Sub == Here ? KeyArt.Green : device != null || ForThisPc(c) ? System.Drawing.Color.White : KeyArt.Dim, label.Length > 0 ? label : "Device?");
                 break;
             case LyricsAction:
                 if (!track) { Icon("lyrics", KeyArt.Dim); break; }

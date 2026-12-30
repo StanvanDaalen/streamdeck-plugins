@@ -51,4 +51,12 @@ internal static class Follow
         await Music.Take(lead, songs, (int?)song!["ms"] ?? 0, (string?)song["from"], () => Remote.Ask(Plugin, new JsonObject { ["cmd"] = "pause" }, 6));
         return null;
     }
+
+    /// <summary>Back to this PC, from these speakers or from anything else. A message when it did not work.</summary>
+    public static async Task<string?> ToPc()
+    {
+        if (Plugin == null) return "no Spotify";
+        var r = await Remote.Ask(Plugin, new JsonObject { ["cmd"] = "here" }, 19);
+        return r == null ? "Better Spotify did not answer" : (string?)r["error"];
+    }
 }

@@ -299,7 +299,11 @@ internal sealed partial class Plugin
                 await OnRotate(ctx, Number(payload?["ticks"]) ?? 0, payload?["pressed"] is JsonValue p && p.TryGetValue<bool>(out var held) && held);
                 break;
             case "keyDown":
-                if (ctx.Action == OpenAction) await TogglePanel(ctx); else OnKey(ctx);
+                if (ctx.Action == OpenAction) OnOpenDown(ctx); else OnKey(ctx);
+                break;
+            case "keyUp" when ctx.Action == OpenAction && ctx.Pressed:
+                ctx.Pressed = false; ctx.Seq++;
+                if (!ctx.HoldFired) await TogglePanel(ctx);
                 break;
             case "dialDown":
                 OnDown(ctx);

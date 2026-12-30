@@ -27,6 +27,7 @@ class House:
     """Three rooms; the first is a soundbar with a Sub and two surrounds that must never be touched by themselves."""
     def __init__(self):
         self.late = 0  # says yes and does nothing
+        self.nopc = False
         self.unlisted = False  # Spotify does not come to the speakers
         self.lock, self.calls, self.down, self.slow, self.refuse, self.hang, self.app, self.asked = threading.RLock(), [], False, 0, False, {}, None, []
         self.rooms = {k: {'name': n, 'tv': k == 'TV'} for k, n in (('TV', 'Living room'), ('KAST', 'Bedroom'), ('DESK', 'Desk'), ('SUB', 'Living room'))}
@@ -61,7 +62,7 @@ class House:
         if action == 'GetMediaInfo': return {'NrTracks': len(me['queue']), 'CurrentURI': me['uri'], 'CurrentURIMetaData': me['meta']}
         if action == 'GetPositionInfo':
             song = me['queue'][me['track'] - 1] if me['queue'] and me['track'] else ''
-            return {'Track': me['track'], 'RelTime': '0:01:00', 'TrackDuration': '0:04:00', 'TrackMetaData': f'<DIDL-Lite xmlns:dc="d" xmlns:upnp="u"><item><dc:title>{song}</dc:title><dc:creator>Simple Minds</dc:creator><upnp:albumArtURI>/getaa?1</upnp:albumArtURI></item></DIDL-Lite>' if song else ''}
+            return {'Track': me['track'], 'RelTime': '0:01:00', 'TrackDuration': '0:04:00', 'TrackURI': f'x-sonos-spotify:spotify%3atrack%3a{song}?sid=9&amp;flags=8232' if len(song) == 22 else '', 'TrackMetaData': f'<DIDL-Lite xmlns:dc="d" xmlns:upnp="u"><item><dc:title>{song}</dc:title><dc:creator>Simple Minds</dc:creator><upnp:albumArtURI>/getaa?1</upnp:albumArtURI></item></DIDL-Lite>' if song else ''}
         if action == 'GetVolume': return {'CurrentVolume': me['vol']}
         if action == 'GetMute': return {'CurrentMute': me['mute']}
         if action == 'SetVolume': me['vol'] = int(a['DesiredVolume']); return {}
@@ -72,6 +73,8 @@ class House:
             if self.group(to)[0] != to: raise ValueError(800)
             self.leave(r); self.groups.remove([r]); self.group(to).append(r); me.update(uri=a['CurrentURI'], state=self.rooms[to]['state']); return {}
         if action == 'ListAvailableServices': return {'AvailableServiceDescriptorList': '<Services><Service Id="9" Name="Spotify"/></Services>'}
+        if action == 'Browse' and a['ObjectID'] == 'Q:0':
+            i = int(a['StartingIndex']); return {'Result': '<DIDL-Lite xmlns:dc="d">' + ''.join(f'<item><res>x-sonos-spotify:spotify%3atrack%3a{q}?sid=9&amp;flags=8232</res></item>' for q in me['queue'][i:i + int(a['RequestedCount'])]) + '</DIDL-Lite>'}
         if action == 'Browse':
             f = lambda i, n, res: f'<item id="FV:2/{i}"><dc:title>{n}</dc:title><res>{res}</res><r:resMD>meta {i}</r:resMD></item>'
             return {'Result': '<DIDL-Lite xmlns:dc="d" xmlns:r="r">' + f(1, 'Nu trendy', '') + f(2, 'Radio 2', 'x-sonosapi-stream:s1?sid=254') + f(3, 'Road trip', 'x-rincon-cpcontainer:1006206cabc?sid=9') + '</DIDL-Lite>'}
@@ -194,6 +197,11 @@ class App(asyncio.Protocol):
         m = json.loads(self.b); self.h.asked.append(m)
         if m['cmd'] == 'playing': r = {'playing': self.h.app is not None, 'speaker': (self.h.app or '').startswith('dev')}
         elif m['cmd'] == 'song': r = {'songs': [f'spotify:track:{c * 22}' for c in 'abc'], 'ms': 83000, 'from': 'spotify:playlist:' + 'p' * 22}
+        elif m['cmd'] == 'here':
+            if self.h.nopc: r = {'error': 'Spotify does not see this PC'}
+            else:
+                if (self.h.app or '').startswith('dev'): self.h.rooms[self.h.app[3:]].update(state='STOPPED', uri='', queue=[], track=0)
+                self.h.app = 'pc'; r = {'ok': True}
         elif m['cmd'] == 'pause': self.h.app = None; r = {'ok': True}
         else: r = {'error': 'unknown'}
         self.t.write(json.dumps(r).encode() + b'\n')
@@ -359,16 +367,32 @@ async def six(d):
     lead = h.rooms[h.group('TV')[0]]; await d.tap(0); check('All: press pauses', lead['state'] == 'PAUSED_PLAYBACK'); d.strip('six-paused', 6); await d.tap(5); check('what plays: press goes on', lead['state'] == 'PLAYING')
     await d.turn(5, 1); await asyncio.sleep(1); check('what plays: turn is the next song', lead['track'] == 2); await d.tell('dialDown', 'd0'); await d.turn(0, -2, True); await d.tell('dialUp', 'd0'); await asyncio.sleep(1); check('All: press and turn is the previous song, no pause', lead['track'] == 1 and lead['state'] == 'PLAYING')
     n = len(h.calls); await d.turn(4, 1); await asyncio.sleep(.5); a = d.pic(4); await d.turn(4, 1); await asyncio.sleep(.5); check('Setup: turning only chooses', len(h.calls) == n and d.pic(4) != a); await d.turn(4, 1); await asyncio.sleep(.3); d.strip('six-setup', 6)
-    # From here: All together, TV only, Cabinet + Desk
-    for want in ([['DESK', 'KAST'], ['TV']], [['DESK'], ['KAST'], ['TV']], [ALL]):
-        pics = set()
-        for _ in range(3):
-            if h.sets() == want: break
-            await d.turn(4, 1 if want != [ALL] else -1); await asyncio.sleep(.3); pics.add(d.pic(4)); await d.tap(4, 2.6)
-        check(f'Setup {want}', h.sets() == want, h.sets())
+    # All together, TV only, Cabinet + Desk, back to this PC; now at the last one.
+    for steps, want in ((1, [ALL]), (2, [['DESK', 'KAST'], ['TV']]), (-2, [ALL]), (1, [['DESK'], ['KAST'], ['TV']])):
+        for _ in range(abs(steps)): await d.turn(4, 1 if steps > 0 else -1); await asyncio.sleep(.3)
+        await d.tap(4, 2.6); check(f'Setup {want}', h.sets() == want, h.sets())
+    await d.turn(4, -1); await asyncio.sleep(.3); await d.tap(4, 2.6); check('Setup: all together again', h.sets() == [ALL], h.sets())
     t = time.time(); await asyncio.sleep(2); await d.tap(1, 2); await d.tap(3, 2); await d.tap(2, 2); check('the last room pauses instead of leaving', len(h.groups) == 3 and all(h.rooms[r]['state'] != 'PLAYING' for r in ALL), (h.groups, [h.rooms[r]['state'] for r in ALL])); d.strip('six-last', 6)
     t = time.time(); await asyncio.sleep(3.2); check('still = nothing sent', not [m for m in d.sent if m['t'] > t and m['event'] in ('setFeedback', 'setImage')])
     await asyncio.sleep(6); check('stays open while its key is in view', d.layout['d0'] == '$A0'); await d.press('o', 1.5); check('press again: your own dials', all(d.layout[f'd{i}'] == 'layouts/player.json' for i in range(6)) and d.text('d0', 'name') and d.keys['o'] == off, d.layout)
+
+
+async def back(d):
+    """From the speakers back to the PC: hold the key, or the last choice of Setup."""
+    h = d.h; T = [c * 22 for c in 'xyz']; q = lambda **p: asyncio.to_thread(ask, 'back', **p)
+    async def hold(c, s=.8): await d.tell('keyDown', c); await asyncio.sleep(s); await d.tell('keyUp', c); await asyncio.sleep(1.8)
+    spot = lambda: (h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', state='PLAYING', queue=['Same song'], track=1), setattr(h, 'app', 'devKAST'))
+    for i in range(6): await d.add(f'd{i}', D, i)
+    await d.add('o', O); spot(); await asyncio.sleep(2); await hold('o'); check('hold: back to the PC', h.app == 'pc' and h.rooms['KAST']['state'] == 'STOPPED', h.app); check('holding does not open the dials', d.layout['d0'] == 'layouts/player.json')
+    spot(); await asyncio.sleep(1.5); await d.press('o', 2); check('a press still opens them', d.layout['d0'] == '$A0'); await d.turn(4, -1); await asyncio.sleep(.4); d.strip('back', 6); await d.tap(4, 2.5)
+    n = 0
+    while h.app != 'pc' and n < 6: await d.turn(4, 1); await asyncio.sleep(.4); d.strip(f'back-{n}', 6); n += 1; await d.tap(4, 2.5)
+    check('Setup: back to this PC', h.app == 'pc', h.app); check('and your own dials are back', d.layout['d0'] == 'layouts/player.json')
+    h.nopc = True; spot(); t = time.time(); await asyncio.sleep(1); await hold('o'); check('the PC does not come: a warning, the speakers go on', d.alerts(t) and h.rooms['KAST']['state'] == 'PLAYING'); h.nopc = False
+    h.app = None; h.play('KAST', T); h.rooms['KAST']['track'] = 2; await asyncio.sleep(2)
+    r = await q(cmd='song'); check('the queue of the speakers from this song on', r.get('songs') == [f'spotify:track:{x}' for x in T[1:]] and 60000 <= r['ms'] < 62000, r)
+    await q(cmd='quiet'); await asyncio.sleep(.5); check('and quiet', h.rooms['KAST']['state'] == 'PAUSED_PLAYBACK')
+    await d.add('no', O, holdKey='none'); spot(); await asyncio.sleep(1.5); await hold('no'); check('without hold it is a press', h.app == 'devKAST' and d.layout['d0'] == '$A0', h.app)
 
 
 async def four(d):
@@ -407,7 +431,7 @@ async def one(part, data):
 
 async def main():
     shutil.rmtree(SHOTS, ignore_errors=True); SHOTS.mkdir(parents=True); shutil.copytree(ROOT / 'sdPlugin', OUT, dirs_exist_ok=True)
-    parts = [p for p in (together, opens, follow, balance, spotify, music, dial, odd, six, four) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
+    parts = [p for p in (together, opens, follow, balance, spotify, music, dial, odd, six, four, back) if len(sys.argv) < 2 or p.__name__ in sys.argv[1:]]
     await asyncio.gather(*(one(p, DATA / p.__name__) for p in parts))
     print(f'{sum(checks)} of {len(checks)} ok'); sys.exit(0 if all(checks) else 1)
 

@@ -106,6 +106,45 @@ internal sealed partial class Plugin
         });
     }
 
+    /// <summary>A press opens or closes the dials; holding the key brings the music back to this PC.</summary>
+    private void OnOpenDown(Ctx c)
+    {
+        c.Pressed = true;
+        c.HoldFired = false;
+        int seq = ++c.Seq;
+        if (Str(c, "holdKey", "pc") != "pc") return;
+        _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(() =>
+        {
+            if (c.Seq != seq || !c.Pressed) return Task.CompletedTask;
+            c.HoldFired = true;
+            ToPc(c.Device);
+            return Task.CompletedTask;
+        }));
+    }
+
+    /// <summary>The music goes back to this PC, and your own dials come back with it.</summary>
+    private void ToPc(string device)
+    {
+        if (_panel is { } open && open.Device == device) open.Busy = true;
+        _ = Task.Run(async () =>
+        {
+            string? wrong;
+            await _work.WaitAsync();
+            try { wrong = await Follow.ToPc(); }
+            catch (Exception e) { wrong = e.Message; }
+            finally { _work.Release(); }
+            Log.Write("to the PC: " + (wrong ?? "ok"));
+            await _home.Refresh(true);
+            await WithGate(async () =>
+            {
+                if (_panel is { } p && p.Device == device) { p.Busy = false; p.Setup = -1; if (wrong == null) ClosePanel(); }
+                if (wrong != null) foreach (var c in _contexts.Values.Where(c => c.Device == device && c.Action == OpenAction).ToList()) await Alert(c);
+                await RenderAll();
+            });
+        });
+        RenderPanel();
+    }
+
     private void ClosePanel()
     {
         _panel?.Cover.Dispose();
@@ -140,7 +179,7 @@ internal sealed partial class Plugin
                 if (pressed) p.Turned.Add(id);
                 if (part == Part.Now || (part == Part.All && pressed)) PanelSkip(p, g, ticks > 0);
                 else if (part == Part.All) TurnVolume(g, null, ticks * p.Step, null);
-                else if (part == Part.Setup) { int n = Setups(now).Count; p.Setup = ((SetupOf(p, now, g) + Math.Sign(ticks)) % n + n) % n; }
+                else if (part == Part.Setup) { int n = Setups(now).Count + 1; p.Setup = ((SetupOf(p, now, g) + Math.Sign(ticks)) % n + n) % n; }
                 // Turning goes through the rest of the rooms; the volume of the one you see is pressing and turning.
                 else if (part == Part.Rooms && !pressed) { int n = rooms.Count - index; p.RoomAt = ((p.RoomAt + Math.Sign(ticks)) % n + n) % n; }
                 else if (room != null && On(p, g, room)) TurnVolume(g, room, ticks * p.Step, null);
@@ -153,7 +192,9 @@ internal sealed partial class Plugin
             if (part is Part.All or Part.Now) PanelDo(p, "play/pause", async () => await PlayPause(g, _home.Now.PlayOf(g)), order: false);
             else if (part == Part.Setup)
             {
-                var wanted = Setups(now)[SetupOf(p, now, g)].Rooms;
+                int chosen = SetupOf(p, now, g);
+                if (chosen == Setups(now).Count) { if (!p.Busy) ToPc(p.Device); return; }
+                var wanted = Setups(now)[chosen].Rooms;
                 foreach (var r in rooms) p.Wish[r.Id] = wanted.Contains(r.Id);
                 PanelDo(p, "setup", async () => { var lead = await TogetherWithMusic(wanted); p.Room = lead.Id; });
             }
@@ -164,11 +205,11 @@ internal sealed partial class Plugin
 
     private static bool On(Panel p, Group g, Room r) => p.Wish.TryGetValue(r.Id, out var on) ? on : g.Rooms.Any(x => x.Id == r.Id);
 
-    /// <summary>The setup you turned to; before you turn the one that is on now.</summary>
+    /// <summary>The setup you turned to, or one further: back to this PC; before you turn the one that is on now.</summary>
     private static int SetupOf(Panel p, Snapshot now, Group g)
     {
         var all = Setups(now);
-        return p.Setup >= 0 ? Math.Min(p.Setup, all.Count - 1) : Math.Max(0, all.FindIndex(s => g.Is(s.Rooms)));
+        return p.Setup >= 0 ? Math.Min(p.Setup, all.Count) : Math.Max(0, all.FindIndex(s => g.Is(s.Rooms)));
     }
 
     /// <summary>A room takes part or not. The last one that is left cannot leave: that pauses it.</summary>
@@ -273,8 +314,9 @@ internal sealed partial class Plugin
                     case Part.Setup:
                         var all = Setups(now);
                         int at = SetupOf(p, now, g);
-                        bool active = g.Is(all[at].Rooms);
-                        (signature, draw) = ($"setup {all[at].Name} {at} {all.Count} {active} {p.Busy}", () => PanelTiles.Choose("Setup", all[at].Name, at, all.Count, active, p.Busy));
+                        bool active = at < all.Count && g.Is(all[at].Rooms);
+                        var choice = at < all.Count ? all[at].Name : "Back to this PC";
+                        (signature, draw) = ($"setup {choice} {at} {all.Count} {active} {p.Busy}", () => PanelTiles.Choose("Setup", choice, at, all.Count + 1, active, p.Busy));
                         break;
                     default:
                         bool shown = play.Now || play.State == "PAUSED_PLAYBACK";

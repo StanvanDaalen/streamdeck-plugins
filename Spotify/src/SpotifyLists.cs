@@ -115,6 +115,10 @@ internal sealed partial class SpotifyApi
     public Task<bool> PlayTracks(IEnumerable<string> uris) =>
         PlayBody(new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()) });
 
+    /// <summary>These songs on this device, the first one from this place on.</summary>
+    public async Task<bool> PlayOn(string device, IEnumerable<string> uris, int ms) =>
+        await Send(HttpMethod.Put, "/me/player/play?device_id=" + Uri.EscapeDataString(device), new JsonObject { ["uris"] = new JsonArray(uris.Select(u => (JsonNode?)u).ToArray()), ["position_ms"] = ms }) != null;
+
     /// <summary>Plays a playlist, album or Liked Songs from this song on.</summary>
     public async Task<bool> PlayFrom(string context, string uri) =>
         await ContextUri(context) is { } c && await PlayBody(new JsonObject { ["context_uri"] = c, ["offset"] = new JsonObject { ["uri"] = uri } });
