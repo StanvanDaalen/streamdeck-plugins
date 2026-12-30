@@ -437,7 +437,7 @@ async def sonos(d):
     k = len(slid()); await d.turn('v', 1); await asyncio.sleep(.3); check('half a step waits', len(slid()) == k); await d.turn('v', 1); await asyncio.sleep(.6); check('and adds up', slid()[k:] == [50], slid()[k:])
     await d.turn('v', -2); await asyncio.sleep(.6); check('down', slid()[-1] == 40, slid()[-3:]); await d.press('v'); await asyncio.sleep(.6); check('mute', slid()[-1] == 0); await d.press('v'); await asyncio.sleep(.6); check('and back', slid()[-1] == 40, slid()[-3:])
     # With Sonos Control beside it: straight to the speakers, with its own step.
-    said, level, rest = [], [20], {}
+    said, level, rest, there = [], [20], {}, {}
     def serve():
         k = ctypes.windll.kernel32; k.CreateNamedPipeW.restype = ctypes.c_void_p
         while level:
@@ -445,11 +445,14 @@ async def sonos(d):
             k.ConnectNamedPipe(ctypes.c_void_p(h), None); b = ctypes.create_string_buffer(4096); n = ctypes.c_ulong()
             if k.ReadFile(ctypes.c_void_p(h), b, 4096, ctypes.byref(n), None) and n.value and level:
                 q = json.loads(b.raw[:n.value].decode('utf-8-sig')); said.append(q); level[0] += q.get('by', 0)
-                r = (json.dumps(rest if q['cmd'] == 'song' else {'volume': level[0], 'muted': False}) + '\n').encode(); k.WriteFile(ctypes.c_void_p(h), r, len(r), ctypes.byref(n), None); k.FlushFileBuffers(ctypes.c_void_p(h))
+                r = (json.dumps(rest if q['cmd'] == 'song' else {'volume': level[0], 'muted': False} | there) + '\n').encode(); k.WriteFile(ctypes.c_void_p(h), r, len(r), ctypes.byref(n), None); k.FlushFileBuffers(ctypes.c_void_p(h))
             k.DisconnectNamedPipe(ctypes.c_void_p(h)); k.CloseHandle(ctypes.c_void_p(h))
     threading.Thread(target=serve, daemon=True).start(); await asyncio.sleep(4); k = len(slid())
     await d.turn('v', 2); await asyncio.sleep(1); check('with Sonos Control: 2% per step on the speakers', level[0] == 24 and len(slid()) == k, (level, said[-3:]))
     await d.add('w', 'volume', 1, 0, {'volumeOf': 'spotify', 'volumeStep': 5, 'sonosStep': '1'}, 'layouts/volume.json'); await asyncio.sleep(1); await d.turn('w', -3); await asyncio.sleep(1); check('or 1%', level[0] == 21, level)
+    # Paused on the speakers, which stay linked to Spotify, while the music plays on this PC.
+    there.update(connect=True, playing=False); restricted[0] = False; volume[0] = 60; await asyncio.sleep(4); await d.turn('w', -2); await asyncio.sleep(1.5); check('paused on Sonos: the dial is for this PC', (level[0], volume[0]) == (21, 50), (level, volume))
+    there.update(playing=True); await asyncio.sleep(9); await d.turn('w', 1); await asyncio.sleep(1); check('and for the speakers when they play', level[0] == 22, level); there.clear(); restricted[0] = True
     # Back to this PC: a key without a device of its own.
     here = lambda: [m for m in moved if m[0].startswith('/me/player') and 'volume' not in m[0]]
     await d.add('pc', 'device', 2, 0, {}); await d.add('pc2', 'device', 3, 0, {'deviceId': 'here'}); await asyncio.sleep(1); d.shot('here', ['pc', 'pc2'])

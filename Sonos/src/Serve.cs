@@ -36,6 +36,6 @@ internal sealed partial class Plugin
             muted = !muted;
             Wake();
         }
-        return new JsonObject { ["volume"] = VolumeOf(g, null), ["muted"] = muted, ["connect"] = now.PlayOf(g).Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal) };
+        return new JsonObject { ["volume"] = VolumeOf(g, null), ["muted"] = muted, ["connect"] = now.PlayOf(g).Uri.StartsWith("x-sonos-vli:", StringComparison.Ordinal), ["playing"] = now.PlayOf(g).Now };
     }
 }
