@@ -7,6 +7,14 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.143 (2026-12-30)
+
+### New
 - **Pages**: a new plugin. Keys that open a page of your profile; the color behind the open page slides to the one you choose
 - **Video Snap Keys**: **Video**, one key for a video: click snaps it, or makes it fullscreen when it has the shape of your screen; double click is picture in picture; hold is always fullscreen
 - **All key plugins**: keys can form one block across plugins, with one color and one border around all of them, or without any border
