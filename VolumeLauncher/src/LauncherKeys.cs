@@ -9,18 +9,20 @@ namespace GameVolume;
 /// The launcher keys: Game Key and App Key. They used to be a separate Launcher plugin; they now run in this
 /// plugin and share its game library, game detection and artwork, so a name or logo set anywhere shows everywhere.
 /// </summary>
-internal sealed class LauncherKeys
+internal sealed partial class LauncherKeys
 {
     public const string GameKey = "com.stan.gamevolume.gamekey";
     public const string AppKey = "com.stan.gamevolume.appkey";
     private const string Dim = "#777777";
 
-    public static bool Handles(string? action) => action is GameKey or AppKey;
+    public static bool Handles(string? action) => action is GameKey or AppKey or PictureKey or SortKey;
 
     private sealed class Key
     {
         public required string Id { get; init; }
         public required string Action { get; init; }
+        public string Device = "";
+        public int Column = -1, Row = -1;
         public JsonObject Settings { get; set; } = new();
         public string? Hash;
         /// <summary>The art of its game was not ready the first time.</summary>
@@ -99,13 +101,18 @@ internal sealed class LauncherKeys
         foreach (var k in _keys.Values.ToList()) await Render(k);
     }
 
-    public async Task Handle(string ev, string id, string action, JsonObject? payload)
+    public async Task Handle(string ev, string id, string action, JsonObject? payload, JsonObject? message = null)
     {
         if (ev == "willAppear")
         {
             var added = new Key { Id = id, Action = action, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
+            if (message != null) (added.Device, added.Column, added.Row) = Block.Where(message);
             _keys[id] = added;
-            await Render(added);
+            if (action == PictureKey && added.Settings.Count == 0 && BlockOf(added).FirstOrDefault(o => o.Settings.Count > 0) is { } example) await ShareWithBlock(example);
+            // The keys around it tell where in the picture each one is.
+            if (action == PictureKey) foreach (var o in BlockOf(added)) await Render(o);
+            else if (IsSorted(added) && Order != "own") SortSoon();
+            else await Render(added);
             return;
         }
         if (ev == "willDisappear") { _keys.Remove(id); return; }
@@ -115,10 +122,14 @@ internal sealed class LauncherKeys
         {
             case "didReceiveSettings":
                 k.Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new();
-                await Render(k);
+                if (k.Action == PictureKey) await ShareWithBlock(k);
+                if (k.Action == PictureKey) foreach (var o in BlockOf(k)) await Render(o);
+                else await Render(k);
                 break;
             case "keyDown": KeyDown(k); break;
             case "keyUp": KeyUp(k); break;
+            case "propertyInspectorDidAppear" or "sendToPlugin" when k.Action == PictureKey: await TellPlace(k); break;
+            case "propertyInspectorDidAppear" or "sendToPlugin" when k.Action == SortKey: break;
             case "propertyInspectorDidAppear": await SendPi(k); break;
             case "sendToPlugin": await OnPi(k, payload ?? new()); break;
         }
@@ -137,7 +148,7 @@ internal sealed class LauncherKeys
         k.HoldFired = false;
         k.HoldTimer?.Cancel();
         k.HoldTimer = null;
-        if (k.Action == AppKey && Str(k, "holdAction", "close") == "none") return;
+        if (k.Action == SortKey || k.Action == AppKey && Str(k, "holdAction", "close") == "none") return;
         var cts = k.HoldTimer = new CancellationTokenSource();
         _ = Task.Run(async () =>
         {
@@ -149,6 +160,7 @@ internal sealed class LauncherKeys
                 k.HoldFired = true;
                 k.ClickTimer?.Cancel();
                 k.Clicks = 0;
+                if (k.Action == PictureKey) { Gesture(k, "hold"); return; }
                 if (k.Action == AppKey && Str(k, "holdAction", "close") != "close") { await RunApp(k, Str(k, "holdAction", "close")); return; }
                 Close(k);
             });
@@ -160,7 +172,9 @@ internal sealed class LauncherKeys
         k.HoldTimer?.Cancel();
         k.HoldTimer = null;
         if (k.HoldFired) return;
-        if (k.Action == AppKey) ClickApp(k);
+        if (k.Action == SortKey) _ = _withGate(NextOrder);
+        else if (k.Action == PictureKey) Gesture(k, "click");
+        else if (k.Action == AppKey) ClickApp(k);
         else if (IsFixed(k)) PressFixed(k);
         else if (_game != null) ToggleGame(_game, WindowPlacement.From(k.Settings));
     }
@@ -191,8 +205,14 @@ internal sealed class LauncherKeys
 
     private void PressFixed(Key k)
     {
-        if (FixedEntry(k) is not { } entry) return;
-        var spot = WindowPlacement.From(k.Settings);
+        k = Source(k);
+        if (int.TryParse(k.Settings["openPage"]?.ToString(), out var page) && page > 0) { OpenPage(k, page); return; }
+        if (OwnEntry(k) is { } entry) Play(entry, WindowPlacement.From(k.Settings));
+    }
+
+    /// <summary>Starts a game, or shows or minimizes it when it is open.</summary>
+    private void Play(GameEntry entry, WindowPlacement.Spot spot)
+    {
         if (Running(entry) is { } running) ToggleGame(running, spot);
         else if (LaunchTarget(entry) is { } target)
         {
@@ -307,13 +327,17 @@ internal sealed class LauncherKeys
 
     // ---------- games ----------
 
-    private GameEntry? FixedEntry(Key k)
+    /// <summary>The game this key shows now.</summary>
+    private GameEntry? FixedEntry(Key k) => OwnEntry(Source(k));
+
+    /// <summary>The game chosen for this key.</summary>
+    private GameEntry? OwnEntry(Key k)
     {
         var id = Str(k, "gameId", "");
         return id.Length == 0 ? null : _library.Entries.FirstOrDefault(e => e.Id == id);
     }
 
-    private RunningGame? Running(GameEntry e) => _game?.Entry.Id == e.Id ? _game : _detector.FindById(e.Id);
+    private RunningGame? Running(GameEntry e) => _game != null && GameFacts.Same(_game.Entry.Id, e.Id) ? _game : _detector.FindById(e.Id);
 
     private void Remember(RunningGame g)
     {
@@ -349,25 +373,26 @@ internal sealed class LauncherKeys
 
     // ---------- rendering ----------
 
-    private Task Render(Key k) => k.Action == AppKey ? RenderApp(k) : IsFixed(k) ? RenderFixed(k) : RenderCurrent(k);
+    private Task Render(Key k) => k.Action == PictureKey ? RenderPicture(k) : k.Action == SortKey ? RenderSort(k) : k.Action == AppKey ? RenderApp(k) : IsFixed(k) ? RenderFixed(k) : RenderCurrent(k);
 
     private async Task SetImage(Key k, string hash, Bitmap icon, string name, string time, bool active, string? ring = null, GameEntry? game = null)
     {
-        var style = k.Action == GameKey ? Str(k, "keyStyle", "name") : "name";
+        var own = Source(k); // whose settings count
+        var style = k.Action == GameKey ? Str(own, "keyStyle", "name") : "name";
         if (GameArt.Is(style) && game != null)
         {
-            var made = GameArt.TryGet(game, _library.SteamRoot, style, int.TryParse(Str(k, "artAt", ""), out var at) ? Math.Clamp(at, 0, 100) : -1);
+            var made = GameArt.TryGet(game, _library.SteamRoot, style, int.TryParse(Str(own, "artAt", ""), out var at) ? Math.Clamp(at, 0, 100) : -1);
             // Nothing yet: what the key shows stays for a moment, so there is no other picture in between.
             if (made == null && k.Hash == null && !k.Waited) { k.Waited = true; return; }
-            var color = Str(k, "ring", "game") == "game" ? made?.Color ?? ring : ring;
-            var look = $"{game.Id}|{style}|{Str(k, "artAt", "")}|{made != null}|{(made == null ? hash : "")}|{time}|{active}|{color}";
+            var color = Str(own, "ring", "game") == "game" ? made?.Color ?? ring : ring;
+            var look = $"{game.Id}|{style}|{Str(own, "artAt", "")}|{made != null}|{(made == null ? hash : "")}|{time}|{active}|{color}";
             if (look == k.Hash) return;
             k.Hash = look;
             using var place = Block.Use(Block.Of(k.Id)); // the version without rims
-            using var own = made == null ? GameArt.OnColor(icon, ring ?? "#5b6472") : null;
+            using var drawn = made == null ? GameArt.OnColor(icon, ring ?? "#5b6472") : null;
             await _send(new JsonObject
             {
-                ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = GameArt.Key(own ?? made!.Picture, color, active, time), ["target"] = 0 },
+                ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = GameArt.Key(drawn ?? made!.Picture, color, time), ["target"] = 0 },
             });
             return;
         }
@@ -402,7 +427,8 @@ internal sealed class LauncherKeys
 
     private Task RenderFixed(Key k)
     {
-        var entry = FixedEntry(k);
+        var source = Source(k);
+        var entry = OwnEntry(source);
         RunningGame? running = entry != null ? Running(entry) : null;
         if (running != null) Remember(running);
 
@@ -413,10 +439,10 @@ internal sealed class LauncherKeys
                 Entry = entry, Window = IntPtr.Zero, ExePath = KnownExe(entry), Pids = new(), Started = DateTime.Now,
             });
 
-        bool showName = Bool(k, running != null ? "showNamePlaying" : "showName", true);
+        bool showName = Bool(source, running != null ? "showNamePlaying" : "showName", true);
         var name = entry == null ? "Choose a game" : showName ? DisplayName(entry) : "";
-        var time = running != null && Bool(k, "showPlaytime", true) ? Playtime(running) : "";
-        return SetImage(k, $"{art.Id}|{name}|{time}|{running != null}", art.KeyIcon, name, time, running != null, KeyRing(k, art.Accent), entry);
+        var time = running != null && Bool(source, "showPlaytime", true) ? Playtime(running) : "";
+        return SetImage(k, $"{art.Id}|{name}|{time}|{running != null}", art.KeyIcon, name, time, running != null, KeyRing(source, art.Accent), entry);
     }
 
     private async Task RenderApp(Key k)
@@ -584,7 +610,7 @@ internal sealed class LauncherKeys
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "window" ? window : part == "all" ? controls.Concat(look).Concat(window) : [])
                 changed |= k.Settings.Remove(key);
         }
-        foreach (var field in new[] { "app", "gameId", "ring", "keyStyle", "artAt", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
+        foreach (var field in new[] { "app", "gameId", "sorted", "openPage", "ring", "keyStyle", "artAt", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
         changed |= WindowPlacement.Take(p, k.Settings);
         if (changed)
@@ -631,7 +657,7 @@ internal sealed class LauncherKeys
                 ["logoFor"] = target != null && _library.Entries.FirstOrDefault(e => e.Id == target) is { } t ? DisplayName(t) : "",
                 ["customImage"] = target != null ? G.Overrides.GetValueOrDefault(target)?.Image ?? "" : "",
                 ["showPlaytime"] = Bool(k, "showPlaytime", true),
-                ["ring"] = Str(k, "ring", "game"),
+                ["ring"] = Str(k, "ring", "game"), ["sorted"] = Bool(k, "sorted", false), ["openPage"] = k.Settings["openPage"]?.ToString() ?? "",
                 ["keyStyle"] = Str(k, "keyStyle", "name"), ["artAt"] = Str(k, "artAt", ""),
                 ["showName"] = Bool(k, "showName", true),
                 ["showNamePlaying"] = Bool(k, "showNamePlaying", true),

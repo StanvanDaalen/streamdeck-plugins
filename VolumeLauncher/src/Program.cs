@@ -142,6 +142,15 @@ internal static class Program
             File.WriteAllLines(pageOut, pages);
             return 0;
         }
+        if (Arg("--game-look") is { } bigDir)
+        {
+            // Diagnostic: Game Picture for every installed game, with what is known about it; no window is touched.
+            Directory.CreateDirectory(bigDir);
+            var library = new GameLibrary();
+            library.Reload();
+            await LauncherKeys.LookTest(bigDir, library, Arg("--only"));
+            return 0;
+        }
         if (Arg("--game-art") is { } artDir)
         {
             // Diagnostic: every installed game in both styles, closed, and the first ones running too.
@@ -158,7 +167,7 @@ internal static class Program
                     GameArt.Made? made = null;
                     while ((made = GameArt.TryGet(game, library.SteamRoot, style, -1)) == null && clock.Elapsed.TotalSeconds < 1.5) await Task.Delay(10);
                     Console.WriteLine($"{n:00} {game.Id} {game.Name}: {style} {(made == null ? "none" : made.Color)} {clock.ElapsedMilliseconds} ms");
-                    if (made != null) File.WriteAllBytes(Path.Combine(artDir, $"{style}{n:00}.png"), Convert.FromBase64String(GameArt.Key(made.Picture, made.Color, n < 4 && style == "art", n < 4 && style == "art" ? "1h 12m" : "").Split(',')[1]));
+                    if (made != null) File.WriteAllBytes(Path.Combine(artDir, $"{style}{n:00}.png"), Convert.FromBase64String(GameArt.Key(made.Picture, made.Color, n < 4 && style == "art" ? "1h 12m" : "").Split(',')[1]));
                 }
                 n++;
             }

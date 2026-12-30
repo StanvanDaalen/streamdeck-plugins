@@ -50,14 +50,8 @@ internal static class PictureInfo
         return spots;
     }
 
-    /// <summary>What is on a key; without words of its own it still takes part in the shadow at the top or the bottom of its row. Null: only the picture.</summary>
-    public static Spot? On(Dictionary<(int Column, int Row), Spot>? spots, int column, int row)
-    {
-        if (spots == null) return null;
-        if (spots.GetValueOrDefault((column, row)) is { } own) return own;
-        var places = spots.Where(s => s.Key.Row == row && s.Value.Place != "middle").Select(s => s.Value.Place).ToList();
-        return places.Count == 0 ? null : new Spot("none", "none", places.Contains("bottom") ? "bottom" : "top");
-    }
+    /// <summary>What is on a key. Null: only the picture.</summary>
+    public static Spot? On(Dictionary<(int Column, int Row), Spot>? spots, int column, int row) => spots?.GetValueOrDefault((column, row));
 
     public static bool SmallInRow(Dictionary<(int Column, int Row), Spot> spots, int row, string place) =>
         spots.Any(s => s.Key.Row == row && s.Value.Place == place && s.Value.Small != "none");
@@ -104,9 +98,8 @@ internal static class PictureInfo
 
 internal static partial class BlockArt
 {
-    /// <summary>The text of one key on a soft shadow that is darkest where the text is. At the top and the bottom that
-    /// shadow is there without text too. <paramref name="logo"/>: the service, on the first key when it has no text.</summary>
-    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, string? logo = null)
+    /// <summary>The text of one key; Piece gives it its shadow. <paramref name="done"/>: a bar below it, from 0 to 1.</summary>
+    public static Bitmap Info(PictureInfo.Text t, PictureInfo.Edges edges, double? done = null)
     {
         // In the middle of the key it keeps the same distance on both sides.
         float room = edges.Side == "center" ? Side - 2 * Math.Max(edges.Left, edges.Right) : Side - edges.Left - edges.Right;
@@ -116,8 +109,8 @@ internal static partial class BlockArt
         using var g = Start(b);
         static bool IsCut(string[] rows) => string.Concat(rows).EndsWith('\u2026');
         // A small line that is too long for one row takes two.
-        var small = Fit(g, t.Small, false, 18, 14, 1, room);
-        if (IsCut(small.Rows)) small = Fit(g, t.Small, false, 15, 12, 2, room);
+        var small = Fit(g, t.Small, true, 18, 14, 1, room);
+        if (IsCut(small.Rows)) small = Fit(g, t.Small, true, 15, 12, 2, room);
         float lower = Math.Max(0, small.Rows.Length - 1) * small.Size * 1.18f;
         // Two rows as soon as that makes a longer text clearly larger.
         var big = Fit(g, t.Big, true, 36, 15, 1, room);
@@ -133,25 +126,6 @@ internal static partial class BlockArt
             default: below = 119; above = t.Under ? 95 - lower : 114; break;
         }
         bool words = t.Big.Length > 0 || t.Small.Length > 0 || t.Channel != null;
-        float first = above - extra - big.Size * .78f, last = t.Small.Length > 0 ? below + 4 : above + 5;
-        // At the top and the bottom the same shadow on every key of the row.
-        if (t.At != "middle")
-            using (var dusk = new LinearGradientBrush(new RectangleF(0, -1, Side, Side + 2), Color.Transparent, Color.Black, 90f))
-            {
-                static Color Dark(int alpha) => Color.FromArgb(alpha, Color.Black);
-                dusk.InterpolationColors = t.At == "top" ? new ColorBlend { Colors = [Dark(205), Dark(160), Dark(0), Dark(0)], Positions = [0, .42f, .8f, 1] }
-                    : new ColorBlend { Colors = [Dark(0), Dark(0), Dark(160), Dark(215)], Positions = [0, .2f, .58f, 1] };
-                g.FillRectangle(dusk, 0, 0, Side, Side);
-            }
-        // In the middle, and for text that goes further than that shadow: only right behind the words.
-        if (t.Channel == null && words && (t.At == "middle" || t.At == "top" && last > 76 || t.At == "bottom" && first < 58))
-        {
-            float wide = 0;
-            foreach (var (lines, high, bold) in new[] { (big.Rows, big.Size, true), (small.Rows, small.Size, false) })
-                if (lines.Length > 0) using (var font = FontOf(bold, high)) wide = Math.Max(wide, lines.Max(r => Width(g, r, font)));
-            float y0 = t.Big.Length > 0 ? first : below - 16;
-            Behind(g, X(wide) + wide / 2, (y0 + last) / 2, wide, last - y0, t.At == "middle" ? 185 : 120);
-        }
         void Lines((string[] Rows, float Size) text, bool bold, Color color, float baseline, float step)
         {
             if (text.Rows.Length == 0) return;
@@ -164,9 +138,9 @@ internal static partial class BlockArt
             Circle(g, t.Channel, X(round), t.Under ? 22 : 28, round);
         }
         else Lines(big, true, Color.White, above - extra, line);
-        Lines(small, false, Soft, t.At == "bottom" ? below - lower : below, small.Size * 1.18f);
+        Lines(small, true, Color.White, t.At == "bottom" ? below - lower : below, small.Size * 1.18f);
 
-        if (logo != null) Logo(g, logo, 24, 24, 60);
+        if (done is { } part) { const float bar = 88; Bar(g, X(bar), t.At == "bottom" ? 126 : below + 7, bar, 6, part, Color.FromArgb(120, Color.Black), Color.White); }
 
         // Paused: a small sign in what is left of the key, as the large one would stand on the text.
         if (!t.Paused || t.Channel != null) return b;
@@ -178,18 +152,6 @@ internal static partial class BlockArt
         using (var disc = new SolidBrush(Color.FromArgb(130, Color.Black))) g.FillEllipse(disc, middle - size / 2, y - size / 2, size, size);
         Triangle(g, Color.White, middle - size * .14f, y, size * .4f, size * .48f);
         return b;
-    }
-
-    /// <summary>A soft oval behind words, gone before the edge of the key.</summary>
-    private static void Behind(Graphics g, float x, float y, float width, float height, int alpha)
-    {
-        float w = Math.Min(Math.Min(x, Side - x) - 1, width / 2 + 34), h = Math.Min(Math.Min(y, Side - y) - 1, height / 2 + 32);
-        using var oval = new GraphicsPath();
-        oval.AddEllipse(x - w, y - h, w * 2, h * 2);
-        using var soft = new PathGradientBrush(oval) { CenterPoint = new PointF(x, y) };
-        // From the edge to the middle.
-        soft.InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(0, Color.Black), Color.FromArgb(alpha / 10, Color.Black), Color.FromArgb(alpha / 2, Color.Black), Color.FromArgb(alpha * 9 / 10, Color.Black), Color.FromArgb(alpha, Color.Black)], Positions = [0, .15f, .4f, .65f, 1] };
-        g.FillPath(soft, oval);
     }
 
     /// <summary>A picture in a circle.</summary>

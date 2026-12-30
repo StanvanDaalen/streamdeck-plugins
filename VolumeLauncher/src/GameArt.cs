@@ -58,6 +58,13 @@ internal static class GameArt
     {
         try
         {
+            if (style == "art" && Own(e) is { } own)
+                using (own)
+                {
+                    var key144 = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+                    using (var g = ArtworkService.HighQuality(key144)) g.DrawImage(own, 0, 0, K, K);
+                    return new Made(key144, OwnColor(e) ?? Strong(own));
+                }
             var from = e.SteamAppId is { } app ? Steam(steamRoot, app) : Epic(e);
             var stamp = $"v2{(WithoutHints ? "auto" : "")}|{key}|{from.Stamp}";
             if (Kept.Read("game", stamp) is { } kept && kept.Text.Split('|') is [var color, var png]) return new Made(Open(Convert.FromBase64String(png)), color);
@@ -78,6 +85,63 @@ internal static class GameArt
 
     // Steam may still be getting the art of a game that is new.
     private static void Later(string key) => _ = Task.Delay(TimeSpan.FromMinutes(3)).ContinueWith(_ => Ready.TryRemove(key, out var _));
+
+    /// <summary>The picture of a game over several keys, its logo when the picture does not have its name, and its color.</summary>
+    public sealed record Big(Bitmap Picture, Bitmap? Logo, string Color, bool Named, string Stamp);
+
+    private static readonly ConcurrentDictionary<string, Task<Big?>> Larges = new();
+
+    public static Big? Large(GameEntry e, string? steamRoot, int size, out bool loading)
+    {
+        var id = $"{size}|{e.Id}";
+        // Only a few are in use; the others are made again from the art on this PC.
+        if (!Larges.ContainsKey(id) && Larges.Count > 5) Larges.Clear();
+        var task = Larges.GetOrAdd(id, key => Task.Run(async () =>
+        {
+            Big? made = null;
+            try { made = await MakeLarge(e, steamRoot, BlockArt.Wide(size)); }
+            catch (Exception x) { SettingsStore.Log($"large game art {e.Name}: {x.Message}"); }
+            if (made == null) _ = Task.Delay(TimeSpan.FromMinutes(3)).ContinueWith(_ => Larges.TryRemove(key, out var _));
+            return made;
+        }));
+        loading = !task.IsCompleted;
+        return task.IsCompletedSuccessfully ? task.Result : null;
+    }
+
+    private static async Task<Big?> MakeLarge(GameEntry e, string? steamRoot, int whole)
+    {
+        var from = e.SteamAppId is { } app ? Steam(steamRoot, app) : Epic(e);
+        var hint = e.SteamAppId != null && !WithoutHints ? Hints.GetValueOrDefault(e.SteamAppId) : null;
+        using var own = Own(e);
+        using var wide = own != null || from.Titled ? null : await Get(from.Wide);
+        using var poster = own != null ? null : await Get(from.Poster);
+        var logo = own != null || from.Titled ? null : Trim(await Get(from.Logo), hint?.Logo ?? 1);
+        RectangleF part;
+        var art = own ?? (hint?.Poster == true && poster != null ? poster : wide ?? poster);
+        if (art == null) return null;
+        if (art == wide) part = Part(wide, hint is { Poster: false, Flat: false } ? hint.X : poster != null && Match(poster, wide) is { } x ? x : .5f, .5f, 1);
+        else if (art == own || from.Titled) part = new RectangleF(0, 0, Math.Min(art.Width, art.Height), Math.Min(art.Width, art.Height));
+        else if (hint?.Poster == true) part = Part(art, hint.X, hint.Y, 1);
+        else { await Framing.Look(art); part = Framing.Choose(art.Size, Framing.Of(art), 1, 1).Part; }
+        var picture = new Bitmap(whole, whole, PixelFormat.Format24bppRgb);
+        using (var g = ArtworkService.HighQuality(picture))
+        using (var edge = new ImageAttributes())
+        {
+            edge.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(art, new Rectangle(0, 0, whole, whole), part.X, part.Y, part.Width, part.Height, GraphicsUnit.Pixel, edge);
+        }
+        return new Big(picture, logo, hint?.Color ?? OwnColor(e) ?? Strong(poster ?? art), own != null || from.Titled, $"{from.Stamp}{own != null}");
+    }
+
+    /// <summary>A picture of your own for a game without art, such as Minecraft: art\<id>.png beside the settings, with _ for what is no letter or digit.</summary>
+    private static Bitmap? Own(GameEntry e)
+    {
+        var id = GameFacts.IsMinecraft(e.Id) ? GameLibrary.Minecraft.Id : e.Id;
+        var file = Path.Combine(SettingsStore.Dir, "art", string.Concat(id.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".png");
+        return File.Exists(file) ? Open(File.ReadAllBytes(file)) : null;
+    }
+
+    private static string? OwnColor(GameEntry e) => GameFacts.IsMinecraft(e.Id) ? "#7cc552" : null;
 
     // ---------- where the art is ----------
 
@@ -393,8 +457,8 @@ internal static class GameArt
 
     // ---------- the key as it is shown ----------
 
-    /// <summary>With the rim that every key has; it is lighter while the game runs, with the time played.</summary>
-    public static string Key(Bitmap picture, string? ring, bool running, string time)
+    /// <summary>With the rim that every key has, and the time played while the game runs.</summary>
+    public static string Key(Bitmap picture, string? ring, string time)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = ArtworkService.HighQuality(b))
@@ -407,24 +471,24 @@ internal static class GameArt
                     // Within the rim, so nothing of the logo goes under it.
                     float at = rim ? Block.Edge + 2 : 0;
                     lock (picture) i.DrawImage(picture, at, at, K - 2 * at, K - 2 * at);
-                    if (time.Length > 0)
+                }
+                if (time.Length > 0)
+                {
+                    using var words = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+                    using (var i = ArtworkService.HighQuality(words))
                     {
-                        using var fade = new LinearGradientBrush(new RectangleF(0, -1, K, 58), Color.FromArgb(205, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f);
-                        i.FillRectangle(fade, 0, 0, K, 56);
+                        i.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                         using var font = new Font("Segoe UI Semibold", 25, GraphicsUnit.Pixel);
                         using var middle = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                         i.DrawString(time, font, Brushes.White, new RectangleF(0, rim ? 11 : 5, K, 34), middle);
                     }
+                    WordShadow.Lay(inside, words);
                 }
                 using var brush = new TextureBrush(inside);
                 using var shape = Block.Shape(new RectangleF(0, 0, K, K), Block.Round);
                 g.FillPath(brush, shape);
             }
-            if (rim)
-            {
-                var c = ColorTranslator.FromHtml(ring!);
-                Block.Rim(g, running ? Color.FromArgb((c.R + 255) / 2, (c.G + 255) / 2, (c.B + 255) / 2) : c);
-            }
+            if (rim) Block.Rim(g, ColorTranslator.FromHtml(ring!));
         }
         return ArtworkService.DataUrl(b);
     }

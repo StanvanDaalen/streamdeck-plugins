@@ -65,7 +65,7 @@ internal static class InfoLook
                             int column = i % size, row = i / size;
                             var spot = PictureInfo.On(spots, column, row);
                             string Say(string field) => PictureInfo.Say(field, scene, service, 4980, facts);
-                            using var words = spot == null ? null : BlockArt.Info(new(spot.Channel ? "" : Say(spot.Big), Say(spot.Small), spot.Place, PictureInfo.SmallInRow(spots, row, spot.Place), spot.Channel ? facts?.Channel : null, !plays && (column, row) == (middle, middle)), PictureInfo.EdgesOf(spot.Side, column, size, size > 1), size > 1 && i == 0 && !spots.ContainsKey((0, 0)) ? scene.Service : null);
+                            using var words = spot == null ? null : BlockArt.Info(new(spot.Channel ? "" : Say(spot.Big), Say(spot.Small), spot.Place, PictureInfo.SmallInRow(spots, row, spot.Place), spot.Channel ? facts?.Channel : null, !plays && (column, row) == (middle, middle)), PictureInfo.EdgesOf(spot.Side, column, size, size > 1));
                             var url = BlockArt.Piece(whole, null, 1, column, row, true, null, size > 1 ? (ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), size) : null, words);
                             using var key = new Bitmap(new MemoryStream(Convert.FromBase64String(url.Split(',')[1])));
                             g.DrawImage(key, column * (BlockArt.Side + BlockArt.Gap), row * (BlockArt.Side + BlockArt.Gap), BlockArt.Side, BlockArt.Side);

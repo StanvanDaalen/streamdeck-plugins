@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and keys and a dial for your series: continue them, control what plays and see which episodes come out soon. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.41.0.0",
+  "Version": "3.42.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -62,6 +62,40 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [{ "Image": "images/key-game", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.stan.gamevolume.gamepicture",
+      "Name": "Game Picture",
+      "Tooltip": "The game you play, large over 2x2, 3x3 or 4x4 keys, with its play time, achievements, FPS and more. Place it on every key of the square. Click: show, or go on with the game you played last. Hold: close.",
+      "Icon": "images/action-game",
+      "PropertyInspectorPath": "game.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/key-game",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.gamevolume.gamesort",
+      "Name": "Game Sort",
+      "Tooltip": "Puts the Game Keys on its page in another order: yours, last played, most played or by name.",
+      "Icon": "images/action-game",
+      "PropertyInspectorPath": "game.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/key-game",
+          "ShowTitle": false
+        }
+      ]
     },
     {
       "UUID": "com.stan.gamevolume.appkey",

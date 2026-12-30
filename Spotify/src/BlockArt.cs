@@ -47,7 +47,7 @@ internal static class BlockArt
             g.FillRectangle(shade, 0, 0, Side, Side);
         }
         // Within the rim there is less room for text, and none on its side.
-        if (words is { } w) Fact(g, w, logo && column == 0 && row == 0, rim, column == 0, column == size - 1);
+        if (words is { } w) Fact(bmp, w, logo && column == 0 && row == 0, rim, column == 0, column == size - 1);
         if (logo || rim) Frame(g, size, column, row, logo, rim);
         return bmp;
     }
@@ -55,8 +55,8 @@ internal static class BlockArt
     /// <summary>Words on a key of the cover: a large line, a small one below it, and where they stand.</summary>
     public sealed record Told(string Big, string Small, string At, bool Large = false, bool Title = false, string Side = "");
 
-    /// <summary>Something about the song on a piece of the cover, on a soft shadow.</summary>
-    private static void Fact(Graphics g, Told told, bool logo, bool rim, bool first, bool last)
+    /// <summary>Something about the song on a piece of the cover, with a shadow that follows the letters.</summary>
+    private static void Fact(Bitmap piece, Told told, bool logo, bool rim, bool first, bool last)
     {
         var (big, small, where, large, title, edge) = told;
         // Along the edge of the cover on its outer keys, in the middle on those between; or as you chose.
@@ -65,34 +65,9 @@ internal static class BlockArt
         float Left(float width) => edge switch { "left" => from, "right" => to - width, _ => (from + to - width) / 2 };
         // Two lines when that makes a long title clearly larger.
         var lines = title ? Large(big, 26, 15, 60, 0, 2) : big.Length > 0 ? new([big], large ? 42 : 24) : Lines.None;
-        float Wide(string text, float size, bool bold) { using var f = FontOf(bold, size); return Math.Min(to - from, LyricsArt.Width(g, text, f)); }
-        float wide = lines.Rows.Select(r => Wide(r, lines.Size, true)).Append(Wide(small, 17, true)).Max();
-        // Soft and only behind the words: gone before the edge of the key.
-        void Behind(float centre, float high)
-        {
-            using var oval = new GraphicsPath();
-            float across = Math.Min(Side + 24, wide + 62), x = Left(wide) + wide / 2;
-            oval.AddEllipse(x - across / 2, centre - high / 2, across, high);
-            using var soft = new PathGradientBrush(oval) { CenterPoint = new PointF(x, centre) };
-            soft.InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(0, 0, 0, 0), Color.FromArgb(105, 0, 0, 0), Color.FromArgb(175, 0, 0, 0), Color.FromArgb(190, 0, 0, 0)], Positions = [0, .3f, .65f, 1] };
-            g.FillPath(soft, oval);
-        }
-        if (where == "middle")
-        {
-            if (big.Length + small.Length > 0) Behind(75, 124);
-        }
-        else if (where == "top")
-        {
-            using var fade = new LinearGradientBrush(new RectangleF(0, -1, Side, Side - 34), Color.FromArgb(225, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f);
-            fade.InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(225, 0, 0, 0), Color.FromArgb(150, 0, 0, 0), Color.FromArgb(0, 0, 0, 0)], Positions = [0, .5f, 1] };
-            g.FillRectangle(fade, 0, 0, Side, Side - 36);
-            if (logo && big.Length + small.Length > 0) Behind(86, 90); // the words stand below the logo
-        }
-        else using (var fade = new LinearGradientBrush(new RectangleF(0, 35, Side, Side - 34), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(225, 0, 0, 0), 90f))
-        {
-            fade.InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(0, 0, 0, 0), Color.FromArgb(150, 0, 0, 0), Color.FromArgb(225, 0, 0, 0)], Positions = [0, .5f, 1] };
-            g.FillRectangle(fade, 0, 36, Side, Side - 36);
-        }
+        using var layer = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(layer);
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         float baseline = where switch { "top" => (rim ? 54 : 46) + (logo ? 26 : 0), "middle" => 76, _ => rim ? 101 : 108 }; // the same on every key of the row
@@ -114,6 +89,7 @@ internal static class BlockArt
         }
         else Line(big, large ? 42 : 24, baseline, Color.White, true);
         Line(small, 17, baseline + 21, Color.FromArgb(0xE3, 0xE6, 0xEC), true);
+        GameVolume.WordShadow.Lay(piece, layer);
     }
 
     /// <summary>One green rim around all keys of the cover, and the white logo in its top left corner.</summary>

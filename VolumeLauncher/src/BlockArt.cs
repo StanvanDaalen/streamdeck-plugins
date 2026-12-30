@@ -38,7 +38,7 @@ internal static partial class BlockArt
             look.SetColorMatrix(new ColorMatrix { Matrix33 = (float)Math.Clamp(before == null ? 1 : mix, 0, 1) });
             g.DrawImage(whole, to, column * Step, row * Step, Side, Side, GraphicsUnit.Pixel, look);
             if (about != null) g.DrawImage(about, to, column * Step, 0, Side, Side, GraphicsUnit.Pixel);
-            if (info != null) g.DrawImage(info, to, 0, 0, Side, Side, GraphicsUnit.Pixel);
+            if (info != null) WordShadow.Lay(bmp, info);
             if (rim is { } r && !GameVolume.Block.Now.Bare)
             {
                 // One rim around all of them.
@@ -282,12 +282,14 @@ internal static partial class BlockArt
             return b;
         }
         Back(g, art, s.Colors, size, s.Service is "youtube" or "tiktok");
-        Shade(g, whole, 0, whole * .35f, 95, 0);
-        Shade(g, whole, whole * .65f, whole, 0, 75);
-        if (logo) Logo(g, s.Service, size == 1 ? 14 : 24, size == 1 ? 14 : 24, size == 1 ? 32 : 60);
-        if (s.Playing) return b;
-        using (var dim = new SolidBrush(Color.FromArgb(80, Color.Black))) g.FillRectangle(dim, 0, 0, whole, whole);
-        if (!sign) return b;
+        if (!s.Playing) using (var dim = new SolidBrush(Color.FromArgb(80, Color.Black))) g.FillRectangle(dim, 0, 0, whole, whole);
+        if (logo)
+        {
+            using var on = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
+            using (var l = Start(on)) Logo(l, s.Service, size == 1 ? 14 : 24, size == 1 ? 14 : 24, size == 1 ? 32 : 60);
+            WordShadow.Lay(b, on);
+        }
+        if (s.Playing || !sign) return b;
         using (var disc = new SolidBrush(Color.FromArgb(150, Color.Black))) g.FillEllipse(disc, middle - round, middle - round, round * 2, round * 2);
         if (s.Busy.Length > 0) for (int i = -1; i < 2; i++) g.FillEllipse(Brushes.White, middle + i * round * .46f - round * .11f, middle - round * .11f, round * .22f, round * .22f);
         else Triangle(g, Color.White, middle - round * .29f, middle, round * .82f, round);

@@ -82,6 +82,10 @@
 <body>
   <details class="section first" id="secGeneral" open><summary><span class="sumTitle">General</span></summary>
   <div class="row hide" id="gameRow"><label for="gameId">Game<span class="info" tabindex="0">i<span class="tip"><div><span>Current game</span><span>Click: minimize or show the game that is open. Hold: close it</span></div><div><span>A game</span><span>Click: start, minimize or show it. Hold: close it</span></div></span></span></label><select id="gameId"></select></div>
+  <div id="oneGame" class="hide">
+  <div class="row"><span class="lbl">Order<span class="info" tabindex="0">i<span class="tip">The Game Keys on this page that have this on take the order of the Game Sort key: last played, most played or by name. Each key keeps the game you gave it.</span></span></span><label class="check"><input type="checkbox" id="sorted">Sort with the others</label></div>
+  <div class="row"><label for="openPage">Click opens<span class="info" tabindex="0">i<span class="tip">A page of your profile instead of the game, for a game with its own page. Needs the Pages plugin.</span></span></label><select id="openPage"></select></div>
+  </div>
   <div class="row hide" id="appRow"><span class="lbl">App</span><div class="picker"><button type="button" class="pickbtn" id="appBtn">Choose an app…</button>
       <div class="picklist hide" id="appList"><input id="appSearch" placeholder="Search apps" autocomplete="off"><div class="pickitems" id="appItems"></div></div></div></div>
   </details>
@@ -154,6 +158,7 @@ function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, action
 function layout(gameId) {
   const isApp = actionId.endsWith('.appkey'), isFixed = !isApp && !!gameId;
   $('nameRow').classList.toggle('hide', !isApp && !isFixed);
+  $('oneGame').classList.toggle('hide', !isFixed);
   $('nameLabel').textContent = isFixed ? 'Show when the game is closed' : 'Show name';
 }
 
@@ -164,6 +169,7 @@ function apply(p) {
     `<option value="${esc(g.id)}">${esc(g.name)}${seen[g.original] > 1 ? ' (' + esc(g.id.split(':')[0]) + ')' : ''}</option>`).join('');
   $('gameId').value = p.gameId || '';
   layout(p.gameId);
+  $('sorted').checked = !!p.sorted; $('openPage').value = p.openPage || '';
   const isApp = actionId.endsWith('.appkey'), isFixed = !isApp && !!p.gameId, isCurrent = !isApp && !isFixed;
   $('logoRow').classList.toggle('hide', isApp);
   $('logoWait').classList.toggle('hide', !(isCurrent && !p.logoFor));
@@ -195,6 +201,9 @@ document.querySelectorAll('.gesture').forEach(s => {
   s.addEventListener('change', () => send({ [s.id]: s.value }));
 });
 
+$('openPage').replaceChildren(new Option('The game', ''), ...Array.from({ length: 20 }, (_, i) => new Option('Page ' + (i + 1), i + 1)));
+$('openPage').addEventListener('change', () => send({ openPage: $('openPage').value }));
+$('sorted').addEventListener('change', () => send({ sorted: $('sorted').checked }));
 $('gameId').addEventListener('change', () => { layout($('gameId').value); send({ gameId: $('gameId').value }); });
 
 // ---------- app picker ----------

@@ -80,6 +80,12 @@ public sealed class GlobalSettings
     /// <summary>When each game (by id) was last played: started or closed. Orders the list of games on Game Volume.</summary>
     public Dictionary<string, DateTime> LastPlayed { get; set; } = new();
     public string? LastGameExe { get; set; }
+    /// <summary>Minutes this plugin counted per game (GameFacts.cs); for a Steam game only what Steam has not added yet.</summary>
+    public Dictionary<string, double> PlayedMinutes { get; set; } = new();
+    /// <summary>What Steam said when that counting began.</summary>
+    public Dictionary<string, double> SteamMinutes { get; set; } = new();
+    /// <summary>Game Sort: own, last, most or name.</summary>
+    public string GameOrder { get; set; } = "own";
     /// <summary>Spotify's normal volume from the old "Lower Spotify while gaming" option; restored once, then cleared.</summary>
     public float? DuckRestore { get; set; }
 }

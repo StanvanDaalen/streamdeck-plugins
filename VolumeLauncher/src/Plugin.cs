@@ -797,6 +797,22 @@ internal sealed partial class Plugin
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
     }
 
+    private DateTime _counted;
+    private string? _countedGame;
+
+    /// <summary>The time of the open game, for Game Picture and Game Sort (GameFacts.cs). A longer gap is a PC that slept.</summary>
+    private void CountPlayed()
+    {
+        var now = DateTime.UtcNow;
+        if (_game != null && _game.Entry.Id == _countedGame && now - _counted is { TotalSeconds: < 30 } gone)
+        {
+            if (gone.TotalSeconds < 10) return;
+            GameFacts.Count(_game.Entry, gone.TotalMinutes, _library.SteamRoot);
+            SettingsStore.MarkDirty();
+        }
+        (_counted, _countedGame) = (now, _game?.Entry.Id);
+    }
+
     private async Task TickAsync()
     {
         if (DateTime.UtcNow - _libraryLoaded > TimeSpan.FromMinutes(5)) ReloadLibrary();
@@ -833,6 +849,7 @@ internal sealed partial class Plugin
         // An open settings panel jumps to the game that just started, so its logo can be set right away.
         if (gameChanged) foreach (var x in _contexts.Values.ToList()) await SendPi(x);
 
+        CountPlayed();
         if (_game != null)
         {
             var sessions = _audio.ForGame(_game).ToList();
@@ -1618,7 +1635,7 @@ internal sealed partial class Plugin
 
         if (ev != null && id != null && LauncherKeys.Handles(action))
         {
-            await _launcher.Handle(ev, id, action!, payload);
+            await _launcher.Handle(ev, id, action!, payload, m);
             return;
         }
 

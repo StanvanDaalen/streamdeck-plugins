@@ -9,8 +9,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ### New
 - **Better Spotify Dial**: a **Play on Device** key brings the music back to this PC, from your Sonos speakers or any other device, at the same place in the song. That is what a new one does; one without a device did nothing before
 - **Sonos Control**: hold the **Sonos Speakers** key, or choose **Back to this PC** on the Setup dial, and the music goes on, on your PC (needs Better Spotify Dial, connected to Spotify)
+- **Volume & Launcher**: **Game Picture** shows the game you play over 2x2, 3x3 or 4x4 keys, with what you choose on each key: play time, this session, achievements, FPS, ping, temperatures. With no game open it is the one you played last, and a click goes on with it
+- **Volume & Launcher**: **Game Sort** puts the Game Keys of its page in another order: yours, last played, most played or by name. A Game Key can also open a page of your profile
 
 ### Improved
+- **Volume & Launcher**, **Better Spotify Dial**: words and logos on a picture have a soft shadow that follows the letters, stronger on a light picture. Whole keys no longer get dark
+- **Volume & Launcher**: the Game Key of the game you play looks like the others, with only its time added
 
 ### Fixed
 

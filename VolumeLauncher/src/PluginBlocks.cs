@@ -309,10 +309,9 @@ internal sealed partial class Plugin
                     int middle = size % 2 == 1 ? size / 2 : size - 1;
                     var text = new PictureInfo.Text(spot.Channel ? "" : Say(spot.Big), Say(spot.Small), spot.Place, PictureInfo.SmallInRow(spots!, row, spot.Place),
                         spot.Channel ? about?.Channel : null, !scene!.Playing && scene.Busy.Length == 0 && (column, row) == (middle, middle));
-                    var logo = size > 1 && (column, row) == (0, 0) && !spots!.ContainsKey((0, 0)) ? scene.Service : null;
-                    await SendKey(k, $"info|{spot.Side}|{logo}|{text with { Channel = null }}|{text.Channel?.Length}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{row}", () =>
+                    await SendKey(k, $"info|{spot.Side}|{text with { Channel = null }}|{text.Channel?.Length}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{row}", () =>
                     {
-                        using var words = BlockArt.Info(text, PictureInfo.EdgesOf(spot.Side, column, size, rim != null && !Block.Now.Bare), logo);
+                        using var words = BlockArt.Info(text, PictureInfo.EdgesOf(spot.Side, column, size, rim != null && !Block.Now.Bare));
                         return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, null, rim, words);
                     });
                     continue;
