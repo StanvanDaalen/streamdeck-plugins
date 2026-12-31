@@ -82,7 +82,8 @@ internal sealed class Ctx
     public (string Device, int Column, int Row) At = ("", -1, -1);
     public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public string? Image;
-    public bool Pressed, HoldFired;
+    /// <summary>Left: this press of a Be Right Back key has done its work, letting go does nothing more.</summary>
+    public bool Pressed, HoldFired, Left;
     public int Count, Seq;
     public DateTime LastUp = DateTime.MinValue;
 }
@@ -207,7 +208,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); if (_demo?.Key == id) EndDemo(); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) { gone.Pressed = false; BlocksChanged(gone); } if (_demo?.Key == id) EndDemo(); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -232,7 +233,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private void OnDown(Ctx c)
     {
         if (_demo?.Key == c.Id) EndDemo();
-        if (c.IsAway) { GoAway(c); return; }
+        if (c.IsAway) { AwayDown(c); return; }
         c.Pressed = true;
         c.HoldFired = false;
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
@@ -248,7 +249,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private void OnUp(Ctx c)
     {
-        if (c.IsAway) return;
+        if (c.IsAway) { AwayUp(c); return; }
         c.Pressed = false;
         c.LastUp = DateTime.UtcNow;
         int seq = ++c.Seq;
@@ -260,6 +261,42 @@ internal sealed class Plugin(int port, string uuid, string register)
             return Task.CompletedTask;
         }));
     }
+
+    /// <summary>Going away starts at once, and holding on locks the PC as well. Coming back waits until you let go: holding the key while
+    /// you are away locks the PC too, and you stay away.</summary>
+    private void AwayDown(Ctx c)
+    {
+        bool holds = c.Settings["lock"] is not JsonValue v || !v.TryGetValue(out bool on) || on;
+        c.Pressed = true;
+        c.HoldFired = false;
+        int seq = ++c.Seq;
+        if (c.Left = !holds || !_awayShown) GoAway(c);
+        if (holds) _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(() =>
+        {
+            if (c.Seq == seq && c.Pressed) { c.HoldFired = true; _ = Lock(); }
+            return Task.CompletedTask;
+        }));
+    }
+
+    private void AwayUp(Ctx c)
+    {
+        bool back = c.Pressed && !c.Left && !c.HoldFired;
+        c.Pressed = false;
+        c.Seq++;
+        if (back) GoAway(c);
+    }
+
+    /// <summary>Locks the PC, once everything is off: Discord may need its window for that. It does not wait forever.</summary>
+    private async Task Lock()
+    {
+        for (int i = 0; i < 50 && _awayBusy; i++) await Task.Delay(100);
+        Log.Write("lock");
+        if (Environment.GetEnvironmentVariable("STAN_SETUP_DIR") is { Length: > 0 }) return; // a test
+        if (!LockWorkStation()) Log.Write("lock: error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool LockWorkStation();
 
     /// <summary>Away, or back again. The key changes at once; the other plugins answer in a moment.</summary>
     private void GoAway(Ctx c)

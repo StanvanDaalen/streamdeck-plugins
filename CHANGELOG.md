@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.147 (2026-12-31)
+
+### New
+- **Setup**: hold the **Be Right Back** key and your PC locks as well, once everything is off. Hold it while you are away and it only locks. Turn it off with **Hold: lock my PC too** in the settings
+
 ## 1.1.146 (2026-12-31)
 
 ### New

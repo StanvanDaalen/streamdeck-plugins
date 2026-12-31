@@ -459,6 +459,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 **Be Right Back** is a second key, for when you walk away. It mutes your mic, deafens you, pauses the music and the series or video in Chrome and turns the camera away. It can also turn your camera off in Discord, stop sharing your screen and, while you are live, go to a break scene in OBS with your stream mic and camera off: turn those on in the settings. The key is orange while you are away.
 
 - **Press again**: everything goes back as it was. What was already off stays off.
+- **Hold**: the same as a press, and your PC locks as well. Hold it while you are away and it only locks; you stay away. Turn it off with **Hold: lock my PC too**.
 - **Parts**: turn off what the key should leave alone.
 - **Camera off in Discord** and **Stop sharing my screen**: turn these on yourself. Back in the same call, your camera is on again and you share the same screen, window or game as before. Discord opens its share window for a moment to choose the screen. Nothing starts when you left the call. Needs Discord Control 1.9.
 - **In OBS, while you are live**: choose a break scene, your stream microphone and your camera. Back, OBS shows the scene from before, with the microphone and camera as they were. Needs OBS Control 1.3.

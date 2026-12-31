@@ -38,8 +38,8 @@
 </head>
 <body>
   <div class="msg" id="message" hidden></div>
-  <div class="grp"><span>When you walk away<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>Everything ticked here goes off. The key is orange while you are away.</span></div><div><span>Press again</span><span>Back as it was. What was already off stays off.</span></div></span></span></span></div>
-  <div class="grpbody" id="parts"></div>
+  <div class="grp"><span>When you walk away<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>Everything ticked here goes off. The key is orange while you are away.</span></div><div><span>Press again</span><span>Back as it was. What was already off stays off.</span></div><div><span>Hold</span><span>Locks your PC as well. While you are away it only locks</span></div></span></span></span></div>
+  <div class="grpbody"><div id="parts"></div><div class="row"><label class="check"><input type="checkbox" id="lock">Hold: lock my PC too</label></div></div>
   <div class="grp"><span>In OBS, while you are live<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>OBS goes to this scene, and this microphone and camera go off there. Not live: nothing happens in OBS.</span></div><div><span>Press again</span><span>The scene, microphone and camera from before. A scene you chose yourself meanwhile stays.</span></div></span></span></span></div>
   <div class="grpbody" id="obs"></div>
   <div class="grp"><span>Look<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border. All orange while you are away</span></div><div><span>Icon</span><span>Only the icon. Orange while you are away</span></div><div><span>Color</span><span>A background you choose. A ring while you are away</span></div></span></span></span></div>
@@ -92,6 +92,7 @@ $('look').onclick = e => { if (e.target.value) { settings.look = e.target.value;
 // Keep in step with Icons in Away.cs.
 const ICON = [['walk', 'Walking'], ['chair', 'Empty chair'], ['door', 'Out of the door'], ['moon', 'Moon']];
 $('icon').append(...ICON.map(([id, name]) => new Option(name, id)));
+$('lock').onchange = e => { settings.lock = e.target.checked; save(); };
 $('icon').onchange = e => { settings.icon = e.target.value; save(); };
 $('backColor').onchange = e => { settings.color = e.target.value; save(); };
 
@@ -102,6 +103,7 @@ function render() {
   $('backRow').classList.toggle('hide', look !== 'color');
   if (document.activeElement !== $('backColor')) $('backColor').value = settings.color || '#34373e';
   $('icon').value = ICON.some(i => i[0] === settings.icon) ? settings.icon : 'walk';
+  $('lock').checked = settings.lock !== false;
   const moves = movesOf(), change = moves.length ? CHANGE.find(c => moves.includes(c)) || 'fade' : 'off';
   for (const b of $('change').children) b.classList.toggle('on', b.value === change);
   $('withRow').classList.toggle('hide', change === 'off');
