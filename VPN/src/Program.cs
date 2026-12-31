@@ -120,6 +120,7 @@ internal sealed partial class Plugin
                 foreach (var id in _all.Keys.Where(x => !DialStack.StackLink.Stacked(x)).ToList())
                 {
                     var gone = new JsonObject { ["event"] = "willDisappear", ["context"] = id };
+                    GameVolume.Block.Heard(gone); // this process stays: its keys would be there twice
                     _host?.Take(gone);
                     await HandleAsync(gone);
                 }
