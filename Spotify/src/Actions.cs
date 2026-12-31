@@ -648,7 +648,7 @@ internal sealed partial class Plugin
         if (c.Action == CoverAction) { ShowCover(s, track); return; }
         c.Motion ??= new KeyMotion(image => SendImageAsync(c, image));
         c.Motion.Moves = c.Action == TitleAction || Flag(c, "moves", false);
-        if (c.Action == TitleAction) { c.Motion.Show(TitleLook(c, s, running, track)); return; }
+        if (c.Action == TitleAction) { c.Motion.Show(TitleLook(c, s, running, track), BlockOf(c)); return; }
         var white = running ? System.Drawing.Color.White : KeyArt.Dim;
         string Cover(ListItem item) => PlaylistCovers.Get(item, () => WithGate(() => RenderAsync(c)), 144) ?? "";
         // What the key shows, as one line of text: only a change is drawn and sent.

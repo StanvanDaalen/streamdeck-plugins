@@ -129,7 +129,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         foreach (var dir in Directory.GetDirectories(root, "*.sdProfile"))
         {
             var file = Path.Combine(dir, "manifest.json");
-            if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not { } m || (string?)m["Name"] != profile) continue;
+            if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not { } m || (string?)m["Name"] != profile && (string?)m["PreconfiguredName"] != profile) continue; // you can give it another name
             var pages = m["Pages"]?["Pages"]?.AsArray().Select(p => (string?)p ?? "").ToList() ?? [];
             int at = pages.FindIndex(p => p.Equals((string?)m["Pages"]?["Current"], StringComparison.OrdinalIgnoreCase));
             return (pages.Count, at < 0 ? 1 : at + 1);

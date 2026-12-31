@@ -14,6 +14,8 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: a Game Key no longer shows the game that the **Game Picture** beside it already shows; the game you played last that is not on that page takes its place
 
 ### Fixed
+- **Better Spotify Dial**: the Song Title keys have no rim either when `rim` is `off`
+- **Pages**: opening every page once after a start also works when you gave the profile another name
 - **VPN Control**: after a restart of Stream Deck the keys from before no longer count in a block
 
 ## 1.1.144 (2026-12-30)
