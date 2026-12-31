@@ -22,6 +22,7 @@
   .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #3d3d3d; color: #b8b8b8; padding: 4px 6px; white-space: nowrap; }
   .seg button + button { border-left: 1px solid #4a4a4a; }
   .seg button.on { background: #e6e6e6; color: #1e1e1e; font-weight: 600; }
+  #change button { padding: 4px 1px; font-size: 11px; }
   .hide { display: none !important; }
   input[type=color] { width: 34px; height: 24px; margin-left: 6px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; }
   .lbl { flex: 0 0 90px; color: #9a9a9a; }
@@ -44,12 +45,12 @@
   <div class="grp"><span>Look<span class="info up" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark with a border. All orange while you are away</span></div><div><span>Icon</span><span>Only the icon. Orange while you are away</span></div><div><span>Color</span><span>A background you choose. A ring while you are away</span></div></span></span></span></div>
   <div class="grpbody">
     <div class="row"><span class="lbl">Style</span><div class="seg" id="look"><button value="plain">Plain</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
-    <div class="row"><label class="lbl" for="icon">Icon</label><select id="icon"></select></div>
+    <div class="row" id="iconRow"><label class="lbl" for="icon">Icon</label><select id="icon"></select></div>
     <div class="row" id="backRow"><label class="lbl" for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
   </div>
-  <div class="grp"><span>Animation<span class="info up" tabindex="0">i<span class="tip"><div><span>Fade</span><span>The key turns orange smoothly</span></div><div><span>Pour</span><span>Orange rises from below</span></div><div><span>Circle</span><span>Orange grows from the middle</span></div><div><span>With</span><span>Tick what goes along: the key dips, a line runs around the border</span></div></span></span></span></div>
+  <div class="grp"><span>Animation<span class="info up" tabindex="0">i<span class="tip"><div><span>Fade</span><span>The key turns orange smoothly</span></div><div><span>Pour</span><span>Orange rises from below</span></div><div><span>Circle</span><span>Orange grows from the middle</span></div><div><span>Peek</span><span>The figure walks off and peeks around the edge of the key until you are back</span></div><div><span>Roll</span><span>The same in a wheelchair</span></div><div><span>With</span><span>Tick what goes along: the key dips, a line runs around the border</span></div></span></span></span></div>
   <div class="grpbody">
-    <div class="row"><span class="lbl">Color</span><div class="seg" id="change"><button value="fade">Fade</button><button value="pour">Pour</button><button value="circle">Circle</button><button value="off">Off</button></div></div>
+    <div class="row"><span class="lbl">Color</span><div class="seg" id="change"><button value="fade">Fade</button><button value="pour">Pour</button><button value="circle">Circle</button><button value="peek">Peek</button><button value="roll">Roll</button><button value="off">Off</button></div></div>
     <div class="row" id="withRow"><span class="lbl">With</span><div id="with"></div></div>
   </div>
 <script>
@@ -78,7 +79,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, _info, actionInfo) {
 }
 
 // Keep in step with AwayMoves in Motion.cs.
-const CHANGE = ['fade', 'pour', 'circle'], WITH = [['press', 'Dip'], ['border', 'Border']];
+const CHANGE = ['fade', 'pour', 'circle', 'peek', 'roll'], WITH = [['press', 'Dip'], ['border', 'Border']];
 function movesOf() {
   const m = typeof settings.motion === 'string' ? settings.motion : '', parts = m.split('+').filter(p => CHANGE.includes(p) || WITH.some(w => w[0] === p));
   return m === 'off' ? [] : parts.length ? parts : action === 'com.stan.setup.away' ? [] : ['fade', 'press'];
@@ -104,7 +105,8 @@ function render() {
   const moves = movesOf(), change = moves.length ? CHANGE.find(c => moves.includes(c)) || 'fade' : 'off';
   for (const b of $('change').children) b.classList.toggle('on', b.value === change);
   $('withRow').classList.toggle('hide', change === 'off');
-  $('with').replaceChildren(...WITH.map(([id, name]) => {
+  $('iconRow').classList.toggle('hide', ['peek', 'roll'].includes(change)); // that has its own figure
+  $('with').replaceChildren(...WITH.filter(w => !['peek', 'roll'].includes(change) || w[0] === 'press').map(([id, name]) => {
     const label = document.createElement('label'), box = document.createElement('input');
     box.type = 'checkbox'; box.checked = moves.includes(id);
     box.onchange = () => setMoves(change, box.checked ? [...moves, id] : moves.filter(m => m !== id));

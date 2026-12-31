@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.146 (2026-12-31)
+
+### New
+- **Setup**: two animations with a figure for **Be Right Back**. With **Peek** it walks off the key and peeks around the edge until you are back; **Roll** is the same in a wheelchair. Choose one under **Animation** in the settings of the key
+
 ## 1.1.145 (2026-12-31)
 
 ### New

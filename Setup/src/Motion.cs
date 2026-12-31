@@ -451,13 +451,13 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     // ---------- Be Right Back ----------
 
-    /// <summary>The setting "motion" of a Be Right Back key: "off", or one way for the color to change (fade, pour, circle) and what goes with it
+    /// <summary>The setting "motion" of a Be Right Back key: "off", or one way for the color to change (fade, pour, circle, or peek and roll: the figure walks or rolls off, see Peek.cs) and what goes with it
     /// (press, border), such as "pour+border". Up to 1.15 there was "steam" too; that is skipped. A key without it fades and dips; one from 1.8.0 changes at once. Keep in step with away.html.</summary>
     public static string[] AwayMoves(JsonObject settings, bool plain)
     {
         var text = settings["motion"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         if (text == "off") return Array.Empty<string>();
-        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "press" or "border").ToArray();
+        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "peek" or "roll" or "press" or "border").ToArray();
         return parts.Length > 0 ? parts : plain ? parts : new[] { "fade", "press" };
     }
 
@@ -466,10 +466,11 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     /// <param name="v">0 = here, 1 = away.</param>
     /// <param name="t">Seconds since the press.</param>
-    public static string AwayKey(string[] moves, Look look, double v, double t)
+    /// <param name="draw">Draws the key instead, for "peek" and "roll".</param>
+    public static string AwayKey(string[] moves, Look look, double v, double t, Action<Graphics>? draw = null)
     {
         using var whole = new Bitmap(K, K, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(whole)) DrawAway(g, moves, look, v, t);
+        using (var g = Graphics.FromImage(whole)) if (draw != null) draw(g); else DrawAway(g, moves, look, v, t);
         // Dips like a real key, and lights up for a moment.
         double dip = !moves.Contains("press") ? 0 : t < .105 ? Ease(t / .105) : 1 - Ease((t - .105) / .195);
         using var bmp = new Bitmap(K, K, PixelFormat.Format32bppArgb);

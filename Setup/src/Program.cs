@@ -14,6 +14,8 @@ internal static class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         WindowPlacement.Logger = Log.Write;
+        if (Arg("--peeksheet") is { } sheet) { Peek.Sheet(sheet, false); return 0; }
+        if (Arg("--rollsheet") is { } rolls) { Peek.Sheet(rolls, true); return 0; }
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
         Store.Load();
         if (args.Contains("--console"))
@@ -99,7 +101,11 @@ internal sealed class Plugin(int port, string uuid, string register)
     /// <summary>One key that only shows how its animation looks.</summary>
     private (string Key, Motion Motion)? _demo;
     /// <summary>The change of the Be Right Back keys: from which share of away, to what, since when; Only = just this key, as an example.</summary>
-    private sealed record Turn(double From, bool To, System.Diagnostics.Stopwatch Clock, string? Only = null);
+    private sealed record Turn(double From, bool To, System.Diagnostics.Stopwatch Clock, string? Only = null, double? Place = null)
+    {
+        /// <summary>For "peek": how far along the figure is (see Peek.cs).</summary>
+        public double Peek => SetupKey.Peek.Place(Place ?? From, To, Clock.Elapsed.TotalSeconds);
+    }
     private Turn? _turn;
     /// <summary>What the Be Right Back keys show, or are on their way to.</summary>
     private bool _awayShown;
@@ -288,7 +294,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             double from = old == null ? on ? 0 : 1 : Math.Clamp(old.From + (old.To ? 1 : -1) * old.Clock.Elapsed.TotalSeconds / .8, 0, 1);
             _awayShown = on;
-            _turn = new(from, on, System.Diagnostics.Stopwatch.StartNew());
+            _turn = new(from, on, System.Diagnostics.Stopwatch.StartNew(), Place: old?.Peek);
             _ = Turning(_turn);
         }
         await RenderAway();
@@ -299,6 +305,13 @@ internal sealed class Plugin(int port, string uuid, string register)
     private string AwayImage(Ctx c)
     {
         var look = LookOf(c);
+        if (Peeks(c))
+        {
+            var mine = _turn is { } now && (now.Only == null || now.Only == c.Id) ? now : null;
+            double place = mine?.Peek ?? (_awayShown ? 1 : 0), t = mine?.Clock.Elapsed.TotalSeconds ?? 9;
+            if (mine == null && _awayShown) StartPeeking();
+            return Motion.AwayKey(Motion.AwayMoves(c.Settings, c.Plain), look, 0, t, g => Peek.Draw(g, look, place, mine?.To ?? true, _peeking?.Elapsed.TotalSeconds ?? 0, Motion.AwayMoves(c.Settings, c.Plain).Contains("roll")));
+        }
         if (_turn is { } turn && (turn.Only == null || turn.Only == c.Id) && Motion.AwayMoves(c.Settings, c.Plain) is { Length: > 0 } moves)
         {
             double t = turn.Clock.Elapsed.TotalSeconds, time = Motion.AwayTime(moves), v = Math.Clamp(turn.From + (turn.To ? 1 : -1) * t / time, 0, 1);
@@ -308,11 +321,37 @@ internal sealed class Plugin(int port, string uuid, string register)
         return Away.Key(_awayShown, look);
     }
 
+    private static bool Peeks(Ctx c) => c.IsAway && Motion.AwayMoves(c.Settings, c.Plain).Any(m => m is "peek" or "roll");
+    private bool AnyPeeks => _contexts.Values.Any(Peeks);
+
+    private System.Diagnostics.Stopwatch? _peeking;
+
+    /// <summary>The figure around the corner moves now and then, for as long as you are away and see the key.</summary>
+    private void StartPeeking()
+    {
+        if (_peeking != null) return;
+        var mine = _peeking = System.Diagnostics.Stopwatch.StartNew();
+        _ = Task.Run(async () =>
+        {
+            for (bool on = true; on;)
+            {
+                await Task.Delay(Peek.Step);
+                await WithGate(async () =>
+                {
+                    on = _awayShown && _turn == null && AnyPeeks && _ws.State == WebSocketState.Open;
+                    if (!on) { if (_peeking == mine) _peeking = null; return; }
+                    foreach (var c in _contexts.Values.Where(Peeks).ToList()) await Show(c, AwayImage(c));
+                });
+            }
+        });
+    }
+
     private async Task Turning(Turn turn)
     {
-        while (turn.Clock.Elapsed.TotalSeconds < .85)
+        bool peek = AnyPeeks;
+        while (turn.Clock.Elapsed.TotalSeconds < (peek ? Math.Max(Peek.Going, Peek.Coming) + .05 : .85))
         {
-            await Task.Delay(Motion.Step);
+            await Task.Delay(peek ? Peek.Step : Motion.Step);
             if (_turn != turn) return;
             await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask);
         }
@@ -444,18 +483,19 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (c.IsAway)
         {
             if (_awayBusy || _turn != null) return;
+            bool peek = Peeks(c);
             var there = _turn = new(_awayShown ? 1 : 0, !_awayShown, System.Diagnostics.Stopwatch.StartNew(), c.Id);
             _ = Task.Run(async () =>
             {
                 async Task Run(Turn turn, double seconds)
                 {
-                    while (_turn == turn && turn.Clock.Elapsed.TotalSeconds < seconds) { await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask); await Task.Delay(Motion.Step); }
+                    while (_turn == turn && turn.Clock.Elapsed.TotalSeconds < seconds) { await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask); await Task.Delay(peek ? Peek.Step : Motion.Step); }
                 }
-                await Run(there, 1.6);
+                await Run(there, peek ? 5 : 1.6);
                 Turn? back = null;
                 await WithGate(() => { if (_turn == there) _turn = back = new(there.To ? 1 : 0, !there.To, System.Diagnostics.Stopwatch.StartNew(), c.Id); return Task.CompletedTask; });
                 if (back == null) return;
-                await Run(back, .85);
+                await Run(back, peek ? Peek.Going : .85);
                 await WithGate(() => { if (_turn != back) return Task.CompletedTask; _turn = null; return RenderAway(); });
             });
             return;
