@@ -130,7 +130,7 @@ internal sealed partial class Plugin
             await WithGate(async () =>
             {
                 var m = JsonNode.Parse(text)!.AsObject();
-                GameVolume.Block.Heard(m);
+                await GameVolume.Block.Heard(m, SendAsync);
                 if (_cover.Take(m)) return;
                 await HandleAsync(m);
             });

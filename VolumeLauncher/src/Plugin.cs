@@ -177,7 +177,7 @@ internal sealed partial class Plugin
 
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var message = JsonNode.Parse(text)!.AsObject();
-            Block.Heard(message);
+            await Block.Heard(message, SendAsync);
             if (!_cover.Take(message)) await WithGate(() => HandleAsync(message));
         }
     }

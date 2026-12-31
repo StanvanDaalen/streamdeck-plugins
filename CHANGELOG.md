@@ -11,6 +11,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Pages**: hold the key of the page you are on to go to the next look: the same page in another profile, with its name on the key for a moment (`looks`)
 
 ### Improved
+- **Every plugin with keys**: the first time a page opens after a start, its keys show right away what was on them last time, instead of the plain picture of the plugin. **Load at start** in Pages is no longer needed for that
 - **Volume & Launcher**: a Game Key no longer shows the game that the **Game Picture** beside it already shows; the game you played last that is not on that page takes its place
 
 ### Fixed

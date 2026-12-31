@@ -64,7 +64,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            GameVolume.Block.Heard(m);
+            await GameVolume.Block.Heard(m, Send);
             await WithGate(() => Handle(m));
         }
     }

@@ -185,7 +185,7 @@ internal sealed partial class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var m = JsonNode.Parse(text)!.AsObject();
-            Block.Heard(m);
+            await Block.Heard(m, SendAsync);
             if (_cover.Take(m)) continue; // for the plugin that borrowed the dial
             await WithGate(() => HandleAsync(m));
         }

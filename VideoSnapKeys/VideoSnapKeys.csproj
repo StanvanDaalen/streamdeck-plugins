@@ -14,6 +14,7 @@
     <Compile Include="src\**\*.cs" />
     <!-- keys that belong together, drawn as one block -->
     <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
+    <Compile Include="..\VolumeLauncher\src\LastPicture.cs" Link="Shared\LastPicture.cs" />
     <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
     <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />

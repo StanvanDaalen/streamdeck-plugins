@@ -133,7 +133,7 @@ internal static partial class Program
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            GameVolume.Block.Heard(message);
+            await GameVolume.Block.Heard(message, Send);
             if (_cover!.Take(message)) continue; // the dial is lent to another plugin
             await Locked(() => Handle(message));
         }

@@ -542,7 +542,7 @@ Keys that open a page of your profile.
 
 - **Page**: choose the page, an icon and a color. The key of the page you are on is lit, and the color slides to the one you choose.
 - On a page that you open from several others, the key of the page you came from stays lit and takes you back there.
-- **Load at start** opens every page once when Stream Deck starts, so no key is black the first time you see it.
+- **Load at start** opens every page once when Stream Deck starts. The plugins here do not need it: they remember the last picture of every key and show it at once.
 - Keys of the other plugins can open a page too, for example when you hold them. That goes through this plugin.
 
 ## Clipper Control

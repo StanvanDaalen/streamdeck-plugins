@@ -67,7 +67,7 @@ internal sealed class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            Block.Heard(m);
+            await Block.Heard(m, SendAsync);
             await WithGate(() => HandleAsync(m));
         }
     }

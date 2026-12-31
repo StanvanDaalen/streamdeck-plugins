@@ -146,7 +146,7 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var message = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            GameVolume.Block.Heard(message);
+            await GameVolume.Block.Heard(message, SendAsync);
             _inbox.Writer.TryWrite(message);
         }
     }

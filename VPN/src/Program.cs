@@ -105,6 +105,7 @@ internal sealed partial class Plugin
             using var ws = new ClientWebSocket();
             await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), stop);
             _ws = ws;
+            GameVolume.LastPicture.NewDeck();
             await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
             await Listen(ws, stop);
         }
@@ -144,7 +145,7 @@ internal sealed partial class Plugin
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
-            GameVolume.Block.Heard(m);
+            await GameVolume.Block.Heard(m, SendAsync);
             if (_host!.Take(m)) continue;
             await WithGate(() => HandleAsync(m));
         }

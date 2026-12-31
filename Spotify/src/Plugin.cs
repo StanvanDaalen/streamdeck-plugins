@@ -193,6 +193,8 @@ internal sealed partial class Plugin
         _ = Task.Run(SonosLoop);
         _ = StanRemote.Remote.Serve(RemoteName, OnRemote, Log.Write);
 
+        var inbox = System.Threading.Channels.Channel.CreateUnbounded<JsonObject>();
+        _ = Task.Run(() => Work(inbox.Reader));
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
         while (_ws.State == WebSocketState.Open)
@@ -207,10 +209,20 @@ internal sealed partial class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var m = JsonNode.Parse(text)!.AsObject();
-            GameVolume.Block.Heard(m);
-            if (_cover.Take(m)) continue; // the dial is lent to another plugin
-            await WithGate(() => HandleAsync(m));
+            await GameVolume.Block.Heard(m, SendAsync);
+            inbox.Writer.TryWrite(m); // a key that takes long does not keep the picture of the next ones waiting
         }
+    }
+
+    private async Task Work(System.Threading.Channels.ChannelReader<JsonObject> inbox)
+    {
+        await foreach (var m in inbox.ReadAllAsync())
+            try
+            {
+                if (_cover.Take(m)) continue; // the dial is lent to another plugin
+                await WithGate(() => HandleAsync(m));
+            }
+            catch (Exception e) { Log.Write("message: " + e); }
     }
 
     private async Task WithGate(Func<Task> f)

@@ -237,7 +237,7 @@ internal sealed class Plugin
             } while (!r.EndOfMessage);
             var text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             var message = JsonNode.Parse(text)!.AsObject();
-            GameVolume.Block.Heard(message);
+            await GameVolume.Block.Heard(message, SendAsync);
             if (_cover.Take(message)) continue;
             await WithGate(() => HandleAsync(message));
         }
