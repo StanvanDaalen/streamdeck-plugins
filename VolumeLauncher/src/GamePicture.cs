@@ -120,7 +120,7 @@ internal sealed partial class LauncherKeys
         // Without a logo its name, unless that is in the picture already.
         if (spot?.Show == "logo" && !logo && made is not { Named: true }) big = name;
         using var place = Block.Use(Block.Of(k.Id));
-        var look = $"{entry.Id}|{made?.Stamp}|{size}|{column}|{row}|{big}|{small}|{bar:0.000}|{logo}|{spot}|{Block.Now.Bare}";
+        var look = $"{entry.Id}|{made?.Stamp}|{size}|{column}|{row}|{big}|{small}|{bar:0.000}|{logo}|{spot}|{Block.Now.Bare}{Block.Now.Thin}";
         if (look == k.Hash) return;
         k.Hash = look;
         var color = ColorTranslator.FromHtml(made?.Color ?? "#5b6472");
@@ -242,7 +242,7 @@ internal sealed partial class LauncherKeys
         _ = Task.Delay(60).ContinueWith(_ => _withGate(async () =>
         {
             _sortSoon = false;
-            foreach (var k in _keys.Values.Where(IsSorted).ToList()) await Render(k);
+            foreach (var k in _keys.Values.Where(IsFixed).ToList()) await Render(k);
         }));
     }
 

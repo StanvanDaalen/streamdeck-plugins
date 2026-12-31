@@ -162,6 +162,7 @@ internal static partial class Program
     {
         if (_stack?.Route(o) == true) return; // a dial inside Hold Dial Stack
         if (_cover?.Holds(o) == true) return; // the dial is lent to another plugin
+        GameVolume.Block.Inks(o);
         var bytes = Encoding.UTF8.GetBytes(o.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

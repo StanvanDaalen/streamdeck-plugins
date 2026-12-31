@@ -70,7 +70,8 @@ internal static class Art
         g.ResetClip();
         // A block has one rim, so it is whole and does not fill up. Without rims only what fills up is there.
         if (Block.Now.Joined || filled >= 1) { Block.Rim(g, Color.FromArgb(strength < 1 && (filled < 1 || !Block.Now.Joined) ? (int)(255 * strength) : 255, c)); return; }
-        const float wide = Block.Edge + 2.5f, a = wide / 2, z = K - a, d = 38;
+        const float d = 38;
+        float wide = Block.Edge + 2.5f, a = wide / 2, z = K - a;
         using var path = new GraphicsPath();
         path.AddLine(72, a, z - 19, a); path.AddArc(z - d, a, d, d, 270, 90);
         path.AddArc(z - d, z - d, d, d, 0, 90); path.AddArc(a, z - d, d, d, 90, 90);

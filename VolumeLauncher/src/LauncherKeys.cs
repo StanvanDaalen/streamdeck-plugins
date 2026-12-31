@@ -110,8 +110,13 @@ internal sealed partial class LauncherKeys
             _keys[id] = added;
             if (action == PictureKey && added.Settings.Count == 0 && BlockOf(added).FirstOrDefault(o => o.Settings.Count > 0) is { } example) await ShareWithBlock(example);
             // The keys around it tell where in the picture each one is.
-            if (action == PictureKey) foreach (var o in BlockOf(added)) await Render(o);
-            else if (IsSorted(added) && Order != "own") SortSoon();
+            if (action == PictureKey)
+            {
+                foreach (var o in BlockOf(added)) await Render(o);
+                if (_keys.Values.Any(IsFixed)) SortSoon(); // one of them can be the game of the picture
+            }
+            // Which game takes the place of the one in the picture depends on all the others.
+            else if (IsSorted(added) && Order != "own" || IsFixed(added) && _keys.Values.Any(o => o.Action == PictureKey && o.Device == added.Device)) SortSoon();
             else await Render(added);
             return;
         }
@@ -207,7 +212,7 @@ internal sealed partial class LauncherKeys
     {
         k = Source(k);
         if (int.TryParse(k.Settings["openPage"]?.ToString(), out var page) && page > 0) { OpenPage(k, page); return; }
-        if (OwnEntry(k) is { } entry) Play(entry, WindowPlacement.From(k.Settings));
+        if (ShownEntry(k) is { } entry) Play(entry, WindowPlacement.From(k.Settings));
     }
 
     /// <summary>Starts a game, or shows or minimizes it when it is open.</summary>
@@ -328,13 +333,27 @@ internal sealed partial class LauncherKeys
     // ---------- games ----------
 
     /// <summary>The game this key shows now.</summary>
-    private GameEntry? FixedEntry(Key k) => OwnEntry(Source(k));
+    private GameEntry? FixedEntry(Key k) => ShownEntry(Source(k));
 
     /// <summary>The game chosen for this key.</summary>
     private GameEntry? OwnEntry(Key k)
     {
         var id = Str(k, "gameId", "");
         return id.Length == 0 ? null : _library.Entries.FirstOrDefault(e => e.Id == id);
+    }
+
+    /// <summary>
+    /// The game chosen for this key, unless a Game Picture beside it shows that one already: then the game you played last of those that
+    /// are not on this page.
+    /// </summary>
+    private GameEntry? ShownEntry(Key k)
+    {
+        var own = OwnEntry(k);
+        if (own == null || k.Row < 0 || !Bool(k, "standIn", true) || !_keys.Values.Any(o => o.Action == PictureKey && o.Device == k.Device && o.Row >= 0)) return own;
+        if (Subject() is not { } big || !GameFacts.Same(big.Id, own.Id)) return own;
+        var here = _keys.Values.Where(o => IsFixed(o) && o.Device == k.Device).Select(o => Str(o, "gameId", "")).Append(big.Id).ToList();
+        return _library.Entries.Where(e => !G.HiddenGames.Contains(e.Id) && !here.Any(id => GameFacts.Same(id, e.Id)))
+            .Select(e => (Entry: e, GameFacts.Of(e, _library.SteamRoot).Last)).Where(x => x.Last != null).MaxBy(x => x.Last).Entry ?? own;
     }
 
     private RunningGame? Running(GameEntry e) => _game != null && GameFacts.Same(_game.Entry.Id, e.Id) ? _game : _detector.FindById(e.Id);
@@ -428,7 +447,7 @@ internal sealed partial class LauncherKeys
     private Task RenderFixed(Key k)
     {
         var source = Source(k);
-        var entry = OwnEntry(source);
+        var entry = ShownEntry(source);
         RunningGame? running = entry != null ? Running(entry) : null;
         if (running != null) Remember(running);
 

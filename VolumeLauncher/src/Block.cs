@@ -10,6 +10,12 @@ internal readonly record struct BlockPlace(bool Left, bool Top, bool Right, bool
     public Color? Tint { get; init; }
     /// <summary>No rims at all.</summary>
     public bool Bare { get; init; }
+    /// <summary>A rim about half as wide.</summary>
+    public bool Thin { get; init; }
+    /// <summary>The rim of the block has a color of its own, and every key in it keeps the color of its app.</summary>
+    public Color? Frame { get; init; }
+    /// <summary>The color of what is white on the key, on a block of one color.</summary>
+    public Color? Ink { get; init; }
     public static readonly BlockPlace Alone = new(false, false, false, false, 0, 0, 1, 1);
     public bool Joined => Left || Top || Right || Bottom;
 }
@@ -17,7 +23,8 @@ internal readonly record struct BlockPlace(bool Left, bool Top, bool Right, bool
 /// <summary>
 /// One block: keys that belong together share one rim and one background. Keys with the same value in "block" that touch
 /// each other are a block. "blockAt" (column,row,columns,rows@column,row) names the place outright, for a block with keys
-/// of several plugins; it only counts while the key is where it was written for.
+/// of several plugins; it only counts while the key is where it was written for. A block that is no rectangle has the sides where it goes
+/// on behind that: "@LT" for left and top.
 /// A key is drawn inside <see cref="Use"/>; what is drawn with the rest of this class then follows the block.
 /// </summary>
 internal static partial class Block
@@ -29,7 +36,8 @@ internal static partial class Block
     public const int Side = 144, Gap = 40, Step = Side + Gap;
     private const int Out = 60;
     /// <summary>The middle of a rim: far enough from the edge to see it when you look at the keys at an angle.</summary>
-    public const float Edge = 7, Round = 20;
+    public static float Edge => Now.Thin ? 3 : 7;
+    public const float Round = 20;
 
     private static readonly AsyncLocal<BlockPlace?> Current = new(); // goes along over an await
     public static BlockPlace Now => Current.Value ?? BlockPlace.Alone;
@@ -71,23 +79,25 @@ internal static partial class Block
     /// <summary>A setting of a key as text; empty when it has none.</summary>
     public static string Setting(string id, string name) => Keys.TryGetValue(id, out var key) ? Text(key.Settings, name) : "";
 
-    private static Color? Tint(JsonObject? s) =>
-        Text(s, "blockColor") is { Length: 7 } c && c[0] == '#' && int.TryParse(c[1..], System.Globalization.NumberStyles.HexNumber, null, out int v) ? Color.FromArgb(255, v >> 16, v >> 8 & 255, v & 255) : null;
+    private static Color? Tint(JsonObject? s) => ColorIn(s, "blockColor");
+    private static Color? ColorIn(JsonObject? s, string name) =>
+        Text(s, name) is { Length: 7 } c && c[0] == '#' && int.TryParse(c[1..], System.Globalization.NumberStyles.HexNumber, null, out int v) ? Color.FromArgb(255, v >> 16, v >> 8 & 255, v & 255) : null;
 
     private static string Text(JsonObject? s, string name) { try { return s?[name]?.ToString() ?? ""; } catch { return ""; } }
     public static bool Wants(JsonObject? s) => Text(s, "block") is not ("" or "off");
 
     public static BlockPlace Find(Key me, IEnumerable<Key> all) =>
-        Place(me, all) with { Tint = Tint(me.Settings), Bare = NoRim(me.Settings) };
+        Place(me, all) with { Tint = Tint(me.Settings), Bare = NoRim(me.Settings), Thin = ThinRim(me.Settings), Frame = ColorIn(me.Settings, "rimColor"), Ink = ColorIn(me.Settings, "ink") };
 
     public static bool NoRim(JsonObject? s) => Text(s, "rim") == "off";
+    public static bool ThinRim(JsonObject? s) => Text(s, "rim") == "thin";
 
     private static BlockPlace Place(Key me, IEnumerable<Key> all)
     {
         if (!Wants(me.Settings) || me.Row < 0 || me.Column < 0) return BlockPlace.Alone;
-        if (Text(me.Settings, "blockAt").Split('@') is [var place, var at] && at == $"{me.Column},{me.Row}"
+        if (Text(me.Settings, "blockAt").Split('@') is [var place, var at, .. var sides] && at == $"{me.Column},{me.Row}"
             && place.Split(',').Select(t => int.TryParse(t, out var n) ? n : -1).ToArray() is [>= 0 and var c, >= 0 and var r, > 0 and var w, > 0 and var h] && c < w && r < h)
-            return new(c > 0, r > 0, c < w - 1, r < h - 1, c, r, w, h);
+            return sides is [var on] ? new(on.Contains('L'), on.Contains('T'), on.Contains('R'), on.Contains('B'), c, r, w, h) : new(c > 0, r > 0, c < w - 1, r < h - 1, c, r, w, h);
         var group = Text(me.Settings, "block");
         var cells = all.Where(k => k.Device == me.Device && k.Row >= 0 && Text(k.Settings, "block") == group).Select(k => (k.Column, k.Row)).ToHashSet();
         var mine = (me.Column, me.Row);
@@ -109,7 +119,7 @@ internal static partial class Block
     private const int From = 128, To = 34, CalmFrom = 84, CalmTo = 26;
     /// <summary>How full the color of a key is that is on: the rim stays visible around it.</summary>
     private const double Full = .65;
-    private static (float X, float Y, float W, float H) Whole => (-Now.Column * Step, -Now.Row * Step, Now.Columns * Step - Gap, Now.Rows * Step - Gap);
+    private static (float X, float Y, float W, float H) Whole => Now is { Frame: not null, Ink: null } ? (0, 0, Side, Side) : (-Now.Column * Step, -Now.Row * Step, Now.Columns * Step - Gap, Now.Rows * Step - Gap);
 
     // ---------- the same for a key that is an SVG ----------
 
@@ -156,6 +166,56 @@ internal static partial class Block
         return $"<clipPath id='wipe'><rect x='{N(coming ? 0 : Side * (1 - part))}' y='0' width='{N(Side * part)}' height='{Side}'/></clipPath><g clip-path='url(#wipe)'><rect {Box(0, Round)} fill='{c}' fill-opacity='{N(full)}'/></g>";
     }
 
+    // ---------- white in the color of the app ----------
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Image, int Ink), string> Inked = new();
+
+    /// <summary>
+    /// Every picture on its way to a key: with "ink" in its settings what is white on it gets that color. Green and red stay, for they
+    /// tell that something is on or off.
+    /// </summary>
+    public static void Inks(JsonObject message)
+    {
+        if ((string?)message["event"] != "setImage" || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return;
+        if (ColorIn(key.Settings, "ink") is { } ink) Recolor(message, ink);
+        if (Shots != null && key.Column >= 0 && (string?)message["payload"]?["image"] is { } picture)
+            try { File.WriteAllText(Path.Combine(Shots, $"{key.Column},{key.Row}.txt"), picture); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // only for a look
+    }
+
+    /// <summary>To see what is on the keys without looking at them: when this folder is there at the start, the last picture of every key goes in it.</summary>
+    private static readonly string? Shots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanMotion", "shots") is var dir && Directory.Exists(dir) ? dir : null;
+
+    private static void Recolor(JsonObject message, Color ink)
+    {
+        if (message["payload"] is not JsonObject p || (string?)p["image"] is not { Length: > 30 } image) return;
+        if (!Inked.TryGetValue((image, ink.ToArgb()), out var done))
+        {
+            done = image;
+            try { done = Inking(image, ink); } catch (Exception e) when (e is FormatException or ArgumentException) { } // as it was
+            if (Inked.Count > 96) Inked.Clear();
+            Inked[(image, ink.ToArgb())] = done;
+        }
+        p["image"] = done;
+    }
+
+    private const string PngUrl = "data:image/png;base64,", SvgUrl = "data:image/svg+xml;base64,";
+
+    private static string Inking(string image, Color ink)
+    {
+        if (image.StartsWith(PngUrl, StringComparison.Ordinal)) { var png = image[PngUrl.Length..]; InkPng(ref png, ink, true); return PngUrl + png; }
+        bool coded = image.StartsWith(SvgUrl, StringComparison.Ordinal);
+        int comma = image.IndexOf(',');
+        if (!coded && !image.StartsWith("data:image/svg+xml", StringComparison.Ordinal)) return image;
+        var svg = coded ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(image[(comma + 1)..])) : Uri.UnescapeDataString(image[(comma + 1)..]);
+        var full = Hex(Color.FromArgb((int)(ink.R * .8 + 51), (int)(ink.G * .8 + 51), (int)(ink.B * .8 + 51)));
+        svg = System.Text.RegularExpressions.Regex.Replace(svg, "(fill|stroke)=(['\"])(#fff|#ffffff|white)\\2", m => $"{m.Groups[1].Value}='{full}'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        svg = System.Text.RegularExpressions.Regex.Replace(svg, "data:image/png;base64,([A-Za-z0-9+/=]+)", m => { var png = m.Groups[1].Value; InkPng(ref png, ink, false); return PngUrl + png; });
+        return SvgUrl + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
+    }
+
+    /// <summary>In BlockDraw.cs; a plugin without it has no pictures of points.</summary>
+    static partial void InkPng(ref string png, Color ink, bool rim);
+
     /// <summary>What the rim there draws.</summary>
     public static string RimSvg(string own, double width = 5, double opacity = 1)
     {
@@ -163,7 +223,7 @@ internal static partial class Block
         if (at.Bare) return "";
         double i = Edge + width / 2, c = Round - 3 - width / 2, l = at.Left ? -Out : i, t = at.Top ? -Out : i, r = at.Right ? Side + Out : Side - i, b = at.Bottom ? Side + Out : Side - i;
         string arc = $"a{N(c)} {N(c)} 0 0 1 ";
-        return $"<path fill-rule='evenodd' fill='{(at.Tint is { } tint ? Hex(tint) : own)}' fill-opacity='{N(at.Joined ? 1 : opacity)}' d='M{N(l - i - 1)} {N(t - i - 1)}H{N(r + i + 1)}V{N(b + i + 1)}H{N(l - i - 1)}z"
+        return $"<path fill-rule='evenodd' fill='{((at.Frame ?? at.Tint) is { } tint ? Hex(tint) : own)}' fill-opacity='{N(at.Joined ? 1 : opacity)}' d='M{N(l - i - 1)} {N(t - i - 1)}H{N(r + i + 1)}V{N(b + i + 1)}H{N(l - i - 1)}z"
             + $"M{N(l + c)} {N(t)}H{N(r - c)}{arc}{N(c)} {N(c)}V{N(b - c)}{arc}{N(-c)} {N(c)}H{N(l + c)}{arc}{N(-c)} {N(-c)}V{N(t + c)}{arc}{N(c)} {N(-c)}z'/>";
     }
 

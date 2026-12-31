@@ -88,7 +88,12 @@ internal static class ScreenArt
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Open(b))
         {
-            if (look.Kind == "border")
+            if (look.Kind == "border" && GameVolume.Block.Now.Frame != null) // part of a larger block with one rim
+            {
+                GameVolume.Block.Wash(g, ColorTranslator.FromHtml(Blue), 1, on);
+                GameVolume.Block.Rim(g, ColorTranslator.FromHtml(Blue));
+            }
+            else if (look.Kind == "border")
             {
                 int w = part < 0 ? K : 2 * K + Gap, x = part == 1 ? -(K + Gap) : 0;
                 var blue = ColorTranslator.FromHtml(Blue);

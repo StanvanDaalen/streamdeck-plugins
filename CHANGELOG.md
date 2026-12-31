@@ -7,8 +7,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **Every plugin with keys on the XL**: thinner rims (`rim`: `thin`), one rim in a color of its own around a block of any shape (`rimColor`), and icons in the color of their app (`ink`), as settings of a key
+- **Pages**: hold the key of the page you are on to go to the next look: the same page in another profile, with its name on the key for a moment (`looks`)
 
 ### Improved
+- **Volume & Launcher**: a Game Key no longer shows the game that the **Game Picture** beside it already shows; the game you played last that is not on that page takes its place
 
 ### Fixed
 

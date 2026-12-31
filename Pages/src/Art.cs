@@ -13,7 +13,7 @@ internal static class Art
     private static readonly Dictionary<string, (DateTime Of, Bitmap? Picture)> Icons = new();
 
     /// <summary>A grey key with its icon. <paramref name="away"/>: how many keys further the color is; 0 is right behind this one.</summary>
-    public static string Page(string icon, int page, float away, Color color, bool back = false)
+    public static string Page(string icon, int page, float away, Color color, bool back = false, string name = "")
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(b))
@@ -39,7 +39,13 @@ internal static class Art
                 using var pen = new Pen(Color.White, 6) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
                 g.DrawLines(pen, new[] { new PointF(24, 60), new PointF(12, 72), new PointF(24, 84) });
             }
-            if (Picture(icon) is { } picture)
+            if (name.Length > 0)
+            {
+                using var small = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel);
+                using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString(name, small, Brushes.White, new RectangleF(4, 0, K - 8, K), center);
+            }
+            else if (Picture(icon) is { } picture)
             {
                 float scale = Math.Min(K / (float)picture.Width, K / (float)picture.Height), w = picture.Width * scale, h = picture.Height * scale;
                 g.DrawImage(picture, (K - w) / 2, (K - h) / 2, w, h);

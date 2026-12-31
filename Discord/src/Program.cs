@@ -150,6 +150,7 @@ internal static partial class Program
     private static async Task Send(JsonObject msg)
     {
         if (Stack.Route(msg) || Lend.Holds(msg)) return;
+        GameVolume.Block.Inks(msg);
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

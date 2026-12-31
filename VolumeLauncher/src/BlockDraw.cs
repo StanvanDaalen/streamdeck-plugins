@@ -64,7 +64,7 @@ internal static partial class Block
     public static void Rim(Graphics g, Color own, float width = 5)
     {
         if (Now.Bare) return;
-        using var brush = new SolidBrush(Now.Joined || Now.Tint != null ? Tinted(own) : own);
+        using var brush = new SolidBrush(Now.Frame ?? (Now.Joined || Now.Tint != null ? Tinted(own) : own));
         float inner = Edge + width / 2;
         using var path = Shape(new RectangleF(inner, inner, Side - 2 * inner, Side - 2 * inner), Round - 3 - width / 2);
         Around(path, inner);
@@ -76,12 +76,39 @@ internal static partial class Block
     {
         if (Now.Bare) return;
         float inner = Edge + width / 2;
-        using (Use(BlockPlace.Alone))
+        using (Use(BlockPlace.Alone with { Thin = Now.Thin }))
         {
             using var path = Shape(new RectangleF(inner, inner, wide - 2 * inner, high - 2 * inner), Round - 3 - width / 2);
             Around(path, inner);
             g.FillPath(brush, path);
         }
+    }
+
+    static partial void InkPng(ref string png, Color ink, bool rim)
+    {
+        using var from = new Bitmap(new MemoryStream(Convert.FromBase64String(png)));
+        using var b = new Bitmap(from.Width, from.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(b)) g.DrawImage(from, 0, 0, from.Width, from.Height);
+        // Not the rim itself: that is grey, and it would get some of the color.
+        int skip = rim ? 11 * b.Width / Side : 0;
+        var data = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadWrite, b.PixelFormat);
+        var points = new byte[data.Stride * data.Height];
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, points, 0, points.Length);
+        double[] to = [ink.B * .8 + 51, ink.G * .8 + 51, ink.R * .8 + 51];
+        for (int y = skip; y < b.Height - skip; y++)
+            for (int x = skip; x < b.Width - skip; x++)
+            {
+                int at = y * data.Stride + x * 4;
+                int low = Math.Min(points[at], Math.Min(points[at + 1], points[at + 2])), high = Math.Max(points[at], Math.Max(points[at + 1], points[at + 2]));
+                if (points[at + 3] == 0 || high - low > 48) continue;
+                double white = rim ? Math.Clamp((low - 90) / 165.0, 0, 1) : low / 255.0;
+                for (int i = 0; i < 3 && white > 0; i++) points[at + i] = (byte)(points[at + i] * (1 - white) + to[i] * low / 255 * white);
+            }
+        System.Runtime.InteropServices.Marshal.Copy(points, 0, data.Scan0, points.Length);
+        b.UnlockBits(data);
+        using var ms = new MemoryStream();
+        b.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+        png = Convert.ToBase64String(ms.ToArray());
     }
 
     /// <summary>Everything outside the shape up to the edge of the key, corners too: nothing of what is behind shows around the rim.</summary>

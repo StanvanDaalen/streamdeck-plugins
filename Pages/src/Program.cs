@@ -40,6 +40,8 @@ internal sealed class Key
     public bool Warm => Text("warm") == "on";
     /// <summary>The profile that the page is in.</summary>
     public string Profile => Text("profile") is { Length: > 0 } p ? p : "Main XL";
+    /// <summary>The same pages in other looks: profiles with "|" between them. Hold the key of the page you are on for the next one.</summary>
+    public string[] Looks => Text("looks").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     /// <summary>A key with a film of its own, in a block; not one of the row with the color that slides.</summary>
     public bool Moves => Text("motion").Length > 0;
     public string Icon => Text("icon");
@@ -86,12 +88,12 @@ internal sealed class Plugin(int port, string uuid, string register)
         }
     }
 
-    /// <summary>{"cmd":"go","page":3}: for other plugins of this repo, and for a test.</summary>
+    /// <summary>{"cmd":"go","page":3}, with "profile" for the same page in another one: for other plugins of this repo, and for a test.</summary>
     private async Task<JsonObject> OnRemote(JsonObject ask)
     {
         if ((string?)ask["cmd"] != "go" || (int?)ask["page"] is not { } page) return new JsonObject { ["error"] = "Unknown question" };
         if (_keys.Values.FirstOrDefault() is not { } key) return new JsonObject { ["error"] = "No page key in sight" };
-        await WithGate(() => Go(key, page));
+        await WithGate(() => Go(key, page, (string?)ask["profile"]));
         return new JsonObject { ["ok"] = true };
     }
 
@@ -145,6 +147,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task Send(JsonObject m)
     {
+        GameVolume.Block.Inks(m);
         if (_ws.State == WebSocketState.Open) await _ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
     }
 
@@ -159,10 +162,30 @@ internal sealed class Plugin(int port, string uuid, string register)
     private int _asked;
     private long _askedAt;
 
-    private Task Go(Key key, int page) => Send(new JsonObject
+    private (string Id, long Since)? _held;
+    private long _lookAt = -9999;
+    private const int Hold = 700, Told = 2000;
+
+    /// <summary>Held long enough: the next look, on the same page. Its name is on the key for a moment.</summary>
+    private async Task NextLook(Key key, (string, long) press)
+    {
+        await Task.Delay(Hold);
+        await WithGate(async () =>
+        {
+            if (_held != press) return;
+            _held = null;
+            var next = key.Looks[(Array.IndexOf(key.Looks, key.Profile) + 1) % key.Looks.Length];
+            _lookAt = Environment.TickCount64;
+            await Go(key, key.Here > 0 ? key.Here : _asked, next);
+        });
+        await Task.Delay(Told + 100);
+        await WithGate(async () => { foreach (var k in _keys.Values.ToList()) await Draw(k); });
+    }
+
+    private Task Go(Key key, int page, string? profile = null) => Send(new JsonObject
     {
         ["event"] = "switchToProfile", ["context"] = uuid, ["device"] = key.Device,
-        ["payload"] = new JsonObject { ["profile"] = key.Profile, ["page"] = page - 1 },
+        ["payload"] = new JsonObject { ["profile"] = profile ?? key.Profile, ["page"] = page - 1 },
     });
 
     private async Task Handle(JsonObject m)
@@ -185,7 +208,10 @@ internal sealed class Plugin(int port, string uuid, string register)
                 foreach (var k in _keys.Values.ToList()) await Draw(k);
                 break;
             case "willDisappear": _keys.Remove(id); break;
-            case "keyDown" when _keys.TryGetValue(id, out var pressed): (_used, _warming) = (true, false); (_asked, _askedAt) = (Target(pressed), Environment.TickCount64); await Go(pressed, _asked); break;
+            case "keyUp": _held = null; break;
+            case "keyDown" when _keys.TryGetValue(id, out var pressed): (_used, _warming) = (true, false); (_asked, _askedAt) = (Target(pressed), Environment.TickCount64); 
+                if (pressed is { Lit: true, Moves: false } && pressed.Looks.Length > 1) { _held = (id, _askedAt); _ = NextLook(pressed, (id, _askedAt)); }
+                await Go(pressed, _asked); break;
         }
     }
 
@@ -234,10 +260,11 @@ internal sealed class Plugin(int port, string uuid, string register)
         var color = System.Drawing.Color.Empty;
         if (_rows.TryGetValue(RowOf(k), out var row)) (at, color) = Now(row);
         float away = Math.Clamp(at - k.Column, -1.2f, 1.2f); // further than that nothing of it is on this key
-        var looks = $"{away:0.000}|{(Math.Abs(away) < 1.2f ? color.ToArgb() : 0)}|{k.Icon}|{k.Page}|{k.Sub && IsLit(k)}";
+        var name = k is { Lit: true, Moves: false } && k.Looks.Length > 1 && Environment.TickCount64 - _lookAt < Told ? k.Profile.Split(" - ")[^1] : "";
+        var looks = $"{name}|{away:0.000}|{(Math.Abs(away) < 1.2f ? color.ToArgb() : 0)}|{k.Icon}|{k.Page}|{k.Sub && IsLit(k)}";
         if (looks == k.Shown) return;
         k.Shown = looks;
-        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, away, color, k.Sub && IsLit(k)), ["target"] = 0 } });
+        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, away, color, k.Sub && IsLit(k), name), ["target"] = 0 } });
     }
 }
 

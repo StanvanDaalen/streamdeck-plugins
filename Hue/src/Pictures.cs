@@ -336,10 +336,10 @@ internal static class Pictures
             {
                 if (label != null) Art.Text(g, label, new RectangleF(14, 98, K - 28, 30), look.Own ? look.Ink : Color.White, 22, 1);
             });
-        return Draw(Rim(c, c, active) + $"<path transform=\"translate({(label == null ? "-14 14" : "0 0")}) translate(0 {(label == null ? 0 : -2)})\" fill=\"#fff\" d=\"M66 24A34 34 0 1 0 104 66A27 27 0 0 1 66 24z\"/>", g =>
+        return Draw((GameVolume.Block.Now.Frame != null ? GameVolume.Block.WashSvg("#7D8BFF", 1, active) : Rim(c, c, active)) + $"<path transform=\"translate({(label == null ? "-14 14" : "0 0")}) translate(0 {(label == null ? 0 : -2)})\" fill=\"#fff\" d=\"M66 24A34 34 0 1 0 104 66A27 27 0 0 1 66 24z\"/>", g =>
         {
             if (label != null) Label(g, label);
-            if (!active) RimEdge(g, c, c);
+            if (!active || GameVolume.Block.Now.Frame != null) RimEdge(g, c, c);
         });
     });
 

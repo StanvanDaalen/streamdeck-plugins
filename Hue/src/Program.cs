@@ -255,6 +255,7 @@ internal sealed class Plugin
     {
         if (_stack.Route(msg)) return;
         if (_cover.Holds(msg)) return;
+        GameVolume.Block.Inks(msg);
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

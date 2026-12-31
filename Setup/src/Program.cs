@@ -137,6 +137,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            GameVolume.Block.Heard(m);
             await WithGate(() => HandleAsync(m));
         }
     }
@@ -151,6 +152,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task SendAsync(JsonObject msg)
     {
+        GameVolume.Block.Inks(msg);
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
