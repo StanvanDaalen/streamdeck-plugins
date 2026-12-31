@@ -446,6 +446,7 @@ internal sealed partial class LauncherKeys
 
     private Task RenderFixed(Key k)
     {
+        if (_sortSoon) return Task.CompletedTask; // it comes when all keys of the page are there
         var source = Source(k);
         var entry = ShownEntry(source);
         RunningGame? running = entry != null ? Running(entry) : null;

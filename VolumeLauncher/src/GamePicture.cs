@@ -233,17 +233,31 @@ internal sealed partial class LauncherKeys
     }
 
     private bool _sortSoon;
+    private int _came;
 
-    /// <summary>The keys of a page come one by one; they are put in order when all of them are there.</summary>
+    /// <summary>
+    /// The keys of a page come one by one; they are drawn when no more of them come. Sooner, a game whose key is still on its way
+    /// would seem to be missing, and show for a moment in the place of the game of the picture.
+    /// </summary>
     private void SortSoon()
     {
+        _came++;
         if (_sortSoon) return;
         _sortSoon = true;
-        _ = Task.Delay(60).ContinueWith(_ => _withGate(async () =>
+        _ = Task.Run(async () =>
         {
-            _sortSoon = false;
-            foreach (var k in _keys.Values.Where(IsFixed).ToList()) await Render(k);
-        }));
+            for (int i = 0; _sortSoon; i++)
+            {
+                int seen = Volatile.Read(ref _came);
+                await Task.Delay(80);
+                await _withGate(async () =>
+                {
+                    if (seen != _came && i < 20) return;
+                    _sortSoon = false;
+                    foreach (var k in _keys.Values.Where(IsFixed).ToList()) await Render(k);
+                });
+            }
+        });
     }
 
     private async Task NextOrder()

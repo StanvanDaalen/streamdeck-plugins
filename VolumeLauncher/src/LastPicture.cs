@@ -1,14 +1,16 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace GameVolume;
 
 /// <summary>
-/// The last picture of every key, in a file, for the first time that its page opens after a start. Stream Deck gives a key the same
+/// The last picture of every key, and all that a dial showed, in a file, for the first time that its page opens after a start. Stream Deck gives a key the same
 /// id every time. Written when the page closes, so a key that changes every second does not keep the disk busy.
 /// </summary>
 internal static class LastPicture
 {
-    private sealed class Entry { public string? Now, Saved; public bool Soon; }
+    private sealed class Entry { public string? Now, Saved, Layout; public JsonObject? Shown; public bool Soon; }
 
     private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanMotion", "last",
         System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "plugin");
@@ -55,14 +57,63 @@ internal static class LastPicture
     {
         var entry = All.GetOrAdd(id, _ => new());
         entry.Now = string.IsNullOrEmpty(picture) ? null : picture;
+        SaveSoon(id, entry);
+    }
+
+    private static void SaveSoon(string id, Entry entry)
+    {
         if (entry.Saved != null || entry.Soon) return;
         entry.Soon = true; // the first one ever does not wait for the page to close
         _ = Task.Delay(5000).ContinueWith(_ => { entry.Soon = false; Save(id); });
     }
 
+    /// <summary>What a dial showed, in parts: a plugin sends only what changed since its layout.</summary>
+    public static void KeepDial(string id, bool layout, JsonObject? payload)
+    {
+        if (payload == null) return;
+        var entry = All.GetOrAdd(id, _ => new());
+        lock (entry)
+        {
+            if (layout) { entry.Layout = (string?)payload["layout"]; entry.Shown = null; return; }
+            var shown = entry.Shown ??= new();
+            foreach (var (name, value) in payload)
+                if (value is JsonObject part && shown[name] is JsonObject old) foreach (var (k, v) in part) old[k] = v?.DeepClone();
+                else if (value is JsonValue && shown[name] is JsonObject had) had["value"] = value.DeepClone(); // the short way to write it
+                else shown[name] = value is JsonObject or null ? value?.DeepClone() : new JsonObject { ["value"] = value.DeepClone() };
+        }
+        SaveSoon(id, entry);
+    }
+
+    /// <summary>What was on the dial, when Stream Deck does not know it yet; else nothing.</summary>
+    public static (string? Layout, JsonObject? Shown) FirstDial(string id)
+    {
+        if (!Seen.TryAdd(id, true)) return default;
+        try
+        {
+            string? text = null;
+            if (All.TryGetValue(id, out var known)) lock (known) text = Text(known);
+            if (text == null && FileOf(id) is { } file && File.Exists(file))
+            {
+                text = File.ReadAllText(file);
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-7)) File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
+            }
+            if (text is not ['{', ..] || JsonNode.Parse(text) is not JsonObject o || o["shown"] is not JsonObject shown) return default;
+            All.GetOrAdd(id, _ => new()).Saved = text;
+            o.Remove("shown");
+            return ((string?)o["layout"], shown);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return default; }
+    }
+
+    private static string? Text(Entry entry) =>
+        entry.Shown is { Count: > 0 } shown ? new JsonObject { ["layout"] = entry.Layout, ["shown"] = shown.DeepClone() }.ToJsonString() : null;
+
     public static void Save(string id)
     {
-        if (!All.TryGetValue(id, out var entry) || entry.Now is not { } picture || picture == entry.Saved || FileOf(id) is not { } file) return;
+        if (!All.TryGetValue(id, out var entry)) return;
+        string? now;
+        lock (entry) now = entry.Now ?? Text(entry);
+        if (now is not { } picture || picture == entry.Saved || FileOf(id) is not { } file) return;
         entry.Saved = picture;
         _ = Task.Run(() =>
         {

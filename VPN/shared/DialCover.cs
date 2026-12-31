@@ -172,12 +172,12 @@ internal sealed class CoverHost(string plugin, Func<JsonObject, Task> send, Acti
                         if (d.By != null && d.By != pipe) d.By.Send(new JsonObject { ["event"] = "gone", ["context"] = id }); // the newest goes first
                         d.By = pipe;
                     }
-                    await Tell("setFeedbackLayout", id, new JsonObject { ["layout"] = "$A0" }); // Stream Deck's own: one picture over the whole dial
+                    await Tell("setFeedbackLayout", id, new JsonObject { ["layout"] = "$A0" }, true); // Stream Deck's own: one picture over the whole dial
                 }
                 break;
             case "show" when (string?)m["context"] is { } id:
                 lock (_dials) if (!_dials.TryGetValue(id, out var d) || d.By != pipe) break;
-                await Tell("setFeedback", id, new JsonObject { ["title"] = "", ["full-canvas"] = (string?)m["image"] });
+                await Tell("setFeedback", id, new JsonObject { ["title"] = "", ["full-canvas"] = (string?)m["image"] }, true);
                 break;
         }
     }
@@ -207,7 +207,13 @@ internal sealed class CoverHost(string plugin, Func<JsonObject, Task> send, Acti
         }
     }
 
-    private Task Tell(string ev, string id, JsonObject payload) => send(new JsonObject { ["event"] = ev, ["context"] = id, ["payload"] = payload, [Mine] = true });
+    /// <param name="lent">Drawn by the borrower: the plugin must not remember it as its own picture (Block.Inks).</param>
+    private Task Tell(string ev, string id, JsonObject payload, bool lent = false)
+    {
+        var msg = new JsonObject { ["event"] = ev, ["context"] = id, ["payload"] = payload, [Mine] = true };
+        if (lent) msg["again"] = true;
+        return send(msg);
+    }
 
     /// <summary>The layout each dial starts with, from the manifest: a plugin that keeps that one never names it.</summary>
     private static Dictionary<string, string> ReadLayouts()

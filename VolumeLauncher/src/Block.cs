@@ -84,7 +84,14 @@ internal static partial class Block
         if ((string?)message["context"] is not { } id) return;
         var what = (string?)message["event"];
         if (what == "willDisappear") LastPicture.Save(id);
-        if (what == "willAppear" && (string?)message["payload"]?["controller"] != "Encoder" && LastPicture.First(id) is { } picture)
+        if (what != "willAppear") return;
+        if ((string?)message["payload"]?["controller"] == "Encoder")
+        {
+            var (layout, shown) = LastPicture.FirstDial(id);
+            if (layout != null) await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["layout"] = layout } });
+            if (shown != null) await send(new JsonObject { ["event"] = "setFeedback", ["context"] = id, ["again"] = true, ["payload"] = shown });
+        }
+        else if (LastPicture.First(id) is { } picture)
             await send(new JsonObject { ["event"] = "setImage", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["image"] = picture, ["target"] = 0 } });
     }
 
@@ -190,9 +197,16 @@ internal static partial class Block
     /// </summary>
     public static void Inks(JsonObject message)
     {
-        if ((string?)message["event"] != "setImage" || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return;
-        if (Shots != null && message.ContainsKey("again")) try { File.WriteAllText(Path.Combine(Shots, $"{key.Column},{key.Row}.again"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // to see how fast it was
-        if (message.Remove("again")) return; // from the last time, with everything on it
+        var what = (string?)message["event"];
+        if (what is not ("setImage" or "setFeedback" or "setFeedbackLayout") || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return;
+        if (Shots != null && message.ContainsKey("again")) try { File.WriteAllText(Path.Combine(Shots, $"{(what == "setImage" ? "" : "dial")}{key.Column},{key.Row}.again"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // to see how fast it was
+        if (message.Remove("again")) return; // from the last time, with everything on it, or of a plugin that borrowed the dial
+        if (what != "setImage")
+        {
+            LastPicture.KeepDial(id, what == "setFeedbackLayout", message["payload"] as JsonObject);
+            if (Shots != null) try { File.WriteAllText(Path.Combine(Shots, $"dial{key.Column},{key.Row}.txt"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return;
+        }
         if (ColorIn(key.Settings, "ink") is { } ink) Recolor(message, ink);
         LastPicture.Keep(id, (string?)message["payload"]?["image"]);
         if (Shots != null && key.Column >= 0 && (string?)message["payload"]?["image"] is { } picture)

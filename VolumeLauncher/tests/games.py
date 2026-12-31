@@ -5,7 +5,7 @@ import websockets
 
 EXE, DIR = sys.argv[1:3]
 GP, GS, GK = ('com.stan.gamevolume.' + x for x in ('gamepicture', 'gamesort', 'gamekey'))
-images, settings, sent, bad = {}, {}, [], 0
+images, settings, sent, shown, bad = {}, {}, [], [], 0
 
 
 def check(what, ok):
@@ -21,7 +21,7 @@ async def main():
         ready.set_result(ws)
         async for m in ws:  # it ends with an error when the plugin is stopped
             m = json.loads(m)
-            if m['event'] == 'setImage': images[m['context']] = m['payload']['image']; sent.append(m['context'])
+            if m['event'] == 'setImage': images[m['context']] = m['payload']['image']; sent.append(m['context']); shown.append((m['context'], m['payload']['image']))
             if m['event'] == 'setSettings': settings[m['context']] = m['payload']
             if m['event'] == 'sendToPropertyInspector': settings['pi'] = m['payload']
 
@@ -47,6 +47,15 @@ async def main():
             own = [images[f'g{i}'] for i in range(len(games))]
             n = len(sent); await asyncio.sleep(3)
             check(f'nothing is sent while nothing changes ({len(sent) - n})', len(sent) - n <= 2)
+            # The page opens again, its keys one by one: none may show another game first.
+            for c in [f'p{i}' for i in range(9)] + [f'g{i}' for i in range(len(games))]: await say('willDisappear', c, GP if c[0] == 'p' else GK, 0, 0)
+            await asyncio.sleep(.3); n = len(shown)
+            for i in range(9): await say('willAppear', f'p{i}', GP, i % 3, i // 3)
+            for i, g in enumerate(games):
+                await say('willAppear', f'g{i}', GK, 3 + i % 4, i // 4, {'gameId': g, 'keyStyle': 'art', 'sorted': True}); await asyncio.sleep(.03)
+            await asyncio.sleep(2)
+            twice = [f'g{i}' for i in range(len(games)) if len({v for c, v in shown[n:] if c == f'g{i}'}) != 1]
+            check(f'every game is there at once {twice}', not twice)
             for order in ('last', 'most', 'name', 'own'):
                 await say('keyDown', 's', GS, 8, 0); await say('keyUp', 's', GS, 8, 0)
                 await asyncio.sleep(1.2)

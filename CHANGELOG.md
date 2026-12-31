@@ -7,14 +7,23 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.145 (2026-12-31)
+
+### New
 - **Every plugin with keys on the XL**: thinner rims (`rim`: `thin`), one rim in a color of its own around a block of any shape (`rimColor`), and icons in the color of their app (`ink`), as settings of a key
 - **Pages**: hold the key of the page you are on to go to the next look: the same page in another profile, with its name on the key for a moment (`looks`)
 
 ### Improved
-- **Every plugin with keys**: the first time a page opens after a start, its keys show right away what was on them last time, instead of the plain picture of the plugin. **Load at start** in Pages is no longer needed for that
+- **Every plugin with keys**: the first time a page opens after a start, its keys show right away what was on them last time, instead of the plain picture of the plugin. The dials do the same with their screens. **Load at start** in Pages is no longer needed for that
 - **Volume & Launcher**: a Game Key no longer shows the game that the **Game Picture** beside it already shows; the game you played last that is not on that page takes its place
 
 ### Fixed
+- **Volume & Launcher**: beside a **Game Picture**, the first Game Key no longer shows another game for a moment each time the page opens
 - **Better Spotify Dial**: the Song Title keys have no rim either when `rim` is `off`
 - **Pages**: opening every page once after a start also works when you gave the profile another name
 - **VPN Control**: after a restart of Stream Deck the keys from before no longer count in a block
