@@ -1,0 +1,25 @@
+{
+  "UUID": "com.stan.updates",
+  "Name": "Plugin Updates",
+  "Author": "Stan",
+  "Description": "Shows on a key how many of these plugins have an update. Press it to see all plugins, install one or update them all.",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "Icon": "images/plugin",
+  "Category": "Plugin Updates",
+  "CategoryIcon": "images/category",
+  "CodePathWin": "bin/StreamDeckPlugins.exe",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Software": { "MinimumVersion": "6.5" },
+  "Actions": [
+    {
+      "UUID": "com.stan.updates.key",
+      "Name": "Plugin Updates",
+      "Tooltip": "How many plugins have an update. Click: open the app and install them. Hold: check again now.",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    }
+  ]
+}

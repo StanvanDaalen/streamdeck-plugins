@@ -7,6 +7,16 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+
+### Improved
+
+### Fixed
+
+## 1.1.148 (2027-01-01)
+
+### New
+- **Stream Deck Plugins**: one small app with every plugin: what it does, what you need, and a button to install or update it. It replaces the separate installers, and a release is now this one file. Plugins as separate files are in [one place](https://github.com/StanvanDaalen/streamdeck-plugins/releases/tag/plugins)
+- **Plugin Updates**: a new plugin with one key that shows how many plugins have an update. Press it to install them
 - **PC Stats**: the look **Calm**: one large number in the color of its block, with a line of the last minute over two keys and a second number that belongs to it
 - **Hue Control**: icons for Relax, Clear, Concentrate and White, and a scene key can show only its color (`picture` off)
 - **Camera Control**: the camera on the key that looks away can look where the real one looks
@@ -42,6 +52,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Volume & Launcher**: **After start** on a Game Key opens a page when a click starts the game, such as back to your main games page
 
 ### Improved
+- **README**: short, with the plugins in groups; every plugin has a page of its own
 - **Pages**: **Load at start** is gone; no page opens by itself any more
 - **All key plugins**: a key is black until its plugin has drawn it, instead of a plain icon for a moment
 - **Discord Control**: on to the next sounds, the key itself stays: its arrow flies off and comes back on the other side and the number rolls. With moving pages the whole board goes on as one
@@ -51,6 +62,7 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 - **Sonos Control**: the **Sonos Speakers** key can play your own animation (`motion`) when the speakers come on the dials and when they go
 
 ### Fixed
+- **Monitor**: on **PC / Console** keys the light no longer slides when you open a page, only when the monitor switches
 - **Volume & Launcher**: Soundpad is no longer seen as a game, so it does not show up on **Now Open** or the game dial
 
 ## 1.1.147 (2026-12-31)

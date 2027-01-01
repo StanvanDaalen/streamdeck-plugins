@@ -124,6 +124,16 @@ def pull(x, y, u, pen):
             '<path d="M5 6.7V13.3M15 12V7.3A3 3 0 0 0 12 4.3H10M12.4 1.7L9.8 4.3L12.4 6.9"/></g><circle cx="15" cy="14.1" r="3.1" fill="#fff"/></g>')
 
 
+def tray(x, y, u, pen):
+    """Plugin Updates: an arrow into a tray, a 20 x 20 drawing (KeyArt in Updates/src/Key.cs)."""
+    return f'<g transform="translate({x} {y}) scale({u})" {W} stroke-width="{pen}"><path d="M10 2.5V11.5M6 8L10 12L14 8M3 12.5V16.5H17V12.5"/></g>'
+
+
+def pages(x, y, u, pen):
+    """Pages: one page in front of another, a 24 x 24 drawing."""
+    return f'<g transform="translate({x} {y}) scale({u})" {W} stroke-width="{pen}"><path d="M8 4h10a2 2 0 0 1 2 2v10"/><rect x="4" y="8" width="12" height="12" rx="2"/></g>'
+
+
 def flag(x, y, w, h, cols, rows, wave, line, pole, pole_h):
     """A waving chequered flag on a pole."""
     def p(c, r):
@@ -210,6 +220,8 @@ def logos():
             "obs-plugin": svg(256, with_s(256, broadcast(8, 0, 9.6, 1.9), 180, 181, .6)), "obs-category": svg(56, with_s(56, broadcast(-2.4, -3, 2.45, 2), 40, 40, .152)),
             "calendar-plugin": svg(256, with_s(256, calendar(6, 0, 11.8, 1.7), 180, 181, .6)), "calendar-category": svg(56, with_s(56, calendar(-2.5, -4, 2.95, 1.8), 40, 40, .152)),
             "pull-requests-plugin": svg(256, with_s(256, pull(6, -6, 11, 1.9), 180, 181, .6)), "pull-requests-category": svg(56, with_s(56, pull(-2, -3, 2.6, 2), 40, 40, .152)),
+            "updates-plugin": svg(256, with_s(256, tray(4, -6, 11.8, 1.9), 180, 181, .6)), "updates-category": svg(56, with_s(56, tray(-2.5, -4, 2.95, 1.9), 40, 40, .152)),
+            "pages-plugin": svg(256, with_s(256, pages(-22, -22, 11.5, 1.9), 180, 181, .6)),
             # The extension of Setup has no button in the toolbar, only an icon on the extensions page.
             "setup": svg(128, edged(128, with_s(128, screens(-7, 7, 6.6, 1.6), 87, 4, .35), 3))}
 
@@ -299,11 +311,12 @@ def main():
         (ROOT / folder).mkdir(exist_ok=True)
         for file in ("icon16", "icon32", "icon48", "icon128", "toolbar16", "toolbar32"):
             shutil.copy(OUT / name / f"{file}.png", ROOT / folder)
-    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera"), ("clipper", "Clipper"), ("video-snap", "VideoSnapKeys"), ("obs", "Obs"), ("calendar", "Calendar"), ("pull-requests", "PullRequests")):
+    for logo, project in (("vpn", "VPN"), ("setup", "Setup"), ("pc-stats", "PcStats"), ("camera", "Camera"), ("clipper", "Clipper"), ("video-snap", "VideoSnapKeys"), ("obs", "Obs"), ("calendar", "Calendar"), ("pull-requests", "PullRequests"), ("updates", "Updates")):
         images = ROOT / project / "sdPlugin/images"
         for name, small, large in (("plugin", 256, 512), ("category", 28, 56)):
             done[f"{logo}-{name}"][small].save(images / f"{name}.png", optimize=True)
             done[f"{logo}-{name}"][large].save(images / f"{name}@2x.png", optimize=True)
+    done["pages-plugin"][256].save(ROOT / "Pages/sdPlugin/images/plugin.png", optimize=True)
     # Beside the other files: Chrome.Sync of Setup copies no folders.
     for px in (16, 32, 48, 128):
         done["setup"][px].save(ROOT / f"Setup/sdPlugin/chrome-extension/icon{px}.png", optimize=True)

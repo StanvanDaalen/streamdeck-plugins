@@ -28,7 +28,10 @@ namespace PluginInstaller
     /// <summary>What is inside this installer. build.ps1 puts it in: info.json, and the files it names.</summary>
     internal static class Inside
     {
-        private static readonly object Info = Json.Parse(new StreamReader(Open("info"), Encoding.UTF8).ReadToEnd());
+        /// <summary>Nothing of this in the app with all plugins (Updates), which gets its files from GitHub.</summary>
+        private static readonly object Info = Assembly.GetExecutingAssembly().GetManifestResourceInfo("info") == null ? null : Json.Parse(new StreamReader(Open("info"), Encoding.UTF8).ReadToEnd());
+        /// <summary>Gets a file from somewhere else than this program, and says how far it is.</summary>
+        public static Func<string, Action<string>, string> Fetch;
         public static readonly string Title = Json.Text(Info, "title");
         /// <summary>What is left to do afterwards, if anything.</summary>
         public static readonly string[] After = Json.Items(Info, "after").OfType<string>().ToArray();
@@ -65,8 +68,9 @@ namespace PluginInstaller
         }
 
         /// <summary>Writes a file that is in this installer to a temporary folder.</summary>
-        public static string Take(string name)
+        public static string Take(string name, Action<string> say)
         {
+            if (Fetch != null) return Fetch(name, say);
             var file = Path.Combine(Places.Temp(), name);
             using (var from = Open(name)) using (var to = File.Create(file)) from.CopyTo(to);
             return file;
@@ -74,6 +78,7 @@ namespace PluginInstaller
 
         public static void Done(string file)
         {
+            if (Fetch != null && file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return; // Video Snap is needed twice; the app clears the folder when it closes
             try { File.Delete(file); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
     }

@@ -1,0 +1,40 @@
+{
+  "groups": [
+    { "name": "Sound & music", "about": "Volume, music and speakers",
+      "plugins": [
+        { "project": "VolumeLauncher", "file": "Volume-and-Launcher", "about": "Volume of games, apps and Windows on dials. Keys that start, hide and close games and apps, and that continue your series.", "needs": "Nothing. Optional: its Chrome extension, to show what a streaming site plays", "extension": "now-playing", "optional": true },
+        { "project": "Spotify", "file": "Better-Spotify", "about": "Spotify on dials and keys: your own action for every click, lyrics, the queue and playlists.", "needs": "Spotify. Playlists, likes and the queue need Premium and a login" },
+        { "project": "Sonos", "file": "Sonos-Control", "about": "Put Sonos rooms together with one key, start music, and set the volume of each room on a dial.", "needs": "Sonos speakers on your network" },
+        { "project": "Scarlett", "file": "Scarlett-Switch", "about": "Switch a Focusrite Scarlett between speakers and headphones.", "needs": "Focusrite Scarlett (4th generation) and Windows 11 25H2, with two free programs" },
+        { "project": "ConsoleAudioDial", "file": "Console-Audio-Dial", "about": "Volume of a PlayStation, Xbox or Switch that you hear through a capture card.", "needs": "A capture card. OBS is optional" }
+      ] },
+    { "name": "Calls, streaming & clips", "about": "Discord, OBS, your camera and your clips",
+      "plugins": [
+        { "project": "Discord", "file": "Discord-Control", "about": "Mute, deafen, join and leave calls, the volume of each person, share your screen, and a soundboard.", "needs": "Discord. The settings explain the one-time login" },
+        { "project": "Obs", "file": "OBS-Control", "about": "Scenes, sources, going live, recording and saving a clip in OBS Studio.", "needs": "OBS Studio with its WebSocket server on" },
+        { "project": "Clipper", "file": "Clipper-Control", "about": "Save clips with Clipper and see that it worked. Copy, play and shorten them.", "needs": "The clip recorder Clipper" },
+        { "project": "Camera", "file": "Camera-Control", "about": "Aim an Insta360 Link, go to the setups you saved, and switch AI tracking on and off.", "needs": "Insta360 Link, Link 2 or Link 2 Pro" }
+      ] },
+    { "name": "Watching", "about": "Formula 1, videos and series",
+      "plugins": [
+        { "project": "F1", "file": "F1-Party-Control", "about": "Watch F1 with MultiViewer: open race and quali layouts, flags on your Hue lights, latency and volume. Comes with its own profiles.", "needs": "MultiViewer. Also works on Linux with OpenDeck" },
+        { "project": "VideoSnapKeys", "file": "Video-Snap", "about": "Put a video in Chrome on one side of the screen and keep the rest free. Also fills a wide screen, or puts the video in a small window.", "needs": "Chrome. Installs its own extension; also works without a Stream Deck", "extension": "video-snap" },
+        { "project": "VPN", "file": "VPN-Control", "about": "NordVPN for Chrome only: on, off and the country. Games and other apps keep their normal connection.", "needs": "NordVPN and Chrome. Installs its own Chrome extension", "extension": "vpn" }
+      ] },
+    { "name": "PC & desk", "about": "Your screens, lights, windows and work",
+      "plugins": [
+        { "project": "Setup", "file": "Setup", "about": "Your whole desk on one key: which windows are open and where, Chrome tabs, lights, sound and monitor. With a Be Right Back key.", "needs": "Nothing. Its Chrome extension is for the tabs", "extension": "setup" },
+        { "project": "Monitor", "file": "Monitor", "about": "Switch a monitor between PC and console, and set brightness, HDR and Night light.", "needs": "A monitor with DDC/CI, for switching and brightness" },
+        { "project": "PcStats", "file": "PC-Stats", "about": "Temperature, load, FPS, memory, network, ping and disk, with a graph, and the heaviest programs.", "needs": "Core Temp or MSI Afterburner for the CPU temperature, RivaTuner for FPS" },
+        { "project": "Hue", "file": "Hue-Control", "about": "Philips Hue lights: brightness, on and off, scenes, colors and a Sleep key.", "needs": "A Philips Hue Bridge" },
+        { "project": "Calendar", "file": "Calendar", "about": "Your next appointment, counting down. Changes color when it is almost time; press to join the call.", "needs": "Google Calendar, Outlook or another calendar with an iCal link" },
+        { "project": "PullRequests", "file": "Pull-Requests", "about": "The open pull requests of your GitHub repositories, and who approved them.", "needs": "GitHub" }
+      ] },
+    { "name": "Helpers", "helper": true, "about": "Small tools that go with the plugins above. They do little on their own",
+      "plugins": [
+        { "project": "Updates", "file": "Plugin-Updates", "about": "One key that shows how many of these plugins have an update. Press it to install them.", "needs": "Nothing. Recommended for everyone" },
+        { "project": "DialStack", "file": "Hold-Dial-Stack", "about": "Puts several dials on one dial: hold to go to the next. Works with the dials of all your plugins.", "needs": "A Stream Deck with dials, and other plugins with dials" },
+        { "project": "Pages", "file": "Pages", "about": "Keys that open a page of your profile, with a color that slides along. The other plugins use it to open a page too.", "needs": "A profile with more pages" }
+      ] }
+  ]
+}

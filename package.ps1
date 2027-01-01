@@ -1,10 +1,11 @@
-# Builds everything for a release, in two folders, one for each repository on GitHub. Nothing of it needs .NET where it is installed.
-#   dist\plugins      the Stream Deck plugins, for streamdeck-plugins
-#   dist\extensions   the Chrome extensions, for chrome-extensions
-# What is both a plugin and an extension is in both. What needs more than a double click has an installer of its own.
+# Builds everything for a release. Nothing of it needs .NET where it is installed.
+#   dist\Stream-Deck-Plugins.exe   the app that installs and updates the plugins
+#   dist\plugins                   one file for each plugin, and plugins.json: the list that the app reads (see catalog.ps1)
+#   dist\extensions                the Chrome extensions, for chrome-extensions. What is both a plugin and an extension has an installer there.
+# -Only: the projects to build, such as Monitor,Hue. For a test; a release always has all of them.
 # -Extensions: a checkout of chrome-extensions. Without it, a fresh one is downloaded to out\chrome-extensions.
 # The extensions that belong to a plugin have their source here; they are copied into that checkout (publish.ps1 pushes it).
-param([string]$Extensions)
+param([string]$Extensions, [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $dist = "$root\dist"
@@ -23,36 +24,21 @@ if (-not $Extensions) {
 $Extensions = (Resolve-Path $Extensions).Path
 if (-not (Test-Path "$Extensions\volume-booster\manifest.json")) { throw "not a checkout of chrome-extensions: $Extensions" }
 
-$plugins = @(
-    @{ Project = 'VolumeLauncher'; Id = 'com.stan.gamevolume'; File = 'VolumeLauncher' },
-    @{ Project = 'Scarlett'; Id = 'com.stan.scarlett'; File = 'ScarlettSwitch' },
-    @{ Project = 'Monitor'; Id = 'com.stan.monitor'; File = 'Monitor' },
-    @{ Project = 'Spotify'; Id = 'com.stan.spotify'; File = 'BetterSpotifyDial' },
-    @{ Project = 'ConsoleAudioDial'; Id = 'com.stan.ps5'; File = 'ConsoleAudioDial' },
-    @{ Project = 'Discord'; Id = 'com.stan.discord'; File = 'DiscordControl' },
-    @{ Project = 'Hue'; Id = 'com.stan.hue'; File = 'HueControl' },
-    @{ Project = 'Sonos'; Id = 'com.stan.sonos'; File = 'SonosControl' },
-    @{ Project = 'VPN'; Id = 'com.stan.vpn'; File = 'VPNControl' },
-    @{ Project = 'DialStack'; Id = 'com.stan.dialstack'; File = 'HoldDialStack' },
-    @{ Project = 'Setup'; Id = 'com.stan.setup'; File = 'Setup' },
-    @{ Project = 'PcStats'; Id = 'com.stan.pcstats'; File = 'PcStats' },
-    @{ Project = 'Camera'; Id = 'com.stan.camera'; File = 'CameraControl' },
-    @{ Project = 'Clipper'; Id = 'com.stan.clipper'; File = 'ClipperControl' },
-    @{ Project = 'VideoSnapKeys'; Id = 'com.stan.videosnap'; File = 'VideoSnap' },
-    @{ Project = 'Obs'; Id = 'com.stan.obs'; File = 'ObsControl' },
-    @{ Project = 'Calendar'; Id = 'com.stan.calendar'; File = 'Calendar' },
-    @{ Project = 'Pages'; Id = 'com.stan.pages'; File = 'Pages' },
-    @{ Project = 'PullRequests'; Id = 'com.stan.pullrequests'; File = 'PullRequests' },
-    # F1 also runs on Linux under OpenDeck: its package carries a linux-x64 build in bin-linux as well
-    # (sdPlugin\manifest.linux.json points OpenDeck there; Stream Deck itself only reads manifest.json).
-    @{ Project = 'F1'; Id = 'com.stan.f1'; File = 'F1'; Linux = $true }
-)
+# F1 also runs on Linux under OpenDeck: its package carries a linux-x64 build in bin-linux as well
+# (sdPlugin\manifest.linux.json points OpenDeck there; Stream Deck itself only reads manifest.json).
+$file = @{} # project -> name of its file
+$plugins = @(foreach ($p in ([IO.File]::ReadAllText("$root\catalog.json") | ConvertFrom-Json).groups.plugins) {
+    $file[$p.project] = "$($p.file).streamDeckPlugin"
+    if (-not $Only -or $p.project -in $Only) { @{ Project = $p.project; Id = (Get-Content "$root\$($p.project)\sdPlugin\manifest.json" -Raw | ConvertFrom-Json).UUID; File = $p.file; Linux = $p.project -eq 'F1'; Small = $p.project -eq 'Updates' } }
+})
 
 foreach ($p in $plugins) {
     $dir = "$root\$($p.Project)"
     $publish = "$dir\publish"
     if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
-    dotnet publish "$dir\$($p.Project).csproj" -c Release -r win-x64 --self-contained true -o $publish -v q --nologo
+    # Plugin Updates runs on the .NET Framework that Windows has itself.
+    if ($p.Small) { dotnet build "$dir\$($p.Project).csproj" -c Release -o $publish -v q --nologo }
+    else { dotnet publish "$dir\$($p.Project).csproj" -c Release -r win-x64 --self-contained true -o $publish -v q --nologo }
     if ($LASTEXITCODE -ne 0) { throw "publish failed: $($p.Project)" }
 
     $stage = "$stages\$($p.Id).sdPlugin"
@@ -75,6 +61,9 @@ foreach ($p in $plugins) {
     if ($LASTEXITCODE -ne 0) { throw "zip failed: $($p.File)" }
     Move-Item "$stages\$($p.File).zip" "$dist\plugins\$($p.File).streamDeckPlugin"
 }
+Copy-Item "$root\Updates\publish\StreamDeckPlugins.exe" "$dist\Stream-Deck-Plugins.exe"
+if ($Only) { return }
+
 # ---------- the Chrome extensions ----------
 
 function Read-Manifest([string]$folder) { [IO.File]::ReadAllText("$folder\manifest.json") | ConvertFrom-Json }
@@ -134,18 +123,19 @@ $plug = "$dist\plugins"; $ext = "$dist\extensions"
 
 New-Installer "$ext\Install-VolumeBooster.exe" 'Volume Booster' (New-ExtensionPart 'volume-booster' 'VolumeBooster.zip') "$ext\VolumeBooster.zip"
 New-Installer "$ext\Install-NowPlaying.exe" 'Stream Deck Now Playing' (New-ExtensionPart 'now-playing' 'NowPlaying.zip') "$ext\NowPlaying.zip"
-New-Installer "$plug\Install-VolumeLauncher.exe" 'Volume & Launcher' @((New-Part 'VolumeLauncher' 'VolumeLauncher.streamDeckPlugin'), (New-ExtensionPart 'now-playing' 'NowPlaying.zip' $true)) "$plug\VolumeLauncher.streamDeckPlugin", "$ext\NowPlaying.zip"
-New-Installer "$plug\Install-Setup.exe" 'Setup' @((New-Part 'Setup' 'Setup.streamDeckPlugin'), (New-ExtensionPart 'setup' 'Setup.zip')) "$plug\Setup.streamDeckPlugin", "$ext\Setup.zip"
-New-Installer "$plug\Install-VPNControl.exe" 'VPN Control' @((New-Part 'VPN' 'VPNControl.streamDeckPlugin'), (New-ExtensionPart 'vpn' 'VPN.zip')) "$plug\VPNControl.streamDeckPlugin", "$ext\VPN.zip"
-New-Installer "$plug\Install-ScarlettSwitch.exe" 'Scarlett Switch' (New-Part 'Scarlett' 'ScarlettSwitch.streamDeckPlugin') "$plug\ScarlettSwitch.streamDeckPlugin" @(
-    'Connect your Scarlett (4th generation), then place a Scarlett Switch key or dial and press it. The plugin makes its MIDI port.',
-    'In Focusrite Control 2, turn on MIDI control and choose the port FC2 MIDI Control.',
-    'In the settings of the key or dial, Focusrite shows whether everything was found.')
+New-Installer "$ext\Install-Setup.exe" 'Setup' @((New-Part 'Setup' $file.Setup), (New-ExtensionPart 'setup' 'Setup.zip')) "$plug\$($file.Setup)", "$ext\Setup.zip"
+New-Installer "$ext\Install-VPNControl.exe" 'VPN Control' @((New-Part 'VPN' $file.VPN), (New-ExtensionPart 'vpn' 'VPN.zip')) "$plug\$($file.VPN)", "$ext\VPN.zip"
 # Video Snap: its helper, extension and keys are in one program that can also install without windows (VideoSnap\host\Setup.cs).
-& "$root\VideoSnap\build.ps1" -Keys "$plug\VideoSnap.streamDeckPlugin" -Out "$stages\VideoSnapSetup.exe"
-Remove-Item "$plug\VideoSnap.streamDeckPlugin"
-New-Installer "$plug\Install-VideoSnap.exe" 'Video Snap' @((New-ExtensionPart 'video-snap' 'VideoSnapSetup.exe'), (New-Part 'VideoSnapKeys' 'VideoSnapSetup.exe' $true)) "$stages\VideoSnapSetup.exe"
-Copy-Item "$plug\Install-Setup.exe", "$plug\Install-VPNControl.exe", "$plug\Install-VideoSnap.exe" $ext
+$snap = "$plug\" + [IO.Path]::ChangeExtension($file.VideoSnapKeys, '.exe')
+& "$root\VideoSnap\build.ps1" -Keys "$plug\$($file.VideoSnapKeys)" -Out $snap
+Remove-Item "$plug\$($file.VideoSnapKeys)"
+Copy-Item $snap "$stages\VideoSnapSetup.exe"
+New-Installer "$ext\Install-VideoSnap.exe" 'Video Snap' @((New-ExtensionPart 'video-snap' 'VideoSnapSetup.exe'), (New-Part 'VideoSnapKeys' 'VideoSnapSetup.exe' $true)) "$stages\VideoSnapSetup.exe"
+
+# The list for the app, and the tables in README.md.
+$with = foreach ($x in $chrome) { if ($x.Folder -ne 'volume-booster') { @{ id = $x.Folder; name = $x.Manifest.name; version = $x.Manifest.version; folder = $x.Home; zip = $(if ($x.Zip) { "$($x.Zip).zip" }) } } }
+& "$root\catalog.ps1" -Out $plug -Files $plug -Extensions $ext -ExtensionParts $with
+Move-Item "$plug\page.md" "$dist\page.md"
 
 # What this release of the extensions has: publish.ps1 makes a new one when it changes.
 $versions = [ordered]@{}

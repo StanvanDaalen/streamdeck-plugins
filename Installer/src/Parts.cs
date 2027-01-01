@@ -171,7 +171,7 @@ namespace PluginInstaller
 
         protected override void Install(Action<string> say, Guide guide)
         {
-            string got = Inside.Take(File), file = got;
+            string got = Inside.Take(File, say), file = got;
             if (got.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) // the keys are inside the Video Snap installer
             {
                 file = Path.Combine(Places.Temp(), "VideoSnap.streamDeckPlugin");
@@ -246,7 +246,7 @@ namespace PluginInstaller
             // Never an older one over a newer one: a plugin renews this folder too.
             if (_helperMissing || !FolderReady(out _))
             {
-                var file = Inside.Take(File);
+                var file = Inside.Take(File, say);
                 say($"Putting {Name} in its folder…");
                 if (!OwnInstaller) Unpack(file);
                 else if (Run.Quiet(file, "--setup", Path.GetDirectoryName(_folder), Places.HelperKey) != 0)

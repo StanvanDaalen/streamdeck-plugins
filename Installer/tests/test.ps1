@@ -1,8 +1,8 @@
-# Tests the installers from dist\ in a made-up user folder: nothing goes to the real Stream Deck or Chrome. First run package.ps1.
+# Tests the installers from dist\extensions in a made-up user folder: nothing goes to the real Stream Deck or Chrome. First run package.ps1.
 # Without -Part, all parts run at the same time, each with a folder of its own.
 param([string]$Part)
 $ErrorActionPreference = 'Stop'
-$parts = 'folders', 'plugin', 'versions', 'extension', 'elsewhere', 'snap'
+$parts = 'folders', 'plugin', 'extension', 'elsewhere', 'snap'
 if (-not $Part) {
     $jobs = foreach ($p in $parts) { Start-Job -Name $p -ArgumentList $PSCommandPath, $p { param($file, $p) powershell -NoProfile -ExecutionPolicy Bypass -File $file -Part $p; "exit $LASTEXITCODE" } }
     $lines = $jobs | Wait-Job | ForEach-Object { Receive-Job $_ }
@@ -13,7 +13,7 @@ if (-not $Part) {
     exit 0
 }
 $root = Split-Path (Split-Path $PSScriptRoot)
-$plugins = "$root\dist\plugins"; $extensions = "$root\dist\extensions"
+$extensions = "$root\dist\extensions"
 $work = Join-Path ([IO.Path]::GetTempPath()) ('installer-test-' + [Guid]::NewGuid().ToString('N'))
 $pc = "$work\pc-$([Guid]::NewGuid().ToString('N'))"
 $key = "HKCU:\Software\StanInstallTest\$(Split-Path $pc -Leaf)"
@@ -56,22 +56,12 @@ function Is($what, $value, $expected) {
 New-Item -ItemType Directory $work | Out-Null
 try {
     if ($Part -eq 'folders') {
-        'The two folders'
-        Is 'plugins' (@(Get-ChildItem "$plugins\*.streamDeckPlugin").Count) 17
-        Is 'installers of plugins' ((Get-ChildItem "$plugins\*" -Exclude *.streamDeckPlugin | ForEach-Object Name | Sort-Object) -join ' ') 'Install-ScarlettSwitch.exe Install-Setup.exe Install-VideoSnap.exe Install-VolumeLauncher.exe Install-VPNControl.exe'
+        'The folder'
         Is 'extensions' ((Get-ChildItem $extensions | ForEach-Object Name | Sort-Object) -join ' ') 'Install-NowPlaying.exe Install-Setup.exe Install-VideoSnap.exe Install-VolumeBooster.exe Install-VPNControl.exe NowPlaying.zip Setup.zip VolumeBooster.zip VPN.zip'
-
-        'Scarlett Switch'
-        $scarlett = "$plugins\Install-ScarlettSwitch.exe"
-        Reset
-        Is 'everything is missing and ticked' (Check $scarlett) 'Missing* Missing* Missing* Missing*'
-        Text "$pc\programs.txt" "Elgato Stream Deck=7.1.0`nFocusrite Control 2=1.0`nWindows MIDI Services Tools=1.0"; Text "$pc\confirm.txt" ''
-        Is 'with the programs only the plugin is left' (Check $scarlett) 'Ok Ok Ok Missing*'
-        Is 'and installs' (Install $scarlett) 'Ok Ok Ok Ok'
     }
     if ($Part -eq 'plugin') {
         'A plugin with its extension (Setup)'
-        $setup = "$plugins\Install-Setup.exe"
+        $setup = "$extensions\Install-Setup.exe"
         Reset
         Is 'nothing there' (Check $setup) 'Missing* Missing* Missing*'
         Is 'without Stream Deck no plugin' ((Install $setup) -split ' ')[1] 'Failed*'
@@ -83,19 +73,6 @@ try {
         Is 'the extension is ready' (FolderVersion "$pc\Local\Stream Deck Setup") (Version 'Setup\sdPlugin\chrome-extension')
         InChrome "$pc\Local\Stream Deck Setup"
         Is 'complete once Chrome has it' (Check $setup) 'Ok Ok Ok'
-    }
-    if ($Part -eq 'versions') {
-        'Older and newer plugins (Volume & Launcher)'
-        $volume = "$plugins\Install-VolumeLauncher.exe"
-        Reset -StreamDeck -Confirm
-        Is 'the first time the extension comes along' (Check $volume) 'Ok Missing* Missing*'
-        HavePlugin 'com.stan.gamevolume' '1.0.0.0'
-        Is 'old is ticked, an extension left out before is not' (Check $volume) 'Ok Old* Missing'
-        Is 'old is updated' (Install $volume) 'Ok Ok Missing'
-        Is 'to the right version' (PluginVersion 'com.stan.gamevolume') (Version 'VolumeLauncher\sdPlugin' 'Version')
-        HavePlugin 'com.stan.gamevolume' '99.0.0.0'
-        Is 'newer is fine' (Install $volume) 'Ok Ok Missing'
-        Is 'newer is kept' (PluginVersion 'com.stan.gamevolume') '99.0.0.0'
     }
     if ($Part -eq 'extension') {
         'Extensions'
