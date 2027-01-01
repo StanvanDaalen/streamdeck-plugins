@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.151 (2027-01-01)
+
+### Improved
+- **All plugins with keys**: the rim of a key fits the Stream Deck it is on. Stream Deck XL and + XL have the wide rim, every other Stream Deck the thin one, also with both connected at once. `rim` in the settings of a key still decides for that key: `thin`, `thick` or `off`
+
 ## 1.1.150 (2027-01-01)
 
 ### Fixed

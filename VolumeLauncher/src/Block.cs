@@ -63,6 +63,7 @@ internal static partial class Block
     /// <summary>Hears every message of Stream Deck, before the plugin does.</summary>
     public static void Heard(JsonObject message)
     {
+        if ((string?)message["event"] == "deviceDidConnect") Connected((string?)message["device"], message["deviceInfo"]);
         if ((string?)message["context"] is not { } id) return;
         var settings = (message["payload"] as JsonObject)?["settings"] as JsonObject;
         switch ((string?)message["event"])
@@ -108,10 +109,40 @@ internal static partial class Block
     public static bool Wants(JsonObject? s) => Text(s, "block") is not ("" or "off");
 
     public static BlockPlace Find(Key me, IEnumerable<Key> all) =>
-        Place(me, all) with { Tint = Tint(me.Settings), Bare = NoRim(me.Settings), Thin = ThinRim(me.Settings), Frame = ColorIn(me.Settings, "rimColor"), Ink = ColorIn(me.Settings, "ink") };
+        Place(me, all) with { Tint = Tint(me.Settings), Bare = NoRim(me.Settings), Thin = ThinRim(me.Settings, me.Device), Frame = ColorIn(me.Settings, "rimColor"), Ink = ColorIn(me.Settings, "ink") };
 
     public static bool NoRim(JsonObject? s) => Text(s, "rim") == "off";
-    public static bool ThinRim(JsonObject? s) => Text(s, "rim") == "thin";
+    /// <summary>"thin" or "thick" in the settings of a key; without them the Stream Deck it is on decides.</summary>
+    public static bool ThinRim(JsonObject? s, string device) => Text(s, "rim") switch { "thin" => true, "thick" => false, _ => !WideRims(device) };
+
+    // ---------- which Stream Deck a key is on ----------
+
+    private const int Xl = 2, PlusXl = 13;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Decks = Started();
+
+    /// <summary>The large ones, which you see at an angle at the far keys, have the wide rim; every other Stream Deck has the thin one.</summary>
+    private static bool WideRims(string device) => Decks.TryGetValue(device, out var type) && type is Xl or PlusXl;
+
+    private static void Connected(string? device, JsonNode? about)
+    {
+        if (device != null && about?["type"] is JsonValue v && v.TryGetValue<int>(out var type)) Decks[device] = type;
+    }
+
+    /// <summary>The Stream Decks that Stream Deck names when it starts the plugin; one that comes later is in deviceDidConnect.</summary>
+    private static System.Collections.Concurrent.ConcurrentDictionary<string, int> Started()
+    {
+        var decks = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        try
+        {
+            var args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-info");
+            if (at >= 0 && at + 1 < args.Length && JsonNode.Parse(args[at + 1])?["devices"] is JsonArray list)
+                foreach (var d in list)
+                    if ((string?)d?["id"] is { } id && d["type"] is JsonValue v && v.TryGetValue<int>(out var type)) decks[id] = type;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { }
+        return decks;
+    }
 
     private static BlockPlace Place(Key me, IEnumerable<Key> all)
     {

@@ -278,12 +278,12 @@ internal sealed partial class Plugin
                 var words = now == null ? null : ToldOn(c, size, column, row, now.Song);
                 bool framed = size > 1 && Flag(c, "frame", false);
                 bool logo = framed && Flag(c, "logo", true), rim = framed && !Block.NoRim(c.Settings);
-                var sig = $"{logo}{framed}{Block.NoRim(c.Settings)}{Block.ThinRim(c.Settings)}|{words}|{now?.Id}|{(mix < 1 ? before?.Id + mix.ToString("0.00") : "")}|{dim:0.00}|{size}|{column}|{row}";
+                var sig = $"{logo}{framed}{Block.NoRim(c.Settings)}{Block.ThinRim(c.Settings, c.Device)}|{words}|{now?.Id}|{(mix < 1 ? before?.Id + mix.ToString("0.00") : "")}|{dim:0.00}|{size}|{column}|{row}";
                 if (c.Gone || c.Picture == sig) continue;
                 c.Picture = sig;
                 try
                 {
-                    using var place = Block.Use(BlockPlace.Alone with { Thin = Block.ThinRim(c.Settings) });
+                    using var place = Block.Use(BlockPlace.Alone with { Thin = Block.ThinRim(c.Settings, c.Device) });
                     using var bmp = BlockArt.Piece(now, before, mix, dim, size, column, row, words, logo, rim);
                     // A JPEG smears the green over the cover: only while it moves.
                     await SendImageAsync(c, rim && !moving ? SpotifyMedia.DataUrl(bmp) : BlockArt.JpegUrl(bmp));
@@ -359,7 +359,7 @@ internal sealed partial class Plugin
     // ---------- one block ----------
 
     private BlockPlace BlockOf(Ctx c) => !c.IsKey || LookOf(c) != "border" ? BlockPlace.Alone
-        : c.Action is CoverAction or TitleAction ? BlockPlace.Alone with { Bare = Block.NoRim(c.Settings), Thin = Block.ThinRim(c.Settings) } // these have a frame of their own
+        : c.Action is CoverAction or TitleAction ? BlockPlace.Alone with { Bare = Block.NoRim(c.Settings), Thin = Block.ThinRim(c.Settings, c.Device) } // these have a frame of their own
         : Block.Find(CellIn(c), _contexts.Values.Where(k => k.IsKey && k.Action is not (CoverAction or TitleAction) && LookOf(k) == "border").Select(CellIn));
 
     private static Block.Key CellIn(Ctx c) => new(c.Settings, c.Device, c.Column, c.Row);

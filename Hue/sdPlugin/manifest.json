@@ -3,7 +3,7 @@
   "Name": "Hue Control",
   "Author": "Stan",
   "Description": "Philips Hue lights on Stream Deck keys and a Stream Deck + dial. Keys: the lights of a room, one scene, white light for a stream, and Sleep. Dials: brightness and scenes, every color, and warm to cool white. A smart plug is never switched.",
-  "Version": "1.8.0.0",
+  "Version": "1.8.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Hue Control",
