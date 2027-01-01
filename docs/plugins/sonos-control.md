@@ -21,6 +21,7 @@ Sonos speakers, straight over your home network: no login and no cloud. It finds
   - The key has a white border while the rooms are together, has an orange border and three dots while it is working and a red border when something failed. **Style**: Border, Icon or a background color of your own.
 - **Balance** (in the settings of every key and dial): fill in how far each speaker is from where you sit. The ones close by then play softer than the ones far away, so the sound comes from everywhere, and turning the group keeps it that way. You can also set the percentages by hand.
 - **Sonos Dial**: turn for the volume of a room or of its whole group (the difference between the rooms stays), press and turn for the next or previous song. Click: play or pause, double-click: next song, triple-click: previous song; every gesture can be changed, also to mute, all rooms together or separate the rooms. The TV cannot be paused, so there play and pause mutes. **Room** on Automatic follows the rooms that play.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 A soundbar with its Sub and surrounds, or a stereo pair, is one room and always stays whole. Favorites that only open a page in the Sonos app, such as those of Sonos Radio, cannot be started. Spotify has no share link for Liked Songs.
 

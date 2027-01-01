@@ -279,6 +279,7 @@ internal static partial class Program
         var id = m["context"]?.GetValue<string>();
         var payload = m["payload"] as JsonObject;
 
+        if (id != null && ev is ("willAppear" or "willDisappear")) GameVolume.BoldDial.Gone(id);
         if (ev == "willAppear" && id != null)
         {
             var added = new Ctx { Id = id, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), Column = (int?)payload?["coordinates"]?["column"] ?? 0 };
@@ -479,6 +480,12 @@ internal static partial class Program
     private static async Task Render(Ctx c)
     {
         if (c.Overlay != null && DateTime.UtcNow >= c.OverlayUntil) c.Overlay = null;
+        if (c.Preview == null && GameVolume.BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSet = c.LastImage = null; // for when it gets its own look back
+            GameVolume.BoldDial.Show(c.Id, c.Settings, Send, BoldOf(c));
+            return;
+        }
         // Look → Style: Player (cover top left, like the Spotify player) or Picture (the console's color and icon across the screen).
         bool picture = Str(c, "look", "player") == "picture";
         var layout = picture ? "layouts/ps5-picture.json" : "layouts/ps5.json";
@@ -553,6 +560,17 @@ internal static partial class Program
         if (json == c.LastImage) return;
         c.LastImage = json;
         await Send(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private static GameVolume.BoldModel BoldOf(Ctx c)
+    {
+        var state = StateOf(c); var kind = ConsoleKind.Of(Str(c, "console", "ps5"));
+        if (state == Ps5State.ObsClosed) return GameVolume.BoldDial.Closed("OBS", GameVolume.BoldArt.AppIcon(Obs.Exe), Obs.Exe == null ? "Not installed" : "Press to open");
+        bool on = state == Ps5State.On, discord = DateTime.UtcNow < c.DiscordUntil && Sound.HasDiscord, muted = !discord && MutedOf(c);
+        int? volume = discord ? (int)Math.Round((Sound.DiscordVolume ?? 0f) * 100f) : VolumeOf(c) is { } v ? (int)Math.Round(v * 100f) : null;
+        string off = state == Ps5State.Off ? "Off" : ThroughWindows(c) && Card(c) == null ? NoSound(c) : "Checking…";
+        var own = Str(c, "icon", "") is { Length: > 0 } file ? GameVolume.BoldArt.Load(file) : null;
+        return Bold.Dial(c.SdTitle.Length > 0 ? c.SdTitle : Str(c, "title", kind.Name), GameVolume.BoldArt.Hex(Str(c, "ring", "app") is { Length: 7 } ring ? ring : kind.Color), on, discord, volume, muted, c.Overlay, off, own);
     }
 
     /// <summary>"Same look on": this dial's look in the shared words of <see cref="GameVolume.DialSize.Shared"/>.</summary>

@@ -28,6 +28,7 @@
     <None Include="..\Sonos\sdPlugin\**\*" Link="children\com.stan.sonos\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\VPN\sdPlugin\**\*" Exclude="..\VPN\sdPlugin\chrome-extension\**" Link="children\com.stan.vpn\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\PullRequests\sdPlugin\**\*" Link="children\com.stan.pullrequests\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Calendar\sdPlugin\**\*" Link="children\com.stan.calendar\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Pictures those layouts name themselves are looked up from the top of this plugin's folder. -->
     <LayoutPicture Include="..\Spotify\sdPlugin\imgs\**\*.svg" To="imgs" />
     <LayoutPicture Include="..\VolumeLauncher\sdPlugin\images\black.svg" To="images" />
@@ -41,11 +42,19 @@
     <StackIconItem>"items": [ { "key": "stackIcon", "type": "pixmap", "rect": [166, 7, 26, 18], "zOrder": 650, "enabled": false, "value": "images/stack.svg" },</StackIconItem>
   </PropertyGroup>
   <Target Name="StackIconInBuild" AfterTargets="Build"><CallTarget Targets="AddStackIconBuild" /></Target>
+  <!-- The Bold look fills the whole screen with one picture: there two dots at the right edge say the same. -->
+  <PropertyGroup>
+    <StackDotsItem>"items": [ { "key": "stackIcon", "type": "pixmap", "rect": [183, 39, 6, 22], "zOrder": 650, "enabled": false, "value": "images/stack-dots.svg" },</StackDotsItem>
+  </PropertyGroup>
   <Target Name="AddStackIconBuild">
+    <ItemGroup><BoldBuilt Include="$(OutDir)children\*\layouts\bold.json" /></ItemGroup>
+    <WriteLinesToFile File="%(BoldBuilt.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(BoldBuilt.FullPath)').Replace('&quot;items&quot;: [', $(StackDotsItem)))" Condition="!$([System.IO.File]::ReadAllText('%(BoldBuilt.FullPath)').Contains('stackIcon'))" />
     <ItemGroup><BuiltLayout Include="$(OutDir)children\*\layouts\*.json" /></ItemGroup>
     <WriteLinesToFile File="%(BuiltLayout.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(BuiltLayout.FullPath)').Replace('&quot;items&quot;: [', $(StackIconItem)))" Condition="!$([System.IO.File]::ReadAllText('%(BuiltLayout.FullPath)').Contains('stackIcon'))" />
   </Target>
   <Target Name="AddStackIconPublish" AfterTargets="Publish">
+    <ItemGroup><BoldPublished Include="$(PublishDir)children\*\layouts\bold.json" /></ItemGroup>
+    <WriteLinesToFile File="%(BoldPublished.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(BoldPublished.FullPath)').Replace('&quot;items&quot;: [', $(StackDotsItem)))" Condition="!$([System.IO.File]::ReadAllText('%(BoldPublished.FullPath)').Contains('stackIcon'))" />
     <ItemGroup><PublishedLayout Include="$(PublishDir)children\*\layouts\*.json" /></ItemGroup>
     <WriteLinesToFile File="%(PublishedLayout.FullPath)" Overwrite="true" Lines="$([System.IO.File]::ReadAllText('%(PublishedLayout.FullPath)').Replace('&quot;items&quot;: [', $(StackIconItem)))" Condition="!$([System.IO.File]::ReadAllText('%(PublishedLayout.FullPath)').Contains('stackIcon'))" />
   </Target>

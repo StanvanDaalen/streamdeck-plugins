@@ -44,6 +44,7 @@ internal static class Movement
         {
             if (n.AsSpan().ContainsAny("/\\:")) return null;
             var path = Path.Combine(Dir, n + ".json");
+            if (!File.Exists(path)) path = Path.Combine(Path.Combine(AppContext.BaseDirectory, "..", "motion"), n + ".json"); // one that came with the plugin
             if (!File.Exists(path)) return null;
             using var d = JsonDocument.Parse(File.ReadAllBytes(path));
             var frames = d.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.GetString()!).ToArray();

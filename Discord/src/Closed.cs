@@ -49,6 +49,7 @@ internal static partial class Program
         if (Store.Testing) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("discord://") { UseShellExecute = true }); }
         catch (Exception e) { Store.Log("open discord: " + e.Message); return; }
+        if (_discordClosed) GameVolume.BoldDial.Opens("Discord");
         if (c != null) GameVolume.WindowPlacement.AfterLaunch(DiscordWindow, GameVolume.WindowPlacement.From(c.Settings), seconds: 60);
     }
 

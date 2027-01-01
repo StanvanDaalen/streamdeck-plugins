@@ -427,6 +427,28 @@ async def dials(d):
     check('playlists dial plays', any('/me/player/play' in p for _, p in asked[n:]), asked[n:])
 
 
+async def bold(d):
+    """Every dial in the Bold look: one picture, that moves only while something changes."""
+    await d.clear(); b = {'dialLook': 'bold'}; volume[0] = 65
+    def save(name, cs):
+        im = Image.new('RGB', (400 * len(cs), 200))
+        for i, c in enumerate(cs):
+            v = d.dials.get(c, {}).get('items', {}).get('canvas', {}).get('value')
+            check(f'{c} has the Bold look', v and d.dials[c]['layout'] == 'layouts/bold.json')
+            if v: im.paste(Image.open(io.BytesIO(base64.b64decode(v.split(',', 1)[1]))).convert('RGB').resize((400, 200)), (400 * i, 0))
+        im.save(SHOTS / (name + '.png'))
+    all_ = [('v', 'volume', {}), ('vs', 'volume', {'volumeOf': 'spotify'}), ('p', 'playlists', {}), ('pl', 'player', {}), ('ly', 'lyrics', {'lines': 'three', 'align': 'center', 'turn': 'auto'}), ('q', 'queue', {}), ('se', 'search', {}), ('dv', 'device', {}), ('co', 'collection', {})]
+    for i, (c, a, st) in enumerate(all_): await d.add(c, a, i, 0, st | b, 'layouts/volume.json')
+    cs = [c for c, _, _ in all_]; await asyncio.sleep(4); save('bold-1', cs)
+    since = time.time(); await asyncio.sleep(3)
+    still = {c: sum(m['event'] == 'setFeedback' and m.get('context') == c and m['t'] >= since for m in d.sent) for c in cs}; check('nothing keeps drawing', max(still.values()) <= 24, still)
+    for c in cs: await d.turn(c, 2)
+    await asyncio.sleep(.7); save('bold-2', cs); await asyncio.sleep(2)
+    OFF.touch(); await asyncio.sleep(2.5)
+    try: save('bold-3', cs)
+    finally: OFF.unlink()
+
+
 async def sonos(d):
     """Spotify plays on Sonos: it refuses the volume, so its own slider goes, per 10%."""
     await d.clear(); restricted[0] = True; volume[0] = 30 # it was much louder where it played before
@@ -559,7 +581,7 @@ async def main():
             await asyncio.sleep(1)
             if sys.argv[1:2] == ['record']: await record(d, sys.argv[2])
             else:
-                for part in (covers, keys, blocks, lines, closed, queue, facts, infos, looks, dials, sonos, away, lend, devices):
+                for part in (covers, keys, blocks, lines, closed, queue, facts, infos, looks, dials, bold, sonos, away, lend, devices):
                     if len(sys.argv) < 2 or part.__name__ in sys.argv[1:]: await part(d)
         finally: plugin.kill()
     log = (LOG / 'plugin.log').read_text('utf-8', 'replace') if (LOG / 'plugin.log').exists() else ''

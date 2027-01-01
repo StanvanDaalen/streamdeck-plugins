@@ -23,6 +23,9 @@
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <!-- Asks Better Spotify to bring its music to the speakers. -->
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
     <!-- Lends the dial to other plugins, and borrows theirs for the speakers. -->

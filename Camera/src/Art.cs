@@ -592,12 +592,12 @@ internal static class Art
                 using (var path = PanelArt.Rounded(new RectangleF(1.8f, 8.6f, 16.4f, 9.6f), 2)) g.DrawPath(pen, path);
                 g.FillEllipse(fill, 7.6f, 11, 4.8f, 4.8f);
                 break;
-            case "away": // the lens turned to the side
-                g.DrawArc(pen, 5.6f, 1.6f, 12.8f, 12.8f, -125, 250);
-                g.FillEllipse(fill, 5.4f, 5.4f, 5.2f, 5.2f);
+            case "away": // the lens turned down
+                g.DrawEllipse(pen, 5.6f, 1.6f, 12.8f, 12.8f);
+                g.FillEllipse(fill, 9.4f, 7.8f, 5.2f, 5.2f);
                 g.DrawLine(pen, 12, 14.4f, 12, 18.2f);
                 g.DrawLine(pen, 7.6f, 18.2f, 16.4f, 18.2f);
-                g.DrawLines(pen, new[] { new PointF(3.4f, 5.2f), new PointF(.9f, 8), new PointF(3.4f, 10.8f) });
+                g.DrawLines(pen, new[] { new PointF(.6f, 7), new PointF(2.6f, 9.4f), new PointF(4.6f, 7) });
                 break;
             default: // a webcam on its foot
                 g.DrawEllipse(pen, 3.6f, 1.6f, 12.8f, 12.8f);

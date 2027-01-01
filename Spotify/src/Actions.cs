@@ -518,6 +518,14 @@ internal sealed partial class Plugin
         var cover = track ? s.KeyCover : null;
         var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
 
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            var bold = volume is { } v && row.Count == 1 ? BoldModel.Volume(BoldColor(c), "", v, muted) : lyrics != null ? BoldWords(c, LyricsArt.Text(lyrics, position, sung, _lyricsDots, fade, at, options))
+                : row.Count > 1 ? BoldWords(c, LyricsArt.Card(cover, track ? BlockArt.Short(s.Title) : message, track ? s.Artist : "", track ? message : "", at, options))
+                : new BoldModel { Kind = BoldModel.Kinds.Media, Color = BoldColor(c), Title = track ? BlockArt.Short(s.Title) : message, Below = track ? s.Artist : "", Left = track ? message : "", PictureKey = SongKey(s), Picture = BoldDial.Photo(BoldArt.Copy(s.Cover?.Picture), BoldColor(c)) };
+            BoldDial.Show(c.Id, c.Settings, SendAsync, bold);
+            return;
+        }
         await UseLayout(c, "layouts/lyrics.json");
         bool panel = DialSize.IsPanel(c.Settings);
         // Side by side it is one panel, so the background and the ring are those of the first dial too.

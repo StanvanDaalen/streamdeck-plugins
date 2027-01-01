@@ -101,6 +101,7 @@ internal sealed partial class SpotifyMedia
 
     public static void Launch(WindowPlacement.Spot? spot = null)
     {
+        if (!IsRunning) BoldDial.Opens("Spotify");
 #if TEST
         Log.Write($"launch on '{spot?.MonitorName}'");
         return;

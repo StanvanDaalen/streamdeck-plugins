@@ -12,6 +12,7 @@ Switches a Focusrite Scarlett between speakers and headphones, from a key or a S
 
 - **Scarlett Switch** (key or dial): switches between speakers and headphones and shows which one is on. Click, double-click, hold, tap, double tap and long touch each do what you choose: switch, speakers, headphones, mute or nothing. Default: click and tap switch, long touch mutes. On a dial, turning sets the Windows volume.
 - **Speakers** and **Headphones** (keys): set the Scarlett straight to that device and light up while it is on.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 Options:
 

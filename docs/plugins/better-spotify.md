@@ -28,5 +28,6 @@ Spotify on a Stream Deck + dial, with the same screen as the official Spotify pl
 - **Lyrics** (dial) → **Lines**: *Three* (the line now large, the one before and after small) or *As in Spotify* (as many lines as fit). New dials start with Three and **Turn: Automatic**, which scrolls, and with Lyrics dials next to each other the last one goes through the song.
 - If Spotify is closed, every action starts Spotify, on the screen you chose under **Window** of one of them.
 - **Window**: on which monitor Spotify opens (a monitor by name, the main display, or where the mouse is) and where on it: full screen (maximized), the left, right, top or bottom half, or a quarter. **When**: only when it starts (Opening), or also every time Show / hide Spotify brings it back. Default: Don't change, so Spotify opens where it was last time.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 Works with the Spotify app for Windows, without a sign-in in the plugin: everything goes through Windows' media controls, unless you turn on the Spotify account. If Elgato's official Spotify plugin is also installed, the dial uses its icons, so it looks exactly the same.

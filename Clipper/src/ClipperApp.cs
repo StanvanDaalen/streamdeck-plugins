@@ -162,7 +162,7 @@ internal sealed partial class ClipperApp
 
     private DateTime _checked;
 
-    private static string? Exe => new[]
+    public static string? Exe => new[]
     {
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Clipper", "clipper.exe"),
     }.FirstOrDefault(File.Exists);
@@ -188,6 +188,7 @@ internal sealed partial class ClipperApp
     public static bool Start(bool hidden)
     {
         if (Exe is not { } exe) return false;
+        GameVolume.BoldDial.Opens("Clipper");
         Process.Start(new ProcessStartInfo(exe, hidden ? "--hidden" : "") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
         return true;
     }

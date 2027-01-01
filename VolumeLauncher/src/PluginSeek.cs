@@ -15,7 +15,7 @@ internal sealed partial class Plugin
     {
         public required string Id;
         public JsonObject Settings = new();
-        public bool Down, Turned;
+        public bool Down, Turned, Bold;
         public CancellationTokenSource? Hold, Click;
         /// <summary>Turning counts on from where the turn before went to; sent now and then, not for every step.</summary>
         public double JumpTo;
@@ -212,6 +212,8 @@ internal sealed partial class Plugin
         foreach (var d in _seeks.Values.ToList())
         {
             if (looks) await AdoptSeek(d);
+            if (BoldDial.On(d.Id, d.Settings)) { d.Sent.Clear(); d.Bold = true; BoldDial.Show(d.Id, d.Settings, SendAsync, BoldSeek(d)); continue; }
+            if (d.Bold) { d.Bold = false; await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = d.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/seek.json" } }); }
             bool panel = DialSize.IsPanel(d.Settings);
             string icon = "clock", color, top, below, left = "", right = "";
             double? done = null;

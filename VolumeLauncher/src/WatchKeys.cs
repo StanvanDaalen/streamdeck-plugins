@@ -11,7 +11,7 @@ namespace GameVolume;
 /// Continue Watching: a key with what you watched last (of one service, or of all), and a dial that goes through your
 /// series. Click opens it where you left off, or goes to its tab when that is still open.
 /// </summary>
-internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Task> withGate, BrowserVideos videos, Func<string, string?> exeOf)
+internal sealed partial class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Task> withGate, BrowserVideos videos, Func<string, string?> exeOf)
 {
     public const string DialAction = "com.stan.gamevolume.watch";
     private const string KeyAction = "com.stan.gamevolume.watchkey";
@@ -24,6 +24,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         public bool Dial;
         public JsonObject Settings = new();
         public string? Sent;
+        /// <summary>It had the Bold look: its own needs its layout again.</summary>
+        public bool Bold;
         /// <summary>The row of posters: the one at the left, and what is drawn now.</summary>
         public int First;
         public string? Drawn;
@@ -294,7 +296,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
         if (!_all.TryGetValue(id, out var c)) return;
         (c.Now, c.Drawn, c.Sent) = (false, null, null);
         c.Motion.Reset();
-        await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["payload"] = new JsonObject { ["layout"] = "layouts/watch.json" } });
+        if (!BoldDial.On(id, c.Settings)) await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["payload"] = new JsonObject { ["layout"] = "layouts/watch.json" } });
         await Render(c);
     }
 
@@ -526,6 +528,8 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             await send(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
             return;
         }
+        if (BoldDial.On(c.Id, c.Settings)) { c.Sent = c.Drawn = null; c.Bold = true; BoldDial.Show(c.Id, c.Settings, send, BoldOf(c, w, index, count)); return; }
+        if (c.Bold) { c.Bold = false; await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/watch.json" } }); }
         bool panel = DialSize.IsPanel(c.Settings);
         var ring = PanelArt.RingColor(Str(c, PanelArt.RingKey), ServiceOf(w)?.Color ?? "#FFFFFF");
         if (Str(c, "look") == "row")
@@ -537,7 +541,7 @@ internal sealed class WatchKeys(Func<JsonObject, Task> send, Func<Func<Task>, Ta
             c.Motion.Aim(index, c.First, ring);
             c.Motion.Run(withGate, async () =>
             {
-                if (_all.GetValueOrDefault(c.Id) != c || c.Now) return false;
+                if (_all.GetValueOrDefault(c.Id) != c || c.Now || BoldDial.On(c.Id, c.Settings)) return false;
                 await Render(c);
                 return true;
             });

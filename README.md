@@ -80,7 +80,7 @@ Small tools that go with the plugins above. They do little on their own.
 |---|---|---|---|---|
 | <img src="docs/icons/store/Plugin-Updates.png" width="48" alt=""> | **[Plugin Updates](docs/plugins/plugin-updates.md)**<br><sub>Keys</sub> | One key that shows how many of these plugins have an update. Press it to install them. | Nothing. Recommended for everyone | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Plugin-Updates.streamDeckPlugin) |
 | <img src="docs/icons/store/Hold-Dial-Stack.png" width="48" alt=""> | **[Hold Dial Stack](docs/plugins/hold-dial-stack.md)**<br><sub>Dials</sub> | Puts several dials on one dial: hold to go to the next. Works with the dials of all your plugins. | A Stream Deck with dials, and other plugins with dials | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Hold-Dial-Stack.streamDeckPlugin) |
-| <img src="docs/icons/store/Pages.png" width="48" alt=""> | **[Pages](docs/plugins/pages.md)**<br><sub>Keys</sub> | Keys that open a page of your profile, with a color that slides along. The other plugins use it to open a page too. | A profile with more pages | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Pages.streamDeckPlugin) |
+| <img src="docs/icons/store/Pages.png" width="48" alt=""> | **[Pages](docs/plugins/pages.md)**<br><sub>Keys</sub> | Keys that open a page of your profile, and keys for Windows itself, such as a screenshot or the desktop. | Nothing. For the page keys a profile with more pages | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Pages.streamDeckPlugin) |
 
 ### Chrome extensions
 

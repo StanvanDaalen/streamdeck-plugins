@@ -130,6 +130,7 @@ internal sealed class Plugin
         var id = (string?)m["context"];
         var payload = m["payload"] as JsonObject;
         if (id == null) return;
+        if (ev is "willAppear" or "willDisappear") GameVolume.BoldDial.Gone(id);
         if (ev == "willAppear")
         {
             var c = _contexts[id] = new Ctx { Id = id, Dial = ((string?)m["action"])?.EndsWith(".dial") == true, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new(), Corner = CornerTaken(id, payload) };
@@ -271,16 +272,22 @@ internal sealed class Plugin
             return;
         }
 
+        bool On(string key, bool usual = true) => Str(c.Settings, key, usual ? "on" : "off") == "on";
+        var show = new Art.Show(On("showNumber"), On("showTicket"), On("showTitle", false), On("showReviews"), On("showOwner"), On("showRepository"), On("showCount"));
+        var pull = Chosen(c);
+        var (first, second) = now.Message is { } wrong ? (wrong, now.Setup ? "in the settings" : "Tap to try again") : now.Groups == null ? ("Loading", "") : ("All clear", now.Stale ? "No connection" : "Nothing open");
+        if (GameVolume.BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSent = false; c.Drawn = c.Ring = null; // for when it gets its own look back
+            GameVolume.BoldDial.Show(c.Id, c.Settings, SendAsync, pull == null ? Bold.Message(first, second, now.Message != null) : Bold.List(now.Groups!, pull.Key, now.Stale, show));
+            return;
+        }
         if (!c.LayoutSent)
         {
             c.LayoutSent = true;
             await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/canvas.json" } });
         }
         bool panel = DialSize.IsPanel(c.Settings);
-        bool On(string key, bool usual = true) => Str(c.Settings, key, usual ? "on" : "off") == "on";
-        var show = new Art.Show(On("showNumber"), On("showTicket"), On("showTitle", false), On("showReviews"), On("showOwner"), On("showRepository"), On("showCount"));
-        var pull = Chosen(c);
-        var (first, second) = now.Message is { } wrong ? (wrong, now.Setup ? "in the settings" : "Tap to try again") : now.Groups == null ? ("Loading", "") : ("All clear", now.Stale ? "No connection" : "Nothing open");
         var signed = pull == null ? $"{panel}|{first}|{second}" : $"{panel}|{now.Stale}|{c.Corner}|{show}|{pull.Key}|" + string.Join('|', now.Groups!.Select(x => x.Label + ":" + string.Join(',', x.Pulls)));
         var payload = new JsonObject();
         if (c.Drawn != signed) { c.Drawn = signed; payload["canvas"] = new JsonObject { ["value"] = pull == null ? Art.DialMessage(first, second, panel) : Art.Dial(now.Groups!, pull.Key, now.Stale, panel, c.Corner, show) }; }

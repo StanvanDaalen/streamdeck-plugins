@@ -670,6 +670,12 @@ internal sealed class Plugin
             await SendImage(c, image);
             return;
         }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSent = false; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c, stats, at, now, details));
+            return;
+        }
         if (!c.LayoutSent)
         {
             c.LayoutSent = true;
@@ -698,6 +704,21 @@ internal sealed class Plugin
         else Put("canvas", Art.Dial(style, all, now, panel, at, stats.Count, details));
         Put("ring", PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" ? null : ColorTranslator.ToHtml(ring), panel));
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private BoldModel BoldOf(Ctx c, IReadOnlyList<Stat> stats, int at, Shown now, List<(string, string)>? details)
+    {
+        if (c.Kind == "programs")
+        {
+            if (c.Asking != null && DateTime.UtcNow - c.AskedAt > AskTime) c.Asking = null;
+            Refresh(c);
+            bool cpu = ByCpu(c);
+            return c.Asking is { } app ? Bold.Ask(app.Name, Apps.WindowsOf(app).Count == 0)
+                : Bold.Programs(c.List.Select(a => (a.Name, cpu ? a.Cpu.ToString("0.0") + "%" : Apps.Size(a.Memory), (double)(cpu ? a.Cpu : a.Memory))).ToList(), ChosenAt(c), DateTime.UtcNow < c.NoteUntil ? c.Note : null);
+        }
+        if (details != null) return Bold.Details(now.Color, details);
+        if (c.Kind == "history") return Bold.History(Str(c.Settings, "show", "cpu"), SpanOf(c), _sensors, Environment.TickCount64 / 1000.0);
+        return Str(c.Settings, "style", "graph") == "overview" ? Bold.Overview(stats.Take(4).Select(s => Show(s, _sensors, c.Settings)).ToList()) : Bold.One(now, at, stats.Count);
     }
 
     /// <summary>Diagnostic: the wide keys and the dials with half an hour of made-up values, and the pairing.</summary>
@@ -742,6 +763,14 @@ internal sealed class Plugin
                 var (l, r) = Art.WideKey(Show(Stat.Find("netDown")!, s, hot, true), null, look with { Parts = parts });
                 save($"look-{name}-wide-{parts}-1", l); save($"look-{name}-wide-{parts}-2", r);
             }
+        }
+        foreach (var tone in new[] { "", "less", "none" })
+        {
+            var look = new JsonObject { [BoldDial.ColorKey] = tone };
+            void Bolds(string name, BoldModel m) { using var b = BoldDial.Still(look, m); save($"bold{tone}-{name}", Art.Url(b)); }
+            var some = new[] { "cpuLoad", "gpuLoad", "ram", "gpuPower" }.Select(i => Show(Stat.Find(i)!, real, new())).ToList();
+            Bolds("one", Bold.One(Show(Stat.Find("gpuTemp")!, s, new()), 0, 4)); Bolds("overview", Bold.Overview(some)); Bolds("history-cpu", Bold.History("cpu", 5, s, now)); Bolds("history-net", Bold.History("net", 5, s, now));
+            Bolds("programs", Bold.Programs(list.Select(a => (a.Name, Apps.Size(a.Memory), (double)a.Memory)).ToList(), 1, null)); Bolds("ask", Bold.Ask("Discord", true)); Bolds("details", Bold.Details(Color.MediumPurple, Details(Stat.Find("ram")!, real)));
         }
         save("programs-ask", Art.AskClose(list[0].Name, false, false));
         foreach (var a in list) Console.WriteLine($"  {a.Name,-24} {Apps.Size(a.Memory),8} {a.Cpu,5:0.0}%  {a.Pids.Count,3} processes, {Apps.WindowsOf(a).Count} windows  {a.Key}");

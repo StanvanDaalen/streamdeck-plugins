@@ -86,6 +86,7 @@ internal static partial class Block
         Heard(message);
         if ((string?)message["context"] is not { } id) return;
         var what = (string?)message["event"];
+        if (what is "willDisappear" or "willAppear") DialGone(id);
         if (what == "willDisappear") { LastPicture.Save(id); Moment.Gone(id); }
         if (what != "willAppear") return;
         if ((string?)message["payload"]?["controller"] == "Encoder")
@@ -283,6 +284,9 @@ internal static partial class Block
         svg = System.Text.RegularExpressions.Regex.Replace(svg, "data:image/png;base64,([A-Za-z0-9+/=]+)", m => { var png = m.Groups[1].Value; InkPng(ref png, ink, false); return PngUrl + png; });
         return SvgUrl + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
     }
+
+    /// <summary>In BoldDial.cs; only for a plugin with dials.</summary>
+    static partial void DialGone(string id);
 
     /// <summary>In BlockDraw.cs; a plugin without it has no pictures of points.</summary>
     static partial void InkPng(ref string png, Color ink, bool rim);

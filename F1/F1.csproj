@@ -25,6 +25,9 @@
     <EmbeddedResource Include="flags\*.png" LogicalName="flags.%(Filename).png" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <!-- Look → Size per dial and "All dials", shared with the other plugins. -->
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- SVG artwork rendered to PNG for the dial touch strip, on Windows and Linux alike (SkiaSharp). -->

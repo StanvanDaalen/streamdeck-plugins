@@ -477,6 +477,12 @@ internal sealed class Plugin
 
     private async Task RenderDial(Ctx c)
     {
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSent = false; c.Drawn = null; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c));
+            return;
+        }
         if (!c.LayoutSent)
         {
             c.LayoutSent = true;
@@ -512,6 +518,30 @@ internal sealed class Plugin
         if (c.Drawn != state) { c.Drawn = state; Put("canvas", draw()); }
         Put("ring", PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" || ring == null ? null : ColorTranslator.ToHtml(ring.Value), panel));
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private BoldModel BoldOf(Ctx c)
+    {
+        var color = ColorOf(c); int count = Math.Max(1, _clips.All.Count);
+        int At(Clip x) => Math.Max(0, _clips.All.ToList().FindIndex(y => y.Path == x.Path));
+        string Long(Clip x) => _clips.Length(x) is { } s ? Time(Math.Round(s)) : "";
+        if (c.Shown is { } clip && c.Trim > 0)
+        {
+            _clips.End(clip);
+            return Bold.Trim(color, Enumerable.Range(0, 4).Select(i => BoldArt.Copy(_clips.Moment(clip, i))).ToList(), c.Trim / (_clips.Length(clip) ?? 60), c.Trim);
+        }
+        if (c.Shown is { } shown) return Bold.Browse(color, shown.Name, BoldArt.Copy(_clips.End(shown)), c.Mark ?? string.Join(" · ", new[] { Long(shown), shown.Age(DateTime.Now) }.Where(x => x != "")), At(shown), count, shown.Key);
+        if (!_app.Running) return BoldDial.Closed("Clipper", BoldArt.AppIcon(ClipperApp.Exe), _app.Installed ? "Press to open" : "Not installed");
+        if (_app.Editing) return Bold.Status(color, "Clipper", c.Mark ?? "Editor mode", "", BoldArt.AppIcon(ClipperApp.Exe), null, false);
+        if (_new is { } saved && DateTime.UtcNow < _newUntil) return Bold.Browse(color, saved.Name, BoldArt.Copy(_clips.End(saved)), "Clip saved", 0, 1, saved.Key);
+        var logo = BoldArt.Copy(Logo(c)) ?? BoldArt.AppIcon(ClipperApp.Exe); var title = _app.Game ?? "Desktop";
+        if (_app.RecordingSince is { } since) return Bold.Status(BoldDial.Red, title, "Recording", Time(Math.Max(0, (DateTime.Now - since).TotalSeconds)), logo, 1, false);
+        if (_app.Filled(SizeOf(c)) is { } f)
+        {
+            int secs = _app.Length(SizeOf(c)), ready = (int)(f * secs);
+            return _app.SoundProblem ? Bold.Status(Art.Orange, title, "Sound problem", "", logo, f, false) : Bold.Status(color, title, c.Mark ?? "Clip of " + Length(secs), f >= .999 ? "Ready" : secs < 120 ? $"{ready} s" : Time(ready), logo, f, false);
+        }
+        return Bold.Status(color, _app.Game ?? "Clipper", c.Mark ?? (_app.Enabled ? "Waits for a game" : "Clipping is off"), "", logo, null, !_app.Enabled);
     }
 
     private (string, Func<string>, Color?) StatusOf(Ctx c, Color color, bool panel)

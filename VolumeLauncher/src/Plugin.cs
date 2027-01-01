@@ -598,6 +598,7 @@ internal sealed partial class Plugin
         var app = Str(c, "app", "");
         var exe = _knownAppExe.GetValueOrDefault(app) ?? G.AppExes.GetValueOrDefault(app) ?? Str(c, "appExe", "");
         if (exe.Length == 0 || !File.Exists(exe)) { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = c.Id }); return; }
+        BoldDial.Opens(AppName(app, exe));
         ToggleApp(c);
         _ = Task.Delay(1500).ContinueWith(_ => WithGate(() => _contexts.ContainsKey(c.Id) ? RenderDial(c) : Task.CompletedTask));
     }
@@ -635,7 +636,7 @@ internal sealed partial class Plugin
 
     private void ShowVolumeBriefly(Ctx c)
     {
-        if (MediaFor(c) == null) return;
+        if (MediaFor(c) == null && !(c.Encoder && BoldDial.On(c.Id, c.Settings))) return;
         c.VolumeUntil = DateTime.UtcNow + VolumeShown;
         _ = Task.Delay(VolumeShown + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>
             _contexts.ContainsKey(c.Id) && DateTime.UtcNow >= c.VolumeUntil ? RenderDial(c) : Task.CompletedTask));
@@ -1023,6 +1024,7 @@ internal sealed partial class Plugin
             c.ClickTimer?.Cancel();
             c.ClickTimer = null;
             c.Clicks = 0;
+            BoldDial.Opens(OwnTitle(c) ?? DisplayName(FixedEntry(c)!));
             await ToggleWindow(c);
             await ShowOverlay(c, "Starting…");
             return;
@@ -1888,6 +1890,13 @@ internal sealed partial class Plugin
     {
         if (c.Guest && MediaFor(c) == null) return; // FollowWatch gives the dial back
         if (c.Series && SeriesStay(c)) return;
+        if (c.Encoder && c.Preview == null && BoldDial.On(c.Id, c.Settings))
+        {
+            if (!_contexts.ContainsKey(c.Id)) return;
+            (c.Layout, c.LastJson, c.ArtId, c.RingSent, c.RingLayout) = (null, null, null, null, null); c.MediaSent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c));
+            return;
+        }
         await RenderDialLook(c);
         if (!_contexts.ContainsKey(c.Id) && c.Preview == null) return;
         await SendRing(c);

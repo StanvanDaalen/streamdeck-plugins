@@ -192,7 +192,7 @@ internal sealed partial class Plugin
         if (c.Action != AppAction || c.Series || !StreamingServices.IsBrowser(Str(c, "app", ""))) return;
         bool fromApps = AppsMode(c);
         var settings = new JsonObject { ["look"] = "row", ["now"] = "off", ["click"] = "continue" };
-        foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey })
+        foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey, BoldDial.LookKey, BoldDial.ColorKey, "rim" })
             if (c.Settings[key] is { } v) settings[key] = v.DeepClone();
         RememberPlaying(c);
         c.HoldTimer?.Cancel();

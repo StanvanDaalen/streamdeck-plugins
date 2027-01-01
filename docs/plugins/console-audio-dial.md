@@ -14,6 +14,7 @@ Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5,
 - **Color ring**: a thin line on the edge of the dial in the console's color (faint while it is off), as on your other dials; off, or a color of your own.
 - In the settings you turn the colored bar (otherwise white) and the small logo on or off separately, and choose your own icon from a file or the Stream Deck icon **Library**.
 - The plugin reads on or off from the capture card's audio. With obs-websocket enabled (Tools > WebSocket Server Settings) it also looks at the picture and recognizes the card's "NO SIGNAL" screen. The plugin reads the password itself from the OBS settings on this PC.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 - **Hear it through** (under **Sound**): **OBS** (the default) or **Windows**, for when you hear the console without OBS. With Windows you choose your capture card from the list, and OBS is not needed at all. Windows has to play the card: under **Recording devices**, double-click the card and turn on **Listen to this device** on the Listen tab (or use the card's own app). The dial sets and mutes the input level of the card, so a recording of the card also gets softer. On or off comes from the sound alone, so a console that is silent for 20 seconds shows as off.
 

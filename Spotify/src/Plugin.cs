@@ -724,6 +724,7 @@ internal sealed partial class Plugin
     private async Task EndBrowse(Ctx c, bool play)
     {
         if (!c.Browse) return;
+        bool closed = play && SaysClosed(c);
         c.Seq++;
         var list = ListOf(c).Items;
         int index = IndexOf(c, list);
@@ -731,6 +732,8 @@ internal sealed partial class Plugin
         else if (!play && c.BrowseKind != "library" || c.BrowseKind is "queue" or "devices") c.BrowseIndex = -1;
         await RenderAsync(c);
         if (!play) return;
+        // It said "Press to open", so that is all it does.
+        if (closed) { SpotifyMedia.Launch(SpotOf(c)); return; }
         if (!SpotifyMedia.IsRunning && c.BrowseKind != "devices")
         {
             SpotifyMedia.Launch(SpotOf(c));
@@ -1379,6 +1382,16 @@ internal sealed partial class Plugin
     {
         if (!_contexts.ContainsKey(c.Id)) return; // action was removed while a timer was pending
         if (c.IsKey) { await RenderKey(c); return; }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            if (SaysClosed(c)) BoldDial.Show(c.Id, c.Settings, SendAsync, BoldClosed);
+            else if (c.Browse) BoldDial.Show(c.Id, c.Settings, SendAsync, c.BrowseKind == "library" ? BoldLibrary(c) : BoldList(c));
+            else if (IsVolumeDial(c)) await RenderVolumeDial(c);
+            else if (ShowsLyrics(c)) await RenderLyrics(c);
+            else BoldDial.Show(c.Id, c.Settings, SendAsync, BoldSong(c));
+            return;
+        }
         if (c.Browse) { await (c.BrowseKind == "library" ? RenderLibrary(c) : RenderBrowse(c)); return; }
         if (IsVolumeDial(c)) { await RenderVolumeDial(c); return; }
         if (ShowsLyrics(c)) { await RenderLyrics(c); return; }

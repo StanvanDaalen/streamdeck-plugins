@@ -31,10 +31,14 @@ internal static class Program
     {
         void Save(string name, string url) => File.WriteAllBytes(Path.Combine(dir, name + ".png"), Convert.FromBase64String(url[(url.IndexOf(',') + 1)..]));
         var l = Setups.Load(null);
+        int shot = 0;
+        foreach (var m in new[] { Bold.Camera(new(-19, 2, 100, 0), "pan", false, false), Bold.Camera(new(60, 2, 100, 0), "pan", false, false), Bold.Camera(new(0, 30, 100, 0), "tilt", false, false), Bold.Camera(new(0, -20, 100, 0), "tilt", false, false),
+            Bold.Camera(new(0, 0, 240, 0), "pan", false, true), Bold.Camera(new(-19, -65, 100, 0), "pan", true, false), Bold.Camera(new(0, 100, 100, 0), "tilt", false, false), Bold.Camera(new(0, -60, 100, 0), "tilt", false, false), Bold.Camera(new(30, 0, 100, 0), "pan", false, false), Bold.Camera(new(40, 0, 100, Device.Tracking), "pan", false, false), Bold.Camera(new(-50, 20, 100, Device.Tracking), "tilt", false, false), Bold.Camera(new(-5, 0, 100, 1), "pan", false, false), Bold.Camera(new(-19, -65, 100, 0), "tilt", true, false), Bold.Camera(new(-19, -65, 100, 0), "zoom", true, false), Bold.LookingAway(), Bold.Closed(true), Bold.Following(l.Count, null) }.Concat(l.Select((s, i) => Bold.Setup(s, i, l.Count, i is 1 or 3, false, i == 3, i == 3 ? "AI tracking" : i == 1 ? "In use" : "Tap to use", () => Art.FilmOf(s.Name) is { } f ? GameVolume.Movement.Picture(f, i == 1 ? "on" : "off", "", 99999, out _) : null, GameVolume.Glyph.Camera, null, 0))))
+            using (var b = GameVolume.BoldDial.Still(null, m)) b.Save(Path.Combine(dir, $"bold-{shot++:00}.png"));
         Save("dial-pan", Art.Dial(new(-50, -13, 140, 0), "pan", false, true, false, true));
         Save("dial-tilt", Art.Dial(new(12, 20, 100, 0), "tilt", false, true, false, true));
         Save("dial-tracking", Art.Dial(new(-8, -9, 100, 1), "pan", false, true, true, true));
-        Save("dial-away", Art.Dial(new(145, 0, 100, 0), "pan", true, true, false, true));
+        Save("dial-away", Art.Dial(new(0, -65, 100, 0), "pan", true, true, false, true));
         Save("dial-zoom", Art.Dial(new(-140, -80, 400, 0), "zoom", false, true, false, true));
         Save("dial-center", Art.Dial(new(0, 0, 100, 0), "pan", false, true, false, true));
         Save("dial-far", Art.Dial(new(-145, 100, 100, 0), "pan", false, true, false, true));

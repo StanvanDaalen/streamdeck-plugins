@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using GameVolume;
 
 namespace DiscordControl;
 
@@ -21,6 +22,12 @@ internal static partial class Program
         if (c.Overlay != null)
         {
             if (DateTime.UtcNow < c.OverlayUntil) overlay = c.Overlay; else c.Overlay = null;
+        }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, Send, BoldOf(c, overlay));
+            return;
         }
         if (Closed(c))
         {
@@ -171,6 +178,7 @@ internal static partial class Program
     /// <summary>The person whose picture is at this spot of the screen, if any.</summary>
     private static string? HitPerson(Ctx c, int x, int y)
     {
+        if (BoldPeople.Shown.TryGetValue(c.Id, out var shown) && BoldDial.On(c.Id, c.Settings)) return shown.FirstOrDefault(p => x >= p.X - 4 && x <= p.X + p.Size + 4 && y > 30).Id;
         var order = CallOrder();
         var boxes = CallLayout(order.Count, PanelSize(c)).Boxes;
         for (int i = 0; i < boxes.Count; i++)

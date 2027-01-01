@@ -96,7 +96,13 @@ internal static class Program
             if (all.Count > 0) Save("copy-block", Art.CopyKey(c, clips.End(all[0]), true, 9));
             Save("copy-none", Art.CopyKey(c, null, false, 9));
         }
-        Save("dial-trim", Art.Trim(c, Enumerable.Range(0, 4).Select(k => clips.Moment(all[0], k)).ToList(), .4, "Last 15 s", true));
+        foreach (var (name, m) in new (string, GameVolume.BoldModel)[]
+        {
+            ("game", Bold.Status(c, "Raft", "Clip of 45 s", "28 s", GameVolume.BoldArt.Copy(logo) ?? GameVolume.BoldArt.AppIcon(ClipperApp.Exe), .6, false)), ("off", Bold.Status(c, "Clipper", "Clipping is off", "", GameVolume.BoldArt.AppIcon(ClipperApp.Exe), null, true)),
+            ("closed", GameVolume.BoldDial.Closed("Clipper", GameVolume.BoldArt.AppIcon(ClipperApp.Exe))), ("opening", GameVolume.BoldDial.Closed("Clipper", GameVolume.BoldArt.AppIcon(ClipperApp.Exe), opening: true)),
+            ("trim", Bold.Trim(c, Enumerable.Range(0, 4).Select(k => all.Count > 0 ? GameVolume.BoldArt.Copy(clips.Moment(all[0], k)) : null).ToList(), .4, 15)), ("clip", Bold.Browse(c, "Raft 4", all.Count > 0 ? GameVolume.BoldArt.Copy(clips.End(all[0])) : null, "0:45 · 2 min", 1, 5, "x")),
+        }) { using var b = GameVolume.BoldDial.Still(null, m); b.Save(Path.Combine(dir, "bold-" + name + ".png")); }
+        if (all.Count > 0) Save("dial-trim", Art.Trim(c, Enumerable.Range(0, 4).Select(k => clips.Moment(all[0], k)).ToList(), .4, "Last 15 s", true));
         Save("dial-ready", Art.Status(c, "film", true, "Desktop", "45 s ready", null, 1, c, true));
         Save("dial-game", Art.Status(c, "film", true, "Raft", "28 s ready", logo, .6, c, true));
         Save("dial-off", Art.Status(c, "film", false, "Off", "Raft is running", null, 0, c, true));

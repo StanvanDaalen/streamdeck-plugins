@@ -23,6 +23,9 @@
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <!-- Reads calendar files: repeating events, exceptions and time zones. -->
     <PackageReference Include="Ical.Net" Version="5.2.4" />
     <PackageReference Include="Svg" Version="3.4.8" />

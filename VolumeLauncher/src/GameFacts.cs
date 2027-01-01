@@ -167,6 +167,6 @@ internal static partial class GameFacts
     {
         if (at is not { } t) return "";
         int days = (DateTime.Today - t.Date).Days;
-        return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 14 ? $"{days} days ago" : t.ToString(t.Year == DateTime.Today.Year || days < 180 ? "MMM d" : "MMM yyyy", CultureInfo.InvariantCulture);
+        return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 14 ? $"{days}\u00a0days\u00a0ago" : t.ToString(t.Year == DateTime.Today.Year || days < 180 ? "MMM d" : "MMM yyyy", CultureInfo.InvariantCulture);
     }
 }

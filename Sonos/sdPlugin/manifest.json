@@ -3,7 +3,7 @@
   "Name": "Sonos Control",
   "Author": "Stan",
   "Description": "Sonos speakers on Stream Deck keys and a Stream Deck + dial, straight over your home network. Key: put the rooms you choose together, each at its own volume, and start a Sonos favorite or a Spotify playlist. Dial: the volume of a room or its group, play and pause, next and previous song.",
-  "Version": "1.7.2.0",
+  "Version": "1.8.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Sonos Control",

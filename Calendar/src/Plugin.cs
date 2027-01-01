@@ -331,6 +331,7 @@ internal sealed class Plugin
         var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
         string style = c.Dial ? "dial" : Str(c.Settings, "style", "countdown"), ring = Agenda.Gray, sign;
         Func<string> draw;
+        BoldModel? bold = null;
 
         var cals = _calendars.All.Where(x => only == null || only.Contains(x.Id)).ToList();
         if (cals.Count == 0) (sign, draw) = Message(c, panel, "Add calendar", "in the settings");
@@ -345,6 +346,7 @@ internal sealed class Plugin
             var rows = items.Skip(c.Page * per).Take(per).Select(i => new Row(i.AllDay ? "" : Agenda.Clock(i.Start), i.Title, ColorOf(i))).ToList();
             int more = Math.Max(0, items.Count - (c.Page + 1) * per);
             ring = "#5B8DEF";
+            bold = Bold.List(day, rows, more, c.Page);
             sign = "list|" + panel + day + more + string.Join('|', rows);
             draw = () => c.Dial ? Art.DialList(day, rows, more, panel) : Art.KeyList(day, rows, more, look, style == "calendar");
         }
@@ -357,6 +359,7 @@ internal sealed class Plugin
                 var v = Agenda.Look(item, queue, now, Orange(c), Red(c), ColorOf(item));
                 string? dot = cals.Count > 1 ? ColorOf(item) : null;
                 ring = v.Color;
+                if (c.Dial) bold = Bold.Next(v, queue.IndexOf(item), dot, stale);
                 sign = $"{style}|{panel}|{stale}|{dot}|{v.Phase}|{v.Big}|{v.Sub}|{v.Minutes}|{v.Color}|{v.More}|{v.Item.Title}|{v.Item.Call != null}";
                 draw = () => c.Dial ? Art.Dial(v, dot, stale, panel) : Art.Key(style, v, dot, stale, look);
                 if (style == "agenda")
@@ -384,6 +387,13 @@ internal sealed class Plugin
             if (c.Drawn == sign) return;
             c.Drawn = sign;
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = draw(), ["target"] = 0 } });
+            return;
+        }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSent = false; c.Drawn = null; c.Sent.Clear(); // for when it gets its own look back
+            var said = sign.Split('|');
+            BoldDial.Show(c.Id, c.Settings, SendAsync, bold ?? Bold.Message(said[2] == "Nothing" ? "Nothing planned" : said[2], said[2] == "Nothing" ? "" : said[3], DateTime.Now));
             return;
         }
         if (!c.LayoutSent)

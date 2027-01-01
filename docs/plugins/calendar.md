@@ -14,6 +14,7 @@ Your next appointment on a key or a Stream Deck + dial, counting down in minutes
 - **Several calendars**, each with its own color. An appointment that is in two of them shows once. A key can also show one calendar only.
 - **At the same time**: a short task inside a long appointment goes first, and **+1** says there is another one.
 - **All-day events** are hidden, and tasks marked as free are shown; both can be changed.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 **Adding a calendar**: paste its iCal link under **Calendars** in the settings, which also show where to find it. For Google that is the *Secret address in iCal format*, for Outlook the *ICS* link under *Publish a calendar*. Whoever has that link can read your calendar, so it is kept in Windows Credential Manager on your PC and nowhere else. For a work calendar, check first that your employer allows it.
 

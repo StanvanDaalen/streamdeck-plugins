@@ -9,11 +9,16 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- No Block.cs here: the plugin itself says when a dial is gone. -->
+    <DefineConstants>$(DefineConstants);NOBLOCK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <Compile Include="..\DialStack\shared\DoubleTap.cs" Link="Shared\DoubleTap.cs" />
     <!-- Look → Size: Panel cuts the "Open OBS" cover to the touch-strip background's rounded panel. -->
     <Compile Include="..\VolumeLauncher\src\PanelArt.cs" Link="Shared\PanelArt.cs" />

@@ -1,0 +1,6 @@
+{
+  "id": "stan-bold-vpn",
+  "items": [
+    { "key": "canvas", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 1 }
+  ]
+}

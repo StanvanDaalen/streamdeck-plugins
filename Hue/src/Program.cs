@@ -1219,6 +1219,12 @@ internal sealed class Plugin
             _ = Task.Delay(wait).ContinueWith(_ => WithGate(async () => { c.DrawLater = false; if (_contexts.ContainsKey(c.Id)) await RenderSlider(c); }));
             return;
         }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldSlider(c));
+            return;
+        }
         if (c.Layout != "layouts/slider.json")
         {
             c.Layout = "layouts/slider.json";
@@ -1251,6 +1257,12 @@ internal sealed class Plugin
     {
         if (c.Key) { await RenderKey(c); return; }
         if (c.Slider) { await RenderSlider(c); return; }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldRoom(c));
+            return;
+        }
         if (c.Layout != "layouts/player.json")
         {
             c.Layout = "layouts/player.json";
@@ -1287,6 +1299,22 @@ internal sealed class Plugin
             ["ring"] = new() { ["value"] = PanelArt.Ring(ring, panel, on ? 1f : 0.4f) },
         };
         await SendChanged(c, items);
+    }
+
+    private BoldModel BoldRoom(Ctx c)
+    {
+        var g = GroupOf(c); var r = g != null ? Room(g) : new RoomView(); var lamp = LampKind(c, g) is "bedside" ? "table" : LampKind(c, g);
+        if (!_bridge.Paired || !_bridge.Online || g == null) return Bold.Message(g?.Name ?? "Hue", !_bridge.Paired ? "Not set up" : !_bridge.Online ? "Offline" : "No rooms", lamp);
+        return Bold.Room(g.Name, !r.On ? "" : FindScene(r.SceneId) is { } sc ? sc.Name : "On", lamp, r.On, r.Percent, RingSetting(c) is { Length: 7 } own ? BoldArt.Hex(own) : r.Color ?? Color.FromArgb(0xFF, 0xC8, 0x78));
+    }
+
+    private BoldModel BoldSlider(Ctx c)
+    {
+        var g = GroupOf(c); bool ready = _bridge.Paired && _bridge.Online && g != null, white = c.Action == WhiteDial; var r = g != null ? Room(g) : new RoomView(); bool on = ready && r.On;
+        double? at = white ? r.Mired is { } m ? (Warmest - Math.Clamp(m, Coldest, Warmest)) / (double)(Warmest - Coldest) : null : r.Hue is { } h ? Pictures.HuePosition(h) : null;
+        string state = !_bridge.Paired ? "Not set up" : !_bridge.Online ? "Offline" : !on ? "Off" : DateTime.UtcNow < c.SavedUntil ? "Saved"
+            : white ? at is { } w ? w < 0.35 ? "Warm" : w > 0.65 ? "Cool" : "Neutral" : "" : r.Hue is { } hue ? Pictures.HueName(hue) : "";
+        return Bold.Slider(white, at, state, on, RingSetting(c) is { Length: 7 } own ? BoldArt.Hex(own) : r.Color ?? Color.White);
     }
 
     private async Task SendChanged(Ctx c, Dictionary<string, JsonObject> items)

@@ -21,5 +21,6 @@ Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spot
 - **Color Dial**: turn through every color, for the lights that are on. Click saves it as a scene of your own, named after the color. **White Dial**: from warm to cool white; click goes back to the scene.
 - A Hue **smart plug** is never switched, not even as part of a room or a scene: your monitors or PC could be on it.
 - **Hue bridge**: on a PC where F1 Party Control is already connected to the bridge, the dial uses that connection. Otherwise press the round button on the bridge and click **Connect** within 30 seconds.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 Settings are stored in `%APPDATA%\StanHue`.

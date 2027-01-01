@@ -24,6 +24,9 @@
     <Compile Include="..\VolumeLauncher\src\DialSize.cs" Link="Shared\DialSize.cs" />
     <Compile Include="shared\*.cs" />
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <Compile Include="..\DialStack\shared\DoubleTap.cs" Link="Shared\DoubleTap.cs" />
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="Svg" Version="3.4.8" />

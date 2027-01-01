@@ -19,5 +19,6 @@ How your PC is doing, on keys and Stream Deck + dials.
 - **Temperature colors**: green, orange and red, with your own limits for CPU and GPU.
 - **CPU temperature** needs [Core Temp](https://www.alcpu.com/CoreTemp/) or MSI Afterburner running, because Windows does not share it. **FPS** needs RivaTuner Statistics Server, which comes with MSI Afterburner. MSI Afterburner alone is enough for both: take **4.6.6 Final** or a newer Final version (not the beta), and leave RivaTuner ticked while installing. **Sources** in the settings shows what you have, which version to take, and opens the download page or starts the program.
 - Graphics card stats need an NVIDIA card.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 Nothing is measured while no key or dial of the plugin is in sight, unless you use a History Dial: that keeps measuring, so its graph is complete when you come back. That stops when you have not used one for two weeks.

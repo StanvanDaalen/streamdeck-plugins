@@ -11,6 +11,16 @@ internal static class Program
         PanelArt.Log = Log.Write;
         DialSize.Logger = Log.Write;
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        if (Arg("--bold") is { } bold)
+        {
+            Pull P(string repo, string label, int n, string? ticket, string rest, bool teams, Review? test, Review? dev, Review all) => new(repo, label, n, rest, "", ticket, rest, teams, test, dev, all);
+            var groups = new[] { new Group("APP", [P("studio/app", "APP", 412, "ABC-231", "Login", true, Review.Approved, Review.Approved, Review.Approved), P("studio/app", "APP", 409, "ABC-228", "Faster", true, Review.Approved, Review.Waiting, Review.Waiting), P("studio/app", "APP", 405, "ABC-219", "Dark", true, Review.Rejected, Review.Approved, Review.Rejected)]),
+                new Group("WEB", [P("studio/website", "WEB", 88, null, "New homepage", false, null, null, Review.Waiting), P("studio/website", "WEB", 85, null, "Fix the menu on phones", false, null, null, Review.Approved)]) };
+            var show = new Art.Show(true, true, false, true, true, true, true);
+            void Save(string name, GameVolume.BoldModel m) { using var b = GameVolume.BoldDial.Still(null, m); b.Save(Path.Combine(bold, name + ".png")); }
+            Save("first", Bold.List(groups, groups[0].Pulls[1].Key, false, show)); Save("second", Bold.List(groups, groups[1].Pulls[0].Key, false, show)); Save("clear", Bold.Message("All clear", "Nothing open", false)); Save("wrong", Bold.Message("Add a token", "in the settings", true));
+            return 0;
+        }
         if (Arg("--check") is { } repos) return await Check(repos, Arg("--ticket") ?? "");
 
         // Stream Deck starts us inside the plugin folder; anything we launch would keep it locked. Work from the user folder.

@@ -467,6 +467,9 @@ internal sealed class Plugin
         return s ?? l.FirstOrDefault(x => x.Id == c.LastShown) ?? l.FirstOrDefault();
     }
 
+    /// <summary>The camera follows you without a setup, and you did not turn to one.</summary>
+    private bool FollowsOnly(Ctx c) => c.Chosen == null && _camera.Chosen(List) is { Setup: null, Tracking: true, Away: false };
+
     private async Task Turn(Ctx c, int ticks, bool pressed)
     {
         if (ticks == 0 || !_camera.Connected) return;
@@ -478,7 +481,9 @@ internal sealed class Plugin
                 var l = List;
                 if (l.Count == 0 || Shown(c) is not { } now) return;
                 c.Way = Math.Sign(ticks);
-                c.Chosen = l[((l.IndexOf(now) + Math.Sign(ticks)) % l.Count + l.Count) % l.Count].Id;
+                // From "Following" you turn to the first setup, or the last.
+                int from = BoldDial.On(c.Id, c.Settings) && FollowsOnly(c) ? ticks > 0 ? -1 : 0 : l.IndexOf(now);
+                c.Chosen = l[((from + Math.Sign(ticks)) % l.Count + l.Count) % l.Count].Id;
                 int seq = ++c.TurnSeq;
                 // The camera only moves once you stop turning, so it does not visit everything on the way.
                 if (Str(c.Settings, "go", "stop") == "stop")
@@ -488,6 +493,8 @@ internal sealed class Plugin
                         Go(s);
                         await RenderAllAsync();
                     }));
+                else if (BoldDial.On(c.Id, c.Settings)) // not used after all: it shows again what the camera does
+                    _ = Task.Delay(4000).ContinueWith(_ => WithGate(async () => { if (c.TurnSeq == seq) { c.Chosen = null; await RenderAsync(c); } }));
                 await RenderAsync(c);
             }
             else Move(c, what, ticks);
@@ -603,6 +610,12 @@ internal sealed class Plugin
             await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
             return;
         }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.LayoutSent = false; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c, asleep, connected, tracking, away, active, list));
+            return;
+        }
         if (!c.LayoutSent)
         {
             c.LayoutSent = true;
@@ -657,6 +670,28 @@ internal sealed class Plugin
         Put("canvas", canvas);
         Put("ring", PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" || color == null ? null : ColorTranslator.ToHtml(color.Value), panel));
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    private BoldModel BoldOf(Ctx c, bool asleep, bool connected, bool tracking, bool away, Setup? active, List<Setup> list)
+    {
+        if (asleep || !connected) return Bold.Closed(asleep);
+        bool zooming = DateTime.UtcNow < c.ZoomUntil;
+        if (c.Kind != "setups") return Bold.Camera(_camera.Pose, Axis(c), away, zooming, _camera.You ?? (List.FirstOrDefault(s => s.Default) is { } own ? (own.Pose.Pan, own.Pose.Tilt) : null));
+        if (Shown(c) is not { } s) return new() { Kind = BoldModel.Kinds.Media, Color = BoldDial.Grey, Off = true, Title = "No setups yet", Below = "Save one in the app", PictureKey = "none", Picture = BoldDial.Tile(Glyph.Camera, BoldDial.Grey) };
+        string? zoomed = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "×" : null;
+        if (FollowsOnly(c)) { c.Now = null; return Bold.Following(list.Count, zoomed); }
+        // What is below a name is about that setup. While the camera looks away: the setup it goes back to.
+        var used = _camera.Chosen(list).Setup; if (away && c.Chosen == null && used == null) return Bold.LookingAway();
+        if (away && c.Chosen == null) s = used!;
+        long time = Environment.TickCount64; bool on = s == used; string state = on ? away ? "away" : "on" : "off";
+        // A setup you turn to shows how it is; only going to it plays the film.
+        if (c.Now?.Id != s.Id) (c.Now, c.IconState, c.IconWas, c.IconSince) = (s, state, state, -99999);
+        else if (c.IconState != state) (c.IconWas, c.IconState, c.IconSince) = (c.IconState, state, time);
+        var (was, since, film) = (c.IconWas == "away" ? "off" : c.IconWas, c.IconSince, Art.FilmOf(s.Name));
+        string? Film() => film == null ? null : state == "away" ? GameVolume.Movement.Picture("c.away", "on", "off", Environment.TickCount64 - since, out _) : GameVolume.Movement.Picture(film, state, was, Environment.TickCount64 - since, out _);
+        string note = zoomed ?? (on ? away ? "Looking away" : tracking ? "AI tracking" : "In use"
+            : c.Chosen != null && Str(c.Settings, "go", "stop") == "stop" ? "Selecting…" : Gesture(c, "press1") == "go" ? "Press to use" : Gesture(c, "tap") == "go" ? "Tap to use" : "Not in use");
+        return Bold.Setup(s, Math.Max(0, list.IndexOf(s)), list.Count, on, away, tracking, note, Film, Glyph.Camera, Str(c.Settings, "photo", "off") == "on" ? BoldArt.Load(s.Photo) : null, since + 3000);
     }
 
     /// <summary>Draws the Setups dial again until its icon stands still.</summary>

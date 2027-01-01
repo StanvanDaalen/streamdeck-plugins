@@ -281,7 +281,7 @@ internal sealed partial class Plugin
                 break;
             case "dialRotate":
                 _masterVolume.Adjust(payload!["ticks"]!.GetValue<int>() * _scarlett.VolumeStep);
-                if (ctx.Encoder && TilesShown(ctx)) RaiseTiles(ctx);
+                if (ctx.Encoder && (TilesShown(ctx) || BoldDial.On(ctx.Id, ctx.Settings))) RaiseTiles(ctx);
                 await RenderAsync(ctx);
                 break;
             case "keyDown":
@@ -300,7 +300,7 @@ internal sealed partial class Plugin
                 if (payload?["hold"]?.GetValue<bool>() == true) { ctx.Taps.Cancel(); await Do(ctx, Gesture(ctx, "touchHold")); break; }
                 // Side by side: tapping a side makes that output the active one.
                 var tap = Gesture(ctx, "tap");
-                if (ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx)) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
+                if (ctx.Encoder && (SplitShown(ctx) || TilesShown(ctx) || BoldDial.On(ctx.Id, ctx.Settings) && DateTime.UtcNow >= ctx.UpUntil) && payload?["tapPos"] is JsonArray { Count: > 0 } pos)
                     tap = pos[0]!.GetValue<int>() < 100 ? "headphones" : "speakers";
                 await ctx.Taps.Tap(() => Do(ctx, tap), Gesture(ctx, "tap2") == "none" ? null : () => Do(ctx, Gesture(ctx, "tap2")), WithGate);
                 break;
@@ -486,7 +486,24 @@ internal sealed partial class Plugin
         foreach (var c in _contexts.Values.ToList()) await RenderAsync(c);
     }
 
-    private Task RenderAsync(Ctx c) => !c.Encoder ? RenderKey(c) : Look(c) switch
+    /// <summary>The Bold look: the two next to each other, and the volume while you turn.</summary>
+    private BoldModel BoldOf(Ctx c)
+    {
+        int percent = _masterVolume.Percent; bool hp = Hp(c);
+        Bold.Side SideOf(bool x) => new(OwnName(c, x) is { Length: > 0 } own ? own : DeviceLook.Kind(x), KeyArt.Inked(KeyArt.Logo(LogoFile(c, x)) ?? (IconFile(c, x) is { } icon ? KeyArt.Logo(icon) : null)), x);
+        if (!Ready(c)) return new() { Kind = BoldModel.Kinds.Media, Color = BoldDial.Grey, Off = true, Title = "Scarlett", Below = "Offline", PictureKey = "off", Picture = BoldDial.Tile(Glyph.Headphones, BoldDial.Grey) };
+        return Bold.Switch(SideOf(true), SideOf(false), hp, Math.Max(0, percent), _masterVolume.Muted, percent >= 0 && DateTime.UtcNow < c.UpUntil, BoldArt.Hex(Str(c, PanelArt.RingKey, "app") is { Length: 7 } own2 ? own2 : "#E02A30"));
+    }
+
+    private Task RenderAsync(Ctx c)
+    {
+        if (!c.Encoder || c.Preview != null || !BoldDial.On(c.Id, c.Settings)) return RenderOwn(c);
+        c.Layout = c.ArtId = c.LastJson = null; c.Sent.Clear(); // for when it gets its own look back
+        BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c));
+        return Task.CompletedTask;
+    }
+
+    private Task RenderOwn(Ctx c) => !c.Encoder ? RenderKey(c) : Look(c) switch
     {
         "picture" => TilesShown(c) ? RenderTiles(c) : SplitShown(c) ? RenderSplit(c) : RenderPicture(c),
         "classic" => RenderClassic(c),
@@ -884,6 +901,11 @@ internal sealed partial class Plugin
     private void RaiseTiles(Ctx c)
     {
         c.UpUntil = DateTime.UtcNow + TilesUp;
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            _ = Task.Delay(TilesUp + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() => _contexts.ContainsKey(c.Id) ? RenderAsync(c) : Task.CompletedTask));
+            return;
+        }
         if (c.UpTarget < 1) SlideTiles(c, 1);
         var until = c.UpUntil;
         _ = Task.Delay(TilesUp + TimeSpan.FromMilliseconds(60)).ContinueWith(_ => WithGate(() =>

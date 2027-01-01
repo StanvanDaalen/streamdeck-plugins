@@ -27,6 +27,9 @@
     <Compile Include="tests\FakeSpotify.cs" Condition="'$(TestDeck)' == 'true'" />
     <!-- Lets the Hold Dial Stack plugin show this dial. -->
     <Compile Include="..\DialStack\shared\StackLink.cs" Link="Shared\StackLink.cs" />
+    <!-- The Bold look of a dial, shared by every plugin with dials. -->
+    <Compile Include="..\VolumeLauncher\src\BoldArt.cs" Link="Shared\BoldArt.cs" />
+    <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <!-- Lends the dials for a moment to a plugin that shows something on all of them. -->
     <Compile Include="..\VPN\shared\DialCover.cs" Link="Shared\DialCover.cs" />
     <!-- Look → Size: Panel cuts full-screen pictures to the touch-strip background's rounded panel. -->

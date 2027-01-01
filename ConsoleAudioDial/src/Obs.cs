@@ -178,12 +178,8 @@ public sealed class Obs
     /// <summary>Starts OBS the way its shortcut does (OBS needs its own folder as working directory).</summary>
     public static bool Start()
     {
-        var exe = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio", "bin", "64bit", "obs64.exe"),
-            @"C:\Program Files\obs-studio\bin\64bit\obs64.exe",
-        }.FirstOrDefault(File.Exists);
-        if (exe == null) return false;
+        if (Exe is not { } exe) return false;
+        GameVolume.BoldDial.Opens("OBS");
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
@@ -195,4 +191,10 @@ public sealed class Obs
         }
         catch (Exception e) { Log.Write("obs start: " + e.Message); return false; }
     }
+
+    public static string? Exe => new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio", "bin", "64bit", "obs64.exe"),
+            @"C:\Program Files\obs-studio\bin\64bit\obs64.exe",
+        }.FirstOrDefault(File.Exists);
 }

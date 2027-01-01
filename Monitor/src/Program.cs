@@ -18,7 +18,7 @@ internal sealed class Ctx
     public string Device = "";
     public int Column = -1, Row = -1;
     // Screen dial
-    public bool Turned, Due;
+    public bool Turned, Due, Bold;
     public DateTime Drawn, ChoosingUntil;
     // PC / Console
     public bool? WasOn;

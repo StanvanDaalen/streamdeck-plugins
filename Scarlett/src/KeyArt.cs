@@ -75,6 +75,21 @@ internal static class KeyArt
         return high >= low && p.GetPixel(0, 0).A + p.GetPixel(p.Width - 1, 0).A + p.GetPixel(0, p.Height - 1).A + p.GetPixel(p.Width - 1, p.Height - 1).A < 1020;
     });
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Bitmap, Bitmap> White = new();
+
+    /// <summary>The picture, in white when it is a drawing in only black or grey: that is lost on a dark screen.</summary>
+    public static Bitmap? Inked(Bitmap? picture) => picture == null ? null : White.GetValue(picture, p =>
+    {
+        lock (Logos)
+        {
+            var copy = new Bitmap(p.Width, p.Height, PixelFormat.Format32bppArgb);
+            bool grey = OneGrey(p);
+            for (int y = 0; y < p.Height; y++)
+                for (int x = 0; x < p.Width; x++) { var c = p.GetPixel(x, y); copy.SetPixel(x, y, grey ? Color.FromArgb(c.A, Color.White) : c); }
+            return copy;
+        }
+    });
+
     /// <summary>The key's picture; <paramref name="side"/> 0 shows the headphones, 1 the speakers, in between is the slide.</summary>
     public static string Draw(Bitmap headphones, Bitmap speakers, float side, bool ready)
     {

@@ -15,6 +15,7 @@ NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your
 - **Off by itself** (in the settings of a VPN Key or the VPN Dial): when **VPN first** in [Volume & Launcher](volume-and-launcher.md) turned the VPN on, it goes off again as soon as you open a service or series there that does not need it. A VPN you turned on yourself stays on.
 - **Choosing on the dials**: set **Connect to** of a VPN Key to **Choose** and the key shows four flags. Press it and every dial gets a country, with the rest as a list on the last dial: five and the list on a Stream Deck + XL, three and the list on a Stream Deck +. Press a dial to connect; your own dials come back by themselves. Press the country that is on to turn the VPN off, or the key again to go back. Dials of plugins that do not lend theirs stay as they are.
 - **Menu in Chrome**: click the icon of Stream Deck VPN beside the address bar. It shows the country and the server, turns the VPN on and off, pauses it for 5, 15 or 30 minutes or an hour (it comes back on by itself, also after a restart), takes another server, and has all countries with a search field, with the five you used last at the top. Under **Sites without VPN** you switch the VPN off for the site you are on, or add others. It also works while the Stream Deck app is closed.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 Setting up, once:
 

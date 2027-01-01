@@ -11,6 +11,7 @@ internal static class Program
         PanelArt.Log = Log.Write;
         DialSize.Logger = Log.Write;
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
+        if (Arg("--bold") is { } bold) { Test.BoldDials(bold); return 0; }
         if (Arg("--looks") is { } looks) { Test.Looks(looks); return 0; }
         if (Arg("--test") is { } test) return Test.Run(test, Arg("--ics")!, Arg("--at")!, Arg("--orange"), Arg("--red"));
 
@@ -28,6 +29,18 @@ internal static class Program
 /// StanCalendar.exe --test folder --ics file.ics --at "2027-01-04 09:10,2027-01-04 15:03"</summary>
 internal static class Test
 {
+    /// <summary>The dial in the Bold look, with made-up appointments. StanCalendar.exe --bold folder</summary>
+    public static void BoldDials(string dir)
+    {
+        var now = DateTime.UtcNow;
+        Item At(string title, int start, int length, bool call = false) => new("a", title, now.AddMinutes(start), now.AddMinutes(start + length), false, false, call ? "x" : null);
+        var moments = new[] { At("Dinner with Robin", 300, 90), At("Team meeting", 12, 60, true), At("Project review with everyone", -8, 60, true), At("Dentist", 1900, 30) };
+        void Save(string name, GameVolume.BoldModel m) { using var b = GameVolume.BoldDial.Still(null, m); b.Save(Path.Combine(dir, name + ".png")); }
+        for (int i = 0; i < moments.Length; i++) Save("next" + i, Bold.Next(Agenda.Look(moments[i], moments.ToList(), now, 15, 5, "#5B8DEF"), i, i == 0 ? "#B07BE8" : null, i == 3));
+        Save("list", Bold.List("Today", [new("14:00", "Project review", "#B07BE8"), new("16:00", "Dentist", "#5B8DEF"), new("19:30", "Dinner", "#5B8DEF")], 2, 0));
+        Save("empty", Bold.Message("Nothing planned", "", DateTime.Now));
+    }
+
     /// <summary>Every look, style and state of the key on one picture, with made-up appointments. StanCalendar.exe --looks file.png</summary>
     public static void Looks(string file)
     {

@@ -721,6 +721,12 @@ internal sealed partial class Plugin
     private async Task RenderAsync(Ctx c)
     {
         if (c.Key) { await RenderKey(c); return; }
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c));
+            return;
+        }
         if (c.Layout != "layouts/player.json")
         {
             c.Layout = "layouts/player.json";

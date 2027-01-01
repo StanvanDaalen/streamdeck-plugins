@@ -11,7 +11,9 @@ internal sealed class Camera
     private sealed record Wish(int? Mode = null, double? Pan = null, double? Tilt = null, int? Zoom = null);
 
     // Lower than this and the camera falls asleep (Device.Asleep), with no way to wake it from here.
-    public const double PanMax = 145, TiltMin = -65, TiltMax = 100;
+    public const double PanMax = 145, TiltMin = -60, TiltMax = 100;
+    /// <summary>Looking away: as far down as it goes without falling asleep. Turning by hand stops a little before it.</summary>
+    public const double Down = -65;
     public const int ZoomMin = 100, ZoomMax = 400;
 
     private readonly object _lock = new();
@@ -26,6 +28,9 @@ internal sealed class Camera
     private bool _follow; // tracking was asked for by itself, not as part of a setup
     private DateTime _aimed; // the camera tells its old direction for a moment after a new one
     private DateTime _switched; // when the mode last changed
+
+    /// <summary>Where you are: with AI tracking the camera looks at you all the time, and after that it is where it saw you last. Null: not seen yet.</summary>
+    public (double Pan, double Tilt)? You { get; private set; }
 
     public bool Connected { get; private set; }
     /// <summary>The lens is down in the camera's own privacy mode: only a hand can lift it.</summary>
@@ -173,7 +178,7 @@ internal sealed class Camera
         }
     }
 
-    /// <summary>Turned all the way to the side, or back to what it did before.</summary>
+    /// <summary>Looks all the way down, as in its own privacy mode, or back to what it did before.</summary>
     public void ToggleAway(List<Setup> setups)
     {
         lock (_lock)
@@ -184,7 +189,7 @@ internal sealed class Camera
             {
                 _left = Chosen(setups).Setup?.Id;
                 (_before, _away) = (p, true);
-                Want(new(Device.Normal, PanMax, 0, p.Zoom));
+                Want(new(Device.Normal, p.Pan, Down, p.Zoom));
                 return;
             }
             Return(_before ?? setups.FirstOrDefault(s => s.Default)?.Pose ?? new Pose(0, 0, ZoomMin, Device.Normal), _left, setups);
@@ -236,7 +241,7 @@ internal sealed class Camera
         string? error = null;
         while (true)
         {
-            _wake.WaitOne(Watched ? 1500 : 5000);
+            _wake.WaitOne(Watched ? Connected && _pose.Mode == Device.Tracking ? 400 : 1500 : 5000); // while it follows you its direction changes all the time
             Wish? wish;
             TaskCompletionSource? look;
             lock (_lock) (wish, look) = (_wish, _look);
@@ -265,13 +270,14 @@ internal sealed class Camera
                         // It can say "changing" for a long time after tracking was switched on. What was asked still holds then.
                         bool settled = p.Mode != Device.Changing;
                         if (settled) _pose = p;
+                        if (settled && p.Mode == Device.Tracking) You = (p.Pan, p.Tilt);
                         else if (wish?.Mode is { } asked) _pose = p with { Mode = asked };
                         if (ReferenceEquals(_wish, wish)) _wish = null;
                         // Moved by something else, such as Link Controller.
                         // Right after a new direction it is still on its way, and what it tells says nothing yet.
                         if (_wish == null && settled && DateTime.UtcNow - _aimed > TimeSpan.FromSeconds(4))
                         {
-                            _away = p.Mode == Device.Normal && p.Pan > PanMax - 5;
+                            _away = p.Mode == Device.Normal && p.Tilt < Down + 2.5;
                             if (!_away) (_before, _left) = (null, null);
                             if (_last != null && wish == null && p.Mode != Device.Tracking && !Near(p, old)) _last = null;
                         }

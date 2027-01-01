@@ -2,8 +2,8 @@
   "UUID": "com.stan.pages",
   "Name": "Pages",
   "Author": "Stan",
-  "Description": "Keys that open a page of your profile. The color behind the open page slides to the one you choose.",
-  "Version": "1.3.0.0",
+  "Description": "Keys that open a page of your profile, and keys for Windows itself, such as a screenshot or the desktop.",
+  "Version": "1.4.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Pages",
@@ -18,6 +18,16 @@
       "Name": "Page",
       "Tooltip": "Opens a page of the profile.",
       "Icon": "images/page",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.stan.pages.pc",
+      "Name": "PC Key",
+      "Tooltip": "Locks your PC, takes a screenshot, shows the desktop, and more. The icon moves when you press it.",
+      "Icon": "images/pc",
+      "PropertyInspectorPath": "pc.html",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false

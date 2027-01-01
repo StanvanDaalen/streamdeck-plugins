@@ -9,6 +9,7 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        if (Arg("--keys") is { } keys) { Console.WriteLine(Keys.Read(keys) is { } codes ? string.Join(' ', codes.Select(k => k.ToString("X2"))) : "unknown"); return 0; } // only says what it would press
         if (Arg("--assets") is { } dir) { Art.Write(dir); return 0; }
         // Stream Deck starts this inside the plugin folder; working from there would keep that folder locked.
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
@@ -123,6 +124,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 ms.Write(buffer, 0, r.Count);
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
+            PcKey.Name(m);
             await GameVolume.Block.Heard(m, Send);
             await WithGate(() => Handle(m));
         }
@@ -207,6 +209,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private async Task Handle(JsonObject m)
     {
         if ((string?)m["context"] is not { } id) return;
+        if ((string?)m["action"] == PcKey.Action) { await PcKey.Handle(m, Send); return; }
         switch ((string?)m["event"])
         {
             case "willAppear":

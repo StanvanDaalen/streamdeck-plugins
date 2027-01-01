@@ -15,5 +15,6 @@ For the clip recorder **Clipper** on Windows. The plugin reads what Clipper is d
 - **Clips Dial**: shows the game and how much of a clip is ready. Turn to go through your clips; click to copy the one you see, or to save a new clip when you are not browsing. Tap to play, hold for clipping on or off.
 - **Shorten a clip**: press and turn the dial to choose how much of the end to keep, then click. You get a short copy beside the original, which is also ready to paste.
 - The color is the accent color you chose in Clipper, or one of your own. Every gesture can be changed.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 In Clipper's editor mode nothing is recorded: the key shows scissors and a press opens Clipper.

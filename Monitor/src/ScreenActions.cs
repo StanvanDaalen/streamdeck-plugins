@@ -504,6 +504,18 @@ internal static partial class Program
         int? percent = Brightness.Of(targets.Select(s => s.Key));
         string label = chosen != null ? NameOf(chosen) : choosing ? "All displays" : "Brightness";
         bool hdr = targets.Any(HdrOn), evening = targets.Any(s => _evening.Screens.ContainsKey(s.Key));
+        if (GameVolume.BoldDial.On(c.Id, c.Settings))
+        {
+            c.Hash = null; c.Bold = true;
+            GameVolume.BoldDial.Show(c.Id, c.Settings, Send, Bold.Screen(percent, label, hdr, evening, GameVolume.BoldArt.Hex("#E8B93A")));
+            c.Drawn = DateTime.UtcNow;
+            return;
+        }
+        if (c.Bold)
+        {
+            c.Bold = false; // its own layout again
+            await Send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/screen.json" } });
+        }
         var before = c.Hash;
         await Show(c, $"{percent}|{label}|{choosing}|{hdr}|{evening}|{look}", () => ScreenArt.Dial(percent, label, choosing, hdr, evening, look));
         if (c.Hash != before) c.Drawn = DateTime.UtcNow;

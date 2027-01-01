@@ -55,6 +55,8 @@ internal sealed class JsonPipe(PipeStream pipe)
 internal sealed class StackLink(string plugin, Func<JsonObject, Task> handle, Action<string> log)
 {
     public const string Prefix = "stack:";
+    /// <summary>Hears the context of a stacked dial when it appears or goes, before the plugin does.</summary>
+    public static Action<string>? Appears;
     private volatile JsonPipe? _pipe;
 
     public static bool Stacked(string? context) => context?.StartsWith(Prefix, StringComparison.Ordinal) == true;
@@ -85,6 +87,7 @@ internal sealed class StackLink(string plugin, Func<JsonObject, Task> handle, Ac
                     await pipe.RunAsync(async m =>
                     {
                         var id = (string?)m["context"] ?? "";
+                        if ((string?)m["event"] is "willAppear" or "willDisappear") Appears?.Invoke(id);
                         if ((string?)m["event"] == "willAppear") shown[id] = (string?)m["action"] ?? "";
                         if ((string?)m["event"] == "willDisappear") shown.Remove(id);
                         await handle(m);

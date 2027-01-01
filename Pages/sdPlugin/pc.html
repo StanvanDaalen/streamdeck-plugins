@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
+  .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  input[type=text], select { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
+  h2 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
+  h2.first { margin-top: 2px; border-top: 0; padding-top: 0; }
+  .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; text-transform: none; letter-spacing: 0; }
+  .info .tip { display: none; position: absolute; left: -6px; top: 17px; width: 230px; z-index: 10; padding: 6px 8px; background: #1e1e1e; border: 1px solid #4a4a4a; border-radius: 4px; color: #d8d8d8; font: 400 11px/1.4 "Segoe UI", sans-serif; }
+  .info:hover .tip, .info:focus .tip { display: block; }
+  .warn { color: #ffb020; font-size: 11px; margin: 4px 0; } .hide { display: none; }
+</style>
+</head>
+<body>
+  <h2 class="first">General</h2>
+  <div class="row"><label class="lbl" for="does">Does</label><select id="does"><option value="lock">Lock PC</option><option value="screenshot">Screenshot</option><option value="text">Copy text from the screen</option><option value="clipboard">Clipboard history</option><option value="downloads">Downloads folder</option><option value="tasks">Task Manager</option><option value="desktop">Show desktop</option></select></div>
+  <h2>Other keys<span class="info" tabindex="0">i<span class="tip">For when your own app has another shortcut, such as Ctrl+Shift+T. Leave empty for what Windows has itself.</span></span></h2>
+  <div class="row"><label class="lbl" for="keys">Click</label><input type="text" id="keys" placeholder="As Windows does it" spellcheck="false"></div>
+  <div class="row"><label class="lbl" for="keys2">Double-click</label><input type="text" id="keys2" placeholder="Nothing" spellcheck="false"></div>
+  <div class="row"><label class="lbl" for="keysHold">Hold</label><input type="text" id="keysHold" placeholder="Nothing" spellcheck="false"></div>
+  <p class="warn hide" id="wrong">Write keys like Ctrl+Shift+Esc, Win+V or Alt+F9.</p>
+<script>
+const $ = id => document.getElementById(id), FIELDS = ['keys', 'keys2', 'keysHold'];
+// Keep in step with Keys.Names in PcKey.cs.
+const KEY = /^(ctrl|control|shift|alt|win|windows|esc|escape|tab|enter|space|backspace|delete|del|insert|ins|home|end|pageup|pagedown|left|up|right|down|printscreen|prtsc|pause|[a-z0-9]|f([1-9]|1\d|2[0-4]))$/i;
+const good = t => !t || t.split('+').every(p => KEY.test(p.trim()));
+let ws, context, settings = {};
+function render() {
+  $('does').value = settings.does || 'lock';
+  for (const f of FIELDS) if (document.activeElement !== $(f)) $(f).value = settings[f] || '';
+  $('wrong').classList.toggle('hide', FIELDS.every(f => good($(f).value.trim())));
+}
+const save = () => { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
+$('does').onchange = () => { settings.does = $('does').value; delete settings.motion; save(); };
+for (const f of FIELDS) $(f).onchange = () => { const t = $(f).value.trim(); if (!good(t)) { render(); return; } if (t) settings[f] = t; else delete settings[f]; save(); };
+function connectElgatoStreamDeckSocket(port, uuid, register, info, action) {
+  context = uuid;
+  settings = JSON.parse(action).payload?.settings || {};
+  render();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => ws.send(JSON.stringify({ event: register, uuid }));
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; render(); } };
+}
+</script>
+</body>
+</html>

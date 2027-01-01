@@ -121,10 +121,12 @@ public static class Apps
         (title.EndsWith("— MultiViewer") && !title.Contains("Live Timing") &&
          !playerTitles.Any(p => title.StartsWith(p + " —")));
 
+    public static Task<bool> LaunchMultiViewerAsync() =>
+        LaunchAsync(MultiViewer.Process, MultiViewerExe, $"--remote-debugging-port={Store.Current.MvPort}", Store.Current.PlaceMultiViewer, t => IsMultiViewerMain(t, Array.Empty<string>()));
+
     public static async Task<bool> LaunchF1AppsAsync()
     {
-        var mv = LaunchAsync(MultiViewer.Process, MultiViewerExe, $"--remote-debugging-port={Store.Current.MvPort}",
-            Store.Current.PlaceMultiViewer, t => IsMultiViewerMain(t, Array.Empty<string>()));
+        var mv = LaunchMultiViewerAsync();
         // Ultimate F1 Viewer is optional: without it everything else still works.
         var uf1 = Uf1Exe is { } exe
             ? LaunchAsync(Uf1.Process, exe, $"--remote-debugging-port={Store.Current.Uf1Port}", Store.Current.PlaceUf1, IsUf1Main)

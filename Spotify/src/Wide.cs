@@ -509,6 +509,13 @@ internal sealed partial class Plugin
         else if (!Flag(c, "showNext", true) || !ApiOn || !track) below = track ? BlockArt.Short(s.Title) : "";
         else below = QueueList().Items is { Count: > 1 } next ? "Up next: " + BlockArt.Short(next[1].Name) : "";
 
+        if (BoldDial.On(c.Id, c.Settings))
+        {
+            var bold = BoldModel.Volume(BoldColor(c), below, volume ?? 0, muted);
+            if (volume == null && !muted) (bold.Value, bold.Word, bold.Unit, bold.Fill) = (null, "–", "", 0);
+            BoldDial.Show(c.Id, c.Settings, SendAsync, bold);
+            return;
+        }
         await UseLayout(c, "layouts/volume.json");
         bool panel = DialSize.IsPanel(c.Settings);
         await SendChanged(c, new()

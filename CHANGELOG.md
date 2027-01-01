@@ -12,6 +12,23 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.153 (2027-01-02)
+
+### New
+- **All plugins with dials**: a second look for every dial, **Bold**: a large picture and large text on a filled tile, the same on all dials. Choose it under **Look** in the settings of a dial, with full color, less color or none, and with or without a rim. Your dials keep the look they have until you change it
+- **All plugins with dials**: with Bold, a dial whose app is closed looks the same everywhere: the icon and name of the app, and a press opens it
+- **Pages**: a new key, **PC Key**: lock your PC, take a screenshot, copy text from the screen, clipboard history, Downloads, Task Manager or the desktop. The icon moves when you press it, and a click, double-click and hold can each press keys of your own
+- **Hold Dial Stack**: the Calendar Dial can be in a stack
+
+### Improved
+- **Camera Control**: looking away is now straight down, as the camera does in its own privacy mode, instead of to the side
+- **Camera Control**: with Bold you see the camera from above or from the side with what it looks at, and with AI tracking the person moves along with you
+- **Camera Control**: with Bold, the Camera Setups dial only says what goes with the setup you see. When the camera follows you without a setup it says so, instead of the name of a setup that is not in use
+- **Discord Control**: with Bold, someone who muted themselves has another mark than someone you muted
+
+### Fixed
+- **Volume & Launcher**: how long ago you played a game stays on one line
+
 ## 1.1.152 (2027-01-01)
 
 ### Improved

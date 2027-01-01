@@ -25,6 +25,7 @@ For watching F1 with [MultiViewer](https://multiviewer.app/download) (required) 
 - **Party** (was Sync; a screen with the number of people watching and a person for each, up to four; green: everyone in sync, amber: someone is not yet, red: no connection, grey: you're not in a party): **press** → no party yet: F1 Party starts one; in a party: sync (a guest jumps to the host, the host has everyone sync to their main screen). **Double-press** → copy the party code. **Triple-press** → send the Discord invite. **Hold 1 second** → leave the party. Set up Discord invites in F1 Party once. Without F1 Party a press syncs all streams to your main screen.
 - **F1 Party**: when you join a party in [F1 Party](https://github.com/Jeremy0538/f1party) with "Stream Deck: F1 Race Control" chosen, the plugin opens the host's session as Race, Quali or Practice would. It listens on `127.0.0.1:9335` only (`GET /f1/status`, `POST /f1/open {"kind": "race", "contentId": "…"}`) and refuses requests from web pages.
 - Dials: **Live delay**, **Volume**, **Track status** (flags on Philips Hue) and **Flag lights** (which Hue room).
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 **Older keys** (no longer in the action list; keys you already placed keep working):
 

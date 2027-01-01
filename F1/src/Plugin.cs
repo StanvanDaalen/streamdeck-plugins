@@ -18,7 +18,8 @@ internal sealed class Ctx
     public bool Turned;
     public DateTime? HoldStart; // Hide: held since (its edge fills up until the hold counts)
     public int Clicks;
-    public bool DialImageSet;
+    public bool DialImageSet, Bold;
+    public DateTime TurnedAt;
     public string Device = "";
     /// <summary>The dial's own Stream Deck settings (only Look → Size lives there).</summary>
     public JsonObject? Settings;
@@ -462,7 +463,7 @@ internal sealed partial class Plugin
         {
             case "keyDown": await KeyDown(c); break;
             case "keyUp": await KeyUp(c); break;
-            case "dialRotate": c.Turned = true; await Rotate(c, (int?)payload?["ticks"] ?? 0); break;
+            case "dialRotate": c.Turned = true; c.TurnedAt = DateTime.UtcNow; await Rotate(c, (int?)payload?["ticks"] ?? 0); break;
             // In a Hold Dial Stack a hold goes to the next dial: act on letting go, which never comes after a hold.
             case "dialDown" when DialStack.StackLink.Stacked(c.Id): c.Turned = false; return;
             case "dialUp" when DialStack.StackLink.Stacked(c.Id): if (!c.Turned) await Push(c); break;
@@ -939,6 +940,13 @@ internal sealed partial class Plugin
 
     private async Task Push(Ctx c)
     {
+        if (SaysClosed(c))
+        {
+            if (!Apps.MultiViewerInstalled) { await Alert(c); return; }
+            GameVolume.BoldDial.Opens("MultiViewer");
+            _ = Task.Run(Apps.LaunchMultiViewerAsync);
+            return;
+        }
         switch (c.Action)
         {
             case Flags: await ToggleFlags(); break;
@@ -953,6 +961,7 @@ internal sealed partial class Plugin
 
     private async Task Touch(Ctx c)
     {
+        if (SaysClosed(c)) { await Push(c); return; }
         switch (c.Action)
         {
             case Flags: await RunTest(c); break;
@@ -2053,6 +2062,17 @@ internal sealed partial class Plugin
 
     private async Task RenderDial(Ctx c)
     {
+        if (GameVolume.BoldDial.On(c.Id, c.Settings))
+        {
+            c.Hash = null; c.Bold = true;
+            GameVolume.BoldDial.Show(c.Id, c.Settings, SendAsync, BoldOf(c));
+            return;
+        }
+        if (c.Bold)
+        {
+            c.Bold = false; // its own layout again
+            await SendAsync(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = c.Id, ["payload"] = new JsonObject { ["layout"] = "layouts/f1.json" } });
+        }
         string icon, title, value, detail, valueColor = Art.White, accent = Art.Red;
         // Right of the value, like the percentage on the other dials.
         string number = "", numberColor = Art.White;

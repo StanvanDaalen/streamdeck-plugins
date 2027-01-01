@@ -65,6 +65,7 @@
   .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body[data-kind=dial] .forKey, body[data-kind=open] .forKey, body[data-kind=setup] .forDial, body[data-kind=open] .forDial, body[data-kind=dial] .forKeys, body:not([data-kind=open]) .forOpen { display: none !important; }
 </style>
+<script src="dial-look.js"></script>
 </head>
 <body data-kind="setup">
   <details class="section first forOpen" id="secOpen" open><summary><span class="sumTitle">On the dials</span><span class="info" tabindex="0">i<span class="tip"><div><span>All</span><span>Turn: volume of the rooms that take part. Press: pause. Press and turn: next or previous song</span></div><div><span>A room</span><span>Turn: its volume. Press: take part or not. The last room cannot leave, it pauses</span></div><div><span>Setup</span><span>Turn to choose, press to set</span></div><div><span>What plays</span><span>Turn: next or previous song. Press: pause</span></div><div><span>Four dials</span><span>With three rooms: All and the rooms</span></div></span></span></summary>

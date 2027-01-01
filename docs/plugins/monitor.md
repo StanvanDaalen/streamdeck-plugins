@@ -7,6 +7,7 @@ Switch a monitor between PC and console, and set brightness, HDR and Night light
 [Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
 
 - **Monitor Input**: switch between the inputs of a monitor with a key. The monitor must support DDC/CI. Click, double-click and hold each do what you choose: next input, previous input, straight to this PC, straight to a second device, or nothing. Default: click = next, double-click = previous.
+- **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.
 
 - **PC / Console**: two keys next to each other. The left one puts the monitor on this PC, the right one on your console or other second device; what is on is filled. A key finds out itself which side it is, or choose it. Set up the monitor and its inputs on one of the two: the other uses the same. Keeping the PC awake and the other options of Monitor Input work here too.
 - **HDR**: HDR of Windows on or off, for all displays that have it or for one. Dim while off.

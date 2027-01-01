@@ -601,6 +601,12 @@ internal sealed partial class Plugin
         if (c.Dial)
         {
             var list = ListFor(c);
+            if (BoldDial.On(c.Id, c.Settings))
+            {
+                c.Sent = c.Layout = null; // for when it gets its own look back
+                BoldDial.Show(c.Id, c.Settings, SendAsync, Bold.Dial(Nord.Find(code).Name, code, BoldArt.Copy(Nord.Flag(code)), look, text, Math.Max(0, list.FindIndex(x => x.Code == code)), list.Count));
+                return;
+            }
             bool picture = Str(c, "look") == "picture", panel = DialSize.IsPanel(c.Settings);
             int index = Math.Max(0, list.FindIndex(x => x.Code == code));
             var on = Chrome.State is { On: true } s ? s.Country : null;
