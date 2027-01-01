@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <style>
+  /* A narrow, dark scroll bar instead of the white one of the browser. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 4px; } ::-webkit-scrollbar-thumb:hover { background: #747474; }
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
   h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
@@ -11,7 +13,7 @@
   details.section > summary { padding: 2px 0; }
   details.section[open] > summary + h5 { margin-top: 6px; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row > label:first-child, .lbl { flex: 0 0 104px; color: #9a9a9a; }
   .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
   button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
   button:hover { background: #474747; }
@@ -32,6 +34,7 @@
   .info:hover .tip, .info.open .tip { display: block; }
   .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
   .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .row .seg button + button { margin-left: 0; }
   .all { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
   .status { flex: 1; min-width: 0; }
   .status.ok { color: #1ED760; }
@@ -124,12 +127,12 @@ const KEYLOOK = ['Look', [...STYLE, MOVES], 'key'];
 // Which rows each action has. login: works only with the Spotify login. dial / key: only there.
 const SCHEMA = {
   lyrics: { groups: [
-    ['Turn the dial', [{ key: 'turn', label: 'Turn', type: 'select', options: [['scroll', 'Scroll the lyrics'], ['volume', 'Volume'], ['track', 'Previous / next'], ['seek', 'Go through the song'], ['auto', 'Automatic']],
+    ['Turning', [{ key: 'turn', label: 'Turn', type: 'select', options: [['scroll', 'Scroll the lyrics'], ['volume', 'Volume'], ['track', 'Previous / next'], ['seek', 'Go through the song'], ['auto', 'Automatic']],
       tip: '<div><span>Automatic</span><span>With Lyrics dials next to each other the last one goes through the song, the others scroll</span></div><div><span>Scroll</span><span>After scrolling, a click goes to that line</span></div><div><span>Press and turn</span><span>Moves the lyrics of this song earlier or later when they are not in step; remembered</span></div>' },
       { key: 'seekStep', label: 'Song step', type: 'select', number: true, options: SEEK, when: s => s.turn === 'seek' || s.turn === 'auto' },
       { key: 'volumeStep', label: 'Step', type: 'select', number: true, options: STEPS, when: s => s.turn === 'volume' }], 'dial'],
     ['Press', PRESS],
-    ['Touch the screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS },
+    ['Touch screen', [{ key: 'touch', label: 'Tap', type: 'select', options: PLAYER_ACTIONS },
       { key: 'touch2', label: 'Double tap', type: 'select', options: PLAYER_ACTIONS, tip: 'Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.' }, { key: 'touchHold', label: 'Long touch', type: 'select', options: PLAYER_ACTIONS }], 'dial'],
     ['Look', [{ key: 'lines', label: 'Lines', type: 'seg', options: [['two', 'Now and next'], ['three', 'Three'], ['all', 'As in Spotify']],
         tip: '<div><span>Now and next</span><span>The line now large, the next one below it, large enough to sing along</span></div><div><span>Three</span><span>The line now large, the one before and after small</span></div><div><span>As in Spotify</span><span>As many lines as fit, all about the same size</span></div>' },

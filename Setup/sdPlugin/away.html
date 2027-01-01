@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <style>
+  /* A narrow, dark scroll bar instead of the white one of the browser. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 4px; } ::-webkit-scrollbar-thumb:hover { background: #747474; }
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
   .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; margin-left: 5px; border: 1px solid #7a7a7a; border-radius: 50%; color: #8a8a8a; font: 600 8px/1 "Segoe UI", sans-serif; cursor: help; vertical-align: 1px; text-transform: none; letter-spacing: 0; }

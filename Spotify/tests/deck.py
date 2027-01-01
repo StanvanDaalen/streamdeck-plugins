@@ -70,7 +70,7 @@ class Web(BaseHTTPRequestHandler):
         elif p == '/me/player/queue': r = {'currently_playing': track(s), 'queue': [track((s + i) % len(SONGS)) for i in range(1, 6)]}
         elif p == '/me/playlists':
             o = int(q.get('offset', 0)); r = {'items': [{'uri': f'spotify:playlist:{i}', 'name': n, 'images': pic(i), 'owner': {'id': 'me'}} for i, n in list(enumerate(LISTS))[o:o + 50]]}
-        elif p == '/me/library/contains': r = [False] * len(q['uris'].split(','))
+        elif p == '/me/library/contains': r = ['DECK_LIKED' in os.environ] * len(q['uris'].split(','))
         elif p == '/me/player/devices' and tvset.port and not named: r = {'devices': [{'id': 'pc', 'name': 'PC', 'type': 'Computer', 'is_active': True}]}
         elif p == '/me/player/devices' and named: r = {'devices': named}
         elif p == '/lyrics/get' and q.get('track_name') == NOTIME: r = {'plainLyrics': '\n'.join(x for _, x in LRC)}
@@ -444,6 +444,15 @@ async def bold(d):
     still = {c: sum(m['event'] == 'setFeedback' and m.get('context') == c and m['t'] >= since for m in d.sent) for c in cs}; check('nothing keeps drawing', max(still.values()) <= 24, still)
     for c in cs: await d.turn(c, 2)
     await asyncio.sleep(.7); save('bold-2', cs); await asyncio.sleep(2)
+    await d.clear(); marks = ['ring', 'badge', 'dot', 'check', 'artist', 'logo', 'off']
+    for i, m in enumerate(marks): await d.add('m' + m, 'player', i, 0, {'likedMark': m, 'boldPlay': 'green' if m == 'artist' else '', 'boldLogo': 'off' if m == 'off' else 'green' if m == 'ring' else ''} | b, 'layouts/volume.json')
+    await asyncio.sleep(4); save('bold-marks', ['m' + m for m in marks]); await d.clear()
+    for i, (c, a, st) in enumerate(all_): await d.add(c, a, i, 0, st | b, 'layouts/volume.json')
+    await d.clear()
+    for i in range(2): await d.add(f'ly{i}', 'lyrics', i, 0, {'lines': 'two', 'align': 'center', 'turn': 'auto'} | b | ({'dialColor': 'less'} if i else {}), 'layouts/volume.json')
+    await asyncio.sleep(3); save('bold-wide', ['ly0', 'ly1']); im = Image.open(SHOTS / 'bold-wide.png')
+    check('two lyrics dials are one panel', all(sum(abs(p - q) for p, q in zip(im.getpixel((399, y)), im.getpixel((400, y)))) < 24 and max(im.getpixel((399, y))) > 25 for y in range(20, 181, 20))); await d.clear()
+    for i, (c, a, st) in enumerate(all_): await d.add(c, a, i, 0, st | b, 'layouts/volume.json')
     OFF.touch(); await asyncio.sleep(2.5)
     try: save('bold-3', cs)
     finally: OFF.unlink()

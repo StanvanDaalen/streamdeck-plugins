@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <style>
+  /* A narrow, dark scroll bar instead of the white one of the browser. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 4px; } ::-webkit-scrollbar-thumb:hover { background: #747474; }
   :root { --accent: #5BC873; }
   /* House style: the same as Better Spotify Dial and Discord Control (see the streamdeck skill, instellingen-design.md). */
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 104px; color: #9a9a9a; }
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
   button, .btn { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; flex: none; }
   button:hover, .btn:hover { background: #474747; }
   .pick { flex: none; width: 26px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid #4a4a4a; border-radius: 4px; background: #3d3d3d; cursor: pointer; }
   .pick.on { outline: 2px solid #e6e6e6; }
   .row button + button, .row select + button, .row input + button, .row .btn + button, .row button + .btn { margin-left: 6px; }
+  .row .seg button + button { margin-left: 0; }
   .muted { color: #8a8a8a; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .warn { color: #ffb020; font-size: 11px; line-height: 1.45; margin: 4px 0; }
   .fieldbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; text-align: left; cursor: pointer; }
@@ -122,7 +125,7 @@
   </details>
 
   <details class="section" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turn the dial<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
+  <div class="grp">Turning<span class="info gameOnly" tabindex="0">i<span class="tip"><div><span>Balance</span><span>Press and turn: the game one way and Discord the other way</span></div><div><span>All game dials</span><span>The Press and turn choice applies to every Game Volume dial</span></div></span></span><span class="info appOnly" tabindex="0">i<span class="tip">Press and turn seeks while the app plays something.</span></span></div>
   <div class="grpbody">
   <div class="row"><span class="lbl">Turn</span><span class="fixed">Volume</span>
     <select id="step" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -132,7 +135,7 @@
     <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   </div>
 
-  <div class="grp">Press the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Double-click</span><span>Set double- and triple-click to Nothing and a single click reacts a little faster</span></div><div><span>Favorite volume</span><span>Sets the volume you choose under Favorite volume below</span></div></span></span></div>
+  <div class="grp">Pressing the dial<span class="info" tabindex="0">i<span class="tip"><div><span>Double-click</span><span>Set double- and triple-click to Nothing and a single click reacts a little faster</span></div><div><span>Favorite volume</span><span>Sets the volume you choose under Favorite volume below</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="singleAction">Click</label><select id="singleAction" class="gesture"></select></div>
   <div class="row"><label for="doubleAction">Double-click</label><select id="doubleAction" class="gesture"></select></div>
@@ -140,7 +143,7 @@
   <div class="row"><label for="holdAction">Hold</label><select id="holdAction" class="gesture"></select></div>
   </div>
 
-  <div class="grp">Touch the screen</div>
+  <div class="grp">Touch screen</div>
   <div class="grpbody">
   <div class="row"><label for="tapAction">Tap</label><select id="tapAction" class="gesture touch"></select></div>
   <div class="row"><label for="doubleTapAction">Double tap</label><select id="doubleTapAction" class="gesture"></select></div>

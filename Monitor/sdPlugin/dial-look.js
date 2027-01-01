@@ -4,7 +4,7 @@
 // It writes "dialLook", "dialColor" and "rim" itself, next to whatever the panel does with the other settings; BoldDial.cs reads them.
 (() => {
   // What only says something in the Classic look. Hidden with Bold, which has one style and always fills its place.
-  const CLASSIC = ['#size', '#sizeScope', '#sizeRow', '#sizeScopeRow', '#editLook', '#ring', '#ringRow', '#glowRow', '#themeRow', '#displayRow', '#belowRow', '#nowStyle',
+  const CLASSIC = ['#size', '#sizeScope', '#sizeRow', '#sizeScopeRow', '#editLook', '#ring', '#ringRow', '#glowRow', '#themeRow', '#displayRow', '#nowStyle',
     '#accentPlay', '#accentTimeline', '#accentLogo', '[data-key=size]', '[data-key=ring]', '[data-key=info]', '[data-group=size]', '[data-group=ring]',
     '[data-group=gameStyle]', '[data-group=mediaStyle]', '[data-group=idleStyle]', '[data-group=systemStyle]', '.dial #look', '#secLook.dial #look', ...(/screen\.html$/.test(location.pathname) ? ['#look', '#colorRow'] : [])];
   // These are in the Look window, which has the Classic look; Bold listens to them too, so they come into the panel itself.
@@ -15,7 +15,10 @@
     ['rim', 'Rim', [['on', 'On'], ['off', 'Off']]],
   ];
   const extra = document.currentScript.dataset.server !== undefined
-    ? [['serverLogo', 'Server', [['', 'Logo and background'], ['logo', 'Logo']], null]] : [];
+    ? [['serverLogo', 'Server', [['', 'Logo and background'], ['logo', 'Logo']], null]] : document.currentScript.dataset.liked !== undefined ? [
+      ['likedMark', 'Liked mark', [['ring', 'Green edge on the cover'], ['badge', 'Check on the cover'], ['dot', 'Dot on the cover'], ['check', 'Check before the artist'], ['artist', 'Artist in green'], ['logo', 'White logo turns green'], ['off', 'None']], '<div><span>Liked mark</span><span>How a song in your Liked Songs shows. Needs the Spotify login</span></div><div><span>White logo turns green</span><span>Only with the white Spotify logo below; without it, the check</span></div>'],
+      ['boldLogo', 'Spotify logo', [['', 'White'], ['green', 'Green'], ['off', 'Off']]],
+      ['boldPlay', 'Play button', [['', 'White'], ['green', 'Green']]]] : [];
   let ws = null, uuid = '', mine = {}, waiting = null, resets = '';
 
   const css = document.createElement('style');
@@ -28,13 +31,15 @@
   const box = document.createElement('div');
   box.className = 'boldRows';
   box.innerHTML = [...ROWS, ...extra].map(([key, label, options, tip]) => `<div class="row" data-look="${key}"><span class="lbl">${label}${tip ? `<span class="info" tabindex="0">i<span class="tip">${tip}</span></span>` : ''}</span>`
-    + `<div class="seg">${options.map(([v, text]) => `<button type="button" data-to="${v}">${text}</button>`).join('')}</div></div>`).join('');
+    + (options.length > 4 ? `<select data-choose>${options.map(([v, text]) => `<option value="${v}">${text}</option>`).join('')}</select></div>` : `<div class="seg">${options.map(([v, text]) => `<button type="button" data-to="${v}">${text}</button>`).join('')}</div></div>`)).join('');
   box.addEventListener('click', e => {
     const b = e.target.closest('button[data-to]');
     if (!b) return;
     e.stopPropagation();
     write({ [b.closest('.row').dataset.look]: b.dataset.to });
   });
+
+  box.addEventListener('change', e => { if (e.target.matches('select[data-choose]')) { e.stopPropagation(); write({ [e.target.closest('.row').dataset.look]: e.target.value }); } });
 
   // The panel says "Look" in one of these ways; else the rows get a part of their own, above the rest.
   const seen = e => e.getClientRects().length > 0;
@@ -50,9 +55,10 @@
   function show() {
     const bold = mine.dialLook === 'bold';
     for (const row of box.children) {
-      const key = row.dataset.look, value = key === 'serverLogo' ? mine[key] === 'logo' || mine[key] === 'off' ? 'logo' : '' : key === 'rim' ? (mine.rim || mine.ring) === 'off' ? 'off' : 'on' : mine[key] || '';
+      const key = row.dataset.look, value = key === 'serverLogo' ? mine[key] === 'logo' || mine[key] === 'off' ? 'logo' : '' : key === 'rim' ? (mine.rim || mine.ring) === 'off' ? 'off' : 'on' : mine[key] || (key === 'likedMark' ? 'ring' : '');
       const gone = key !== 'dialLook' && !bold;
       if (row.classList.contains('gone') !== gone) row.classList.toggle('gone', gone);
+      const pick = row.querySelector('select[data-choose]'); if (pick && pick.value !== value) pick.value = value;
       for (const b of row.querySelectorAll('button')) { const on = b.dataset.to === value; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); }
     }
     for (const e of document.querySelectorAll(CLASSIC.join())) {
@@ -82,7 +88,7 @@
     place();
   }
 
-  const plain = () => write({ dialLook: '', dialColor: '', rim: '' });
+  const plain = () => write({ dialLook: '', dialColor: '', rim: '', boldLogo: '', boldPlay: '' });
   // Reset of Look or All, in any panel: back to the look of the plugin itself.
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button');

@@ -53,10 +53,11 @@ internal static partial class Block
     }
 
     /// <summary>That glow in any shape; <paramref name="whole"/>: what it runs over, from the top left to the bottom right.</summary>
-    public static void FillGlow(Graphics g, GraphicsPath shape, Color c, RectangleF whole)
+    /// <param name="full">As strong as the wash, for a key that belongs with the icons around it.</param>
+    public static void FillGlow(Graphics g, GraphicsPath shape, Color c, RectangleF whole, bool full = false)
     {
         using (var dark = new SolidBrush(Ground)) g.FillPath(dark, shape);
-        using var brush = new LinearGradientBrush(new PointF(whole.X - 1, whole.Y - 1), new PointF(whole.Right + 1, whole.Bottom + 1), Color.FromArgb(CalmFrom, c), Color.FromArgb(CalmTo, c)) { WrapMode = WrapMode.TileFlipXY };
+        using var brush = new LinearGradientBrush(new PointF(whole.X - 1, whole.Y - 1), new PointF(whole.Right + 1, whole.Bottom + 1), Color.FromArgb(full ? From : CalmFrom, c), Color.FromArgb(full ? To : CalmTo, c)) { WrapMode = WrapMode.TileFlipXY };
         g.FillPath(brush, shape);
     }
 

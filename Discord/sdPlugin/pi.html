@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <style>
+  /* A narrow, dark scroll bar instead of the white one of the browser. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 4px; } ::-webkit-scrollbar-thumb:hover { background: #747474; }
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
   h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .row > label:not(.check):first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row > label:not(.check):first-child, .lbl { flex: 0 0 104px; color: #9a9a9a; }
   .row select, .row input[type=text], .row input[type=number] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
   .opts { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
   .opts label, .check { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
@@ -125,7 +127,7 @@
     <div class="only dial">
       <div class="row" id="controlsRow"><span class="lbl">Controls</span><div class="seg" data-group="controls">
         <button value="recommended">Recommended</button><button value="custom">Custom</button></div></div>
-      <div class="grp">Turn the dial</div>
+      <div class="grp">Turning</div>
       <div class="grpbody">
       <div class="row"><label>Turn</label><span class="fixed">Volume</span><select id="step" class="step" title="Volume per step">
         <option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
@@ -134,7 +136,7 @@
       <div class="row" id="viaRow"><span class="lbl">Volume via<span class="info" tabindex="0">i<span class="tip"><div><span>Windows mixer</span><span>Discord's volume in the Windows volume mixer, 0-100%</span></div><div><span>Discord</span><span>Discord's own output volume, 0-200%</span></div></span></span></span><div class="seg" data-group="volumeVia">
         <button value="mixer">Windows mixer</button><button value="discord">Discord</button></div></div>
       </div>
-      <div class="grp" id="pressGrp">Press the dial</div>
+      <div class="grp" id="pressGrp">Pressing the dial</div>
     </div>
     <div id="pressBody">
     <div class="row" id="row-singleAction"><label>Click</label><select id="singleAction" class="gesture"></select></div>
@@ -143,7 +145,7 @@
     <div class="row" id="row-holdAction"><label>Hold</label><select id="holdAction" class="gesture"></select></div>
     </div>
     <div class="only dial" id="touchGrp">
-      <div class="grp">Touch the screen</div>
+      <div class="grp">Touch screen</div>
       <div class="grpbody">
       <div class="row" id="row-tapAction"><label>Tap</label><select id="tapAction" class="gesture touch"></select></div>
       <div class="row" id="row-doubleTapAction"><label>Double tap<span class="info" tabindex="0">i<span class="tip">Beside the pictures; on a picture a double tap always deafens yourself or puts someone back to 100%. Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.</span></span></label><select id="doubleTapAction" class="gesture touch"></select></div>

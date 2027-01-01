@@ -12,6 +12,19 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.154 (2027-01-02)
+
+### Improved
+- **Better Spotify**: with the Bold look you choose again how a liked song shows (a green edge, a check, a dot, the artist in green or the logo), and also the Spotify logo, the color of the play button and what is below the title. The dial follows the liked mark you had already chosen
+- **Better Spotify**: the check of a liked song is white instead of black, and so is the time on the Sleep Timer key; the Title & Artist keys have the same green as the playback keys; the small logo on the dial is smaller
+- **Volume & Launcher**: in the Bold look the logo of a streaming service on a dial is smaller and has no black circle behind it
+- **All plugins**: the settings look tidier: everything starts at the same place, no gap in a choice of two, and a narrow dark scroll bar
+
+### Fixed
+- **Better Spotify**: with Bold, Lyrics dials side by side are one wide panel again
+- **All plugins with dials**: with Bold, the time is level with the icons beside it
+- **Better Spotify**: the text of **On Sonos** was cut off in the settings
+
 ## 1.1.153 (2027-01-02)
 
 ### New

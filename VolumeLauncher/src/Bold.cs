@@ -60,6 +60,17 @@ internal sealed partial class Plugin
         };
     }
 
+    /// <summary>The logo of a service on the corner of a picture: white with nothing behind it, as on the Spotify dial. Until that one is ready, the badge.</summary>
+    internal static Action<BoldArt, double, double, double>? SmallLogo(string? id, Bitmap? badge, out bool white)
+    {
+        white = false;
+        if (badge == null) return null;
+        if (id == "spotify") { white = true; return BoldDial.SpotifyMark; }
+        if (id == null || !ServiceLogos.White(id) || BoldArt.Copy(ServiceLogos.Tile(id, SettingsStore.Current.EpisodeArt)) is not { } logo) return BoldDial.Mark(badge);
+        white = true;
+        return BoldDial.WhiteMark(logo);
+    }
+
     private BoldModel BoldMedia(Ctx c, MediaInfo m)
     {
         var (color, badge) = AppIdentity(DialApp(c), m); var (_, exe, art) = AppOf(DialApp(c)); var show = Indicators(c); var (volume, muted) = DialVolume(c);
@@ -72,12 +83,13 @@ internal sealed partial class Plugin
         var behind = seeking && m.Live ? (m.Duration > at ? m.Duration - at : TimeSpan.Zero) : m.BehindLive;
         string below = c.Overlay ?? (m.Scoreboard != null ? m.Service?.Name ?? "" : code != null ? code + (m.Artist.Length > 0 ? " · " + m.Artist : "") : m.Artist);
         var cover = BoldArt.Load(MediaControl.KeyArtFor(m.Cover) ?? m.Cover, PluginDir); var logo = show.Logo && badge != null && !m.MatchArt ? BoldArt.Load(badge, PluginDir) : null;
+        var small = SmallLogo(m.Service is { } s ? StreamingServices.Series(s, m) ?? s.Id : DialApp(c).ToLowerInvariant(), logo, out var white);
         return new()
         {
             Kind = BoldModel.Kinds.Media, Color = k, Title = title, Below = below, Playing = m.Playing,
             Left = m.Live ? behind >= TimeSpan.FromSeconds(30) ? "−" + Clock(behind) : m.Playing ? "LIVE" : "" : m.HasTimeline ? Clock(at) : "",
-            Fill = m.Live ? 1 : m.HasTimeline ? at / m.Duration : null, PictureKey = (m.Cover?.GetHashCode() ?? 0) + title + (logo != null),
-            Picture = cover != null ? BoldDial.Photo(cover, k, mark: logo == null ? null : BoldDial.Mark(logo)) : IconTile(BoldArt.AppIcon(exe) ?? BoldArt.Copy(art.KeyIcon), k, Glyph.Play),
+            Fill = m.Live ? 1 : m.HasTimeline ? at / m.Duration : null, PictureKey = (m.Cover?.GetHashCode() ?? 0) + title + (logo != null) + white,
+            Picture = cover != null ? BoldDial.Photo(cover, k, mark: small) : IconTile(BoldArt.AppIcon(exe) ?? BoldArt.Copy(art.KeyIcon), k, Glyph.Play),
         };
     }
 
@@ -191,11 +203,11 @@ internal sealed partial class WatchKeys
         if (w is { Series.Length: > 0, Episode: { } e } && SettingsStore.Current.EpisodeNumber) below = (w.Season is { } s ? $"S{s} E{e}" : $"E{e}") + " · " + below;
         bool timeline = w.Duration > 1;
         var left = timeline ? KeyMedia.TimeLeft(new MediaInfo("", "", true, TimeSpan.FromSeconds(w.Position), TimeSpan.FromSeconds(w.Duration), null, null, null, false, false, false)) ?? "" : "";
-        var picture = BoldArt.Copy(EpisodeArt.Poster(w.Series, w.Art)) ?? BoldArt.Load(Picture(w).Cover); var badge = BoldArt.Load(Badge(service), PluginDir);
+        var picture = BoldArt.Copy(EpisodeArt.Poster(w.Series, w.Art)) ?? BoldArt.Load(Picture(w).Cover); var small = Plugin.SmallLogo(service?.Id, BoldArt.Load(Badge(service), PluginDir), out var white);
         return new()
         {
             Kind = BoldModel.Kinds.Media, Color = k, Title = top, Below = below, Left = left.Length > 0 ? left : count > 1 ? $"{index + 1} / {count}" : "", Number = index, Fill = timeline ? Math.Clamp(w.Position / w.Duration, 0, 1) : 0,
-            PictureKey = w.Key + (picture != null) + (badge != null), Picture = BoldDial.Photo(picture, k, Glyph.Television, badge == null ? null : BoldDial.Mark(badge)),
+            PictureKey = w.Key + (picture != null) + (small != null) + white, Marked = small != null, Picture = BoldDial.Photo(picture, k, Glyph.Television, small),
         };
     }
 }

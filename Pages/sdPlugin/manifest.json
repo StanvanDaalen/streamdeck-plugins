@@ -3,7 +3,7 @@
   "Name": "Pages",
   "Author": "Stan",
   "Description": "Keys that open a page of your profile, and keys for Windows itself, such as a screenshot or the desktop.",
-  "Version": "1.4.0.0",
+  "Version": "1.4.1.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Pages",

@@ -518,12 +518,12 @@ internal sealed partial class Plugin
         var cover = track ? s.KeyCover : null;
         var background = Str(first, "background") is { Length: > 0 } b ? b : "color";
 
-        if (BoldDial.On(c.Id, c.Settings))
+        if (row.Count > 1 ? BoldDial.On(first.Id, first.Settings) : BoldDial.On(c.Id, c.Settings))
         {
-            var bold = volume is { } v && row.Count == 1 ? BoldModel.Volume(BoldColor(c), "", v, muted) : lyrics != null ? BoldWords(c, LyricsArt.Text(lyrics, position, sung, _lyricsDots, fade, at, options))
-                : row.Count > 1 ? BoldWords(c, LyricsArt.Card(cover, track ? BlockArt.Short(s.Title) : message, track ? s.Artist : "", track ? message : "", at, options))
+            var bold = volume is { } v && row.Count == 1 ? BoldModel.Volume(BoldColor(c), "", v, muted) : lyrics != null ? BoldWords(first, at, row.Count, LyricsArt.Text(lyrics, position, sung, _lyricsDots, fade, at, options))
+                : row.Count > 1 ? BoldWords(first, at, row.Count, LyricsArt.Card(cover, track ? BlockArt.Short(s.Title) : message, track ? s.Artist : "", track ? message : "", at, options))
                 : new BoldModel { Kind = BoldModel.Kinds.Media, Color = BoldColor(c), Title = track ? BlockArt.Short(s.Title) : message, Below = track ? s.Artist : "", Left = track ? message : "", PictureKey = SongKey(s), Picture = BoldDial.Photo(BoldArt.Copy(s.Cover?.Picture), BoldColor(c)) };
-            BoldDial.Show(c.Id, c.Settings, SendAsync, bold);
+            BoldDial.Show(c.Id, first.Settings, SendAsync, bold); // side by side it is one panel
             return;
         }
         await UseLayout(c, "layouts/lyrics.json");
@@ -724,7 +724,7 @@ internal sealed partial class Plugin
                 {
                     var left = at - DateTime.UtcNow;
                     if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-                    Icon("sleep", KeyArt.Green, Clock(left));
+                    Icon("sleep", KeyArt.Green, Clock(left), System.Drawing.Color.White);
                 }
                 else Icon("sleep", System.Drawing.Color.White, Number(c, "minutes", 30) + " min");
                 break;

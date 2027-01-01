@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <style>
+  /* A narrow, dark scroll bar instead of the white one of the browser. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 4px; } ::-webkit-scrollbar-thumb:hover { background: #747474; }
   body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
   h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #9a9a9a; text-transform: uppercase; letter-spacing: .04em; border-top: 1px solid #3f3f3f; padding-top: 10px; }
   h4.first { margin-top: 2px; border-top: 0; padding-top: 0; }
@@ -11,7 +13,7 @@
   details.section > summary { padding: 2px 0; }
   details.section[open] > summary + h5 { margin-top: 6px; }
   .row { display: flex; align-items: center; margin: 6px 0; min-height: 22px; }
-  .row > label:first-child, .lbl { flex: 0 0 96px; color: #9a9a9a; }
+  .row > label:first-child, .lbl { flex: 0 0 104px; color: #9a9a9a; }
   .row select, .row input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 3px 5px; font: inherit; }
   button { background: #3d3d3d; color: #d8d8d8; border: 1px solid #4a4a4a; border-radius: 3px; padding: 4px 10px; font: inherit; cursor: pointer; }
   button:hover { background: #474747; }
@@ -32,6 +34,7 @@
   .info:hover .tip, .info.open .tip { display: block; }
   .row.sub > label:first-child { padding-left: 12px; box-sizing: border-box; }
   .row button + button, .row select + button, .row input + button { margin-left: 6px; }
+  .row .seg button + button { margin-left: 0; }
   .all { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: #707070; }
   .status { flex: 1; min-width: 0; }
   .status.ok { color: #1ED760; }
@@ -61,17 +64,17 @@
   .grpbody .row > label:not(.check):first-child, .grpbody .lbl { flex-basis: 90px; }
   details.section[open] > summary + .grp { margin-top: 8px; }
   /* Playlists…: behind a gesture that shows or plays playlists, opens the window to choose them in. */
-  .row button.plBtn { flex: none; margin-left: 6px; padding: 3px 8px; }
+  .row button.plBtn { flex: 0 0 74px; box-sizing: border-box; margin-left: 6px; padding: 3px 0; }
   a { color: #1ED760; } code { color: #e6e6e6; user-select: all; }
   .side { margin-left: 6px; flex: none; }
   .hint { color: #8a8a8a; margin-left: auto; padding-left: 8px; font-size: 11px; }
   .lookrow { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
 </style>
-<script src="dial-look.js"></script>
+<script src="dial-look.js" data-liked></script>
 </head>
 <body>
   <details class="section first" id="secControls" open><summary><span class="sumTitle">Controls</span></summary>
-  <div class="grp">Turn the dial</div>
+  <div class="grp">Turning</div>
   <div class="grpbody">
   <div class="row" id="turnRow"><label for="preferVolume">Turn</label>
     <select id="preferVolume"><option value="1">Volume</option><option value="0">Previous / next</option></select></div>
@@ -80,14 +83,14 @@
     <select id="seekStep" class="step" title="Seek per step"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option></select></div>
   <div class="row" id="volumeOfRow"><span class="lbl">Volume via<span class="info" tabindex="0">i<span class="tip"><div><span>Windows mixer</span><span>Spotify's volume in the Windows mixer</span></div><div><span>Spotify app</span><span>The volume slider in Spotify itself, so the mixer can stay at 100%</span></div></span></span></span><div class="seg" id="volumeOf">
     <button value="windows">Windows mixer</button><button value="spotify">Spotify app</button></div></div>
-  <div class="row" id="sonosRow"><span class="lbl">On Sonos<span class="info" tabindex="0">i<span class="tip"><div><span>Speakers</span><span>Straight to the speakers, with a step of its own. Needs the Sonos Control plugin</span></div><div><span>Spotify's slider</span><span>Moves the volume bar in the Spotify app. That only goes per 10%, and the Spotify window has to be open</span></div></span></span></span><div class="seg" id="sonosVolume">
-    <button value="direct">Speakers</button><button value="spotify">Spotify's slider</button></div>
+  <div class="row" id="sonosRow"><span class="lbl">On Sonos<span class="info" tabindex="0">i<span class="tip"><div><span>Speakers</span><span>Straight to the speakers, with a step of its own. Needs the Sonos Control plugin</span></div><div><span>Spotify</span><span>Moves the volume bar in the Spotify app. That only goes per 10%, and the Spotify window has to be open</span></div></span></span></span><div class="seg" id="sonosVolume">
+    <button value="direct">Speakers</button><button value="spotify">Spotify</button></div>
     <select id="sonosStep" class="step" title="Volume per step on Sonos"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select></div>
   <select id="volumeStep" class="step" title="Volume per step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option><option value="10">10%</option></select>
   <p class="muted hide" id="volumeOfNote">Log in under Spotify login first; until then the Windows mixer is used.</p>
   </div>
 
-  <div class="grp">Press the dial</div>
+  <div class="grp">Pressing the dial</div>
   <div class="grpbody">
   <div class="row"><label for="press1">Click</label><select id="press1" class="action"></select></div>
   <div class="row"><label for="press2">Double-click<span class="info" tabindex="0">i<span class="tip">Set double- and triple-click to Nothing and a single click reacts a little faster: the dial no longer waits for a second click.</span></span></label><select id="press2" class="action"></select></div>
@@ -96,7 +99,7 @@
   <div class="row"><label for="pressClickHold">Click + hold<span class="info" tabindex="0">i<span class="tip">Click once, then press again and keep it down.</span></span></label><select id="pressClickHold" class="action"></select></div>
   </div>
 
-  <div class="grp">Touch the screen<span class="info" tabindex="0">i<span class="tip"><div><span>Spotify closed</span><span>Any action starts it</span></div><div><span>Lyrics</span><span>From lrclib.net, which gets the title, artist and length of the song</span></div><div id="likeNote"><span>Liked Songs</span><span>Without a Spotify login Spotify comes to the front for a moment; doing it again removes the song</span></div></span></span></div>
+  <div class="grp">Touch screen<span class="info" tabindex="0">i<span class="tip"><div><span>Spotify closed</span><span>Any action starts it</span></div><div><span>Lyrics</span><span>From lrclib.net, which gets the title, artist and length of the song</span></div><div id="likeNote"><span>Liked Songs</span><span>Without a Spotify login Spotify comes to the front for a moment; doing it again removes the song</span></div></span></span></div>
   <div class="grpbody">
   <div class="row"><label for="touch">Tap</label><select id="touch" class="action"></select></div>
   <div class="row"><label for="touch2">Double tap</label><select id="touch2" class="action"></select></div>

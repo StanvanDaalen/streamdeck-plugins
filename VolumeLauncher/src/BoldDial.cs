@@ -19,6 +19,10 @@ internal sealed class BoldModel
     public bool Off;
     /// <summary>The dark color of a box with a meter, without one.</summary>
     public bool Dark;
+    /// <summary>A logo on the corner of the picture: the time beside it makes room.</summary>
+    public bool Marked;
+    /// <summary>One box over several dials side by side: how many, and which part this dial shows.</summary>
+    public int Place, Dials = 1;
     /// <summary>What is on it, for something that is not one of the kinds or looks different: another key slides in.</summary>
     public string Key = "";
 
@@ -34,6 +38,10 @@ internal sealed class BoldModel
     /// <summary>At the bottom: the time, or a place in a list.</summary>
     public string Left = "";
     public bool? Playing;
+    public Color? PlayColor;
+    /// <summary>In front of the second line, and a color for it.</summary>
+    public Action<BoldArt, double, double, double>? BelowMark;
+    public Color? BelowColor;
     public Glyph? Second, Third;
     public (int Count, int At)? Dots;
 
@@ -279,7 +287,7 @@ internal sealed class BoldDial
         if (m.Whole) { m.Draw!(this); return; }
         // The word for a mute is not another screen than the number.
         var key = m.Kind + "|" + (m.Kind == BoldModel.Kinds.Media ? "" : m.Key);
-        Box("", m.Color, 6, 188, () => Swap("_", key, () => Content(m), up: true, w: 10), m.Fill, m.Off, m.Dark, m.Rim, m.Behind);
+        Box("", m.Color, 6 - 200 * m.Place, 200 * m.Dials - 12, () => Swap("_", key, () => Content(m), up: true, w: 10), m.Fill, m.Off, m.Dark, m.Rim, m.Behind);
     }
 
     /// <summary>The box with its color, its meter and its rim; what is in it can not get outside.</summary>
@@ -309,12 +317,17 @@ internal sealed class BoldDial
                 const double s = 64, y = 18, tx = x0 + s + 9, room = x1 - tx;
                 var key = m.Title + "|" + m.PictureKey;
                 if (m.OwnPicture) m.Picture?.Invoke(this, x0, y, s, 8); else Swap("picture", m.PictureKey, () => m.Picture?.Invoke(this, x0, y, s, 8), number: m.Number, w: 16);
-                TwoLines(tx, y + 14, m.Title, m.Below, room, m.Number, key);
-                if (m.Left != "") Swap("left", m.Playing != null ? "" : key, () => A.Text(tx, 81, 13.5, m.Left, 600), number: m.Number, w: 22);
+                TwoLines(tx, y + 14, m.Title, m.Below, room, m.Number, key, m.BelowMark, m.BelowColor);
+                // The time and the icons beside it have their middle at 75.
+                if (m.Left != "") Swap("left", m.Playing != null ? "" : key, () =>
+                {
+                    double aside = m.Playing != null || m.Marked ? 4 : 0, size = m.Playing == null ? Math.Min(13.5, 13.5 * (room - aside) / BoldArt.Width(m.Left, 13.5, 600)) : 13.5;
+                    A.Text(tx + aside, 79.7, size, m.Left, 600);
+                }, number: m.Number, w: 22);
                 double bx = x1;
-                if (m.Playing is { } on) { double at = bx - 18; Swap("play", on ? "1" : "0", () => A.Icon(on ? Glyph.Pause : Glyph.Play, at, 69, 18), pop: (at + 9, 75)); bx -= 20; }
+                if (m.Playing is { } on) { double at = bx - 18; Swap("play", on ? "1" : "0", () => A.Icon(on ? Glyph.Pause : Glyph.Play, at, 69, 18, m.PlayColor), pop: (at + 9, 75)); bx -= 20; }
                 foreach (var (name, icon) in new[] { ("second", m.Second), ("third", m.Third) })
-                    if (icon != null) { double at = bx - 18; Swap(name, Glyphs.GetValue(icon, _ => new(Guid.NewGuid().ToString())).Value!, () => A.Icon(icon, at, 69, 17), pop: (at + 8.5, 75)); bx -= 20; }
+                    if (icon != null) { double at = bx - 18; Swap(name, Glyphs.GetValue(icon, _ => new(Guid.NewGuid().ToString())).Value!, () => A.Icon(icon, at, 69.25, 17), pop: (at + 8.5, 75)); bx -= 20; }
                 Dots(m, tx, 77);
                 break;
             }
@@ -353,7 +366,7 @@ internal sealed class BoldDial
     }
 
     /// <summary>A title with a line below it; a title that is too long gets two lines.</summary>
-    public void TwoLines(double x, double y, string a, string b, double room, int? number, string key)
+    public void TwoLines(double x, double y, string a, string b, double room, int? number, string key, Action<BoldArt, double, double, double>? mark = null, Color? color = null)
     {
         string[]? two = null;
         if (BoldArt.Shrink(a, 17, 600, room) <= 13.5 && a.Contains(' '))
@@ -363,7 +376,8 @@ internal sealed class BoldDial
             two = [string.Join(' ', w[..n]), string.Join(' ', w[n..])];
         }
         Swap("title", key, () => { if (two != null) { A.Fitted(x, y - 6, 14.5, two[0], room); A.Fitted(x, y + 8, 14.5, two[1], room); } else A.Fitted(x, y, 17, a, room); }, number: number, w: 22);
-        Swap("below", key + b, () => A.Text(x, y + (two != null ? 21.5 : 17.5), 13.5, BoldArt.Fit(b, 13.5, 400, room), opacity: .85), number: number, w: 22);
+        double line = y + (two != null ? 21.5 : 17.5), aside = mark != null ? 15 : 0;
+        Swap("below", key + b + aside + color, () => { mark?.Invoke(A, x + 5.5, line - 4.6, 5.5); A.Text(x + aside, line, 13.5, BoldArt.Fit(b, 13.5, color != null ? 600 : 400, room - aside), color != null ? 600 : 400, opacity: color != null ? 1 : .85, color: color); }, number: number, w: 22);
     }
 
     /// <summary>A number that counts to where it goes.</summary>
@@ -486,21 +500,25 @@ internal sealed class BoldDial
         if (Tone == Tones.None) A.RectLine(x + .75, y + .75, s - 1.5, s - 1.5, r - .5, H("#8b8f99"), 1.5); else A.RectLine(x + 1, y + 1, s - 2, s - 2, r - .5, BoldArt.Bright(k), 2.6);
     }
     /// <summary>A picture with the color of the dial around it, and the small logo of an app on its corner; what is under the logo gives way.</summary>
-    public void Framed(Bitmap? picture, double x, double y, double s, double r, Color k, Action<BoldArt, double, double, double>? mark = null, Action<BoldArt>? instead = null, double edge = 1)
+    public void Framed(Bitmap? picture, double x, double y, double s, double r, Color k, Action<BoldArt, double, double, double>? mark = null, Action<BoldArt>? instead = null, double edge = 1, double size = 1, Action<BoldArt, double, double, double>? top = null, (Color Color, double Width)? line = null)
     {
         void Draw(BoldArt a)
         {
             if (picture != null) a.Image(picture, x, y, s, s, r);
             else { a.Rect(x, y, s, s, r, H("#2b2d33")); instead?.Invoke(a); }
             if (edge <= .01) return;
+            if (line is { } own) { if (own.Width > 0) a.RectLine(x + own.Width / 2, y + own.Width / 2, s - own.Width, s - own.Width, r - own.Width / 2 + .8, own.Color, own.Width, edge); return; }
             if (Tone == Tones.None) a.RectLine(x + .75, y + .75, s - 1.5, s - 1.5, r - .5, H("#8b8f99"), 1.5, edge); else a.RectLine(x + 1, y + 1, s - 2, s - 2, r - .5, BoldArt.Bright(k), 2.6, edge);
         }
-        if (mark == null) { Draw(A); return; }
-        double q = s < 45 ? 8.5 : 10.5, mx = x + s - q * .45, my = y + s - q * .45;
-        A.Layer(x - 2, y - 2, s + 4, s + 4, a => { Draw(a); a.Hole(mx, my, q + 2.4); });
-        mark(A, mx, my, q);
+        if (mark == null && top == null) { Draw(A); return; }
+        // One in the corner at the bottom, and one at the top left.
+        double q = (s < 45 ? 7 : 8.5) * size, mx = x + s - q * .45, my = y + s - q * .45, t = 7.5, tx = x + t * .55, ty = y + t * .55;
+        A.Layer(x - 2, y - 2, s + 4, s + 4, a => { Draw(a); if (mark != null) a.Hole(mx, my, q + 2.4); if (top != null) a.Hole(tx, ty, t + 2.2); });
+        mark?.Invoke(A, mx, my, q); top?.Invoke(A, tx, ty, t);
     }
     public static Action<BoldArt, double, double, double> Mark(Bitmap? logo) => (a, x, y, r) => a.Logo(logo, x, y, r * 2.1, r * 2.1);
+    /// <summary>A white logo with nothing behind it; these pictures have space around the logo.</summary>
+    public static Action<BoldArt, double, double, double> WhiteMark(Bitmap logo) => (a, x, y, r) => a.Logo(logo, x, y, r * 2 / .74, r * 2 / .74);
     private const string Spotify = "M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z";
     public static void SpotifyMark(BoldArt a, double x, double y, double r, Color? k = null) => a.At(x - r, y - r, r / 12, () => a.Path(Spotify, k ?? Color.White));
     public static void SpotifyMark(BoldArt a, double x, double y, double r) => SpotifyMark(a, x, y, r, null);

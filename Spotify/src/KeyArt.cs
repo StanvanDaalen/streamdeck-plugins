@@ -173,8 +173,8 @@ internal static class KeyArt
         using (var shape = PanelArt.Rounded(new RectangleF(0, 0, wide, 144), 20))
         {
             if (back is { } own) { using (var fill = new SolidBrush(own)) g.FillPath(fill, shape); g.Restore(state); return; }
-            // A calm glow: it tells what plays. The full green is for keys with an icon that does something.
-            Block.FillGlow(g, shape, Green, new RectangleF(0, 0, wide, 144));
+            // The same green as the playback keys under it.
+            Block.FillGlow(g, shape, Green, new RectangleF(0, 0, wide, 144), full: true);
         }
         using (var rim = new SolidBrush(Color.FromArgb(running ? 255 : 100, Green))) Block.WideRim(g, rim, wide);
         g.Restore(state);
