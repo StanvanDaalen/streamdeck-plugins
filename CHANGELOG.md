@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.150 (2027-01-01)
+
+### Fixed
+- **Volume & Launcher**: the large picture of a game no longer shows for a moment in another size when its page opens
+
 ## 1.1.149 (2027-01-01)
 
 ### New

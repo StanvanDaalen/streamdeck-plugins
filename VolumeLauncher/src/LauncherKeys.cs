@@ -112,7 +112,7 @@ internal sealed partial class LauncherKeys
             // The keys around it tell where in the picture each one is.
             if (action == PictureKey)
             {
-                foreach (var o in BlockOf(added)) await Render(o);
+                PictureSoon();
                 if (_keys.Values.Any(IsFixed)) SortSoon(); // one of them can be the game of the picture
             }
             // Which game takes the place of the one in the picture depends on all the others.
@@ -120,7 +120,7 @@ internal sealed partial class LauncherKeys
             else await Render(added);
             return;
         }
-        if (ev == "willDisappear") { _keys.Remove(id); return; }
+        if (ev == "willDisappear") { if (_keys.Remove(id, out var gone) && gone.Action == PictureKey) PictureSoon(); return; }
         if (!_keys.TryGetValue(id, out var k)) return;
 
         switch (ev)

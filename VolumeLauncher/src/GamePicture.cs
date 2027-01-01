@@ -98,8 +98,37 @@ internal sealed partial class LauncherKeys
     private GameEntry? Subject() => _game?.Entry ?? _library.Entries.Where(e => !G.HiddenGames.Contains(e.Id))
         .Select(e => (Entry: e, GameFacts.Of(e, _library.SteamRoot).Last)).Where(x => x.Last != null).MaxBy(x => x.Last).Entry;
 
+    private bool _pictureSoon;
+    private int _pictureChanged;
+
+    /// <summary>
+    /// The keys of a page come and go one by one, and how large the picture is depends on all of them: it is drawn when no more of them
+    /// come. Sooner, the first rows would show it for a moment as if it were smaller. Until then what was on the keys stays.
+    /// </summary>
+    private void PictureSoon()
+    {
+        _pictureChanged++;
+        if (_pictureSoon) return;
+        _pictureSoon = true;
+        _ = Task.Run(async () =>
+        {
+            for (int i = 0; _pictureSoon; i++)
+            {
+                int seen = Volatile.Read(ref _pictureChanged);
+                await Task.Delay(30);
+                await _withGate(async () =>
+                {
+                    if (seen != _pictureChanged && i < 20) return;
+                    _pictureSoon = false;
+                    foreach (var k in _keys.Values.Where(k => k.Action == PictureKey).ToList()) await Render(k);
+                });
+            }
+        });
+    }
+
     private async Task RenderPicture(Key k)
     {
+        if (_pictureSoon) return; // it comes when all keys of the picture are there
         if (Subject() is not { } entry)
         {
             if (k.Hash == "none") return;
