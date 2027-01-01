@@ -30,7 +30,7 @@ internal static class Pictures
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using var brush = new TextureBrush(flat);
-            using var shape = GameVolume.PanelArt.Rounded(new RectangleF(0, 0, K, K), 20);
+            using var shape = GameVolume.Block.Shape(new RectangleF(0, 0, K, K), 20); // straight where the next key goes on
             g.FillPath(brush, shape);
             over?.Invoke(g);
         }

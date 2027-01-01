@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.156 (2027-01-02)
+
+### Fixed
+- **Hue Control**: a lamp key in the middle of a group no longer has round corners
+
 ## 1.1.155 (2027-01-02)
 
 ### New
