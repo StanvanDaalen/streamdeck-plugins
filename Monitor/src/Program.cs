@@ -22,6 +22,7 @@ internal sealed class Ctx
     public DateTime Drawn, ChoosingUntil;
     // PC / Console
     public bool? WasOn;
+    public int WasInput;
     public bool Slides;
 }
 

@@ -147,8 +147,9 @@ internal static partial class Program
         var look = LookOf(c);
         int part = BlockPart(c);
         if (c.Slides) return; // Slide draws it, and comes back here
-        bool swapped = c.WasOn is { } was && was != on && online && (pc ? nowSecond : nowPc) == !on;
-        c.WasOn = online && now > 0 ? on : null;
+        // Only when the monitor went to another input: a key also changes sides when the key beside it arrives, as a page opens.
+        bool swapped = c.WasOn is { } was && was != on && now != c.WasInput && online && (pc ? nowSecond : nowPc) == !on;
+        (c.WasOn, c.WasInput) = (online && now > 0 ? on : null, now);
         if (swapped && look.Kind == "border" && (Beside(c, -1) ?? Beside(c, 1)) is { } next && IsPcSide(next) != pc)
         {
             c.Slides = true;

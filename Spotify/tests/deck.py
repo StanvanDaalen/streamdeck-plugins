@@ -311,7 +311,7 @@ async def facts(d):
     for c in cs: await d.add(c, 'cover', int(c[1]), int(c[2]), {'coverSize': '3', 'facts': True})
     dark = lambda c, y: sum(sum(p) for p in d.keys[c].crop((4, y, 20, y + 6)).getdata()) / 96
     await asyncio.sleep(3); d.shot('facts-none', cs); NOFACTS = False; words = sum(min(p) > 235 for p in d.keys['c12'].crop((0, 90, 144, 144)).getdata())
-    check('the shadow is there without words', words == 0 and dark('c12', 134) < dark('c12', 4) * .3, (words, dark('c12', 4), dark('c12', 134)))
+    check('no words, no shadow', words == 0 and dark('c12', 134) > dark('c12', 4) * .6, (words, dark('c12', 4), dark('c12', 134)))
     await d.add('n', 'playback', 4, 2, {'command': 'next'})
     await d.press('n')
     for i in range(3): await d.add(f't{i}', 'title', 3 + i, 1, {'look': 'border'})

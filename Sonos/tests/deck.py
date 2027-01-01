@@ -281,9 +281,9 @@ def ask(part, **q):
 
 async def spotify(d):
     h = d.h; q = lambda **k: asyncio.to_thread(ask, 'spotify', **k); await asyncio.sleep(1)
-    check('no Spotify on the speakers: no volume', await q(cmd='volume') == {'volume': None}); h.play('KAST'); await d.add('d', D); await asyncio.sleep(2); check('from the queue of Sonos: told apart from Spotify Connect', await q(cmd='volume') == {'volume': 61, 'muted': False, 'connect': False}, await q(cmd='volume'))
+    check('no Spotify on the speakers: no volume', await q(cmd='volume') == {'volume': None}); h.play('KAST'); await d.add('d', D); await asyncio.sleep(2); check('from the queue of Sonos: told apart from Spotify Connect', await q(cmd='volume') == {'volume': 61, 'muted': False, 'connect': False, 'playing': True}, await q(cmd='volume'))
     h.groups = [['KAST', 'DESK'], ['TV']]; h.rooms['KAST'].update(uri='x-sonos-vli:KAST:2,spotify:1', vol=40); h.rooms['DESK'].update(vol=20, state='PLAYING'); await asyncio.sleep(3)
-    check('Spotify Connect: the volume of the group', await q(cmd='volume') == {'volume': 30, 'muted': False, 'connect': True}); r = [await q(cmd='turn', by=2) for _ in range(5)][-1]; await asyncio.sleep(1); check('turning', r['volume'] == 40 and (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (53, 27), (r, h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
+    check('Spotify Connect: the volume of the group', await q(cmd='volume') == {'volume': 30, 'muted': False, 'connect': True, 'playing': True}); r = [await q(cmd='turn', by=2) for _ in range(5)][-1]; await asyncio.sleep(1); check('turning', r['volume'] == 40 and (h.rooms['KAST']['vol'], h.rooms['DESK']['vol']) == (53, 27), (r, h.rooms['KAST']['vol'], h.rooms['DESK']['vol']))
     check('mute', (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 1); await asyncio.sleep(2); check('and back', not (await q(cmd='mute'))['muted'] and h.rooms['DESK']['mute'] == 0); await q(cmd='turn', by='x'); await q(cmd=5); await q(cmd='turn', by=-4); await asyncio.sleep(.3); check('the dial shows it too', d.text('d', 'level') == '36%', d.dials['d'])
 
 

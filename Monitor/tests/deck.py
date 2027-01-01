@@ -94,10 +94,11 @@ def look(name):
 
 async def side():
     async with Deck('side') as d:
-        await d.appear('L', 'side', SIDE, 1, 2); await d.appear('R', 'side', {}, 2, 2, .5)
+        await d.appear('L', 'side', SIDE, 1, 2); await d.appear('R', 'side', {}, 2, 2, 1.2)
         d.check('left is PC and filled, right is PS5 and dim', d.pic('L') == look('border-pc-on') and d.pic('R') == look('border-ps5-off'))
         await d.press('R', 'side')
         d.check('right goes to the PS5, set up only on the left', d.calls() == ['input 3 17'], d.calls())
+        await asyncio.sleep(1)  # the light slides there
         d.check('the filled side moves', d.pic('L') == look('border-pc-off') and d.pic('R') == look('border-ps5-on'))
         await d.press('R', 'side'); d.check('pressing what is on does nothing', len(d.calls()) == 1 and not d.alerts('R'), d.calls())
         await d.press('L', 'side'); d.check('left goes back to the PC', d.calls()[-1] == 'input 3 15')
@@ -127,9 +128,9 @@ async def side():
 async def order():
     async with Deck('order') as d:
         # Opening a page can bring the right key first; four in a row are two pairs.
-        await d.appear('r', 'side', SIDE, 4, 0, 0); await d.appear('l', 'side', SIDE, 3, 0, .4)
+        await d.appear('r', 'side', SIDE, 4, 0, 0); await d.appear('l', 'side', SIDE, 3, 0, 1.2)
         d.check('right key first: still left PC, right PS5', d.pic('l') == look('border-pc-on') and d.pic('r') == look('border-ps5-off'))
-        await d.appear('l2', 'side', SIDE, 5, 0, 0); await d.appear('r2', 'side', SIDE, 6, 0, .4)
+        await d.appear('l2', 'side', SIDE, 5, 0, 0); await d.appear('r2', 'side', SIDE, 6, 0, 1.2)
         d.check('two pairs in a row', d.pic('l2') == look('border-pc-on') and d.pic('r2') == look('border-ps5-off'))
         await d.appear('other', 'side', SIDE, 4, 1, .4)
         d.check('the row below is apart', d.pic('other') == look('border-pc-on'))
