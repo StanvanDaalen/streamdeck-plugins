@@ -3,7 +3,7 @@
   "Name": "Camera Control",
   "Author": "Stan",
   "Description": "Aim an Insta360 Link camera from a Stream Deck + dial, go to the setups you saved in Insta360 Link Controller, and switch AI tracking on and off.",
-  "Version": "1.4.1.0",
+  "Version": "1.4.2.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Camera Control",

@@ -10,7 +10,7 @@ internal readonly record struct BlockPlace(bool Left, bool Top, bool Right, bool
     public Color? Tint { get; init; }
     /// <summary>No rims at all.</summary>
     public bool Bare { get; init; }
-    /// <summary>A rim about half as wide.</summary>
+    /// <summary>A line with round corners instead of the wide rim, which fills the corners.</summary>
     public bool Thin { get; init; }
     /// <summary>The rim of the block has a color of its own, and every key in it keeps the color of its app.</summary>
     public Color? Frame { get; init; }
@@ -36,7 +36,9 @@ internal static partial class Block
     public const int Side = 144, Gap = 40, Step = Side + Gap;
     private const int Out = 60;
     /// <summary>The middle of a rim: far enough from the edge to see it when you look at the keys at an angle.</summary>
-    public static float Edge => Now.Thin ? 3 : 7;
+    public static float Edge => Now.Thin ? Line - 2.5f : 7;
+    /// <summary>The thin rim: a line along the edge of the key with round corners, black outside them, as on pictures made for a Stream Deck +.</summary>
+    private const float Line = 4;
     public const float Round = 20;
 
     private static readonly AsyncLocal<BlockPlace?> Current = new(); // goes along over an await
@@ -290,6 +292,17 @@ internal static partial class Block
     {
         var at = Now;
         if (at.Bare) return "";
+        if (at.Thin)
+        {
+            string Box(double inset, double r)
+            {
+                double x = at.Left ? -Out : inset, y = at.Top ? -Out : inset, w = (at.Right ? Side + Out : Side - inset) - x, h = (at.Bottom ? Side + Out : Side - inset) - y, a = w - 2 * r, d = h - 2 * r;
+                return $"M{N(x + r)} {N(y)}h{N(a)}a{N(r)} {N(r)} 0 0 1 {N(r)} {N(r)}v{N(d)}a{N(r)} {N(r)} 0 0 1 {N(-r)} {N(r)}h{N(-a)}a{N(r)} {N(r)} 0 0 1 {N(-r)} {N(-r)}v{N(-d)}a{N(r)} {N(r)} 0 0 1 {N(r)} {N(-r)}z";
+            }
+            var outside = Box(0, Round);
+            return $"<path fill-rule='evenodd' d='M-99 -99H243V243H-99z{outside}'/>"
+                + $"<path fill-rule='evenodd' fill='{((at.Frame ?? at.Tint) is { } color ? Hex(color) : own)}' fill-opacity='{N(at.Joined ? 1 : opacity)}' d='{outside}{Box(Line, Round - Line)}'/>";
+        }
         double i = Edge + width / 2, c = Round - 3 - width / 2, l = at.Left ? -Out : i, t = at.Top ? -Out : i, r = at.Right ? Side + Out : Side - i, b = at.Bottom ? Side + Out : Side - i;
         string arc = $"a{N(c)} {N(c)} 0 0 1 ";
         return $"<path fill-rule='evenodd' fill='{((at.Frame ?? at.Tint) is { } tint ? Hex(tint) : own)}' fill-opacity='{N(at.Joined ? 1 : opacity)}' d='M{N(l - i - 1)} {N(t - i - 1)}H{N(r + i + 1)}V{N(b + i + 1)}H{N(l - i - 1)}z"

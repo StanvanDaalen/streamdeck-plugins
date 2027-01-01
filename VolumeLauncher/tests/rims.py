@@ -10,8 +10,8 @@ KEYS = {'VolumeLauncher': 'com.stan.gamevolume.control', 'PcStats': 'com.stan.pc
         'Monitor': 'com.stan.monitor.side', 'Obs': 'com.stan.obs.scene', 'VideoSnapKeys': 'com.stan.videosnap.snap', 'Calendar': 'com.stan.calendar.key'}
 MORE = {'VolumeLauncher': {'button': 'play', 'look': 'border', 'blockColor': '#46d39a'}, 'Calendar': {'look': 'border'}, 'Monitor': {'look': 'border'}, 'VideoSnapKeys': {'look': 'border', 'blockColor': '#4fb7e8'}} # what a key needs for a rim
 # name: (type, named at the start, settings, the inside of the rim)
-DECKS = {'plusxl': (13, True, {}, 9.5), 'xl': (2, True, {}, 9.5), 'plus': (7, True, {}, 5.5), 'neo': (9, True, {}, 5.5), 'late': (13, False, {}, 9.5),
-         'plusthick': (7, True, {'rim': 'thick'}, 9.5), 'xlthin': (13, True, {'rim': 'thin'}, 5.5)}
+DECKS = {'plusxl': (13, True, {}, 9.5), 'xl': (2, True, {}, 9.5), 'plus': (7, True, {}, 4), 'neo': (9, True, {}, 4), 'late': (13, False, {}, 9.5),
+         'plusthick': (7, True, {'rim': 'thick'}, 9.5), 'xlthin': (13, True, {'rim': 'thin'}, 4)}
 
 
 def inside(image):
@@ -19,12 +19,12 @@ def inside(image):
     head, data = image.split(',', 1)
     raw = base64.b64decode(data) if 'base64' in head else urllib.parse.unquote(data).encode()
     if 'svg' in head:
-        m = re.search(rb"z ?M(?:24|20) (9\.5|5\.5)H", raw)
+        m = re.search(rb"z ?M(?:24|20) (9\.5|4)[Hh]", raw)
         return float(m[1]) if m else None
     im = Image.open(io.BytesIO(raw)).convert('RGBA'); k = im.width / 144; row = [im.getpixel((x, int(50 * k))) for x in range(int(20 * k))]
     edge = row[2]; n = 0
     while n < len(row) and max(abs(a - b) for a, b in zip(row[n], edge)) < 24: n += 1
-    return n / k
+    return n / k if n / k > 8 or max(im.getpixel((int(2 * k), int(2 * k)))[:3]) < 40 else -1  # the thin rim has round corners, black outside them
 
 
 async def one(name, action):

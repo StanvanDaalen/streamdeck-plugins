@@ -177,7 +177,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     // ---------- the border is the progress ----------
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int), PointF[]> Ways = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int, bool), PointF[]> Ways = new();
 
     /// <summary>The way the light goes, as this key sees it: around itself, or around the whole block it is in.</summary>
     private static PointF[] Way
@@ -185,7 +185,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         get
         {
             var b = Block.Now.Joined ? Block.Now : BlockPlace.Alone;
-            return Ways.GetOrAdd((b.Column, b.Row, b.Columns, b.Rows), w => Round(w.Item3 * Block.Step - Block.Gap, w.Item4 * Block.Step - Block.Gap, -w.Item1 * Block.Step, -w.Item2 * Block.Step, 3.5f, 18.5f));
+            return Ways.GetOrAdd((b.Column, b.Row, b.Columns, b.Rows, Block.Now.Thin), w => Round(w.Item3 * Block.Step - Block.Gap, w.Item4 * Block.Step - Block.Gap, -w.Item1 * Block.Step, -w.Item2 * Block.Step, w.Item5 ? 2 : 3.5f, w.Item5 ? 18 : 18.5f));
         }
     }
 

@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.152 (2027-01-01)
+
+### Improved
+- **All plugins with keys**: the thin rim has round corners, so keys look the same as pictures you made yourself for a Stream Deck +. Nothing changes on a Stream Deck XL or + XL
+
 ## 1.1.151 (2027-01-01)
 
 ### Improved

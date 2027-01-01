@@ -3,7 +3,7 @@
   "Name": "OBS Control",
   "Author": "Stan",
   "Description": "Keys for OBS Studio: scenes, sources, going live, recording and saving a clip. Can switch your stream mic off once when you choose Starting, Be right back or Ending.",
-  "Version": "1.5.1.0",
+  "Version": "1.5.2.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "OBS Control",

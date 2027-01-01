@@ -65,6 +65,7 @@ internal static partial class Block
     {
         if (Now.Bare) return;
         using var brush = new SolidBrush(Now.Frame ?? (Now.Joined || Now.Tint != null ? Tinted(own) : own));
+        if (Now.Thin) { ThinLine(g, brush, Side, Side); return; }
         float inner = Edge + width / 2;
         using var path = Shape(new RectangleF(inner, inner, Side - 2 * inner, Side - 2 * inner), Round - 3 - width / 2);
         Around(path, inner);
@@ -78,10 +79,22 @@ internal static partial class Block
         float inner = Edge + width / 2;
         using (Use(BlockPlace.Alone with { Thin = Now.Thin }))
         {
+            if (Now.Thin) { ThinLine(g, brush, wide, high); return; }
             using var path = Shape(new RectangleF(inner, inner, wide - 2 * inner, high - 2 * inner), Round - 3 - width / 2);
             Around(path, inner);
             g.FillPath(brush, path);
         }
+    }
+
+    private static void ThinLine(Graphics g, Brush brush, float wide, float high)
+    {
+        using var outside = Shape(new RectangleF(0, 0, wide, high), Round);
+        using var line = (GraphicsPath)outside.Clone();
+        using (var inside = Shape(new RectangleF(Line, Line, wide - 2 * Line, high - 2 * Line), Round - Line)) line.AddPath(inside, false);
+        line.FillMode = FillMode.Alternate;
+        Around(outside, 0);
+        g.FillPath(Brushes.Black, outside);
+        g.FillPath(brush, line);
     }
 
     static partial void InkPng(ref string png, Color ink, bool rim)
