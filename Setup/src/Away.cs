@@ -166,7 +166,10 @@ internal static class Away
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
-    public static void Draw(Graphics g, float size, bool on, Look look)
+    public static void Draw(Graphics g, float size, bool on, Look look) => Icon(g, look.Icon, Back(g, size, on, look));
+
+    /// <summary>The key without its icon; says what color goes on it.</summary>
+    public static Color Back(Graphics g, float size, bool on, Look look)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -183,7 +186,7 @@ internal static class Away
                 break;
             default: if (on) Art.Plate(g, Orange, null); else Art.Tile(g, Orange, 60); break;
         }
-        Icon(g, look.Icon, ink);
+        return ink;
     }
 
     /// <summary>The icons to choose from, in a box of 24x24 (Material Design Icons, Apache 2.0): the setting "icon", without one or with

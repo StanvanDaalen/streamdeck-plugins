@@ -17,24 +17,24 @@
   <div class="row"><label class="lbl" for="icon">Picture</label><input type="text" id="icon" placeholder="C:\...\icon.png"></div>
   <div class="row"><label class="lbl" for="lit">Lit</label><select id="lit"><option value="off">Never</option><option value="on">Always: it is this page</option><option value="from">When you came from there</option></select></div>
   <div class="row" id="hereRow"><label class="lbl" for="here">This page is</label><input type="number" id="here" min="1" max="50"></div>
-  <div class="row"><label class="lbl" for="warm">Load at start</label><input type="checkbox" id="warm"><span>Opens every page once</span></div>
+  <div class="row" id="nextRow"><label class="lbl" for="next">Then go to</label><input type="number" id="next" min="1" max="50" placeholder="Back"></div>
   <div class="row" id="colorRow"><label class="lbl" for="color">Color</label><input type="color" id="color"></div>
-  <p>"When you came from there" is for a page that you open from several others: the key of the page you came from stays lit and goes back to it. Works in the profile that came with this plugin.</p>
+  <p>"When you came from there" is for a page that you open from several others: the key of the page you came from stays lit and goes back to it, or on to the page at Then go to. Works in the profile that came with this plugin.</p>
 <script>
 const $ = id => document.getElementById(id);
 let ws, context, settings = {};
 function render() {
   $('page').value = settings.page || 1; $('icon').value = settings.icon || '';
-  $('warm').checked = settings.warm === 'on';
   $('lit').value = settings.lit || 'off'; $('here').value = settings.here || ''; $('hereRow').style.display = settings.lit === 'on' ? '' : 'none'; $('color').value = settings.color || '#4d90ff';
+  $('next').value = settings.next || ''; $('nextRow').style.display = settings.lit === 'from' ? '' : 'none';
   $('colorRow').style.display = settings.lit === 'on' ? '' : 'none';
 }
 const save = () => { ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); };
 $('page').onchange = () => { settings.page = String(Math.max(1, +$('page').value || 1)); save(); };
-$('warm').onchange = () => { settings.warm = $('warm').checked ? 'on' : 'off'; save(); };
 $('icon').onchange = () => { settings.icon = $('icon').value.trim().replace(/^"|"$/g, ''); save(); };
 $('lit').onchange = () => { settings.lit = $('lit').value; save(); };
 $('here').onchange = () => { settings.here = $('here').value; save(); };
+$('next').onchange = () => { settings.next = $('next').value; save(); };
 $('color').oninput = () => { settings.color = $('color').value; save(); };
 function connectElgatoStreamDeckSocket(port, uuid, register, info, action) {
   context = uuid;

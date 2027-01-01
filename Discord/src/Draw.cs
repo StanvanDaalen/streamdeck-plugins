@@ -624,6 +624,7 @@ internal static partial class Program
     /// <summary>A key shows what its click does: bright while on (or while you are in that call), dim while off.</summary>
     private static async Task RenderKey(Ctx c)
     {
+        if (IsSound(c)) { await RenderSound(c); return; }
         if (FaceOf(c) is { } face) { await RenderFace(c, face); return; }
         c.Face = null;
         var action = Gesture(c, "singleAction");

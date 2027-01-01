@@ -3,7 +3,7 @@
   "Name": "Setup",
   "Author": "Stan",
   "Description": "Your whole desk on one key: which windows are open and where, the tabs of each Chrome window, and your lights, sound and monitor input. Save it once, press to get it back.",
-  "Version": "1.17.1.0",
+  "Version": "1.21.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Setup",
@@ -20,28 +20,28 @@
       "Icon": "images/action",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.setup.away",
       "Name": "Be Right Back",
-      "Tooltip": "Press when you walk away: mic off, deafened, music and series paused, camera turned away. Press again: back as it was.",
+      "Tooltip": "Press when you walk away: mic off, deafened, music and series paused, camera turned away. Press again: back as it was. Hold: locks your PC as well.",
       "Icon": "images/away",
       "PropertyInspectorPath": "away.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/awaykey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "VisibleInActionsList": false
     },
     {
       "UUID": "com.stan.setup.brb",
       "Name": "Be Right Back",
-      "Tooltip": "Press when you walk away: mic off, deafened, music and series paused, camera turned away. Press again: back as it was.",
+      "Tooltip": "Press when you walk away: mic off, deafened, music and series paused, camera turned away. Press again: back as it was. Hold: locks your PC as well.",
       "Icon": "images/away",
       "PropertyInspectorPath": "away.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/brbkey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     }
   ]
 }

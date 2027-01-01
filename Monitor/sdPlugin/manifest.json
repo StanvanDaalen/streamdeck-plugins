@@ -3,7 +3,7 @@
   "Name": "Monitor",
   "Author": "Stan",
   "Description": "Switch between the inputs of a monitor, and set brightness, HDR and Night light of your displays.",
-  "Version": "1.8.1.0",
+  "Version": "1.9.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Monitor",
@@ -20,7 +20,7 @@
       "Icon": "images/action",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.monitor.side",
@@ -30,7 +30,7 @@
       "Controllers": ["Keypad"],
       "PropertyInspectorPath": "pi.html",
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-side", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.monitor.hdr",
@@ -40,7 +40,7 @@
       "Controllers": ["Keypad"],
       "PropertyInspectorPath": "screen.html",
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-hdr", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.monitor.night",
@@ -50,7 +50,7 @@
       "Controllers": ["Keypad"],
       "PropertyInspectorPath": "screen.html",
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-night", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.monitor.screen",

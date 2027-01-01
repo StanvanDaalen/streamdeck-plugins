@@ -3,7 +3,7 @@
   "Name": "Camera Control",
   "Author": "Stan",
   "Description": "Aim an Insta360 Link camera from a Stream Deck + dial, go to the setups you saved in Insta360 Link Controller, and switch AI tracking on and off.",
-  "Version": "1.3.1.0",
+  "Version": "1.4.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Camera Control",
@@ -45,7 +45,7 @@
       "Tooltip": "Goes to one setup you saved in Insta360 Link Controller, or to the next one. A second press can look away, and a third goes back.",
       "Icon": "images/setups",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -54,7 +54,7 @@
       "Tooltip": "Switches AI tracking on and off. The camera stays where it is when you switch it off. A second press can also look away.",
       "Icon": "images/tracking",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/trackingkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -63,7 +63,7 @@
       "Tooltip": "Turns the camera all the way to the side, and back to where it was with the next press.",
       "Icon": "images/away",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/awaykey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -72,7 +72,7 @@
       "Tooltip": "Turns the camera up, down, left or right, zooms, or looks straight ahead. Hold to keep moving. Can also switch between steps of 5 and 1 degree.",
       "Icon": "images/move",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/movekey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -81,7 +81,7 @@
       "Tooltip": "Press: go to a place you saved. Hold: save where the camera looks now.",
       "Icon": "images/spot",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/spotkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     }
   ]

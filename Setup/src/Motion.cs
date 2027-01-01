@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Text.Json.Nodes;
+using GameVolume;
 
 namespace SetupKey;
 
@@ -86,6 +87,34 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
+    /// <summary>Another key of the same block, while this one opens: itself at rest, with its part of the rim that goes around all of them.</summary>
+    public string Beside(SavedSetup? other, string style, bool on, Look look, Look mine)
+    {
+        using var bmp = Art.Draw(other, screens, style, on, -1, look);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            var (t, _, p, show, reds) = Moment(progress.Panes());
+            Color line;
+            try { line = mine.Orange ? OrangeC : ColorTranslator.FromHtml(setup.Color); } catch { line = Color.DodgerBlue; }
+            Border(g, mine, line, Red, _phase, t, p, show, reds);
+        }
+        using var ms = new MemoryStream();
+        bmp.Save(ms, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    /// <summary>Where the animation is: its time, that of loading, how much is ready, how much of it is over the key at rest, and how red.</summary>
+    private (double T, double Load, float P, float Show, float Reds) Moment(List<Progress.Pane> panes)
+    {
+        double now = progress.Now, t = _phase == Phase.Load ? now + .04 : now - _from, load = _phase == Phase.Load ? t : _from;
+        // Each window that is ready adds its part, gliding. Nothing to count: everything lit, and only the movement says "busy".
+        float p = panes.Count > 0 ? panes.Sum(x => x.Ready is { } r ? Out((load - r) / .35) : 0) / panes.Count : 0;
+        float show = _phase == Phase.Load ? Ease(t / .25) : _phase == Phase.Done ? 1 - Ease((t - .45) / .4) : 1 - Ease((t - .95) / .35);
+        return (t, load, p, show, _phase == Phase.Fail ? Ease(t / .12) * show : 0);
+    }
+
     private void Draw(Graphics g, Moves moves, string style, Look look)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -101,15 +130,9 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         int rest = _on ? 190 : look.Orange ? 107 : 100; // as in Art.Draw
         bool borders = moves.HasFlag(Moves.Border), icons = moves.HasFlag(Moves.Icon), windows = moves.HasFlag(Moves.Windows);
 
-        double now = progress.Now, t = _phase == Phase.Load ? now + .04 : now - _from, load = _phase == Phase.Load ? t : _from;
         var panes = progress.Panes();
-        // Each window that is ready adds its part, gliding. Nothing to count: everything lit, and only the movement says "busy".
-        bool known = panes.Count > 0;
-        float p = known ? panes.Sum(x => x.Ready is { } r ? Out((load - r) / .35) : 0) / panes.Count : 0;
-        bool loading = _phase == Phase.Load, done = _phase == Phase.Done, fail = _phase == Phase.Fail;
-        // How much of the animation is over the key at rest.
-        float show = loading ? Ease(t / .25) : done ? 1 - Ease((t - .45) / .4) : 1 - Ease((t - .95) / .35);
-        float reds = fail ? Ease(t / .12) * show : 0;
+        bool known = panes.Count > 0, loading = _phase == Phase.Load, done = _phase == Phase.Done, fail = _phase == Phase.Fail;
+        var (t, load, p, show, reds) = Moment(panes);
         float beat = .5f + .5f * (float)Math.Sin(t * 2 * Math.PI / 1.2);
         double glow = loading ? rest + (Math.Min(60, 255 - rest) * p + (borders ? 0 : 40 * beat)) * show : done ? rest + (255 - rest) * Math.Pow(1 - Clamp(t / .85), 1.5) : rest + 60 * show;
         // Shakes its head when something went wrong.
@@ -137,10 +160,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         if (done && icons && !borders && !windows) Ring(g, line, t / .55);
         if (borders)
         {
-            var whole = g.Save();
-            using var tile = Rect(new(-.5f, -.5f, K + 1, K + 1), 20.5f); g.SetClip(tile, CombineMode.Intersect);
             Border(g, look, line, bad, _phase, t, p, show, reds);
-            g.Restore(whole);
         }
         if (open > .01f) Windows(g, look, ink, line, bad, panes, t, load, open, shake, cy);
         if (small && open < .5f) Art.Below(g, setup, screens, style, Fade(ink, 1 - 2 * open), ink);
@@ -157,36 +177,62 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     // ---------- the border is the progress ----------
 
-    private static readonly PointF[] Way = Round(3.5f, 18.5f);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int), PointF[]> Ways = new();
 
-    /// <summary>480 points around the key, clockwise from the middle of the top.</summary>
-    private static PointF[] Round(float inset, float r)
+    /// <summary>The way the light goes, as this key sees it: around itself, or around the whole block it is in.</summary>
+    private static PointF[] Way
     {
-        var pts = new List<PointF>();
-        float a = inset, b = K - inset, straight = b - a - 2 * r, corner = (float)Math.PI * r / 2, all = 4 * (straight + corner);
-        for (int i = 0; i < 480; i++)
+        get
         {
-            float d = (i / 480f * all + straight / 2) % all;
-            int side = (int)(d / (straight + corner)); d -= side * (straight + corner);
-            float x, y;
-            if (d < straight) (x, y) = (a + r + d, a);
-            else { double w = (d - straight) / r; (x, y) = (b - r + r * (float)Math.Sin(w), a + r - r * (float)Math.Cos(w)); }
-            for (int s = 0; s < side; s++) (x, y) = (K - y, x);
-            pts.Add(new(x, y));
+            var b = Block.Now.Joined ? Block.Now : BlockPlace.Alone;
+            return Ways.GetOrAdd((b.Column, b.Row, b.Columns, b.Rows), w => Round(w.Item3 * Block.Step - Block.Gap, w.Item4 * Block.Step - Block.Gap, -w.Item1 * Block.Step, -w.Item2 * Block.Step, 3.5f, 18.5f));
         }
-        return pts.ToArray();
+    }
+
+    /// <summary>Points around a box, clockwise from the middle of its top; 480 for one key.</summary>
+    private static PointF[] Round(float w, float h, float left, float top, float inset, float r)
+    {
+        float right = left + w - inset, bottom = top + h - inset, across = w - 2 * inset - 2 * r, down = h - 2 * inset - 2 * r, corner = (float)Math.PI * r / 2, all = 2 * (across + down) + 4 * corner;
+        (left, top) = (left + inset, top + inset);
+        int n = (int)Math.Round(480 * all / (4 * (K - 2 * inset - 2 * r + corner)));
+        var pts = new PointF[n];
+        for (int i = 0; i < n; i++)
+        {
+            float d = ((float)i / n * all + across / 2) % all;
+            PointF Corner(float x, float y, double from) { double a = from + d / r; return new(x + r * (float)Math.Sin(a), y - r * (float)Math.Cos(a)); }
+            if (d < across) { pts[i] = new(left + r + d, top); continue; } d -= across;
+            if (d < corner) { pts[i] = Corner(right - r, top + r, 0); continue; } d -= corner;
+            if (d < down) { pts[i] = new(right, top + r + d); continue; } d -= down;
+            if (d < corner) { pts[i] = Corner(right - r, bottom - r, Math.PI / 2); continue; } d -= corner;
+            if (d < across) { pts[i] = new(right - r - d, bottom); continue; } d -= across;
+            if (d < corner) { pts[i] = Corner(left + r, bottom - r, Math.PI); continue; } d -= corner;
+            if (d < down) { pts[i] = new(left, bottom - r - d); continue; } d -= down;
+            pts[i] = Corner(left + r, top + r, Math.PI * 1.5);
+        }
+        return pts;
     }
 
     private static void Part(Graphics g, Color c, float width, double from, double to, bool round = true)
     {
-        int a = (int)Math.Round(from * 480), n = (int)Math.Round((to - from) * 480);
+        var way = Way;
+        int all = way.Length, a = (int)Math.Round(from * all), n = (int)Math.Round((to - from) * all);
         if (n < 1 || c.A == 0) return;
         using var pen = new Pen(c, width) { StartCap = round ? LineCap.Round : LineCap.Flat, EndCap = round ? LineCap.Round : LineCap.Flat, LineJoin = LineJoin.Round };
-        if (n >= 480) { g.DrawPolygon(pen, Way); return; }
-        g.DrawLines(pen, Enumerable.Range(a, n + 1).Select(i => Way[(i % 480 + 480) % 480]).ToArray());
+        if (n >= all) { g.DrawPolygon(pen, way); return; }
+        g.DrawLines(pen, Enumerable.Range(a, n + 1).Select(i => way[(i % all + all) % all]).ToArray());
     }
 
     private static void Border(Graphics g, Look look, Color line, Color bad, Phase phase, double t, float p, float show, float reds)
+    {
+        // Only on the key itself, whose corners are square where the block goes on.
+        var before = g.Save();
+        using var tile = Block.Now.Joined ? Block.Shape(new RectangleF(0, 0, K, K), 20) : Rect(new(-.5f, -.5f, K + 1, K + 1), 20.5f);
+        g.SetClip(tile, CombineMode.Intersect);
+        Light(g, look, line, bad, phase, t, p, show, reds);
+        g.Restore(before);
+    }
+
+    private static void Light(Graphics g, Look look, Color line, Color bad, Phase phase, double t, float p, float show, float reds)
     {
         var bright = look.Style == "color" ? line : Mix(line, Color.White, .12);
         // The empty track.
@@ -196,14 +242,14 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             Part(g, Fade(line, .28 * show), 13, 0, p);
             Part(g, Fade(bright, show), 7, 0, p);
             // The light that keeps running: it says "busy", also when there is nothing to count.
-            double head = t / 1.5;
+            double head = t / (Block.Now.Joined ? 2 : 1.5); // a longer way takes a little longer
             const int n = 24; const double tail = .30;
             for (int i = 0; i < n; i++)
             {
                 double w = (i + 1.0) / n;
                 Part(g, Fade(Mix(line, look.Style == "color" ? line : Color.White, w * w), w * w * .95 * show), 3 + 5 * (float)w, head - tail * (1 - (double)i / n), head - tail * (1 - w), i == n - 1);
             }
-            var at = Way[(int)(head * 480) % 480];
+            var at = Way[(int)(head * Way.Length) % Way.Length];
             Dot(g, look.Style == "color" ? line : Mix(line, Color.White, .5), at, 15, .75 * show);
             return;
         }
@@ -451,13 +497,13 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     // ---------- Be Right Back ----------
 
-    /// <summary>The setting "motion" of a Be Right Back key: "off", or one way for the color to change (fade, pour, circle) and what goes with it
+    /// <summary>The setting "motion" of a Be Right Back key: "off", or one way for the color to change (fade, pour, circle, or peek and roll: the figure walks or rolls off, see Peek.cs) and what goes with it
     /// (press, border), such as "pour+border". Up to 1.15 there was "steam" too; that is skipped. A key without it fades and dips; one from 1.8.0 changes at once. Keep in step with away.html.</summary>
     public static string[] AwayMoves(JsonObject settings, bool plain)
     {
         var text = settings["motion"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         if (text == "off") return Array.Empty<string>();
-        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "press" or "border").ToArray();
+        var parts = text.Split('+').Where(p => p is "fade" or "pour" or "circle" or "peek" or "roll" or "press" or "border").ToArray();
         return parts.Length > 0 ? parts : plain ? parts : new[] { "fade", "press" };
     }
 
@@ -466,10 +512,11 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
 
     /// <param name="v">0 = here, 1 = away.</param>
     /// <param name="t">Seconds since the press.</param>
-    public static string AwayKey(string[] moves, Look look, double v, double t)
+    /// <param name="draw">Draws the key instead, for "peek" and "roll".</param>
+    public static string AwayKey(string[] moves, Look look, double v, double t, Action<Graphics>? draw = null)
     {
         using var whole = new Bitmap(K, K, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(whole)) DrawAway(g, moves, look, v, t);
+        using (var g = Graphics.FromImage(whole)) if (draw != null) draw(g); else DrawAway(g, moves, look, v, t);
         // Dips like a real key, and lights up for a moment.
         double dip = !moves.Contains("press") ? 0 : t < .105 ? Ease(t / .105) : 1 - Ease((t - .105) / .195);
         using var bmp = new Bitmap(K, K, PixelFormat.Format32bppArgb);

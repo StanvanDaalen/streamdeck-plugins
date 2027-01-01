@@ -32,6 +32,14 @@ internal static partial class Program
                 if (await AwayReady() is { } not) return not;
                 await ComeBack(undo);
                 return Said(new JsonObject { ["ok"] = true }, await StartMedia(undo, clock));
+            // Hold the Soundboard key of Pages: your own microphone in Discord, and no more sounds.
+            case "normal": return await SoundsOff() is { } problem ? Error(problem) : new JsonObject { ["ok"] = true };
+            // How Discord hears you; with "set" (such as noise_suppression) it is changed first.
+            case "voice":
+                if (!DiscordRunning() || !await DiscordRpc.EnsureAsync()) return Error("Discord is not connected");
+                if (ask["set"] is JsonObject set) { await DiscordRpc.SetVoice((JsonObject)set.DeepClone()); }
+                else await DiscordRpc.ReadVoice(AwayRequest);
+                return new JsonObject { ["ok"] = true, ["call"] = DiscordRpc.ChannelId != null, ["voice"] = DiscordRpc.Voice?.DeepClone() };
             default: return Error("Unknown question");
         }
     }

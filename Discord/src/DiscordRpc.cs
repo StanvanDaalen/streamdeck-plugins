@@ -463,6 +463,7 @@ public static class DiscordRpc
             {
                 case "VOICE_SETTINGS_UPDATE":
                     Voice = data;
+                    SoundMic.Remember();
                     break;
                 case "VIDEO_STATE_UPDATE":
                     Store.Log("discord: camera " + data?.ToJsonString());
@@ -558,13 +559,13 @@ public static class DiscordRpc
     /// <summary>Asks Discord how your microphone and sound are now.</summary>
     public static async Task ReadVoice(TimeSpan timeout)
     {
-        if ((await Request("GET_VOICE_SETTINGS", timeout: timeout))["data"] is JsonObject data) Voice = data;
+        if ((await Request("GET_VOICE_SETTINGS", timeout: timeout))["data"] is JsonObject data) { Voice = data; SoundMic.Remember(); }
     }
 
     public static async Task SetVoice(JsonObject args, TimeSpan? timeout = null)
     {
         var reply = await Request("SET_VOICE_SETTINGS", args, timeout);
-        if (reply["data"] is JsonObject data) Voice = data;
+        if (reply["data"] is JsonObject data) { Voice = data; SoundMic.Remember(); }
         Changed?.Invoke();
     }
 

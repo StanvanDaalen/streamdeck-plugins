@@ -3,7 +3,7 @@
   "Name": "Discord Control",
   "Author": "Stan",
   "Description": "Control Discord from your Stream Deck: mute, deafen, join and leave calls, the volume of each person, noise suppression and more. Log in once with your own Discord app, or use keybinds for mute and deafen.",
-  "Version": "1.10.1.0",
+  "Version": "1.12.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Discord Control",
@@ -57,7 +57,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-mute",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -73,7 +73,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-deafen",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -89,7 +89,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-share",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -105,7 +105,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-camera",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -121,7 +121,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-call",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -137,7 +137,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-person",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -153,7 +153,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-claude",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -169,7 +169,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-voice",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -185,7 +185,41 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-text",
+          "Image": "images/blank",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.discord.sound",
+      "Name": "Soundboard Sound",
+      "Tooltip": "Plays a sound of your servers in the call. Put as many as you like on a page: they fill themselves.",
+      "Icon": "images/action-sound",
+      "PropertyInspectorPath": "sounds.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/blank",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.stan.discord.file",
+      "Name": "Sound File",
+      "Tooltip": "Plays a sound from Documents\\Soundboard, with Soundpad through your own microphone. Fills itself.",
+      "Icon": "images/action-file",
+      "PropertyInspectorPath": "sounds.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]

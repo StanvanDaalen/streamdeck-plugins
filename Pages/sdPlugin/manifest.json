@@ -3,7 +3,7 @@
   "Name": "Pages",
   "Author": "Stan",
   "Description": "Keys that open a page of your profile. The color behind the open page slides to the one you choose.",
-  "Version": "1.1.0.0",
+  "Version": "1.3.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Pages",
@@ -19,7 +19,7 @@
       "Tooltip": "Opens a page of the profile.",
       "Icon": "images/page",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     }
   ]

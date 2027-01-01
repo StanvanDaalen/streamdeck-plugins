@@ -196,15 +196,22 @@ public static partial class Art
         m.Grow(Line(on ? "M2.500 8.500h6v-6M15.500 2.500v6h6M21.500 15.500h-6v6M8.500 21.500v-6h-6" : "M2.500 8.500v-6h6M15.500 2.500h6v6M21.500 15.500v6h-6M8.500 21.500h-6v-6", 2.8)) +
         (on ? "" : m.Grow(Box(7.5, 8.5, 9, 7, 1.2), 1.7));
 
-    /// <summary>An eye that closes: press to hide. Open while F1 is out of sight; a press opens or closes it.</summary>
+    /// <summary>
+    /// An eye with an iris; a stroke through it means that a press hides F1. It blinks, and then the stroke is drawn, or the
+    /// stroke goes and it opens.
+    /// </summary>
     public static string Eye(bool hidden, Motion m)
     {
-        double way = m.T < .45 ? m.T / .45 : 1, eased = way * way * (3 - 2 * way), shut = hidden ? 1 - eased : eased;
-        // The upper lid comes down onto the lower one; then the lashes are there and the pupil is not.
-        double lid = 5.2 + shut * 13.6, low = 18.8, lashes = Math.Clamp((shut - .6) / .4, 0, 1), pupil = Math.Clamp(1 - shut * 1.5, 0, 1);
-        return $"<g transform='translate(0 {N(-1.5 * shut)})'>" + Line($"M2 12Q12 {N(low + 1.6)} 22 12", 2.4) + (shut < .98 ? Line($"M2 12Q12 {N(lid - 1.6)} 22 12", 2.4) : "") +
-               (pupil > 0 ? $"<circle cx='12' cy='12' r='{N(2.9 * pupil)}' fill='{White}'/>" : "") +
-               (lashes > 0 ? $"<g opacity='{N(lashes)}'>" + Line("M12 16.500v3.800M6 14.900l-2.200 3.200M18 14.900l2.200 3.200", 2.4) + "</g>" : "") + "</g>";
+        static double Part(double t, double from, double to) => Math.Clamp((t - from) / (to - from), 0, 1) is var x ? x * x * (3 - 2 * x) : 0;
+        double t = m.T, blink = Math.Sin(Math.PI * (hidden ? Part(t, .3, .75) : Part(t, 0, .45))), open = 1 - .92 * blink;
+        double stroke = hidden ? 1 - Part(t, 0, .35) : Part(t, .4, .75), look = hidden ? 1.6 * Math.Sin(2 * Math.PI * Part(t, .7, 1)) : 0;
+        string end = $"{N(3.6 + 16.8 * stroke)} {N(3.6 + 16.8 * stroke)}";
+        string eye = $"<g transform='translate(0 {N(12 * (1 - open))}) scale(1 {N(open)})'>" +
+            $"<path fill='{White}' fill-rule='evenodd' d='M.6 12C3.400 6.600 7.400 3.900 12 3.900S20.600 6.600 23.400 12C20.600 17.400 16.600 20.100 12 20.100S3.400 17.400 .6 12ZM{N(6.7 + look)} 12a5.300 5.300 0 1 0 10.600 0a5.300 5.300 0 1 0 -10.600 0Z'/>" +
+            $"<circle cx='{N(12 + look)}' cy='12' r='3.100' fill='{White}'/></g>";
+        if (stroke <= 0) return eye;
+        return "<defs><mask id='eye' maskUnits='userSpaceOnUse' x='-2' y='-2' width='28' height='28'><rect x='-2' y='-2' width='28' height='28' fill='#fff'/>" +
+            $"<path d='M3.600 3.600L{end}' stroke='#000' stroke-width='6.200' stroke-linecap='round' fill='none'/></mask></defs><g mask='url(#eye)'>{eye}</g>" + Line($"M3.600 3.600L{end}", 2.5);
     }
 
     /// <summary>A paper plane (send the invite).</summary>

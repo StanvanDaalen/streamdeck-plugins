@@ -14,6 +14,8 @@ internal static class Program
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         WindowPlacement.Logger = Log.Write;
+        if (Arg("--peeksheet") is { } sheet) { Peek.Sheet(sheet, false); return 0; }
+        if (Arg("--rollsheet") is { } rolls) { Peek.Sheet(rolls, true); return 0; }
         if (Arg("--assets") is { } dir) { Art.WriteAssets(dir); return 0; }
         Store.Load();
         if (args.Contains("--console"))
@@ -80,7 +82,8 @@ internal sealed class Ctx
     public (string Device, int Column, int Row) At = ("", -1, -1);
     public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public string? Image;
-    public bool Pressed, HoldFired;
+    /// <summary>Left: this press of a Be Right Back key has done its work, letting go does nothing more.</summary>
+    public bool Pressed, HoldFired, Left;
     public int Count, Seq;
     public DateTime LastUp = DateTime.MinValue;
 }
@@ -99,7 +102,11 @@ internal sealed class Plugin(int port, string uuid, string register)
     /// <summary>One key that only shows how its animation looks.</summary>
     private (string Key, Motion Motion)? _demo;
     /// <summary>The change of the Be Right Back keys: from which share of away, to what, since when; Only = just this key, as an example.</summary>
-    private sealed record Turn(double From, bool To, System.Diagnostics.Stopwatch Clock, string? Only = null);
+    private sealed record Turn(double From, bool To, System.Diagnostics.Stopwatch Clock, string? Only = null, double? Place = null)
+    {
+        /// <summary>For "peek": how far along the figure is (see Peek.cs).</summary>
+        public double Peek => SetupKey.Peek.Place(Place ?? From, To, Clock.Elapsed.TotalSeconds);
+    }
     private Turn? _turn;
     /// <summary>What the Be Right Back keys show, or are on their way to.</summary>
     private bool _awayShown;
@@ -152,7 +159,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task SendAsync(JsonObject msg)
     {
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -201,7 +208,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             BlocksChanged(c);
             return;
         }
-        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) BlocksChanged(gone); if (_demo?.Key == id) EndDemo(); return; }
+        if (ev == "willDisappear") { if (_contexts.Remove(id, out var gone)) { gone.Pressed = false; BlocksChanged(gone); } if (_demo?.Key == id) EndDemo(); return; }
         if (!_contexts.TryGetValue(id, out var ctx)) return;
         switch (ev)
         {
@@ -226,7 +233,7 @@ internal sealed class Plugin(int port, string uuid, string register)
     private void OnDown(Ctx c)
     {
         if (_demo?.Key == c.Id) EndDemo();
-        if (c.IsAway) { GoAway(c); return; }
+        if (c.IsAway) { AwayDown(c); return; }
         c.Pressed = true;
         c.HoldFired = false;
         if (DateTime.UtcNow - c.LastUp > ClickWindow) c.Count = 0;
@@ -242,7 +249,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private void OnUp(Ctx c)
     {
-        if (c.IsAway) return;
+        if (c.IsAway) { AwayUp(c); return; }
         c.Pressed = false;
         c.LastUp = DateTime.UtcNow;
         int seq = ++c.Seq;
@@ -254,6 +261,42 @@ internal sealed class Plugin(int port, string uuid, string register)
             return Task.CompletedTask;
         }));
     }
+
+    /// <summary>Going away starts at once, and holding on locks the PC as well. Coming back waits until you let go: holding the key while
+    /// you are away locks the PC too, and you stay away.</summary>
+    private void AwayDown(Ctx c)
+    {
+        bool holds = c.Settings["lock"] is not JsonValue v || !v.TryGetValue(out bool on) || on;
+        c.Pressed = true;
+        c.HoldFired = false;
+        int seq = ++c.Seq;
+        if (c.Left = !holds || !_awayShown) GoAway(c);
+        if (holds) _ = Task.Delay(HoldTime).ContinueWith(_ => WithGate(() =>
+        {
+            if (c.Seq == seq && c.Pressed) { c.HoldFired = true; _ = Lock(); }
+            return Task.CompletedTask;
+        }));
+    }
+
+    private void AwayUp(Ctx c)
+    {
+        bool back = c.Pressed && !c.Left && !c.HoldFired;
+        c.Pressed = false;
+        c.Seq++;
+        if (back) GoAway(c);
+    }
+
+    /// <summary>Locks the PC, once everything is off: Discord may need its window for that. It does not wait forever.</summary>
+    private async Task Lock()
+    {
+        for (int i = 0; i < 50 && _awayBusy; i++) await Task.Delay(100);
+        Log.Write("lock");
+        if (Environment.GetEnvironmentVariable("STAN_SETUP_DIR") is { Length: > 0 }) return; // a test
+        if (!LockWorkStation()) Log.Write("lock: error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool LockWorkStation();
 
     /// <summary>Away, or back again. The key changes at once; the other plugins answer in a moment.</summary>
     private void GoAway(Ctx c)
@@ -288,7 +331,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             double from = old == null ? on ? 0 : 1 : Math.Clamp(old.From + (old.To ? 1 : -1) * old.Clock.Elapsed.TotalSeconds / .8, 0, 1);
             _awayShown = on;
-            _turn = new(from, on, System.Diagnostics.Stopwatch.StartNew());
+            _turn = new(from, on, System.Diagnostics.Stopwatch.StartNew(), Place: old?.Peek);
             _ = Turning(_turn);
         }
         await RenderAway();
@@ -299,6 +342,13 @@ internal sealed class Plugin(int port, string uuid, string register)
     private string AwayImage(Ctx c)
     {
         var look = LookOf(c);
+        if (Peeks(c))
+        {
+            var mine = _turn is { } now && (now.Only == null || now.Only == c.Id) ? now : null;
+            double place = mine?.Peek ?? (_awayShown ? 1 : 0), t = mine?.Clock.Elapsed.TotalSeconds ?? 9;
+            if (mine == null && _awayShown) StartPeeking();
+            return Motion.AwayKey(Motion.AwayMoves(c.Settings, c.Plain), look, 0, t, g => Peek.Draw(g, look, place, mine?.To ?? true, _peeking?.Elapsed.TotalSeconds ?? 0, Motion.AwayMoves(c.Settings, c.Plain).Contains("roll")));
+        }
         if (_turn is { } turn && (turn.Only == null || turn.Only == c.Id) && Motion.AwayMoves(c.Settings, c.Plain) is { Length: > 0 } moves)
         {
             double t = turn.Clock.Elapsed.TotalSeconds, time = Motion.AwayTime(moves), v = Math.Clamp(turn.From + (turn.To ? 1 : -1) * t / time, 0, 1);
@@ -308,11 +358,37 @@ internal sealed class Plugin(int port, string uuid, string register)
         return Away.Key(_awayShown, look);
     }
 
+    private static bool Peeks(Ctx c) => c.IsAway && Motion.AwayMoves(c.Settings, c.Plain).Any(m => m is "peek" or "roll");
+    private bool AnyPeeks => _contexts.Values.Any(Peeks);
+
+    private System.Diagnostics.Stopwatch? _peeking;
+
+    /// <summary>The figure around the corner moves now and then, for as long as you are away and see the key.</summary>
+    private void StartPeeking()
+    {
+        if (_peeking != null) return;
+        var mine = _peeking = System.Diagnostics.Stopwatch.StartNew();
+        _ = Task.Run(async () =>
+        {
+            for (bool on = true; on;)
+            {
+                await Task.Delay(Peek.Step);
+                await WithGate(async () =>
+                {
+                    on = _awayShown && _turn == null && AnyPeeks && _ws.State == WebSocketState.Open;
+                    if (!on) { if (_peeking == mine) _peeking = null; return; }
+                    foreach (var c in _contexts.Values.Where(Peeks).ToList()) await Show(c, AwayImage(c));
+                });
+            }
+        });
+    }
+
     private async Task Turning(Turn turn)
     {
-        while (turn.Clock.Elapsed.TotalSeconds < .85)
+        bool peek = AnyPeeks;
+        while (turn.Clock.Elapsed.TotalSeconds < (peek ? Math.Max(Peek.Going, Peek.Coming) + .05 : .85))
         {
-            await Task.Delay(Motion.Step);
+            await Task.Delay(peek ? Peek.Step : Motion.Step);
             if (_turn != turn) return;
             await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask);
         }
@@ -414,7 +490,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             await WithGate(async () =>
             {
                 if (now % 3 == 0) { _step++; await RenderAll(); }
-                else foreach (var c in _contexts.Values.ToList()) if (_motion != null && !c.IsAway && MotionFor(c, SetupOf(c)) == _motion) await RenderAsync(c);
+                else foreach (var c in _contexts.Values.ToList()) if (_motion != null && !c.IsAway && (MotionFor(c, SetupOf(c)) == _motion || PlaceOf(c).Joined)) await RenderAsync(c);
             });
             try { await Task.Delay(Motion.Step, stop); } catch (OperationCanceledException) { }
         }
@@ -433,7 +509,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (!on && mine()) end();
                 else if (!on) return;
                 foreach (var c in _contexts.Values.ToList())
-                    if (!c.IsAway && MotionOf(c).Moves != Moves.None && SetupOf(c) == motion.Setup) await RenderAsync(c);
+                    if (!c.IsAway && (MotionOf(c).Moves != Moves.None && SetupOf(c) == motion.Setup || PlaceOf(c).Joined)) await RenderAsync(c);
             });
         }
     }
@@ -444,18 +520,19 @@ internal sealed class Plugin(int port, string uuid, string register)
         if (c.IsAway)
         {
             if (_awayBusy || _turn != null) return;
+            bool peek = Peeks(c);
             var there = _turn = new(_awayShown ? 1 : 0, !_awayShown, System.Diagnostics.Stopwatch.StartNew(), c.Id);
             _ = Task.Run(async () =>
             {
                 async Task Run(Turn turn, double seconds)
                 {
-                    while (_turn == turn && turn.Clock.Elapsed.TotalSeconds < seconds) { await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask); await Task.Delay(Motion.Step); }
+                    while (_turn == turn && turn.Clock.Elapsed.TotalSeconds < seconds) { await WithGate(() => _turn == turn ? RenderAway() : Task.CompletedTask); await Task.Delay(peek ? Peek.Step : Motion.Step); }
                 }
-                await Run(there, 1.6);
+                await Run(there, peek ? 5 : 1.6);
                 Turn? back = null;
                 await WithGate(() => { if (_turn == there) _turn = back = new(there.To ? 1 : 0, !there.To, System.Diagnostics.Stopwatch.StartNew(), c.Id); return Task.CompletedTask; });
                 if (back == null) return;
-                await Run(back, .85);
+                await Run(back, peek ? Peek.Going : .85);
                 await WithGate(() => { if (_turn != back) return Task.CompletedTask; _turn = null; return RenderAway(); });
             });
             return;
@@ -503,6 +580,18 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task RenderAll() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
+    /// <summary>The first cell of the block a key is in; null when it stands alone.</summary>
+    private (string, int, int)? BlockOf(Ctx c) => PlaceOf(c) is { Joined: true } p ? (c.Cell.Device, c.Cell.Column - p.Column, c.Cell.Row - p.Row) : null;
+
+    /// <summary>A key in the same block opens its setup with a moving rim: that goes around the whole block, so over this key too.</summary>
+    private (Motion Motion, Look Look)? Around(Ctx c)
+    {
+        if (BlockOf(c) is not { } block) return null;
+        foreach (var o in _contexts.Values)
+            if (o != c && !o.IsAway && MotionOf(o).Moves.HasFlag(Moves.Border) && MotionFor(o, SetupOf(o)) is { } motion && BlockOf(o) == block) return (motion, LookOf(o));
+        return null;
+    }
+
     private async Task RenderAsync(Ctx c)
     {
         if (c.IsAway) { await Show(c, AwayImage(c)); return; }
@@ -513,6 +602,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         string image;
         using (GameVolume.Block.Use(PlaceOf(c)))
             image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
+            : Around(c) is { } near ? near.Motion.Beside(s, Str(c, "style", "icon"), s != null && Runner.IsOn(s), LookOf(c), near.Look)
             : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, LookOf(c));
         await Show(c, image);
     }

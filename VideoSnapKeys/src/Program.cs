@@ -79,7 +79,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task Send(JsonObject m)
     {
-        GameVolume.Block.Inks(m);
+        if (GameVolume.Block.Inks(m)) return;
         if (_ws.State == WebSocketState.Open) await _ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
     }
 

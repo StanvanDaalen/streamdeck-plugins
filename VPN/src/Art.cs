@@ -193,7 +193,10 @@ internal static class Art
     private static void Ground(Graphics g, Look look)
     {
         g.Clear(Color.Black);
-        GameVolume.Block.Wash(g, look == Look.Off ? Quiet : Of(look), look == Look.Off ? .3 : 1);
+        var color = look == Look.Off ? Quiet : Of(look);
+        // A key with a rim that stands alone has a background too, as the keys without a rim.
+        using var tint = GameVolume.Block.Use(GameVolume.Block.Now with { Tint = GameVolume.Block.Tinted(color) });
+        GameVolume.Block.Wash(g, color, look == Look.Off ? .3 : 1);
     }
 
     private static void Edge(Graphics g, Color color, float width)
@@ -203,7 +206,14 @@ internal static class Art
 
     private static void Check(Graphics g, float x, float y, float r, float edge)
     {
-        if (edge > 0) g.FillEllipse(Brushes.Black, x - r - edge, y - r - edge, (r + edge) * 2, (r + edge) * 2);
+        if (edge > 0)
+        {
+            // Room between the flag and the mark, in what is behind them: black, or the glow of a key without a rim.
+            using var behind = new Bitmap(144, 144, PixelFormat.Format32bppArgb);
+            using (var h = Canvas(behind)) Ground(h, Look.On);
+            using var room = new TextureBrush(behind);
+            g.FillEllipse(room, x - r - edge, y - r - edge, (r + edge) * 2, (r + edge) * 2);
+        }
         using (var fill = new SolidBrush(Green)) g.FillEllipse(fill, x - r, y - r, r * 2, r * 2);
         using var pen = new Pen(Color.White, r * .26f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
         g.DrawLines(pen, new[] { new PointF(x - r * .46f, y), new PointF(x - r * .1f, y + r * .36f), new PointF(x + r * .5f, y - r * .34f) });

@@ -149,7 +149,7 @@ internal sealed partial class Plugin
     {
         if (_stack.Route(msg)) return;
         if (_cover.Holds(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -691,7 +691,9 @@ internal sealed partial class Plugin
         using var block = GameVolume.Block.Use(GameVolume.Block.Of(c.Id));
         if (c.Action == OpenAction)
         {
-            await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), Str(c, "logo", ""), _panel?.Device == c.Device, !_home.Online));
+            bool open = _panel?.Device == c.Device;
+            if (GameVolume.Movement.Show(c.Id, open ? "on" : "off", "#1ed760", SendAsync, _home.Online ? 1 : .4)) { c.Sent.Remove("key"); return; }
+            await SendKey(c, PanelTiles.Key(Str(c, "style", "border"), OwnColor(c, Art.Own), Str(c, "logo", ""), open, !_home.Online));
             return;
         }
         var now = _home.Now;

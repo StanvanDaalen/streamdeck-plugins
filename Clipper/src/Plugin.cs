@@ -80,7 +80,7 @@ internal sealed class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -463,13 +463,9 @@ internal sealed class Plugin
         if (Tells(c) && c.Mark == null && !(c.Pressed && Gesture(c, "hold") == "delete" && now - c.DownAt > TimeSpan.FromMilliseconds(400)))
         {
             double t = Moved(c, now);
-            // The newest clip with a small sign for copy; only the sign, large, while there is no picture.
-            if (clip != null && _clips.End(clip) is { } seen)
-            {
-                var old = Str(c.Settings, "age", "on") == "on" ? clip.Age(DateTime.Now) : null;
-                return ($"copy {clip.Key} {old} {tint} {t}", () => Art.Picture(color, seen, clip.Name, old, null, 0, t));
-            }
-            return ($"copy {tint} {clip != null} {t}", () => Art.CopyKey(color, clip != null, t));
+            // The sign for copy, with the newest clip behind it as soon as there is a picture.
+            var seen = clip == null ? null : _clips.End(clip);
+            return ($"copy {clip?.Key} {seen != null} {tint} {t}", () => Art.CopyKey(color, seen, clip != null, t));
         }
         if (clip == null) return ("none", () => Art.Picture(color, null, null, "No clips", null));
         var image = _clips.End(clip);

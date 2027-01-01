@@ -97,6 +97,8 @@ internal sealed partial class ClipperApp
     private long _read = -1;
 
     [GeneratedRegex(@"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (.*)$")] private static partial Regex Line();
+    /// <summary>What newer versions of Clipper write after a path: "(864 GB free)", "(60.0 s, 75.8 MB, 864 GB free)".</summary>
+    [GeneratedRegex(@" \([^()\\]* free\)$")] private static partial Regex Note();
     [GeneratedRegex(@"^game detected: (.+) \(pid (\d+), window ")] private static partial Regex Detected();
     [GeneratedRegex(@"^.+: now pid (\d+) \(window ")] private static partial Regex NowPid();
 
@@ -147,13 +149,13 @@ internal sealed partial class ClipperApp
         else if (Game != null && Is(Game + ": now pid ") && NowPid().Match(t) is { Success: true } p) GamePid = int.Parse(p.Groups[1].Value);
         else if (Game != null && t == "game closed: " + Game) Game = null;
         else if (Is("save requested") || Is("save ignored")) RequestCount++;
-        else if (Is("clip saved: ") || Is("recording saved: ") || Is("screenshot saved: ")) { SavedPath = t[(t.IndexOf(": ", StringComparison.Ordinal) + 2)..]; SavedCount++; }
+        else if (Is("clip saved: ") || Is("recording saved: ") || Is("screenshot saved: ")) { SavedPath = Note().Replace(t[(t.IndexOf(": ", StringComparison.Ordinal) + 2)..], ""); SavedCount++; }
         // Clipper turned its sound back on: what is in the buffer from before stays silent.
         else if (Is("mixer: Clipper's OBS was ")) _silentUntil = at.AddSeconds(Longest);
         else if (Is("app sound check: ") && t.Contains("hears nothing")) _silentUntil = at.AddSeconds(15 + Longest);
         else if (Is("microphone not found")) _micMissing = true;
         else if (Is("microphone back")) _micMissing = false;
-        else if (Is("data ") && t.IndexOf(" | clips ", StringComparison.Ordinal) is > 0 and var c && Str("clips_dir") is not { Length: > 0 }) ClipsDir = t[(c + 9)..];
+        else if (Is("data ") && t.IndexOf(" | clips ", StringComparison.Ordinal) is > 0 and var c && Str("clips_dir") is not { Length: > 0 }) ClipsDir = Note().Replace(t[(c + 9)..], "");
     }
 
     // ---------- the program ----------

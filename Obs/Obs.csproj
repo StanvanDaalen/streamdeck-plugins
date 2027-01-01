@@ -14,6 +14,7 @@
     <Compile Include="src\**\*.cs" />
     <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
     <Compile Include="..\VolumeLauncher\src\LastPicture.cs" Link="Shared\LastPicture.cs" />
+    <Compile Include="..\VolumeLauncher\src\Moment.cs" Link="Shared\Moment.cs" />
     <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
     <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <!-- The rounded shapes, shared with the other plugins. -->

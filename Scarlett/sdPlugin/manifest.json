@@ -3,7 +3,7 @@
   "Name": "Scarlett Switch",
   "Author": "Stan",
   "Description": "Switch a Focusrite Scarlett between speakers and headphones from a key or a dial, and turn the Windows volume on the dial. Needs a Focusrite Scarlett, Focusrite Control 2 and a MIDI loopback port.",
-  "Version": "1.9.1.0",
+  "Version": "1.10.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Scarlett Switch",
@@ -38,7 +38,7 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [
-        { "Image": "images/key-speakers-off", "ShowTitle": false },
+        { "Image": "images/blank", "ShowTitle": false },
         { "Image": "images/key-speakers-on", "ShowTitle": false }
       ]
     },
@@ -50,7 +50,7 @@
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
       "States": [
-        { "Image": "images/key-headphones-off", "ShowTitle": false },
+        { "Image": "images/blank", "ShowTitle": false },
         { "Image": "images/key-headphones-on", "ShowTitle": false }
       ]
     }

@@ -177,6 +177,8 @@ public static class ServiceLogos
             using var input = new Bitmap(new MemoryStream(bytes));
             using var shape = Shape(input, source);
             var box = Bounds(shape);
+            box.Inflate(1, 1); // with its soft edge, or a round logo gets flat sides
+            box.Intersect(new Rectangle(0, 0, shape.Width, shape.Height));
             float scale = Math.Min(TileSize * 0.74f / box.Width, TileSize * 0.6f / box.Height), w = box.Width * scale, h = box.Height * scale;
             using var tile = new Bitmap(TileSize, TileSize, PixelFormat.Format32bppArgb);
             using (var g = ArtworkService.HighQuality(tile))

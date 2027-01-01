@@ -212,11 +212,12 @@ internal sealed partial class LauncherKeys
     {
         k = Source(k);
         if (int.TryParse(k.Settings["openPage"]?.ToString(), out var page) && page > 0) { OpenPage(k, page); return; }
-        if (ShownEntry(k) is { } entry) Play(entry, WindowPlacement.From(k.Settings));
+        // A game that starts can bring you to another page, such as back from a page with more games.
+        if (ShownEntry(k) is { } entry && Play(entry, WindowPlacement.From(k.Settings)) && int.TryParse(k.Settings["afterPage"]?.ToString(), out var after) && after > 0) OpenPage(k, after);
     }
 
-    /// <summary>Starts a game, or shows or minimizes it when it is open.</summary>
-    private void Play(GameEntry entry, WindowPlacement.Spot spot)
+    /// <summary>Starts a game, or shows or minimizes it when it is open. True when it starts now.</summary>
+    private bool Play(GameEntry entry, WindowPlacement.Spot spot)
     {
         if (Running(entry) is { } running) ToggleGame(running, spot);
         else if (LaunchTarget(entry) is { } target)
@@ -225,7 +226,9 @@ internal sealed partial class LauncherKeys
             // A game can take a while (launcher, updates).
             var id = entry.Id;
             WindowPlacement.AfterLaunch(() => _detector.FindById(id)?.Window ?? IntPtr.Zero, spot, seconds: 180, game: true, everyMs: 1000);
+            return true;
         }
+        return false;
     }
 
     private static string? AppExe(Key k, AppWindow? window)
@@ -630,7 +633,7 @@ internal sealed partial class LauncherKeys
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "window" ? window : part == "all" ? controls.Concat(look).Concat(window) : [])
                 changed |= k.Settings.Remove(key);
         }
-        foreach (var field in new[] { "app", "gameId", "sorted", "openPage", "ring", "keyStyle", "artAt", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
+        foreach (var field in new[] { "app", "gameId", "sorted", "openPage", "afterPage", "ring", "keyStyle", "artAt", "showPlaytime", "showName", "showNamePlaying", "showMedia", "accentTimeline", "accentLogo", "singleAction", "doubleAction", "holdAction" })
             if (p[field] is { } value) { k.Settings[field] = value.DeepClone(); changed = true; }
         changed |= WindowPlacement.Take(p, k.Settings);
         if (changed)
@@ -677,7 +680,7 @@ internal sealed partial class LauncherKeys
                 ["logoFor"] = target != null && _library.Entries.FirstOrDefault(e => e.Id == target) is { } t ? DisplayName(t) : "",
                 ["customImage"] = target != null ? G.Overrides.GetValueOrDefault(target)?.Image ?? "" : "",
                 ["showPlaytime"] = Bool(k, "showPlaytime", true),
-                ["ring"] = Str(k, "ring", "game"), ["sorted"] = Bool(k, "sorted", false), ["openPage"] = k.Settings["openPage"]?.ToString() ?? "",
+                ["ring"] = Str(k, "ring", "game"), ["sorted"] = Bool(k, "sorted", false), ["openPage"] = k.Settings["openPage"]?.ToString() ?? "", ["afterPage"] = k.Settings["afterPage"]?.ToString() ?? "",
                 ["keyStyle"] = Str(k, "keyStyle", "name"), ["artAt"] = Str(k, "artAt", ""),
                 ["showName"] = Bool(k, "showName", true),
                 ["showNamePlaying"] = Bool(k, "showNamePlaying", true),

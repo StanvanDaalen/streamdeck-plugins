@@ -146,7 +146,36 @@ internal static partial class Program
         string? icon = shown > 0 ? Mapped(from, "icons", shown) : null;
         var look = LookOf(c);
         int part = BlockPart(c);
+        if (c.Slides) return; // Slide draws it, and comes back here
+        bool swapped = c.WasOn is { } was && was != on && online && (pc ? nowSecond : nowPc) == !on;
+        c.WasOn = online && now > 0 ? on : null;
+        if (swapped && look.Kind == "border" && (Beside(c, -1) ?? Beside(c, 1)) is { } next && IsPcSide(next) != pc)
+        {
+            c.Slides = true;
+            _ = Slide(c, next.Column < c.Column, (t, right) => ScreenArt.Side(device, icon, on, look, part, t, right));
+            return;
+        }
         await Show(c, $"{pc}|{device}|{icon}|{on}|{look}|{part}", () => ScreenArt.Side(device, icon, on, look, part));
+    }
+
+    private const double SlideTime = .7;
+
+    /// <summary>The light goes from one key to the other; both keys draw their own part of it at the same time.</summary>
+    private static async Task Slide(Ctx c, bool right, Func<double, bool, string> picture)
+    {
+        try
+        {
+            var start = DateTime.UtcNow;
+            for (double t = 0; t < 1; t = (DateTime.UtcNow - start).TotalSeconds / SlideTime)
+            {
+                string image;
+                using (GameVolume.Block.Use(GameVolume.Block.Of(c.Id))) image = picture(t, right);
+                await Send(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = image, ["target"] = 0 } });
+                await Task.Delay(40);
+            }
+        }
+        catch (Exception e) { Log.Write("slide: " + e.Message); }
+        await Locked(() => { c.Slides = false; c.Hash = null; return Contexts.GetValueOrDefault(c.Id) == c ? RenderSide(c) : Task.CompletedTask; });
     }
 
     private static bool _sidesDue;

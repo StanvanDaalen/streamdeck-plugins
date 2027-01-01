@@ -7,10 +7,54 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 ## Unreleased
 
 ### New
+- **PC Stats**: the look **Calm**: one large number in the color of its block, with a line of the last minute over two keys and a second number that belongs to it
+- **Hue**: icons for Relax, Clear, Concentrate and White, and a scene key can show only its color (`picture` off)
+- **Camera**: the camera on the key that looks away can look where the real one looks
+- **Discord Control**: a soundboard. **Soundboard Sound** keys fill themselves with the sounds of your servers, with their emoji; with more sounds than keys the last one goes to the next ones (hold it to go back). While a sound plays, the rim of its key gets its color back clockwise
+- **Discord Control**: **Sound File** keys play your own sounds from Documents\Soundboard, with Soundpad through your own microphone. Put a file in the folder and it is on a key
+- **Discord Control**: **Play with Soundpad** puts the sounds of your servers and your own files together on one page, and plays all of them through your own microphone
+- **Discord Control**: `order.txt` in Documents\Soundboard says which sounds come first and which stay away, and a png or jpg with the name of a server sound in Documents\Soundboard\Discord is its picture
+- **Pages**: holding a page key can ask another plugin for something (`hold`): `discord:normal` gives Discord your own microphone back and stops the sounds. `page:3` opens a page
+- **Setup**: the animation **Peek** for **Be Right Back**: the figure walks off the key and peeks around its edge until you are back
+- **Setup**: the animation **Roll** for **Be Right Back**: the same as **Peek**, with the figure in a wheelchair that pushes itself off the key
+
+- **Pages**: **Then go to** on a key that is lit when you came from there: pressing it goes on to another page instead of back, for a round of pages behind one key
+- **F1 Race Control**: **Hide F1** has a new picture: an eye with an iris, with a stroke through it while F1 is visible
+- **Hue Control**: scenes and lamps without a rim look like the ones with a rim: the same glow, and grey instead of purple while a lamp is off
+- **Volume & Launcher**: both lines on **Game Sort** are equally bold
+- **Insta360 Link Control**: the camera on a key that opens its page looks where the real camera looks: down to your desk, to the side, away. It is green while AI tracking follows you and red while it looks away
+- **Hue Control**: when **Stream Light** goes off, the light runs out of the ring and fades
+- **All key plugins**: an icon can have several movements for a press; every press plays another one
+- **Discord**: the arrow on the soundboard slides past when you go to the next or previous page
+- **Volume & Launcher**: the **Sort** key moves when you choose another order
+- **Pages**: between pages with the same keys with a film (Series, Upcoming and Services) the color slides to the key you press and its icon moves; while its page is open there is something in the icon: a play sign, the days, filled squares
+- **PC Stats**: the **Heaviest Programs Dial** starts at the top with the first program and ends at the bottom with the last one, without an empty line
+- **Volume & Launcher**: HBO Max has a purple border, like its key
+- **Volume & Launcher**: round logos of streaming services no longer have flat sides
+- **Setup**: while you are away the figure of **Be Right Back** looks around all sides and corners of the key, in another order every time, and waves, cheers, shrugs or searches for you
+- **Camera Control**: the **Camera Setups Dial** always has its ring, in the color of what the camera does
+- **Camera Control**: while the camera looks away the dials show the camera with the padlock of the **Look Away** key, and it turns away in front of you
+- **Camera Control**: the **Camera Setups Dial** shows the moving icon of the key of each setup, always in the same place, with the name beside it
+- **VPN Control**: a key with a rim has a background behind the flag
+- **Monitor**: on **PC / Console** keys beside each other the light slides from one key to the other
+- **Clipper Control**: no thin black line around the keys
+- **Clipper Control**: the newest clip is visible behind the large sign for copy
+- **Clipper Control**: works with the log of Clipper 0.10, so the newest clip and the check mark after saving are back
+- **VPN Control**: without a rim, the room around the check mark on a flag has the color of the key instead of black
+- **Hue Control**: the ring light of **Stream Light** is as large as the pictures on other keys, with thicker lines
+- **Volume & Launcher**: **After start** on a Game Key opens a page when a click starts the game, such as back to your main games page
 
 ### Improved
+- **Pages**: **Load at start** is gone; no page opens by itself any more
+- **All key plugins**: a key is black until its plugin has drawn it, instead of a plain icon for a moment
+- **Discord Control**: on to the next sounds, the key itself stays: its arrow flies off and comes back on the other side and the number rolls. With moving pages the whole board goes on as one
+- **Pages**: a page key that goes back to where you came from is only lit, without the small arrow beside its icon
+- **Setup**: in a block, the moving rim goes around all the keys of the block together, instead of around the pressed key alone
+- **Better Spotify Dial**: an animation of your own on **Play on Device** shows whether the music is on that device or back, right when you press
+- **Sonos Control**: the **Sonos Speakers** key can play your own animation (`motion`) when the speakers come on the dials and when they go
 
 ### Fixed
+- **Volume & Launcher**: Soundpad is no longer seen as a game, so it does not show up on **Now Open** or the game dial
 
 ## 1.1.145 (2026-12-31)
 

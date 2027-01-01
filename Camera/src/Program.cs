@@ -44,7 +44,7 @@ internal static class Program
         Save("setups-empty", Art.SetupsDial(new List<Setup>(), 0, false, true, null, Color.White, true, false));
         for (int i = 0; i < l.Count; i++)
         {
-            Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i == 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0));
+            Save("setups-" + i, Art.SetupsDial(l, i, i == 3, i == 5, i == 3 ? "AI tracking" : null, Art.On, true, i % 2 == 0, Art.FilmOf(l[i].Name) is { } film ? Movement.Picture(film, i == 3 ? "on" : "off", "", 99999, out _) : null));
             Save("key-setup-" + i, Art.LookKey(Look.Of("", ""), l[i].Name, Art.IconOf(l[i].Name, null), i == 5 ? l[i].Photo : null, i == 3, i is 2 or 5, i != 4));
         }
         foreach (var icon in new[] { "up", "down", "left", "right", "zoomIn", "zoomOut", "ahead", "text:1×", "text:5°", "text:1°", "spot", "check", "typing" })

@@ -27,7 +27,7 @@ internal static class Art
         return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
-    private static Bitmap Draw(SavedSetup? setup, List<Screen> screens, string style, bool on, int step, Look look)
+    internal static Bitmap Draw(SavedSetup? setup, List<Screen> screens, string style, bool on, int step, Look look)
     {
         var bmp = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);

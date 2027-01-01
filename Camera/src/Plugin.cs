@@ -23,6 +23,12 @@ internal sealed class Ctx
     public string Axis = "pan";
     public string? Chosen; // turned to on the Setups dial, but not gone to yet
     public string? LastShown;
+    // The icon on the Setups dial: which film, in what state and since when; and the setup it took the place of.
+    public string IconOf = "", IconState = "", IconWas = "";
+    public long IconSince = -99999, SlideSince = -99999;
+    public Setup? Now, Before;
+    public int Way = 1;
+    public bool Running;
 }
 
 /// <summary>Aims an Insta360 Link, goes to its setups and switches AI tracking.</summary>
@@ -82,7 +88,7 @@ internal sealed class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -471,6 +477,7 @@ internal sealed class Plugin
             {
                 var l = List;
                 if (l.Count == 0 || Shown(c) is not { } now) return;
+                c.Way = Math.Sign(ticks);
                 c.Chosen = l[((l.IndexOf(now) + Math.Sign(ticks)) % l.Count + l.Count) % l.Count].Id;
                 int seq = ++c.TurnSeq;
                 // The camera only moves once you stop turning, so it does not visit everything on the way.
@@ -523,6 +530,20 @@ internal sealed class Plugin
         _ = Task.Delay(60).ContinueWith(_ => WithGate(async () => { if (seq == _blockSeq) await RenderAllAsync(); }));
     }
 
+    /// <summary>
+    /// The camera on the key to its page looks where the real one looks, to your own left and right: "on" while it looks away,
+    /// "track" while it follows you, "off" straight ahead and else "look" with how far to the side (-2 to 2) and down (-1 to 2).
+    /// </summary>
+    private string Looks(bool connected, bool away)
+    {
+        if (away) return "on";
+        if (!connected) return "off";
+        if (_camera.Chosen(List).Tracking) return "track";
+        var p = _camera.Pose;
+        int x = p.Pan switch { < -80 => 2, < -30 => 1, <= 30 => 0, <= 80 => -1, _ => -2 }, y = p.Tilt switch { < -25 => 2, < -8 => 1, <= 25 => 0, _ => -1 };
+        return x == 0 && y == 0 ? "off" : $"look{x},{y}";
+    }
+
     /// <summary>A key with a film of its own (Movement.cs): that draws it.</summary>
     private bool Moves(Ctx c, Setup? active, bool connected, bool tracking, bool away)
     {
@@ -532,11 +553,13 @@ internal sealed class Plugin
         bool on = c.Kind switch
         {
             "setup" => LooksAway(c) ? chosen && !turned : s != null && s == active,
-            "move" => MoveOf(c) == "fine" && _fine || MoveOf(c) == "page" && away, // the camera on it turns along
+            "move" => MoveOf(c) == "fine" && _fine,
             "tracking" => LooksAway(c) ? chosen && !turned : tracking && !away,
             _ => away,
         };
-        if (!GameVolume.Movement.Show(c.Id, chosen && turned ? "away" : on ? "on" : "off", "#ff6fa3", SendAsync, connected || c.Kind == "move" && MoveOf(c) == "page" ? 1 : .4)) return false; // the icon turns green, as on Discord's keys
+        // With this film the camera on the key that looks away also shows where the real one looks; green is for the other keys.
+        bool follows = c.Kind == "away" && Str(c.Settings, "motion", "") == "c.awaymee";
+        if (!GameVolume.Movement.Show(c.Id, follows ? Looks(connected, away) is var looks && looks == "track" ? "off" : looks : c.Kind == "move" && MoveOf(c) == "page" ? Looks(connected, away) : chosen && turned ? "away" : on ? "on" : "off", "#ff6fa3", SendAsync, connected || c.Kind == "move" && MoveOf(c) == "page" ? 1 : .4)) return false; // the icon turns green, as on Discord's keys
         c.Sent.Remove("key");
         return true;
     }
@@ -591,17 +614,57 @@ internal sealed class Plugin
         else if (c.Kind == "setups")
         {
             var s = Shown(c);
-            string? note = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0") + "×" : away ? "Looking away" : tracking ? "AI tracking" : null;
-            canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, Str(c.Settings, "photo", "off") == "on", note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel);
+            string? note = zooming ? (_camera.Pose.Zoom / 100.0).ToString("0.0") + "×" : s != active && active != null ? null : away ? "Looking away" : tracking ? "AI tracking" : null;
+            bool photo = Str(c.Settings, "photo", "off") == "on", moves = false;
+            string? icon = null; (Setup, string?)? before = null; float slide = 1;
+            if (s != null && !photo && connected)
+            {
+                long time = Environment.TickCount64;
+                string state = s == active ? away ? "away" : "on" : "off";
+                if (c.Now?.Id != s.Id)
+                {
+                    if (c.Now != null) (c.Before, c.SlideSince) = (c.Now, time);
+                    // A setup you turn to shows how it is; only going to it plays the film.
+                    (c.Now, c.IconState, c.IconWas, c.IconSince) = (s, state, state, -99999);
+                }
+                else if (c.IconState != state) (c.IconWas, c.IconState, c.IconSince) = (c.IconState, state, time);
+                bool still = true;
+                if (Art.FilmOf(s.Name) is { } film) icon = state == "away" ? GameVolume.Movement.Picture("c.away", "on", "off", time - c.IconSince, out still) : GameVolume.Movement.Picture(film, state, c.IconWas == "away" ? "off" : c.IconWas, time - c.IconSince, out still);
+                double t = Math.Clamp((time - c.SlideSince) / 240.0, 0, 1);
+                if (t < 1 && c.Before is { } old)
+                {
+                    slide = (float)Math.Max(.01, 1 - Math.Pow(1 - t, 3)) * c.Way;
+                    before = (old, Art.FilmOf(old.Name) is { } was ? GameVolume.Movement.Picture(was, "off", "off", 99999, out _) : null);
+                }
+                moves = !still || t < 1;
+            }
+            canvas = Art.SetupsDial(list, s == null ? 0 : list.IndexOf(s), s != null && s == active, photo, note, zooming ? Color.White : away ? Art.Away : Art.On, connected, panel, icon, before, slide, away ? "away" : tracking ? "tracking" : null);
+            if (moves) Play(c);
         }
-        else canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel, Str(c.Settings, "info", "full") == "simple");
-        // The ring says what the camera does; on the Setups dial it is dark until the camera is at the setup you see.
-        var color = !connected ? (Color?)null : away ? Art.Away : c.Kind == "setups" && (active == null || Shown(c) != active) ? null : tracking ? Art.On : Art.Accent;
+        else
+        {
+            // Turning away plays the film of the Look Away key.
+            string state = away ? "away" : "here"; bool still = true;
+            if (c.IconState != state) (c.IconSince, c.IconState) = (c.IconState == "" ? -99999 : Environment.TickCount64, state);
+            string? lens = away ? GameVolume.Movement.Picture("c.away", "on", "off", Environment.TickCount64 - c.IconSince, out still) : null;
+            canvas = Art.Dial(_camera.Pose, zooming ? "zoom" : Axis(c), away, connected, panel, Str(c.Settings, "info", "full") == "simple", lens);
+            if (!still) Play(c);
+        }
+        // The ring says what the camera does, on every dial the same; the Setups dial says itself which setup is in use.
+        var color = !connected ? (Color?)null : away ? Art.Away : tracking ? Art.On : Art.Accent;
         var payload = new JsonObject();
         void Put(string key, string value) { if (c.Sent.GetValueOrDefault(key) != value) { c.Sent[key] = value; payload[key] = new JsonObject { ["value"] = value }; } }
         Put("canvas", canvas);
         Put("ring", PanelArt.Ring(Str(c.Settings, "ring", "app") == "off" || color == null ? null : ColorTranslator.ToHtml(color.Value), panel));
         if (payload.Count > 0) await SendAsync(new JsonObject { ["event"] = "setFeedback", ["context"] = c.Id, ["payload"] = payload });
+    }
+
+    /// <summary>Draws the Setups dial again until its icon stands still.</summary>
+    private void Play(Ctx c)
+    {
+        if (c.Running) return;
+        c.Running = true;
+        _ = Task.Delay(45).ContinueWith(_ => WithGate(async () => { c.Running = false; if (_contexts.GetValueOrDefault(c.Id) == c) await RenderAsync(c); }));
     }
 
     private Task SendPi(Ctx c) => _pi != c.Id ? Task.CompletedTask : SendAsync(new JsonObject

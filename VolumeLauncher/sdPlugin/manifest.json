@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and keys and a dial for your series: continue them, control what plays and see which episodes come out soon. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.43.0.0",
+  "Version": "3.44.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -61,7 +61,7 @@
       "PropertyInspectorPath": "launcher.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-game", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.gamepicture",
@@ -75,7 +75,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-game",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -92,7 +92,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "images/key-game",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -105,7 +105,7 @@
       "PropertyInspectorPath": "launcher.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-appkey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.systemkey",
@@ -115,7 +115,7 @@
       "PropertyInspectorPath": "system.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-system", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.outputkey",
@@ -125,7 +125,7 @@
       "PropertyInspectorPath": "system.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-outputkey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.mickey",
@@ -135,7 +135,7 @@
       "PropertyInspectorPath": "system.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-mickey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.watch",
@@ -159,7 +159,7 @@
       "PropertyInspectorPath": "watch.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-watch", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.serieskey",
@@ -169,7 +169,7 @@
       "PropertyInspectorPath": "watch.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-serieskey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.control",
@@ -179,7 +179,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-control", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.seriespicture",
@@ -189,7 +189,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-seriespicture", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.seriestitle",
@@ -199,7 +199,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-seriestitle", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.watchwide",
@@ -209,7 +209,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-watchwide", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.seek",
@@ -233,7 +233,7 @@
       "PropertyInspectorPath": "watch.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-upcoming", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.trakt",
@@ -243,7 +243,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-trakt", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.gamevolume.nowopen",
@@ -253,7 +253,7 @@
       "PropertyInspectorPath": "series.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key-nowopen", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     }
   ]
 }

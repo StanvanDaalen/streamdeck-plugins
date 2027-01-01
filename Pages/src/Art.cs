@@ -13,7 +13,7 @@ internal static class Art
     private static readonly Dictionary<string, (DateTime Of, Bitmap? Picture)> Icons = new();
 
     /// <summary>A grey key with its icon. <paramref name="away"/>: how many keys further the color is; 0 is right behind this one.</summary>
-    public static string Page(string icon, int page, float away, Color color, bool back = false, string name = "")
+    public static string Page(string icon, int page, float away, Color color, string name = "")
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(b))
@@ -33,11 +33,6 @@ internal static class Art
                     g.FillPath(lit, block);
                     g.ResetClip();
                 }
-            }
-            if (back) // this one goes back to where you came from
-            {
-                using var pen = new Pen(Color.White, 6) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-                g.DrawLines(pen, new[] { new PointF(24, 60), new PointF(12, 72), new PointF(24, 84) });
             }
             if (name.Length > 0)
             {

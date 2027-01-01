@@ -94,6 +94,7 @@ internal sealed partial class Plugin
             {
                 if (c.TapSeq != seq || c.Taps != 1) return;
                 c.Taps = 0;
+                await Sent(c, !ForThisPc(c));
                 await PressItemAsync(c);
                 await RenderAsync(c);
             }));
@@ -101,11 +102,28 @@ internal sealed partial class Plugin
         }
         c.Taps = 0;
         string id = Str(c, "device2Id"), name = Str(c, "device2Name");
+        await Sent(c, id != "here" && ForThisPc(c));
         if (id == "here") { BringHere(c); return; }
         // Spotify's servers may give a device another number than when you chose it.
         c.Second = DeviceList().Items?.FirstOrDefault(d => d.Uri == id || name.Length > 0 && d.Name == name)?.Uri ?? id;
         if (!ApiOn || !await MoveTo(c, c.Second, name)) await AlertAsync(c);
         await RenderAsync(c);
+    }
+
+    /// <summary>The key shows right away where the music goes; when it did not get there, it goes back to where it is.</summary>
+    private async Task Sent(Ctx c, bool there)
+    {
+        (c.Going, c.GoingUntil) = (there, DateTime.UtcNow.AddSeconds(20));
+        await RenderAsync(c);
+        _ = Task.Delay(20200).ContinueWith(_ => WithGate(() => RenderAsync(c)));
+    }
+
+    /// <summary>The music is on the device of this key; for a key of this PC with a second device: on that one.</summary>
+    private bool Away(Ctx c)
+    {
+        if (c.Going is { } going && DateTime.UtcNow < c.GoingUntil) return going;
+        string id = Str(c, ForThisPc(c) ? "device2Id" : "deviceId"), name = Str(c, ForThisPc(c) ? "device2Name" : "deviceName");
+        return ApiOn && id.Length > 0 && DeviceList().Items?.Any(d => d.Sub == Here && (d.Uri == id || name.Length > 0 && d.Name == name)) == true;
     }
 
     private bool OpeningSecond(Ctx c) => _opening != null && _opening == c.Second;

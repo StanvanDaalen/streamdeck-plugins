@@ -83,14 +83,47 @@ internal static class ScreenArt
     /// <summary>One side of PC / Console. Filled is what is on the monitor now.</summary>
     /// <param name="device">pc, or the kind of second device.</param>
     /// <param name="part">-1: a key with a rim of its own. 0 or 1: the left or right part of one frame over two keys.</param>
-    public static string Side(string device, string? iconPath, bool on, Look look, int part)
+    /// <param name="slide">0 to 1: the light slides here from the key beside it, or away to that key when this one goes off.</param>
+    /// <param name="right">The key beside it is on the left.</param>
+    public static string Side(string device, string? iconPath, bool on, Look look, int part, double slide = 1, bool right = false)
     {
+        // The front of the light shoots ahead, its back follows and gives a little when it lands.
+        static double Ease(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        static double Bump(double x) => x is <= 0 or >= 1 ? 0 : Math.Sin(Math.PI * x);
+        bool moves = slide < 1, toRight = on == right;
+        float there = right ? -(K + Gap) : K + Gap, from = on ? there : 0, to = on ? 0 : there;
+        float front = from + (to - from) * (float)Ease(slide / .6), rear = from + (to - from) * (float)Ease((slide - .16) / .62) + (toRight ? 1 : -1) * 9 * (float)Bump((slide - .74) / .26);
+        float left = toRight ? rear : front, end = (toRight ? front : rear) + K, slim = 6 * (float)Bump(slide / .8);
+        GraphicsPath Light() => Rounded(left, slim, Math.Max(41, end - left), K - 2 * slim, 20);
+        float lights = moves ? Math.Clamp((Math.Min(end, 112) - Math.Max(left, 32)) / 80, 0, 1) : on ? 1 : 0;
+        void Shine(Graphics g)
+        {
+            // Brighter at its front while it moves.
+            float s = (float)Bump(slide / .75), x = toRight ? end - 60 : left;
+            if (s <= 0) return;
+            using var bright = new LinearGradientBrush(new RectangleF(x - 1, 0, 62, K), Color.FromArgb(toRight ? 0 : (int)(80 * s), Color.White), Color.FromArgb(toRight ? (int)(80 * s) : 0, Color.White), 0f);
+            var kept = g.Save();
+            using (var path = Light()) g.SetClip(path, CombineMode.Intersect);
+            g.FillRectangle(bright, x, 0, 60, K);
+            g.Restore(kept);
+        }
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Open(b))
         {
             if (look.Kind == "border" && GameVolume.Block.Now.Frame != null) // part of a larger block with one rim
             {
-                GameVolume.Block.Wash(g, ColorTranslator.FromHtml(Blue), 1, on);
+                GameVolume.Block.Wash(g, ColorTranslator.FromHtml(Blue), 1, on && !moves);
+                if (moves)
+                {
+                    var kept = g.Save();
+                    using (var path = Light()) g.SetClip(path);
+                    GameVolume.Block.Wash(g, ColorTranslator.FromHtml(Blue), 1, true);
+                    g.Restore(kept);
+                    kept = g.Save();
+                    using (var key = GameVolume.Block.Shape(new RectangleF(0, 0, K, K), GameVolume.Block.Round)) g.SetClip(key);
+                    Shine(g);
+                    g.Restore(kept);
+                }
                 GameVolume.Block.Rim(g, ColorTranslator.FromHtml(Blue));
             }
             else if (look.Kind == "border")
@@ -108,12 +141,26 @@ internal static class ScreenArt
                     g.FillPath(fade, tile);
                 }
                 using (var rim = new SolidBrush(blue)) GameVolume.Block.WideRim(g, rim, w);
-                if (on) using (var full = new SolidBrush(Color.FromArgb(191, blue))) using (var fill = Rounded(part == 1 ? K + Gap : 0, 0, K, K, 20)) g.FillPath(full, fill);
+                if (on && !moves) using (var full = new SolidBrush(Color.FromArgb(191, blue))) using (var fill = Rounded(part == 1 ? K + Gap : 0, 0, K, K, 20)) g.FillPath(full, fill);
                 g.Restore(whole);
+                if (moves)
+                {
+                    var kept = g.Save();
+                    using (var tile = Rounded(x, 0, w, K, 20)) g.SetClip(tile);
+                    using (var full = new SolidBrush(Color.FromArgb(191, blue))) using (var fill = Light()) g.FillPath(full, fill);
+                    Shine(g);
+                    g.Restore(kept);
+                }
             }
             else if (look.Kind == "color") Tile(g, look, on);
 
-            float strength = on ? 1 : look.Kind == "icon" ? .38f : .5f, size = look.Kind == "icon" ? 3.6f : 2.65f;
+            if (moves)
+            {
+                // The icon is taken along a little, and lands with it.
+                float push = (toRight ? 7 : -7) * (float)Bump((slide - (on ? .25 : 0)) / .6), grow = on ? 1 + .1f * (float)Bump((slide - .5) / .5) : 1;
+                g.TranslateTransform(72 + push, 72); g.ScaleTransform(grow, grow); g.TranslateTransform(-72, -72);
+            }
+            float strength = moves ? .5f + .5f * lights : on ? 1 : look.Kind == "icon" ? .38f : .5f, size = look.Kind == "icon" ? 3.6f : 2.65f;
             if (Custom(iconPath, look.Ink, strength) is { } own) using (own) g.DrawImage(own, 72 - 13 * size, 72 - 13 * size, 26 * size, 26 * size);
             else if (device is "pc" or "ps5") Icon(g, device == "pc" ? Pc : Pad, 72 - 12 * (device == "pc" ? size * 1.45f : size), 72 - (device == "pc" ? 12.5f * size * 1.45f : 12 * size), device == "pc" ? size * 1.45f : size, look.Ink, strength);
             else using (var glyph = Art.DeviceGlyph(device, 288, look.Ink)) Faded(g, glyph, new RectangleF(72 - 15 * size, 72 - 15 * size, 30 * size, 30 * size), strength);

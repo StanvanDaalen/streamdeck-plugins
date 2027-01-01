@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; font: 12px "Segoe UI", sans-serif; color: #d8d8d8; background: #2d2d2d; }
+  p { margin: 4px 0 8px; line-height: 1.5; color: #b0b0b0; }
+  b { color: #e6e6e6; font-weight: 600; }
+  .for { display: none; }
+</style>
+</head>
+<body>
+  <div class="for" id="sound">
+    <p>Shows the <b>sounds of your servers</b> by itself: the first key of the page gets the first one, and so on. With more sounds than keys the last key goes to the next ones.</p>
+    <p>They play in the call you are in. Sounds of another server than the call need Discord Nitro.</p>
+    <p><label><input type="checkbox" id="pad"> <b>Play with Soundpad, and show my own sounds too</b></label></p>
+    <p>Everything then goes through your own microphone, also outside a Discord call and without Nitro. After the sounds of your servers come the files in <b>Documents\Soundboard</b>. Needs Soundpad. Set this on every sound key of the page.</p>
+    <p>A png or jpg with the same name as a sound in <b>Documents\Soundboard\Discord</b> is its picture. <b>order.txt</b> in Documents\Soundboard says what comes first: a name on each line, or # with the number of a server for all its sounds.</p>
+  </div>
+  <div class="for" id="file">
+    <p>Every file in <b>Documents\Soundboard</b> is a key: mp3, wav, m4a, wma or flac. New files show up right away.</p>
+    <p>An emoji at the start of the name is its picture, or put a png or jpg with the same name beside it. A number in front only sets the order: <b>01 🏁 Box box.mp3</b></p>
+    <p>Press again to stop. With <b>Soundpad</b> on this computer the others hear it through your own microphone.</p>
+  </div>
+<script>
+function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
+  const ws = new WebSocket('ws://127.0.0.1:' + port), a = JSON.parse(actionInfo), settings = a.payload.settings || {}, pad = document.getElementById('pad');
+  ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
+  document.getElementById(a.action.split('.').pop()).style.display = 'block';
+  pad.checked = settings.soundpad === 'on';
+  pad.onchange = () => { settings.soundpad = pad.checked ? 'on' : 'off'; ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); };
+}
+</script>
+</body>
+</html>
