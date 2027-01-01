@@ -3,7 +3,7 @@
   "Name": "Setup",
   "Author": "Stan",
   "Description": "Your whole desk on one key: which windows are open and where, the tabs of each Chrome window, and your lights, sound and monitor input. Save it once, press to get it back.",
-  "Version": "1.20.0.0",
+  "Version": "1.21.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Setup",
@@ -20,7 +20,7 @@
       "Icon": "images/action",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/key", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     },
     {
       "UUID": "com.stan.setup.away",
@@ -30,7 +30,7 @@
       "PropertyInspectorPath": "away.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/awaykey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "VisibleInActionsList": false
     },
     {
@@ -41,7 +41,7 @@
       "PropertyInspectorPath": "away.html",
       "Controllers": ["Keypad"],
       "DisableAutomaticStates": true,
-      "States": [{ "Image": "images/brbkey", "ShowTitle": false }]
+      "States": [{ "Image": "images/blank", "ShowTitle": false }]
     }
   ]
 }

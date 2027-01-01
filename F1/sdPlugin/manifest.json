@@ -3,7 +3,7 @@
     "Name": "F1 Party Control",
     "Author": "Stan",
     "Description": "Watch F1 with MultiViewer and Ultimate F1 Viewer: flags on your Hue lights, latency, volume, race and quali layouts, and an F1 Mode that sets everything up on its own desktop.",
-    "Version": "1.36.1.0",
+    "Version": "1.37.0.0",
     "SDKVersion": 2,
     "Icon": "images/plugin",
     "Category": "F1 Party Control",
@@ -30,7 +30,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/old-mode",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -47,7 +47,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-session",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -63,7 +63,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-gp",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -79,7 +79,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-weekend",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -95,7 +95,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-flags",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -137,7 +137,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-weather",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -153,7 +153,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-top3",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -169,7 +169,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-standings",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -255,7 +255,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-live",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -271,7 +271,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-sync",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -287,7 +287,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-pause",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -304,7 +304,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-fullscreen",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -319,7 +319,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-race",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -334,7 +334,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/key-quali",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -350,7 +350,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-start",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -366,7 +366,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-replay",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -382,7 +382,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-hide",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -398,7 +398,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-refresh",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -414,7 +414,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-invite",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -430,7 +430,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-close",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -446,7 +446,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-back",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -462,7 +462,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/key-profile",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ]
@@ -478,7 +478,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-session",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -494,7 +494,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/old-sync",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -511,7 +511,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-fullscreen",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -527,7 +527,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/old-race",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -543,7 +543,7 @@
             ],
             "States": [
                 {
-                    "Image": "images/old-quali",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -560,7 +560,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-start",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -577,7 +577,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-replay",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -594,7 +594,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-hide",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -611,7 +611,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-refresh",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -628,7 +628,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-invite",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -645,7 +645,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-close",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -662,7 +662,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-back",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],
@@ -679,7 +679,7 @@
             "DisableAutomaticStates": true,
             "States": [
                 {
-                    "Image": "images/old-profile",
+                    "Image": "images/blank",
                     "ShowTitle": false
                 }
             ],

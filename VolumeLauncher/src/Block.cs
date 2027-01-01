@@ -83,7 +83,7 @@ internal static partial class Block
         Heard(message);
         if ((string?)message["context"] is not { } id) return;
         var what = (string?)message["event"];
-        if (what == "willDisappear") LastPicture.Save(id);
+        if (what == "willDisappear") { LastPicture.Save(id); Moment.Gone(id); }
         if (what != "willAppear") return;
         if ((string?)message["payload"]?["controller"] == "Encoder")
         {
@@ -187,30 +187,37 @@ internal static partial class Block
         return $"<clipPath id='wipe'><rect x='{N(coming ? 0 : Side * (1 - part))}' y='0' width='{N(Side * part)}' height='{Side}'/></clipPath><g clip-path='url(#wipe)'><rect {Box(0, Round)} fill='{c}' fill-opacity='{N(full)}'/></g>";
     }
 
+    /// <summary>The full color on its way from one key to another: <paramref name="away"/> keys further than this one.</summary>
+    public static string LitSvg(string own, double part, double away) => part <= 0 || Math.Abs(away) >= 1 ? ""
+        : away == 0 ? LitSvg(own, part, false, true)
+        : $"<clipPath id='slide'><rect {Box(0, Round)}/></clipPath><g clip-path='url(#slide)'><rect x='{N(away * Step - Gap / 2)}' y='-60' width='{Step}' height='{Side + 120}' fill='{Hex(Now.Tint ?? ColorTranslator.FromHtml(own))}' fill-opacity='{N(Full * part)}'/></g>";
+
     // ---------- white in the color of the app ----------
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Image, int Ink), string> Inked = new();
 
     /// <summary>
     /// Every picture on its way to a key: with "ink" in its settings what is white on it gets that color. Green and red stay, for they
-    /// tell that something is on or off.
+    /// tell that something is on or off. True: the key shows something else for a moment (Moment.cs), which ends with this picture, so do not send it.
     /// </summary>
-    public static void Inks(JsonObject message)
+    public static bool Inks(JsonObject message)
     {
         var what = (string?)message["event"];
-        if (what is not ("setImage" or "setFeedback" or "setFeedbackLayout") || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return;
+        if (message.Remove("moment")) return false; // a part of that
+        if (what is not ("setImage" or "setFeedback" or "setFeedbackLayout") || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return false;
         if (Shots != null && message.ContainsKey("again")) try { File.WriteAllText(Path.Combine(Shots, $"{(what == "setImage" ? "" : "dial")}{key.Column},{key.Row}.again"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // to see how fast it was
-        if (message.Remove("again")) return; // from the last time, with everything on it, or of a plugin that borrowed the dial
+        if (message.Remove("again")) return false; // from the last time, with everything on it, or of a plugin that borrowed the dial
         if (what != "setImage")
         {
             LastPicture.KeepDial(id, what == "setFeedbackLayout", message["payload"] as JsonObject);
             if (Shots != null) try { File.WriteAllText(Path.Combine(Shots, $"dial{key.Column},{key.Row}.txt"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            return;
+            return false;
         }
         if (ColorIn(key.Settings, "ink") is { } ink) Recolor(message, ink);
         LastPicture.Keep(id, (string?)message["payload"]?["image"]);
         if (Shots != null && key.Column >= 0 && (string?)message["payload"]?["image"] is { } picture)
             try { File.WriteAllText(Path.Combine(Shots, $"{key.Column},{key.Row}.txt"), picture); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // only for a look
+        return (string?)message["payload"]?["image"] is { Length: > 0 } && Moment.Holds(id);
     }
 
     /// <summary>To see what is on the keys without looking at them: when this folder is there at the start, the last picture of every key goes in it.</summary>

@@ -7,3 +7,4 @@ dist/
 *.user
 .vs/
 VideoSnap/app/
+__pycache__/

@@ -38,6 +38,9 @@ internal sealed class Ctx
     public DateTime VolumeUntil = DateTime.MinValue;
     /// <summary>Play on Device key: the device of the double-click, while the music goes there.</summary>
     public string? Second;
+    /// <summary>The same key: whether the music goes to its device (true) or back (false), until Spotify says where it is.</summary>
+    public bool? Going;
+    public DateTime GoingUntil;
 
     // Hold + turn = seek: the screen shows where the track will be right away.
     public TimeSpan SeekTarget;
@@ -241,7 +244,7 @@ internal sealed partial class Plugin
     {
         if (_stack.Route(msg)) return;
         if (_cover.Holds(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

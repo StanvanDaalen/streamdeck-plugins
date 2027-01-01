@@ -3,7 +3,7 @@
   "Name": "Video Snap",
   "Author": "Stan",
   "Description": "Keys for the video you watch in Chrome: to one side of the screen, fullscreen, filling a wide screen, and in a small window on top. Needs the Video Snap extension.",
-  "Version": "1.2.1.0",
+  "Version": "1.3.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Video Snap",
@@ -19,7 +19,7 @@
       "Tooltip": "One key for all: a press puts the video beside your other windows, or fullscreen when it has the shape of the screen. Twice: picture-in-picture. Hold: always fullscreen.",
       "Icon": "images/snap",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/snapkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -28,7 +28,7 @@
       "Tooltip": "Puts the video fullscreen, and back with the next press.",
       "Icon": "images/full",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/fullkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -37,7 +37,7 @@
       "Tooltip": "Puts the video on one side of the screen, and back with the next press.",
       "Icon": "images/snap",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/snapkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -46,7 +46,7 @@
       "Tooltip": "Fills a wide screen with the video, and back with the next press.",
       "Icon": "images/zoom",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/zoomkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -55,7 +55,7 @@
       "Tooltip": "Puts the video in a small window that stays on top, and back with the next press.",
       "Icon": "images/pip",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/pipkey", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     }
   ]

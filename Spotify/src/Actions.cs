@@ -770,7 +770,7 @@ internal sealed partial class Plugin
         bool turned = c.Action switch
         {
             PlaybackAction => s.Playing, ShuffleAction => s.Shuffle == true, LikeAction => ApiOn && _liked == true && track,
-            RepeatAction => s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.List, SleepAction => _sleepAt != null, _ => false,
+            RepeatAction => s.Repeat == Windows.Media.MediaPlaybackAutoRepeatMode.List, SleepAction => _sleepAt != null, DeviceAction => Away(c), _ => false,
         };
         // Such a film can have a word of its own in it ("PC"): not while the music goes to the other device.
         if (c.Action == DeviceAction && OpeningSecond(c)) GameVolume.Movement.Stop(c.Id);

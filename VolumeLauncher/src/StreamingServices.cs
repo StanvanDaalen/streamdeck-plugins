@@ -44,7 +44,7 @@ public static class StreamingServices
         new("youtube", "YouTube", "#FF0033", new[] { "YouTube" }, Array.Empty<string>()),
         new("tiktok", "TikTok", "#FE2C55", new[] { "TikTok" }, new[] { "tiktok" }),
         new("netflix", "Netflix", "#E50914", new[] { "Netflix" }, new[] { "netflix" }),
-        new("hbomax", "HBO Max", "#2F5BFF", new[] { "HBO Max", "Max" }, new[] { "hbomax", "max" }),
+        new("hbomax", "HBO Max", "#7040F5", new[] { "HBO Max", "Max" }, new[] { "hbomax", "max" }),
         new("paramount", "Paramount+", "#0064FF", new[] { "Paramount+", "Paramount Plus" }, new[] { "paramountplus", "paramount" }),
         new("viaplay", "Viaplay", "#FF2A63", new[] { "Viaplay" }, new[] { "viaplay" }),
         new("videoland", "Videoland", "#E4002B", new[] { "Videoland" }, new[] { "videoland" }),

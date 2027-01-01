@@ -15,6 +15,8 @@
     <!-- how far keys are apart -->
     <Compile Include="..\VolumeLauncher\src\Block.cs" Link="Shared\Block.cs" />
     <Compile Include="..\VolumeLauncher\src\LastPicture.cs" Link="Shared\LastPicture.cs" />
+    <Compile Include="..\VolumeLauncher\src\Moment.cs" Link="Shared\Moment.cs" />
+    <PackageReference Include="Svg" Version="3.4.8" />
     <Compile Include="..\VolumeLauncher\src\Movement.cs" Link="Shared\Movement.cs" />
     <Compile Include="..\VolumeLauncher\src\BlockDraw.cs" Link="Shared\BlockDraw.cs" />
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />

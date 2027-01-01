@@ -298,7 +298,7 @@ internal static class Art
     /// Left a map of everywhere the camera can look, with the piece it sees now; right how far it is turned.
     /// The arrows on the map are what turning does.
     /// </summary>
-    public static string Dial(Pose p, string axis, bool away, bool connected, bool panel, bool simple)
+    public static string Dial(Pose p, string axis, bool away, bool connected, bool panel, bool simple, string? lens = null)
     {
         using var b = Canvas(panel, out var g);
         using var _ = g;
@@ -346,8 +346,10 @@ internal static class Art
         string label;
         if (axis != "zoom" && (away || tracking))
         {
-            Slashed(g, away ? "camera" : "tracking", new PointF(150, away ? 50 : 41), away ? 44 : 34, c, away, 200, 100);
-            label = away ? "" : "Following"; // the icon with the line says enough
+            // Looking away: the camera of the Look Away key, with its padlock.
+            if (away && lens != null) Film(g, lens, new RectangleF(112, 14, 74, 74));
+            else Slashed(g, away ? "camera" : "tracking", new PointF(150, away ? 50 : 41), away ? 44 : 34, c, away, 200, 100);
+            label = away ? "" : "Following"; // the icon says enough
         }
         else
         {
@@ -367,7 +369,10 @@ internal static class Art
     private static string Times(int zoom) => (zoom / 100.0).ToString("0.0") + "×";
 
     /// <summary>The setup you turned to with its photo; dots show which one of how many.</summary>
-    public static string SetupsDial(IReadOnlyList<Setup> setups, int at, bool active, bool photo, string? note, Color noteColor, bool connected, bool panel)
+    /// <param name="icon">The picture of its key (Movement.cs) as it is now; without one a line icon.</param>
+    /// <param name="before">The setup that slides out of the tile, with its picture.</param>
+    /// <param name="slide">0 to 1, below 0 when turned back.</param>
+    public static string SetupsDial(IReadOnlyList<Setup> setups, int at, bool active, bool photo, string? note, Color noteColor, bool connected, bool panel, string? icon = null, (Setup Setup, string? Icon)? before = null, float slide = 1, string? state = null)
     {
         using var b = Canvas(panel, out var g);
         using var _ = g;
@@ -383,19 +388,38 @@ internal static class Art
         var image = photo ? Photo(s.Photo) : null;
         if (image != null)
         {
-            var state = g.Save();
+            var whole = g.Save();
             using (var clip = PanelArt.Rounded(box, panel ? PanelArt.Radius : .1f)) g.SetClip(clip);
             Fill(g, image, box);
             using (var shade = new LinearGradientBrush(new PointF(0, box.Y + box.Height * .35f - 1), new PointF(0, box.Bottom), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(240, 0, 0, 0))) g.FillRectangle(shade, box.X, box.Y + box.Height * .35f, box.Width, box.Height);
-            g.Restore(state);
+            g.Restore(whole);
             Text(g, s.Name, new RectangleF(16, 56, 168, 24), Ink, 19, StringAlignment.Near);
         }
         else
         {
-            var c = active ? Accent : Ink;
-            float w0 = Math.Min(Width(g, s.Name, 26), 118), x0 = 100 - (38 + 12 + w0) / 2;
-            Drawn(g, IconOf(s.Name, null), new RectangleF(x0, 29, 38, 38), c);
-            Text(g, s.Name, new RectangleF(x0 + 50, 31, w0 + 2, 34), c, 26, StringAlignment.Near, 14);
+            // The icon of its key, always in the same place, on the color of what the camera does; the name beside it.
+            var tile = new RectangleF(15, 18, 64, 64);
+            using (var shape = PanelArt.Rounded(tile, 11))
+            {
+                using (var back = new SolidBrush(ColorTranslator.FromHtml(!active || state == null ? "#26282E" : state == "away" ? "#4A1F25" : "#1C3D29"))) g.FillPath(back, shape);
+                var all = g.Save();
+                g.SetClip(shape, CombineMode.Intersect);
+                float gone = Math.Abs(slide), way = slide < 0 ? -1 : 1;
+                void Put(Setup x, string? png, float y)
+                {
+                    if (png == null) { Drawn(g, IconOf(x.Name, null), new RectangleF(tile.X + 13, tile.Y + 13 + y, 38, 38), active ? On : Ink); return; }
+                    Film(g, png, tile with { Y = tile.Y + y });
+                }
+                if (gone < 1 && before is { } old) Put(old.Setup, old.Icon, -way * gone * 64);
+                Put(s, icon, way * (1 - gone) * 64);
+                g.Restore(all);
+            }
+            bool line = note != null || active;
+            Text(g, s.Name, new RectangleF(90, line ? 22 : 28, 98, 30), Ink, 24, StringAlignment.Near, 14);
+            if (line) Text(g, note ?? "In use", new RectangleF(90, 51, 98, 17), note != null ? noteColor : Dim, 13, StringAlignment.Near);
+            for (int i = 0; i < setups.Count && setups.Count > 1; i++)
+                using (var dot = new SolidBrush(i == at ? Ink : Color.FromArgb(90, 200, 200, 210))) g.FillEllipse(dot, 92 + i * 8, 74, 4, 4);
+            return Url(b);
         }
         if (note != null)
         {
@@ -408,6 +432,14 @@ internal static class Art
             for (int i = 0; i < setups.Count; i++)
                 using (var dot = new SolidBrush(i == at ? Ink : Color.FromArgb(120, 200, 200, 210))) g.FillEllipse(dot, 100 - setups.Count * 3.5f + 1.5f + i * 7, 83, 4, 4);
         return Url(b);
+    }
+
+    /// <summary>A picture of a key's film, without the empty edge around it.</summary>
+    private static void Film(Graphics g, string png, RectangleF to)
+    {
+        using var stream = new MemoryStream(Convert.FromBase64String(png));
+        using var film = new Bitmap(stream);
+        g.DrawImage(film, to, new RectangleF(16, 16, 112, 112), GraphicsUnit.Pixel);
     }
 
     /// <summary>In its own privacy mode the camera listens to nobody.</summary>
@@ -452,6 +484,12 @@ internal static class Art
             : Has("bouw", "build", "work", "tool") ? "wrench" : Has("game", "console", "ps5") ? "game" : Has("room", "home", "kamer") ? "home"
             : Has("cam", "face", "me", "person") ? "person" : "camera";
     }
+
+    /// <summary>The film (Movement.cs) that the key of such a setup plays.</summary>
+    public static string? FilmOf(string name) => IconOf(name, null) switch
+    {
+        "car" => name.Contains('2') ? "c.sim2" : "c.sim", "keyboard" => "c.desk", "bed" => "c.bed", "wrench" => "c.bouw", "person" => "c.cam", _ => null,
+    };
 
     /// <summary>Icons that are one filled shape: the arrows and zoom (Material Design Icons, Apache 2.0) and the pin.</summary>
     private static readonly Dictionary<string, string> Solid = new()

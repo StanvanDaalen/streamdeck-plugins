@@ -86,10 +86,10 @@
 
   <details class="section" id="secLook" open><summary><span class="sumTitle">Look</span></summary>
   <div class="row"><span class="lbl">Color<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>The accent color you chose in Clipper. Change it there and it changes here</span></div><div><span>Own</span><span>A color of your own</span></div></span></span></span><div class="seg" id="colorMode"><button value="clipper">Clipper</button><button value="own">Own</button></div><input type="color" id="color" aria-label="Own color"></div>
-  <div class="row forKeys"><span class="lbl">Picture<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>A film strip that fills, and your newest clip</span></div><div><span>What it does</span><span>The time it saves in an arrow back, a record dot, or your newest clip with a sign for copy</span></div></span></span></span><div class="seg" data-key="style"><button value="film">Clipper</button><button value="time">What it does</button></div></div>
+  <div class="row forKeys"><span class="lbl">Picture<span class="info up" tabindex="0">i<span class="tip"><div><span>Clipper</span><span>A film strip that fills, and your newest clip</span></div><div><span>What it does</span><span>The time it saves in an arrow back, a record dot, or a sign for copy with your newest clip behind it</span></div></span></span></span><div class="seg" data-key="style"><button value="film">Clipper</button><button value="time">What it does</button></div></div>
   <div class="row notLast"><span class="lbl">Game logo</span><div class="seg" data-key="logo"><button value="on">On</button><button value="off">Off</button></div></div>
   <div class="row forClip"><span class="lbl">Reminder<span class="info up" tabindex="0">i<span class="tip">The rim fades in and out when a game runs while clipping is off.</span></span></span><div class="seg" data-key="remind"><button value="on">On</button><button value="off">Off</button></div></div>
-  <div class="row forLast"><span class="lbl">Age</span><div class="seg" data-key="age"><button value="on">On</button><button value="off">Off</button></div></div>
+  <div class="row forLast" id="ageRow"><span class="lbl">Age</span><div class="seg" data-key="age"><button value="on">On</button><button value="off">Off</button></div></div>
   <div class="row forDial"><span class="lbl">Color ring<span class="info up" tabindex="0">i<span class="tip"><div><span>Your color</span><span>Clipping is on</span></div><div><span>Red</span><span>Recording</span></div><div><span>Orange</span><span>A sound problem</span></div></span></span></span><div class="seg" data-key="ring"><button value="app">On</button><button value="off">Off</button></div></div>
   <div class="row forDial"><span class="lbl">Size<span class="info up" tabindex="0">i<span class="tip"><div><span>Panel</span><span>Inside the panel of your touch strip background</span></div><div><span>Full</span><span>The whole screen</span></div></span></span></span><div class="seg" id="size"><button value="panel">Panel</button><button value="full">Full</button></div></div>
   </details>
@@ -125,6 +125,7 @@ function fill() {
 function render() {
   for (const k of SELECTS) $(k).value = value(k);
   $('step').classList.toggle('hide', value('pressTurn') !== 'trim');
+  $('ageRow').classList.toggle('hide', value('style') === 'time');
   document.querySelectorAll('.seg[data-key] button').forEach(b => b.classList.toggle('on', b.value === value(b.parentElement.dataset.key)));
   $('size').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === dialSize));
   $('colorMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.value === 'own') === !!settings.color));

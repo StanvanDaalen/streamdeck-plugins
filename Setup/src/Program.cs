@@ -159,7 +159,7 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task SendAsync(JsonObject msg)
     {
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -490,7 +490,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             await WithGate(async () =>
             {
                 if (now % 3 == 0) { _step++; await RenderAll(); }
-                else foreach (var c in _contexts.Values.ToList()) if (_motion != null && !c.IsAway && MotionFor(c, SetupOf(c)) == _motion) await RenderAsync(c);
+                else foreach (var c in _contexts.Values.ToList()) if (_motion != null && !c.IsAway && (MotionFor(c, SetupOf(c)) == _motion || PlaceOf(c).Joined)) await RenderAsync(c);
             });
             try { await Task.Delay(Motion.Step, stop); } catch (OperationCanceledException) { }
         }
@@ -509,7 +509,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (!on && mine()) end();
                 else if (!on) return;
                 foreach (var c in _contexts.Values.ToList())
-                    if (!c.IsAway && MotionOf(c).Moves != Moves.None && SetupOf(c) == motion.Setup) await RenderAsync(c);
+                    if (!c.IsAway && (MotionOf(c).Moves != Moves.None && SetupOf(c) == motion.Setup || PlaceOf(c).Joined)) await RenderAsync(c);
             });
         }
     }
@@ -580,6 +580,18 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task RenderAll() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
+    /// <summary>The first cell of the block a key is in; null when it stands alone.</summary>
+    private (string, int, int)? BlockOf(Ctx c) => PlaceOf(c) is { Joined: true } p ? (c.Cell.Device, c.Cell.Column - p.Column, c.Cell.Row - p.Row) : null;
+
+    /// <summary>A key in the same block opens its setup with a moving rim: that goes around the whole block, so over this key too.</summary>
+    private (Motion Motion, Look Look)? Around(Ctx c)
+    {
+        if (BlockOf(c) is not { } block) return null;
+        foreach (var o in _contexts.Values)
+            if (o != c && !o.IsAway && MotionOf(o).Moves.HasFlag(Moves.Border) && MotionFor(o, SetupOf(o)) is { } motion && BlockOf(o) == block) return (motion, LookOf(o));
+        return null;
+    }
+
     private async Task RenderAsync(Ctx c)
     {
         if (c.IsAway) { await Show(c, AwayImage(c)); return; }
@@ -590,6 +602,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         string image;
         using (GameVolume.Block.Use(PlaceOf(c)))
             image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
+            : Around(c) is { } near ? near.Motion.Beside(s, Str(c, "style", "icon"), s != null && Runner.IsOn(s), LookOf(c), near.Look)
             : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, LookOf(c));
         await Show(c, image);
     }

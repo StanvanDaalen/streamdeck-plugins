@@ -178,7 +178,7 @@ internal sealed partial class LauncherKeys
     internal static async Task LookTest(string dir, GameLibrary library, string? only, JsonObject? settings = null, bool fps = true)
     {
         int n = 0;
-        foreach (var sort in new[] { ("My", "order"), ("Most", "played") }) File.WriteAllBytes(Path.Combine(dir, $"sort{n++}.png"), Convert.FromBase64String(BlockArt.Sort(sort.Item1, sort.Item2).Split(',')[1]));
+        foreach (var sort in new[] { ("My", "order"), ("Most", "played"), ("Last", "played"), ("A \u2013 Z", "by name") }) File.WriteAllBytes(Path.Combine(dir, $"sort{n++}.png"), Convert.FromBase64String(BlockArt.Sort(sort.Item1, sort.Item2).Split(',')[1]));
         foreach (var e in library.Entries.Where(e => only == null || e.Id == only))
         {
             GameArt.Big? made = null;
@@ -262,10 +262,15 @@ internal sealed partial class LauncherKeys
 
     private async Task NextOrder()
     {
+        _oldOrder = Order;
         G.GameOrder = Orders[(Array.IndexOf(Orders, Order) + 1) % Orders.Length];
         SettingsStore.MarkDirty();
         foreach (var k in _keys.Values.Where(k => IsSorted(k) || k.Action == SortKey).ToList()) await Render(k);
     }
+
+    private string? _oldOrder;
+
+    private static (string Big, string Small) Words(string order) => order switch { "last" => ("Last", "played"), "most" => ("Most", "played"), "name" => ("A \u2013 Z", "by name"), _ => ("My", "order") };
 
     private async Task RenderSort(Key k)
     {
@@ -273,8 +278,20 @@ internal sealed partial class LauncherKeys
         var look = $"{Order}|{Block.Now}";
         if (look == k.Hash) return;
         k.Hash = look;
-        var (big, small) = Order switch { "last" => ("Last", "played"), "most" => ("Most", "played"), "name" => ("A \u2013 Z", "by name"), _ => ("My", "order") };
-        await Send(k, BlockArt.Sort(big, small));
+        var (big, small) = Words(Order);
+        var (wasBig, wasSmall) = Words(_oldOrder ?? Order);
+        if (_oldOrder == null || _oldOrder == Order) { await Send(k, BlockArt.Sort(big, small)); return; }
+        _ = Task.Run(async () =>
+        {
+            for (int i = 1; i <= 10; i++)
+            {
+                if (k.Hash != look) return; // pressed again
+                string image;
+                using (Block.Use(Block.Of(k.Id))) image = BlockArt.Sort(big, small, wasBig, wasSmall, i / 10.0);
+                try { await Send(k, image); } catch (Exception) { return; } // Stream Deck went away
+                await Task.Delay(45);
+            }
+        });
     }
 }
 
@@ -307,7 +324,8 @@ internal static partial class BlockArt
     }
 
     /// <summary>Two arrows and how the games stand now.</summary>
-    public static string Sort(string big, string small)
+    /// <param name="t">0 to 1: the arrows change places and the words roll on.</param>
+    public static string Sort(string big, string small, string wasBig = "", string wasSmall = "", double t = 1)
     {
         var orange = ColorTranslator.FromHtml("#e06a12");
         using var b = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
@@ -322,13 +340,23 @@ internal static partial class BlockArt
                 g.FillPath(glow, shape);
             }
             using var pen = new Pen(Color.White, 6) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-            g.DrawLine(pen, 59, 25, 59, 59); g.DrawLines(pen, new PointF[] { new(48, 49), new(59, 60), new(70, 49) });
-            g.DrawLine(pen, 86, 27, 86, 61); g.DrawLines(pen, new PointF[] { new(75, 37), new(86, 26), new(97, 37) });
-            foreach (var (text, high, bold, y) in new[] { (big, 25f, true, 95f), (small, 20f, false, 119f) })
+            float gone = (float)(t * t * (3 - 2 * t));
+            var all = g.Save();
+            g.SetClip(new RectangleF(40, 18, 64, 50), CombineMode.Intersect);
+            foreach (float y in t < 1 ? new[] { gone * 52, gone * 52 - 52 } : new[] { 0f })
             {
+                g.DrawLine(pen, 59, 25 + y, 59, 59 + y); g.DrawLines(pen, new PointF[] { new(48, 49 + y), new(59, 60 + y), new(70, 49 + y) });
+                g.DrawLine(pen, 86, 27 - y, 86, 61 - y); g.DrawLines(pen, new PointF[] { new(75, 37 - y), new(86, 26 - y), new(97, 37 - y) });
+            }
+            g.Restore(all); all = g.Save();
+            g.SetClip(new RectangleF(11, 74, 122, 54), CombineMode.Intersect);
+            foreach (var (text, high, bold, y) in new[] { (big, 25f, true, 95 + 54 * (1 - gone)), (small, 20f, true, 119 + 54 * (1 - gone)), (wasBig, 25f, true, 95 - 54 * gone), (wasSmall, 20f, true, 119 - 54 * gone) })
+            {
+                if (text.Length == 0 || y < 60 && t >= 1) continue;
                 using var font = FontOf(bold, high);
                 Write(g, text, font, Color.White, (Side - Width(g, text, font)) / 2, y);
             }
+            g.Restore(all);
             GameVolume.Block.Rim(g, orange);
         }
         return ArtworkService.DataUrl(b);

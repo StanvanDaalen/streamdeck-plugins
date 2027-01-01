@@ -172,7 +172,7 @@ internal sealed class Plugin
     private async Task SendAsync(JsonObject msg)
     {
         if (_stack.Route(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -660,6 +660,7 @@ internal sealed class Plugin
         List<(string, string)>? details = DateTime.UtcNow < c.DetailsUntil ? Details(stats[at], _sensors) : null;
         var now = Show(stats[at], _sensors, c.Settings, IsNew(c));
         string style = Str(c.Settings, "style", "graph");
+        if (!c.Dial && Calm.Is(c.Settings)) { await SendImage(c, Calm.Key(stats[at], _sensors, c.Settings, details != null)); return; }
         if (!c.Dial)
         {
             // In the list all of them, otherwise the one that is shown.

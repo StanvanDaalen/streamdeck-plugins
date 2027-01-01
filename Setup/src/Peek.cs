@@ -5,7 +5,7 @@ namespace SetupKey;
 
 /// <summary>
 /// The animation "peek" of a Be Right Back key: the figure stands facing you while you are here, turns and walks off the key when you
-/// go, and then leans in around the edge of the key itself until you are back. It keeps its size all the way. "roll" does it in a
+/// go, and then looks around the sides and corners of the key, waving and all, until you are back. "roll" does it in a
 /// wheelchair, see Roll.cs.
 /// </summary>
 internal static class Peek
@@ -71,7 +71,13 @@ internal static class Peek
             Side(g, pen, fill, (x - Middle) / 56 * 2 * Math.PI, step);
             g.Restore(state);
         }
-        else if (place > Back) Lean(g, pen, fill, Ease((place - Back) / (1 - Back)) * (place >= 1 ? (float)Lean(away) : 1));
+        else if (place >= 1)
+        {
+            if (away < _seen) Seed = Random.Shared.Next(1, 100000); // gone again: another order
+            _seen = away;
+            Corner(g, pen, fill, away, 1);
+        }
+        else if (!going && place > Back) Corner(g, pen, fill, _seen, Ease((place - Back) / (1 - Back)));
     }
 
     private static void Rolling(Graphics g, Pen pen, Brush fill, double place, bool going, double away)
@@ -149,28 +155,92 @@ internal static class Peek
         Head(g, fill, 5, 39.5f + up);
     }
 
-    /// <summary>The same figure leans in from behind the right edge of the key, its feet stay behind it. 0 = nothing to see.</summary>
-    private static void Lean(Graphics g, Pen pen, Brush fill, float h)
+    // ---------- around the corner ----------
+
+    /// <summary>Seconds for one look around a corner, with the moment without anyone after it.</summary>
+    internal const double Visit = 3.2;
+    private const float Big = 1.3f;
+    private enum Arms { Wave, Cheer, Search, Shrug, Beckon }
+
+    // Where the hips are, and how far the figure is turned: the four sides and the four corners, clockwise from the top.
+    private static readonly (float X, float Y, float Angle)[] Spots =
+        { (72, 2, 180), (140, 6, -138), (141, 86, -62), (136, 140, -40), (72, 145, 0), (8, 140, 40), (3, 86, 62), (4, 6, 138) };
+
+    /// <summary>Another order every time; the same number gives the same one.</summary>
+    internal static int Seed = 1;
+    private static double _seen;
+
+    /// <summary>Which corner comes at this turn: all eight once in every round, never the same or the one beside it twice in a row.</summary>
+    private static int SpotAt(int turn)
     {
-        if (h <= 0) return;
-        float turn = -22 * h, feet = 175 - 20 * h;
+        int last = 2, spot = 2; // it left on the right, so it does not start there
+        for (int round = 0; round <= turn / 8; round++)
+        {
+            var random = new Random(Seed * 7919 + round);
+            var left = Enumerable.Range(0, 8).ToList();
+            for (int n = 0; n < 8; n++)
+            {
+                var far = left.Where(s => Math.Min(Math.Abs(s - last), 8 - Math.Abs(s - last)) > 1).ToList();
+                if (far.Count == 0) far = left;
+                spot = last = far[random.Next(far.Count)];
+                left.Remove(spot);
+                if (round * 8 + n == turn) return spot;
+            }
+        }
+        return spot;
+    }
+
+    /// <summary>How far it is in sight: first only the head, then all the way with a little swing, and away again.</summary>
+    private static float InSight(double s)
+    {
+        float head = .46f * Ease(s / .25), all = .54f * Ease((s - .75) / .28) + .07f * (Ease((s - .9) / .15) - Ease((s - 1.05) / .2));
+        return Math.Max(0, (head + all) * (1 - Ease((s - 2.6) / .25)));
+    }
+
+    /// <param name="left">1, or less while it goes away because you are back.</param>
+    private static void Corner(Graphics g, Pen pen, Brush fill, double away, float left)
+    {
+        int turn = (int)(away / Visit);
+        double s = away - turn * Visit;
+        float h = InSight(s) * left;
+        if (h <= .01f) return;
+        int spot = SpotAt(turn);
+        var (x, y, angle) = Spots[spot];
+        var arms = (Arms)((turn * 2 + Seed) % 5);
+        bool mirror = x > 72 || x == 72 && turn % 2 == 0; // the waving arm is the one with the most room
         var state = g.Save();
-        g.TranslateTransform(feet, 101.5f);
-        g.RotateTransform(turn);
-        g.TranslateTransform(0, -101.5f);
-        Head(g, fill, 0, 39.5f);
+        g.TranslateTransform(x, y);
+        g.RotateTransform(angle + 3 * (float)Math.Sin(s * 5) * h);
+        g.ScaleTransform(mirror ? -Big : Big, Big);
+        g.TranslateTransform(0, -76 + 48 * (1 - h));
+        double busy = Ease((s - .95) / .25), t = s - .95;
+        float nod = arms == Arms.Search ? 2.4f * (float)(Math.Sin(t * 4) * busy) : 0;
+        Head(g, fill, nod, 39.5f);
         using (var body = new GraphicsPath())
         {
             body.AddLines(new PointF[] { new(-7.5f, 53), new(7.5f, 53), new(5.5f, 76), new(-5.5f, 76) });
             body.CloseFigure();
             g.FillPath(fill, body); g.DrawPath(pen, body);
         }
-        foreach (int s in new[] { -1, 1 }) g.DrawLine(pen, s * 5.5f, 76, s * 6.5f, 101.5f);
-        // The arm on this side hangs straight down, whatever the body does.
-        var shoulder = new[] { new PointF(-8.5f, 53) };
-        using (var m = g.Transform) { m.TransformPoints(shoulder); g.Restore(state); state = g.Save(); using var back = g.Transform; back.Invert(); back.TransformPoints(shoulder); }
-        var at = shoulder[0];
-        g.DrawLines(pen, new PointF[] { at, new(at.X - 3.5f, at.Y + 11.5f), new(at.X - 2, at.Y + 22.5f) });
+        foreach (int side in new[] { -1, 1 }) g.DrawLine(pen, side * 5.5f, 76, side * 6.5f, 101.5f);
+        // Both parts of an arm in degrees from straight down, outwards.
+        void Arm(int side, double upper, double lower)
+        {
+            PointF from = new(side * 8.5f, 53);
+            PointF Next(PointF p, double a, float length) => new(p.X + side * length * (float)Math.Sin(a * Math.PI / 180), p.Y + length * (float)Math.Cos(a * Math.PI / 180));
+            var elbow = Next(from, upper, 12.5f);
+            g.DrawLines(pen, new[] { from, elbow, Next(elbow, lower, 12) });
+        }
+        double To(double a, double b) => a + (b - a) * busy;
+        double swing = Math.Sin(t * 13), slow = Math.Sin(t * 7);
+        switch (arms)
+        {
+            case Arms.Wave: Arm(1, To(28, 112), To(8, 168 + 30 * swing)); Arm(-1, 28, 8); break;
+            case Arms.Cheer: Arm(1, To(28, 128 + 14 * swing), To(8, 165 + 22 * swing)); Arm(-1, To(28, 128 - 14 * swing), To(8, 165 - 22 * swing)); break;
+            case Arms.Search: Arm(1, To(28, 118), To(8, 236)); Arm(-1, To(28, 52), To(8, -48)); break; // a hand above the eyes, one on the hip
+            case Arms.Shrug: Arm(1, To(28, 50 + 10 * slow), To(8, 122 + 14 * slow)); Arm(-1, To(28, 50 + 10 * slow), To(8, 122 + 14 * slow)); break;
+            default: Arm(1, To(28, 82), To(8, 128 + 48 * slow)); Arm(-1, 28, 8); break; // come here
+        }
         g.Restore(state);
     }
 

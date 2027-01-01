@@ -132,11 +132,14 @@ public sealed class GameLibrary
                 var id = Field("appid");
                 var name = Field("name");
                 var dir = Field("installdir");
-                if (id == "228980" || dir.Length == 0 || name.Contains("Redistributable", StringComparison.OrdinalIgnoreCase)) continue;
+                if (id is "228980" or Soundpad || dir.Length == 0 || name.Contains("Redistributable", StringComparison.OrdinalIgnoreCase)) continue;
                 list.Add(new GameEntry("steam:" + id, CleanName(name), WithSlash(Path.Combine(apps, "common", dir)), id));
             }
         }
     }
+
+    /// <summary>In Steam, but no game: a soundboard that stays open in the background.</summary>
+    private const string Soundpad = "629520";
 
     private static void LoadEpicManifests(List<GameEntry> list)
     {

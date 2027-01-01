@@ -34,16 +34,21 @@ internal sealed class Key
     public int Here => int.TryParse(Text("here"), out var p) ? p : 0;
     /// <summary>On a page that opens from several others (the lamps): lit when you came from its page, and then it goes back there.</summary>
     public bool Sub => Text("lit") == "from";
+    /// <summary>With "from": while lit it goes on to this page instead of back, for a round of pages behind one key. 0: back.</summary>
+    public int Next => int.TryParse(Text("next"), out var p) && p > 0 ? p : 0;
     /// <summary>Only goes back to where you came from.</summary>
     public bool Back => Text("page") == "back";
-    /// <summary>Open every page once when Stream Deck starts.</summary>
-    public bool Warm => Text("warm") == "on";
     /// <summary>The profile that the page is in.</summary>
     public string Profile => Text("profile") is { Length: > 0 } p ? p : "Main XL";
     /// <summary>The same pages in other looks: profiles with "|" between them. Hold the key of the page you are on for the next one.</summary>
     public string[] Looks => Text("looks").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     /// <summary>A key with a film of its own, in a block; not one of the row with the color that slides.</summary>
-    public bool Moves => Text("motion").Length > 0;
+    public bool Moves => Film.Length > 0;
+    public string Film => Text("motion");
+    /// <summary>Where the full color behind it is, while and after it slid here.</summary>
+    public Func<(double Away, double Part, bool Still)>? Light;
+    /// <summary>What holding this key asks of another plugin, such as "discord:normal", or "page:3" to open that page; the page then opens when you let go of a short press.</summary>
+    public (string Plugin, string Ask)? OnHold => Text("hold").Split(':') is [{ Length: > 0 } plugin, { Length: > 0 } ask] ? (plugin, ask) : null;
     public string Icon => Text("icon");
     public string Color => Text("color") is { Length: 7 } c && c[0] == '#' && c.Skip(1).All(Uri.IsHexDigit) ? c : "#4d90ff";
 }
@@ -64,12 +69,47 @@ internal sealed class Plugin(int port, string uuid, string register)
     /// <summary>The color behind the keys of one row: where it is, where it goes, and since when.</summary>
     private sealed class Row { public float From, To; public System.Drawing.Color Was, Is; public long Since = -Time; public bool Moving, Known; }
 
+    /// <summary>The full color behind keys with a film that each open a page where the same keys are (Series, Upcoming, Services).</summary>
+    private sealed class Tabs
+    {
+        public Dictionary<int, string> Films = []; // which keys there were at the press, by column
+        public int? From, To; public int Pressed; public long AskedAt = -9999, Since = -9999;
+        public bool Waiting;
+    }
+    private readonly Dictionary<string, Tabs> _tabs = [];
+    private const int TabTime = 380;
+
+    /// <summary>Before the page changes: where the color goes.</summary>
+    private void Leave(Key pressed)
+    {
+        if (!pressed.Moves) return;
+        if (!_tabs.TryGetValue(RowOf(pressed), out var tabs)) _tabs[RowOf(pressed)] = tabs = new();
+        var row = _keys.Values.Where(k => k.Moves && RowOf(k) == RowOf(pressed)).ToList();
+        tabs.Films = row.ToDictionary(k => k.Column, k => k.Film);
+        (tabs.From, tabs.To, tabs.Pressed) = (row.FirstOrDefault(k => k.Lit)?.Column, pressed.Lit ? null : pressed.Column, pressed.Column);
+        (tabs.AskedAt, tabs.Waiting) = (Environment.TickCount64, true);
+    }
+
+    /// <summary>A key of the new page: the same one as before the press? Then the color slides, and the pressed one moves.</summary>
+    private Func<(double, double, bool)>? Arrive(Key key)
+    {
+        if (!key.Moves || !_tabs.TryGetValue(RowOf(key), out var tabs) || Environment.TickCount64 - tabs.AskedAt > 1500 || tabs.Films.GetValueOrDefault(key.Column) != key.Film) return null;
+        if (key.Lit != (tabs.To == key.Column)) return null; // another page than was asked
+        if (tabs.Waiting) (tabs.Waiting, tabs.Since) = (false, Environment.TickCount64);
+        var (from, to, since, column) = (tabs.From, tabs.To, tabs.Since, key.Column);
+        return () =>
+        {
+            double t = Math.Clamp((Environment.TickCount64 - since) / (double)TabTime, 0, 1), e = 1 - Math.Pow(1 - t, 3);
+            double at = from is { } a && to is { } b ? a + (b - a) * e : to ?? from ?? -9;
+            return (at - column, from == null ? e : to == null ? 1 - e : 1, t >= 1);
+        };
+    }
+
     public async Task RunAsync()
     {
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await WithGate(() => Send(new JsonObject { ["event"] = register, ["uuid"] = uuid }));
         _ = StanRemote.Remote.Serve("pages", OnRemote, Log.Write);
-        _ = Task.Run(async () => { try { await Warm(); } catch (Exception e) { Log.Write("warm: " + e.Message); } });
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
         while (_ws.State == WebSocketState.Open)
@@ -97,46 +137,6 @@ internal sealed class Plugin(int port, string uuid, string register)
         return new JsonObject { ["ok"] = true };
     }
 
-    private volatile bool _used;
-
-    /// <summary>
-    /// Stream Deck shows a key it has not seen yet with the plain picture of its plugin, until the plugin has drawn it; after that it
-    /// remembers it. With "warm" on, every page is opened once right after Stream Deck started, so that is over before you use
-    /// it. A press on one of these keys ends it.
-    /// </summary>
-    private async Task Warm()
-    {
-        using (var parent = System.Diagnostics.Process.GetProcessesByName("StreamDeck").FirstOrDefault())
-            if (parent == null || DateTime.Now - parent.StartTime > TimeSpan.FromMinutes(3)) return; // only this plugin started again
-        Key? key = null;
-        for (int i = 0; i < 60 && key == null; i++) { await Task.Delay(1000); await WithGate(() => { key = _keys.Values.FirstOrDefault(k => k.Warm); return Task.CompletedTask; }); }
-        if (key == null) return;
-        await Task.Delay(10000); // the other plugins start too
-        var (count, current) = PagesOf(key.Profile);
-        if (count < 2) return;
-        Log.Write($"warm: {count} pages, back to {current}");
-        _warming = true;
-        for (int page = 1; page <= count && !_used; page++)
-            if (page != current) { await WithGate(() => Go(key, page)); await Task.Delay(700); }
-        _warming = false;
-        if (!_used) await WithGate(() => Go(key, current));
-    }
-
-    /// <summary>How many pages a profile has and which one is open, from the files of Stream Deck.</summary>
-    private static (int Count, int Current) PagesOf(string profile)
-    {
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Elgato", "StreamDeck", "ProfilesV3");
-        foreach (var dir in Directory.GetDirectories(root, "*.sdProfile"))
-        {
-            var file = Path.Combine(dir, "manifest.json");
-            if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not { } m || (string?)m["Name"] != profile && (string?)m["PreconfiguredName"] != profile) continue; // you can give it another name
-            var pages = m["Pages"]?["Pages"]?.AsArray().Select(p => (string?)p ?? "").ToList() ?? [];
-            int at = pages.FindIndex(p => p.Equals((string?)m["Pages"]?["Current"], StringComparison.OrdinalIgnoreCase));
-            return (pages.Count, at < 0 ? 1 : at + 1);
-        }
-        return (0, 1);
-    }
-
     private async Task WithGate(Func<Task> f)
     {
         await _gate.WaitAsync();
@@ -147,16 +147,15 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task Send(JsonObject m)
     {
-        GameVolume.Block.Inks(m);
+        if (GameVolume.Block.Inks(m)) return;
         if (_ws.State == WebSocketState.Open) await _ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
     }
 
     /// <summary>The last page that is not opened from others: its number, and which key is lit there.</summary>
     private (int Page, int Column, string Color) _from = (1, 0, "#7b8495");
-    private bool _warming;
 
     private bool IsLit(Key k) => k.Lit || k.Sub && k.Column == _from.Column;
-    private int Target(Key k) => k.Back || k.Sub && IsLit(k) ? _from.Page : k.Page;
+    private int Target(Key k) => k.Sub && !k.Back && IsLit(k) && k.Next > 0 ? k.Next : k.Back || k.Sub && IsLit(k) ? _from.Page : k.Page;
     private string ColorOf(Key k) => k.Sub ? _from.Color : k.Color;
 
     private int _asked;
@@ -182,11 +181,28 @@ internal sealed class Plugin(int port, string uuid, string register)
         await WithGate(async () => { foreach (var k in _keys.Values.ToList()) await Draw(k); });
     }
 
-    private Task Go(Key key, int page, string? profile = null) => Send(new JsonObject
+    /// <summary>Held long enough: asks the other plugin. The key moves when that worked and shows the warning sign when not.</summary>
+    private async Task AskOther(Key key, (string, long) press, (string Plugin, string Ask) what)
     {
-        ["event"] = "switchToProfile", ["context"] = uuid, ["device"] = key.Device,
-        ["payload"] = new JsonObject { ["profile"] = profile ?? key.Profile, ["page"] = page - 1 },
-    });
+        await Task.Delay(Hold);
+        bool still = false;
+        await WithGate(() => { still = _held == press; if (still) _held = null; return Task.CompletedTask; });
+        if (!still) return;
+        if (what.Plugin == "page") { if (int.TryParse(what.Ask, out int page) && page > 0) await WithGate(() => { (_asked, _askedAt) = (page, Environment.TickCount64); return Go(key, page); }); return; }
+        var reply = await StanRemote.Remote.Ask(what.Plugin, new JsonObject { ["cmd"] = what.Ask }, 12);
+        bool ok = (bool?)reply?["ok"] == true;
+        Log.Write($"hold: {what.Plugin} {what.Ask}: {(ok ? "ok" : reply?["error"]?.ToString() ?? "no answer")}");
+        await WithGate(() => { if (ok) { GameVolume.Movement.Tap(key.Id); return Task.CompletedTask; } return Send(new JsonObject { ["event"] = "showAlert", ["context"] = key.Id }); });
+    }
+
+    private async Task Go(Key key, int page, string? profile = null)
+    {
+        await Send(new JsonObject
+        {
+            ["event"] = "switchToProfile", ["context"] = uuid, ["device"] = key.Device,
+            ["payload"] = new JsonObject { ["profile"] = profile ?? key.Profile, ["page"] = page - 1 },
+        });
+    }
 
     private async Task Handle(JsonObject m)
     {
@@ -196,11 +212,13 @@ internal sealed class Plugin(int port, string uuid, string register)
             case "willAppear":
                 var (device, column, row) = GameVolume.Block.Where(m);
                 var key = _keys[id] = new Key { Id = id, Device = device, Column = column, Row = row, Settings = m["payload"]?["settings"]?.DeepClone() as JsonObject ?? new() };
-                if (key is { Lit: true, Moves: false, Here: > 0 } && !_warming) _from = (key.Here, key.Column, key.Color);
+                if (key is { Lit: true, Moves: false, Here: > 0 }) _from = (key.Here, key.Column, key.Color);
                 if (IsLit(key) && !key.Moves) Light(key);
+                key.Light = Arrive(key);
+                if (key.Light != null && key.Moves) GameVolume.Movement.Show(id, _tabs[RowOf(key)].From == column ? "on" : "off", key.Color, Send, 1, key.Lit, light: key.Light); // from how it was
                 await Draw(key);
                 // The page came: the key that opened it moves there, for on the page before nobody would see it.
-                if (key.Lit && _asked == key.Page && Environment.TickCount64 - _askedAt < 1500) GameVolume.Movement.Tap(id);
+                if (key.Light != null ? _tabs[RowOf(key)].Pressed == column : key.Lit && _asked == key.Page && Environment.TickCount64 - _askedAt < 1500) GameVolume.Movement.Tap(id);
                 break;
             case "didReceiveSettings" when _keys.TryGetValue(id, out var changed):
                 changed.Settings = m["payload"]?["settings"]?.DeepClone() as JsonObject ?? new();
@@ -208,9 +226,17 @@ internal sealed class Plugin(int port, string uuid, string register)
                 foreach (var k in _keys.Values.ToList()) await Draw(k);
                 break;
             case "willDisappear": _keys.Remove(id); break;
-            case "keyUp": _held = null; break;
-            case "keyDown" when _keys.TryGetValue(id, out var pressed): (_used, _warming) = (true, false); (_asked, _askedAt) = (Target(pressed), Environment.TickCount64); 
+            case "keyUp":
+                bool shortly = _held?.Id == id; _held = null;
+                if (shortly && _keys.TryGetValue(id, out var let) && let.OnHold != null) { (_asked, _askedAt) = (Target(let), Environment.TickCount64); await Go(let, _asked); }
+                break;
+            case "keyDown" when _keys.TryGetValue(id, out var both) && both.OnHold is { } what:
+                _held = (id, Environment.TickCount64);
+                _ = AskOther(both, _held.Value, what);
+                break;
+            case "keyDown" when _keys.TryGetValue(id, out var pressed): (_asked, _askedAt) = (Target(pressed), Environment.TickCount64); 
                 if (pressed is { Lit: true, Moves: false } && pressed.Looks.Length > 1) { _held = (id, _askedAt); _ = NextLook(pressed, (id, _askedAt)); }
+                Leave(pressed);
                 await Go(pressed, _asked); break;
         }
     }
@@ -255,16 +281,16 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private async Task Draw(Key k)
     {
-        if (GameVolume.Movement.Show(k.Id, "off", k.Color, Send, 1, k.Lit)) return;
+        if (GameVolume.Movement.Show(k.Id, k.Lit ? "on" : "off", k.Color, Send, 1, k.Lit, light: k.Light)) return;
         float at = -99;
         var color = System.Drawing.Color.Empty;
         if (_rows.TryGetValue(RowOf(k), out var row)) (at, color) = Now(row);
         float away = Math.Clamp(at - k.Column, -1.2f, 1.2f); // further than that nothing of it is on this key
         var name = k is { Lit: true, Moves: false } && k.Looks.Length > 1 && Environment.TickCount64 - _lookAt < Told ? k.Profile.Split(" - ")[^1] : "";
-        var looks = $"{name}|{away:0.000}|{(Math.Abs(away) < 1.2f ? color.ToArgb() : 0)}|{k.Icon}|{k.Page}|{k.Sub && IsLit(k)}";
+        var looks = $"{name}|{away:0.000}|{(Math.Abs(away) < 1.2f ? color.ToArgb() : 0)}|{k.Icon}|{k.Page}";
         if (looks == k.Shown) return;
         k.Shown = looks;
-        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, away, color, k.Sub && IsLit(k), name), ["target"] = 0 } });
+        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, away, color, name), ["target"] = 0 } });
     }
 }
 

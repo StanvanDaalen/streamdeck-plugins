@@ -3,7 +3,7 @@
   "Name": "PC Stats",
   "Author": "Stan",
   "Description": "How your PC is doing on Stream Deck keys and a Stream Deck + dial: temperature, load and speed of CPU and graphics card, FPS, memory, download, upload, ping and disk, with a graph of the last minute.",
-  "Version": "1.5.1.0",
+  "Version": "1.6.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "PC Stats",
@@ -32,7 +32,7 @@
       "Tooltip": "One stat with its graph, or up to four in a list. Click: more numbers. Double-click: next stat. Hold: Task Manager. Every gesture can be changed.",
       "Icon": "images/action",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {
@@ -41,7 +41,7 @@
       "Tooltip": "Put two of these beside each other: together they are one wide key, with the number on the left and the last minute over both. Click: more numbers. Hold: Task Manager.",
       "Icon": "images/action-wide",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "images/key", "ShowTitle": false }],
+      "States": [{ "Image": "images/blank", "ShowTitle": false }],
       "UserTitleEnabled": false
     },
     {

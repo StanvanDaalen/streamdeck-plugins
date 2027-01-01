@@ -352,7 +352,7 @@ internal static class Art
 
     public static readonly Color ProgramColor = ColorTranslator.FromHtml("#A66BFF");
 
-    /// <summary>Programs below each other with the chosen one in the middle, or at the edge of the list.</summary>
+    /// <summary>Programs below each other three at a time: the chosen one in the middle, the first at the top and the last at the bottom.</summary>
     public static string ProgramList(IReadOnlyList<(string Name, string Value)> all, int chosen, string? note, bool panel) => DialArt(panel, g =>
     {
         if (all.Count == 0) { Text(g, "No programs", new RectangleF(14, 35, 172, 30), Dim, 15, StringAlignment.Center); return; }
@@ -363,15 +363,18 @@ internal static class Art
             Text(g, all[i].Value, new RectangleF(100, middle - 10, 76, 20), Dim, 13, StringAlignment.Far);
             Text(g, all[i].Name, new RectangleF(20, middle - 10, 148 - w, 20), Dim, 13, StringAlignment.Near, 11);
         }
-        Row(chosen - 1, 22);
-        Row(chosen + 1, 79);
-        using (var back = new SolidBrush(Color.FromArgb(57, 41, 79))) using (var box = PanelArt.Rounded(new RectangleF(12, 33, 168, 34), 5)) g.FillPath(back, box);
-        if (note != null) Text(g, note, new RectangleF(20, 38, 152, 24), Ink, 15, StringAlignment.Center);
+        // Without an empty line above the first one or below the last one.
+        int first = Math.Clamp(chosen - 1, 0, Math.Max(0, all.Count - 3)), place = chosen - first;
+        float band = place switch { 0 => 13, 1 => 33, _ => 53 };
+        float[] middles = place switch { 0 => [0, 59, 79], 1 => [22, 0, 79], _ => [21, 41, 0] };
+        for (int i = 0; i < 3; i++) if (i != place) Row(first + i, middles[i]);
+        using (var back = new SolidBrush(Color.FromArgb(57, 41, 79))) using (var box = PanelArt.Rounded(new RectangleF(12, band, 168, 34), 5)) g.FillPath(back, box);
+        if (note != null) Text(g, note, new RectangleF(20, band + 5, 152, 24), Ink, 15, StringAlignment.Center);
         else
         {
             float w = Width(g, all[chosen].Value, 15);
-            Text(g, all[chosen].Value, new RectangleF(90, 38, 82, 24), Ink, 15, StringAlignment.Far);
-            Text(g, all[chosen].Name, new RectangleF(20, 38, 144 - w, 24), Ink, 17, StringAlignment.Near, 12);
+            Text(g, all[chosen].Value, new RectangleF(90, band + 5, 82, 24), Ink, 15, StringAlignment.Far);
+            Text(g, all[chosen].Name, new RectangleF(20, band + 5, 144 - w, 24), Ink, 17, StringAlignment.Near, 12);
         }
         using var track = new SolidBrush(Color.FromArgb(46, 255, 255, 255));
         using var thumb = new SolidBrush(Ink);

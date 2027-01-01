@@ -192,8 +192,8 @@ internal sealed partial class Plugin
 
     private async Task SendAsync(JsonObject msg)
     {
-        if (Captured(msg) || _stack.Route(msg) || _cover.Holds(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (Captured(msg) || _stack.Route(msg) || _cover.Holds(msg) || GameVolume.Turn.Take(msg, SendAsync)) return;
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }

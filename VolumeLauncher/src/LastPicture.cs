@@ -53,6 +53,9 @@ internal static class LastPicture
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>What is on the key now.</summary>
+    public static string? Of(string id) => All.TryGetValue(id, out var entry) ? entry.Now ?? (entry.Saved?.StartsWith("data:image/", StringComparison.Ordinal) == true ? entry.Saved : null) : null;
+
     public static void Keep(string id, string? picture)
     {
         var entry = All.GetOrAdd(id, _ => new());

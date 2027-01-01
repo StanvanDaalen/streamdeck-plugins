@@ -72,6 +72,8 @@ internal static partial class Program
         if (args.Contains("--sharewindow")) { Console.WriteLine(ScreenPicker.Dump()); return 0; }
         if (args.Contains("--shared")) { Console.WriteLine(SharedSource.Now(null).ToJsonString() + "\n" + string.Join("\n", ScreenPicker.Screens())); return 0; }
         if (Arg("--choosescreen") is { } choose) { Console.WriteLine(ScreenPicker.ChooseMainScreen(TimeSpan.FromSeconds(60), () => false, press: choose == "press") ?? "ok"); return 0; }
+        if (Arg("--soundlength") is { } measured) { Console.WriteLine(SoundLength.Measure(File.ReadAllBytes(measured))); return 0; }
+        if (Arg("--soundkeys") is { } soundkeys) return SoundArt.Write(soundkeys);
         if (Arg("--listening") is { } seconds) return AutoMute.Watch(double.Parse(seconds));
         if (Arg("--clipcheck") is { } clipcheck) return ClipCheck(clipcheck);
         if (Array.IndexOf(args, "--tilesample") is var ts and >= 0) return TileSample(args[ts + 1], args[ts + 2], args[ts + 3], args.Contains("full"));
@@ -90,6 +92,7 @@ internal static partial class Program
         _ = Task.Run(() => { try { if (Brand.Write(Path.Combine(AppContext.BaseDirectory, "..", "images")) is > 0 and var n) Store.Log($"Discord logo put in {n} pictures"); } catch (Exception e) { Store.Log("logo pictures: " + e.Message); } });
         Avatars.Arrived += () => _ = Locked(() => { foreach (var c in Contexts.Values) c.KeyHash = null; return RenderAll(); });
         AutoMute.Load();
+        StartSounds();
         _ = Task.Run(ConnectLoop);
         _ = Task.Run(AutoMute.Loop);
         _ = Task.Run(LobbyLoop);
@@ -150,7 +153,7 @@ internal static partial class Program
     private static async Task Send(JsonObject msg)
     {
         if (Stack.Route(msg) || Lend.Holds(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await SendLock.WaitAsync();
         try { if (Ws.State == WebSocketState.Open) await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -200,9 +203,10 @@ internal static partial class Program
             await KeepDialId(c);
             await Render(c);
             BlocksChanged(c);
+            SoundsChanged(c);
             return;
         }
-        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) { DropTap(gone); BlocksChanged(gone); } return; }
+        if (ev == "willDisappear" && id != null) { if (Contexts.Remove(id, out var gone)) { DropTap(gone); BlocksChanged(gone); SoundsChanged(gone); } return; }
         if (id == null || !Contexts.TryGetValue(id, out var ctx)) return;
 
         switch (ev)
@@ -219,6 +223,8 @@ internal static partial class Program
                 if (pressed) { ctx.RotatedWhilePressed = true; ctx.HoldTimer?.Cancel(); ctx.HoldTimer = null; }
                 await Rotate(ctx, payload!["ticks"]!.GetValue<int>(), pressed);
                 break;
+            case "keyDown" when IsSound(ctx): await PressSound(ctx); break;
+            case "keyUp" when IsSound(ctx): await ReleaseSound(ctx); break;
             case "dialDown" or "keyDown":
                 OnDown(ctx);
                 break;

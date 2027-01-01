@@ -130,6 +130,14 @@ internal static class Pictures
         ["sunset"] = "M5 13a7 7 0 0 1 14 0zM2 14.800h20v1.900H2zM5 18h14v1.900H5zM8.500 21.200h7v1.800h-7zM11 1.500h2v3h-2zM3.300 5.600l1.400-1.400 2.100 2.100-1.400 1.400zM17.200 6.300l2.100-2.100 1.400 1.400-2.100 2.100z",
         // A monitor
         ["pc"] = "M3.500 3.500h17A1.500 1.500 0 0 1 22 5v10.500a1.500 1.500 0 0 1-1.500 1.500h-17A1.500 1.500 0 0 1 2 15.500V5a1.500 1.500 0 0 1 1.500-1.500zM10 17.500h4v2h2.500v2h-9v-2H10z",
+        // A sofa
+        ["relax"] = "M6 4.800h12a2.600 2.600 0 0 1 2.600 2.600v1.900a3.300 3.300 0 0 0-3.300 3.300v.7H6.700v-.7a3.300 3.300 0 0 0-3.300-3.300V7.400A2.600 2.600 0 0 1 6 4.800zM3.300 10.800a1.800 1.800 0 0 1 1.800 1.800v2.300h13.800v-2.300a1.800 1.800 0 0 1 3.600 0v5.200a1 1 0 0 1-1 1h-1.300v1.700h-2v-1.700H5.800v1.700h-2v-1.700H2.500a1 1 0 0 1-1-1v-5.200a1.800 1.800 0 0 1 1.800-1.800z",
+        // The sun
+        ["clear"] = "M12 7a5 5 0 1 1 0 10a5 5 0 0 1 0-10zM11 1.500h2v3.300h-2zM11 19.200h2v3.300h-2zM1.500 11h3.300v2H1.500zM19.200 11h3.300v2h-3.300zM3.900 5.300l1.400-1.400 2.300 2.300-1.400 1.400zM16.400 17.800l1.400-1.400 2.300 2.300-1.400 1.400zM3.900 18.700l2.300-2.300 1.400 1.400-2.300 2.300zM16.400 6.200l2.300-2.300 1.400 1.400-2.300 2.300z",
+        // A target
+        ["concentrate"] = "M12 1.800a10.200 10.200 0 1 1 0 20.400a10.200 10.200 0 0 1 0-20.400zM12 4.200a7.800 7.800 0 1 0 0 15.600a7.800 7.800 0 0 0 0-15.600zM12 6.800a5.200 5.200 0 1 1 0 10.400a5.200 5.200 0 0 1 0-10.400zM12 9.200a2.800 2.800 0 1 0 0 5.600a2.800 2.800 0 0 0 0-5.600zM12 10.600a1.400 1.400 0 1 1 0 2.800a1.400 1.400 0 0 1 0-2.800z",
+        // A light bulb
+        ["white"] = "M12 1.800a7.200 7.200 0 0 1 4.200 13c-.5.400-.8.900-.8 1.500v.7H8.600v-.7c0-.6-.3-1.100-.8-1.500a7.200 7.200 0 0 1 4.200-13zM8.600 18.300h6.800v1.400H8.600zM9.800 21h4.400v1.200H9.800z",
         // A flash
         ["energize"] = "M13.500 1.500L4.500 13.500H11L9.800 22.500 19.500 9.800H12.700z",
     };
@@ -142,6 +150,7 @@ internal static class Pictures
         ("dim", "dim"), ("dimmed", "dim"), ("gedimd", "dim"), ("candle", "dim"), ("kaars", "dim"),
         ("beach", "sunset"), ("strand", "sunset"), ("sunset", "sunset"), ("zonsondergang", "sunset"),
         ("pc", "pc"), ("computer", "pc"), ("energie", "energize"), ("energize", "energize"), ("energy", "energize"),
+        ("relax", "relax"), ("ontspannen", "relax"), ("clear", "clear"), ("helder", "clear"), ("concentrate", "concentrate"), ("concentreren", "concentrate"),
     };
 
     /// <summary>
@@ -161,6 +170,7 @@ internal static class Pictures
     }
 
     private static string? IconFor(string name) =>
+        name.ToLowerInvariant() is "white" or "wit" ? Icons["white"] : // not "White Blue"
         IconWords.FirstOrDefault(w => Regex.IsMatch(name, $@"\b{Regex.Escape(w.Word)}\b", RegexOptions.IgnoreCase)).Icon is { } key ? Icons[key] : null;
 
     /// <summary>
@@ -193,9 +203,12 @@ internal static class Pictures
     private static string Rim(Color a, Color b, bool filled)
     {
         if (filled) return $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.3\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.7\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" fill=\"{(a == b ? Art.Hex(a) : "url(#f)")}\"/>";
-        if (GameVolume.Block.Now.Bare) // without a rim the color itself is the key
-            return $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.3\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.7\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#f)\" opacity=\"0.5\"/>";
-        string Glow(string id, Color c, int x) => $"<defs><radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"{x}\" cy=\"72\" r=\"76\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.5\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.08\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#{id})\"/>";
+        // The same glow without a rim, but not dark at the edge: a black key looks like a hole.
+        bool bare = GameVolume.Block.Now.Bare;
+        string centre = bare ? "0.66" : "0.5", edge = bare ? "0.38" : "0.08";
+        string Glow(string id, Color c, int x) => $"<defs><radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"{x}\" cy=\"72\" r=\"76\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"{centre}\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"{edge}\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#{id})\"/>";
+        if (bare && a != b) // two glows would mix into a third color
+            return $"<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0.2\" stop-color=\"{Art.Hex(a)}\"/><stop offset=\"0.8\" stop-color=\"{Art.Hex(b)}\"/></linearGradient></defs><rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#f)\" opacity=\"0.62\"/>";
         return "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (a == b ? Glow("g", a, 72) : Glow("g1", a, 36) + Glow("g2", b, 108));
     }
 
@@ -261,6 +274,9 @@ internal static class Pictures
 
     private const string BulbShape = "M72 18a31 31 0 0 0-19 55.5c4 3.5 6 7 6.5 11.500h25c.5-4.5 2.500-8 6.500-11.500A31 31 0 0 0 72 18z";
 
+    /// <summary>A key that stands alone without a rim glows in the color its rim would have: that of the light, or grey.</summary>
+    private static string Ground(Color light, bool on) => GameVolume.Block.Now is { Bare: true, Joined: false, Tint: null } ? Art.Hex(on ? light : Color.FromArgb(0x7D, 0x85, 0x94)) : Purple;
+
     private static Bitmap Lamp(string kind, Color? color, IReadOnlyList<Color> each, string? label, bool offline, bool bare = false)
     {
         bool on = color != null;
@@ -286,7 +302,7 @@ internal static class Pictures
                 + $"<rect x=\"60\" y=\"88\" width=\"24\" height=\"6\" rx=\"3\" fill=\"{metal}\"/><rect x=\"63\" y=\"97\" width=\"18\" height=\"6\" rx=\"3\" fill=\"{metal}\"/>",
         };
         // Without a name the lamp stands in the middle.
-        return Draw(defs + (bare ? "" : GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>") + (on && !bare ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
+        return Draw(defs + (bare ? "" : GameVolume.Block.WashSvg(Ground(c, on), on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#14151b\"/>") + (on && !bare ? $"<rect width=\"144\" height=\"144\" fill=\"{hex}\" opacity=\"0.12\"/>" : "")
             + (label != null ? body : $"<g transform=\"translate(0 {(kind == "strip" ? 15 : 12)})\">{body}</g>"), g =>
         {
             if (label != null) Label(g, label, on);
@@ -316,7 +332,7 @@ internal static class Pictures
         (on ? Halo(c, label == null ? 72 : 56, 72) : "") + $"<path transform=\"translate(72 {(label == null ? "72" : "54")}) scale({(label == null ? ".3" : ".235")})\" fill=\"{(on ? Art.Hex(c) : "#fff")}\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>",
         g => { if (label != null) Label(g, label, on); }) : Draw(
         $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{Art.Hex(c)}\" stop-opacity=\"0\"/></radialGradient></defs>"
-        + (GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>")
+        + (GameVolume.Block.WashSvg(Ground(c, on), on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>")
         + $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"#fff\" opacity=\"{(on ? "1" : "0.4")}\" d=\"{HuePath}\"/>"
         + (on ? $"<path transform=\"translate(72 {(label == null ? "72" : "56")}) scale({(label == null ? ".235" : ".2")})\" fill=\"{Art.Hex(c)}\" stroke=\"#fff\" stroke-width=\"8\" stroke-linejoin=\"round\" d=\"{HuePath[..(HuePath.IndexOfAny(['z', 'Z']) + 1)]}\"/>" : ""), g =>
         {
@@ -347,31 +363,37 @@ internal static class Pictures
 
     /// <summary>
     /// A ring light on a stand. The ring is filled with the white of the light while it is on; <paramref name="fill"/>
-    /// (0 to 1) is how far it is while it is being switched on.
+    /// (0 to 1) is how far it is while it is being switched on, <paramref name="leaving"/> how far while it goes off: the light turns
+    /// back the way it came and cools to a warm glow, and the key goes dark behind it.
     /// </summary>
-    public static string Ring(Color light, double fill, bool on, string? label, bool offline, Look look = default)
+    public static string Ring(Color light, double fill, bool on, string? label, bool offline, Look look = default, double leaving = 0)
     {
         int step = (int)Math.Round(fill * 100);
-        return Art.Cached($"{GameVolume.Block.Now}ringlight|{light.ToArgb()}|{step}|{on}|{label}|{offline}|{look.Id}", () =>
+        return Art.Cached($"{GameVolume.Block.Now}ringlight|{light.ToArgb()}|{step}|{on}|{label}|{offline}|{look.Id}|{F(leaving)}", () =>
         {
-            string c = Art.Hex(light), ink = look.Own ? Art.Hex(look.Ink) : "#fff";
-            string solid = on ? "1" : offline ? "0.3" : look.Own ? "0.7" : "0.8";
-            const double length = 2 * Math.PI * 29;
-            string back = look.Own ? OwnBack(look, on) : look.Icon ? on ? Halo(light, 58, 72) : ""
-                : GameVolume.Block.WashSvg(Purple, on ? 1 : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (on ? $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>" : "");
-            const string ring = "cx=\"72\" cy=\"58\" r=\"29\" fill=\"none\"";
-            string body = $"<path d=\"M72 103v15M56 121h32\" stroke=\"{ink}\" stroke-width=\"6\" stroke-linecap=\"round\" fill=\"none\" stroke-opacity=\"{solid}\"/>"
+            double Part(double from, double to) { double x = Math.Clamp((leaving - from) / (to - from), 0, 1); return x * x * (3 - 2 * x); }
+            double gone = Part(0, .62), dark = Part(.3, .9), size = 1 - .07 * Math.Sin(Math.PI * Part(.4, 1));
+            string c = Art.Hex(Warmer(light, Part(.05, .5))), ink = look.Own ? Art.Hex(look.Ink) : "#fff";
+            string solid = on ? F(1 - (look.Own ? .3 : .2) * dark) : offline ? "0.3" : look.Own ? "0.7" : "0.8";
+            const double length = 2 * Math.PI * 20;
+            string back = look.Own ? OwnBack(look, on) : look.Icon ? on ? Halo(light, 64, 56) : ""
+                : GameVolume.Block.WashSvg(Purple, on ? 1 - .7 * dark : .3) ?? "<rect width=\"144\" height=\"144\" fill=\"#111115\"/>" + (on ? $"<defs><radialGradient id=\"g\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.42\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"144\" height=\"144\" fill=\"url(#g)\"/>" : "");
+            const string ring = "cx=\"72\" cy=\"64\" r=\"20\" fill=\"none\"";
+            string body = $"<path d=\"M72 94v11M58 107h28\" stroke=\"{ink}\" stroke-width=\"6\" stroke-linecap=\"round\" fill=\"none\" stroke-opacity=\"{solid}\"/>"
                 + // Two thin rings with room between them: the light in the middle stays clear of both, so you see that it is on.
-                $"<circle cx=\"72\" cy=\"58\" r=\"41.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4\" stroke-opacity=\"{solid}\"/><circle cx=\"72\" cy=\"58\" r=\"16.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4\" stroke-opacity=\"{solid}\"/>"
-                + (step >= 100 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"11\"/>" : step > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"11\" stroke-dasharray=\"{F(length * step / 100)} {F(length * 2)}\" transform=\"rotate(-90 72 58)\"/>" : "")
-                + $"<circle cx=\"72\" cy=\"58\" r=\"5\" fill=\"{ink}\" fill-opacity=\"{solid}\"/>";
-            return Draw(back + (label == null ? body : $"<g transform=\"translate(14.4 -1) scale(.8)\">{body}</g>"), g =>
+                $"<circle cx=\"72\" cy=\"64\" r=\"28.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4.5\" stroke-opacity=\"{solid}\"/><circle cx=\"72\" cy=\"64\" r=\"11.5\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"4.5\" stroke-opacity=\"{solid}\"/>"
+                + (gone >= .99 ? "" : gone > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"9\" stroke-dasharray=\"{F(length * (1 - gone))} {F(length * 2)}\" transform=\"rotate(-90 72 64)\"/>" : step >= 100 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"9\"/>" : step > 0 ? $"<circle {ring} stroke=\"{c}\" stroke-width=\"9\" stroke-dasharray=\"{F(length * step / 100)} {F(length * 2)}\" transform=\"rotate(-90 72 64)\"/>" : "")
+                + $"<circle cx=\"72\" cy=\"64\" r=\"4\" fill=\"{ink}\" fill-opacity=\"{solid}\"/>";
+            if (size < .999) body = $"<g transform=\"translate(72 68) scale({F(size)}) translate(-72 -68)\">{body}</g>";
+            return Draw(back + (label == null ? body : $"<g transform=\"translate(0 -15)\">{body}</g>"), g =>
             {
                 if (label != null) Art.Text(g, label, new RectangleF(12, 100, K - 24, 28), look.Own ? look.Ink : on ? Color.White : Color.FromArgb(170, 255, 255, 255), 21, 1);
-                if (!look.Own && !look.Icon) Edge(g, on ? light : Color.FromArgb(0x5A, 0x56, 0x68), 4, 2, 18);
+                if (!look.Own && !look.Icon) Edge(g, on && dark < .5 ? light : Color.FromArgb(0x5A, 0x56, 0x68), 4, 2, 18);
             });
         });
     }
+
+    private static Color Warmer(Color c, double t) => Color.FromArgb((int)(c.R + (255 - c.R) * t), (int)(c.G + (140 - c.G) * t), (int)(c.B + (50 - c.B) * t));
 
     // ---------- sliders of the Color and White dials ----------
 

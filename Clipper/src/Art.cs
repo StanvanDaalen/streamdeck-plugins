@@ -52,7 +52,7 @@ internal static class Art
     {
         var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         g = Open(b);
-        using (var tile = Block.Shape(new RectangleF(1, 1, K - 2, K - 2), 21)) g.SetClip(tile);
+        using (var tile = Block.Shape(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
         g.Clear(Back);
         if (!Block.Wash(g, c, on ? 1 : .6) && on)
         {
@@ -202,14 +202,37 @@ internal static class Art
     }
 
     /// <summary>Copy the newest clip: the copy comes out of the clip behind it.</summary>
-    public static string CopyKey(Color c, bool any, double t)
+    public static string CopyKey(Color c, Bitmap? image, bool any, double t)
     {
         using var b = Key(c, any, 72, out var g);
         using var _ = g;
+        if (image != null)
+        {
+            Even(g, image);
+            // Darker behind the sign, so it always reads.
+            using var round = new GraphicsPath(); round.AddEllipse(-8, -8, K + 16, K + 16);
+            using var soft = new PathGradientBrush(round) { CenterColor = Color.FromArgb(120, 0, 0, 0), SurroundColors = new[] { Color.FromArgb(0, 0, 0, 0) } };
+            g.FillPath(soft, round);
+        }
         var ink = any ? Ink : Off;
         Sheets(g, ink, t);
         Rim(g, any || Block.Now.Joined ? c : Track);
         return Url(b);
+    }
+
+    /// <summary>The clip over the whole key, never too bright for a white sign and never so dark that nothing is left of it.</summary>
+    private static void Even(Graphics g, Bitmap image)
+    {
+        using var small = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
+        using (var s = Graphics.FromImage(small)) { s.InterpolationMode = InterpolationMode.HighQualityBilinear; s.DrawImage(image, 0, 0, 16, 16); }
+        double sum = 0;
+        for (int i = 0; i < 256; i++) { var p = small.GetPixel(i % 16, i / 16); sum += .3 * p.R + .59 * p.G + .11 * p.B; }
+        float m = (float)Math.Clamp(88 / Math.Max(1, sum / 256), .5, 2.6);
+        using var look = new ImageAttributes();
+        look.SetColorMatrix(new ColorMatrix { Matrix00 = m, Matrix11 = m, Matrix22 = m });
+        look.SetWrapMode(WrapMode.TileFlipXY);
+        float k = Math.Min(image.Width, image.Height);
+        g.DrawImage(image, new[] { new PointF(0, 0), new PointF(K, 0), new PointF(0, K) }, new RectangleF((image.Width - k) / 2, (image.Height - k) / 2, k, k), GraphicsUnit.Pixel, look);
     }
 
     /// <summary>The copy that comes out of the clip behind it, around (72, 72).</summary>
@@ -248,8 +271,7 @@ internal static class Art
     /// <summary>A clip as a key: its picture with how old it is, or a mark after you did something with it.</summary>
     /// <param name="mark">"check", "copy", "bin" or null.</param>
     /// <param name="hold">How far holding is, 0 to 1: the rim turns red until it goes to the recycle bin.</param>
-    /// <param name="copy">With a small sign for copy in the corner: seconds since the press, for its movement.</param>
-    public static string Picture(Color c, Bitmap? image, string? name, string? text, string? mark, double hold = 0, double? copy = null)
+    public static string Picture(Color c, Bitmap? image, string? name, string? text, string? mark, double hold = 0)
     {
         using var b = Key(c, image == null, 60, out var g);
         using var _ = g;
@@ -259,14 +281,6 @@ internal static class Art
         {
             if (image != null) using (var shade = new LinearGradientBrush(new PointF(0, 73), new PointF(0, K), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(225, 0, 0, 0))) g.FillRectangle(shade, 0, 74, K, K - 74);
             Text(g, text, new RectangleF(12, 104, K - 24, 28), Ink, 23, StringAlignment.Center, 13);
-        }
-        if (copy is { } moved)
-        {
-            using (var dark = new SolidBrush(Color.FromArgb(175, 0, 0, 0))) g.FillEllipse(dark, 17, 17, 42, 42);
-            var s = g.Save();
-            g.TranslateTransform(38, 38); g.ScaleTransform(.34f, .34f); g.TranslateTransform(-72, -72);
-            Sheets(g, Ink, moved);
-            g.Restore(s);
         }
         if (mark is "copy" or "bin")
         {

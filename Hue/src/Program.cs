@@ -255,7 +255,7 @@ internal sealed class Plugin
     {
         if (_stack.Route(msg)) return;
         if (_cover.Holds(msg)) return;
-        GameVolume.Block.Inks(msg);
+        if (GameVolume.Block.Inks(msg)) return;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync();
         try { if (_ws.State == WebSocketState.Open) await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None); }
@@ -860,6 +860,7 @@ internal sealed class Plugin
         _stream.Returned(g, before);
         void Restore(string? keep) => Local(lamps, r => { r.SceneId = keep; r.SceneSeen = false; r.On = before.Values.Any(l => l.On); r.PendingPercent = null; r.PendingColor = null; r.Before = null; r.BackScene = null; });
         Restore(null);
+        _ = Fill(c, leaving: true);
         await RenderAll();
 
         var off = before.Where(x => !x.Value.On).ToList();
@@ -910,11 +911,11 @@ internal sealed class Plugin
 
     private const double FillTime = 0.9;
 
-    private string RingImage(Ctx c, double fill, bool on, bool offline, Pictures.Look look) =>
-        Pictures.Ring(Art.Paper(Mired(c)), fill, on, Str(c, "showName", "off") == "on" ? "Stream" : null, offline, look);
+    private string RingImage(Ctx c, double fill, bool on, bool offline, Pictures.Look look, double leaving = 0) =>
+        Pictures.Ring(Art.Paper(Mired(c)), fill, on, Str(c, "showName", "off") == "on" ? "Stream" : null, offline, look, leaving);
 
-    /// <summary>The ring fills once, beside the commands to the lamps.</summary>
-    private async Task Fill(Ctx c)
+    /// <summary>The ring fills once, or runs empty when the light goes off, beside the commands to the lamps.</summary>
+    private async Task Fill(Ctx c, bool leaving = false)
     {
         try
         {
@@ -923,7 +924,7 @@ internal sealed class Plugin
             for (double t = 0; t < FillTime; t = (DateTime.UtcNow - c.FillAt).TotalSeconds)
             {
                 double x = t / FillTime, eased = x * x * (3 - 2 * x);
-                await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = RingImage(c, Math.Round(eased * 25) / 25, true, false, look), ["target"] = 0 } });
+                await SendAsync(new JsonObject { ["event"] = "setImage", ["context"] = c.Id, ["payload"] = new JsonObject { ["image"] = leaving ? RingImage(c, 1, true, false, look, Math.Round(x * 25) / 25) : RingImage(c, Math.Round(eased * 25) / 25, true, false, look), ["target"] = 0 } });
                 await Task.Delay(60);
             }
         }
@@ -1160,7 +1161,7 @@ internal sealed class Plugin
             bool name = Str(c, "showName", "on") != "off";
             bool active = ready && r.On && scene != null && r.SceneId == scene.Id;
             image = scene == null ? Art.SceneKey(null, _bridge.Paired ? "Choose a scene" : "Not set up", false)
-                : look.Style != "fill" ? Pictures.Scene(scene.Name, ColorsOf(scene), name ? scene.Name : null, active, look)
+                : look.Style != "fill" ? Pictures.Scene(Str(c, "picture", "on") == "off" ? "" : scene.Name, ColorsOf(scene), name ? scene.Name : null, active, look)
                 : Art.SceneKey(ColorTranslator.FromHtml(scene.Swatch), name ? scene.Name : null, active);
         }
         else if (c.Action == SleepKey)

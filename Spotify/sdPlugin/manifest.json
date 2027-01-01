@@ -3,7 +3,7 @@
   "Name": "Better Spotify",
   "Author": "Stan",
   "Description": "Spotify on Stream Deck: a dial like the official plugin with your own action for every click, lyrics, the queue, and a key for everything.",
-  "Version": "2.6.5.0",
+  "Version": "2.7.0.0",
   "SDKVersion": 2,
   "Icon": "imgs/plugin",
   "Category": "Better Spotify",
@@ -117,7 +117,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/nowPlaying",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -134,7 +134,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/cover",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -151,7 +151,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/title",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -168,7 +168,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/play",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -185,7 +185,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/like",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -202,7 +202,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/addTo",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -300,7 +300,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/shuffle",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -317,7 +317,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/repeat",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -361,7 +361,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/sleep",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
@@ -406,7 +406,7 @@
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/keys/window",
+          "Image": "images/blank",
           "ShowTitle": false
         }
       ]
