@@ -21,14 +21,16 @@ namespace PluginStore
         public bool Optional;
         public List<Tool> Tools;
 
-        public bool Installed => Plugin.Version != null;
-        public bool HasUpdate => Installed && Plugin.State == State.Old || Extension != null && Extension.State == State.Old;
+        /// <summary>The thing itself: the plugin, or an extension that has none.</summary>
+        public Part Main => (Part)Plugin ?? Extension;
+        public bool Installed => Main.Version != null;
+        public bool HasUpdate => Installed && Main.State == State.Old || Extension != null && Extension.State == State.Old;
         /// <summary>The plugin is there, but something it cannot do without is not.</summary>
         public bool Unfinished => Installed && !HasUpdate && (Extension != null && !Optional && Extension.State != State.Ok || Tools.Any(t => t.State == State.Missing));
 
         public void Look()
         {
-            Plugin.Look();
+            Plugin?.Look();
             Extension?.Look();
             foreach (var t in Tools) t.Look();
         }
@@ -38,6 +40,7 @@ namespace PluginStore
         public IEnumerable<Part> Todo(bool deck = true)
         {
             bool had = Installed;
+            if (Plugin == null) { yield return Extension; yield break; }
             if (!deck) { if (Extension != null && Extension.File == File) yield return Extension; yield break; }
             foreach (var t in Tools) yield return t;
             yield return Plugin;
@@ -113,6 +116,24 @@ namespace PluginStore
                     if (Json.Text(x, "extension") is string id && Json.Items(o, "extensions").FirstOrDefault(y => Json.Text(y, "id") == id) is object ext)
                         e.Extension = new Extension(Json.Text(ext, "folder")) { Name = Json.Text(ext, "name"), Newest = Json.Text(ext, "version"), File = _small.ContainsKey(id + ".zip") ? id + ".zip" : e.File };
                     Entries.Add(e);
+                }
+            }
+            // Extensions without a plugin. Apart from the groups, so an app from before this still reads the list.
+            if (Json.Get(o, "chrome") is object chrome)
+            {
+                var group = Json.Text(chrome, "name");
+                Groups.Add(group);
+                foreach (var x in Json.Items(chrome, "extensions"))
+                {
+                    var id = Json.Text(x, "extension");
+                    if (!_small.ContainsKey(id + ".zip")) continue;
+                    var ext = Json.Items(o, "extensions").First(y => Json.Text(y, "id") == id);
+                    Entries.Add(new Entry
+                    {
+                        Id = id, Name = Json.Text(x, "name"), About = Json.Text(x, "about"), Needs = Json.Text(x, "needs"), For = "Chrome extension", Group = group, Guide = Json.Text(x, "guide"), File = id + ".zip",
+                        Icon = Image.FromStream(new MemoryStream(Convert.FromBase64String(Json.Text(x, "icon")))), Tools = new List<Tool>(),
+                        Extension = new Extension(Json.Text(ext, "folder")) { Name = Json.Text(ext, "name"), Newest = Json.Text(ext, "version"), File = id + ".zip" },
+                    });
                 }
             }
             Look();

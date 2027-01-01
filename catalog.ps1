@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
 $site = 'https://github.com/StanvanDaalen/streamdeck-plugins'
+$chromeSite = 'https://github.com/StanvanDaalen/chrome-extensions'
 $download = "$site/releases/download/plugins"
 function Read-Json([string]$file) { [IO.File]::ReadAllText($file) | ConvertFrom-Json }
 
@@ -28,6 +29,9 @@ function Get-Tables([string]$docs, [string]$icons) {
         }
         [void]$text.Append("`n")
     }
+    $g = $catalog.chrome
+    [void]$text.Append("### $($g.name)`n`n$($g.about).`n`n| | Extension | What it does | You need | |`n|---|---|---|---|---|`n")
+    foreach ($x in $g.extensions) { [void]$text.Append("| <img src=""$icons/$($x.file).png"" width=""48"" alt=""""> | **[$($x.name)]($chromeSite/tree/main/$($x.extension))** | $($x.about) | $($x.needs) | [Download]($chromeSite/releases/latest/download/$($x.installer)) |`n") }
     $text.ToString().TrimEnd() + "`n"
 }
 function Get-File($p) { if ($p.project -eq 'VideoSnapKeys') { "$($p.file).exe" } else { "$($p.file).streamDeckPlugin" } }
@@ -64,9 +68,13 @@ $groups = foreach ($g in $catalog.groups) {
         })
     }
 }
+$alone = [ordered]@{
+    name = $catalog.chrome.name
+    extensions = @(foreach ($x in $catalog.chrome.extensions) { [ordered]@{ extension = $x.extension; name = $x.name; about = $x.about; needs = $x.needs; guide = "$chromeSite/tree/main/$($x.extension)"; icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\docs\icons\store\$($x.file).png")) } })
+}
 $extra = foreach ($x in $ExtensionParts) {
     $one = [ordered]@{ id = $x.id; name = $x.name; version = $x.version; folder = $x.folder }
     if ($x.zip) { $one.zip = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Extensions\$($x.zip)")) }
     $one
 }
-[IO.File]::WriteAllText("$Out\plugins.json", ([ordered]@{ format = 1; groups = @($groups); extensions = @($extra) } | ConvertTo-Json -Depth 8 -Compress), $utf8)
+[IO.File]::WriteAllText("$Out\plugins.json", ([ordered]@{ format = 1; groups = @($groups); chrome = $alone; extensions = @($extra) } | ConvertTo-Json -Depth 8 -Compress), $utf8)

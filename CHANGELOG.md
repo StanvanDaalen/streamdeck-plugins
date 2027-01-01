@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.149 (2027-01-01)
+
+### New
+- **Stream Deck Plugins**, **Plugin Updates**: the Chrome extension Volume Booster is in the app as well, so everything is installed and updated in one place
+
 ## 1.1.148 (2027-01-01)
 
 ### New

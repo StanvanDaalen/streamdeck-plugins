@@ -49,7 +49,7 @@ namespace PluginStore
         }
 
         private static void Say(Catalog list, string file) =>
-            File.WriteAllLines(file, list.Entries.Select(e => $"{e.Id}\t{e.Plugin.State}\t{e.Plugin.Version}\t{e.Extension?.State}\t{(e.HasUpdate ? "update" : e.Unfinished ? "unfinished" : "")}\t{e.Plugin.Note}{e.Extension?.Note}"));
+            File.WriteAllLines(file, list.Entries.Select(e => $"{e.Id}\t{e.Main.State}\t{e.Main.Version}\t{e.Extension?.State}\t{(e.HasUpdate ? "update" : e.Unfinished ? "unfinished" : "")}\t{e.Plugin?.Note}{e.Extension?.Note}"));
 
         /// <summary>Opens the app from the key: a copy outside the plugin folder, so the app can also update the plugin it came from.</summary>
         public static void Open(bool updates)

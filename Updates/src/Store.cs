@@ -187,7 +187,7 @@ namespace PluginStore
             foreach (var r in _rows)
             {
                 var e = r.Entry;
-                bool alone = !deck && e.Extension != null && e.Extension.File == e.File; // works without a Stream Deck
+                bool alone = !deck && e.Plugin != null && e.Extension != null && e.Extension.File == e.File; // works without a Stream Deck
                 bool have = alone ? e.Extension.State == State.Ok : e.Installed;
                 bool todo = alone ? !have : !have || e.HasUpdate || e.Unfinished;
                 r.Get.Text = r.Waits ? "Waiting…" : !have ? "Install" : e.HasUpdate ? "Update" : "Finish";
@@ -195,11 +195,11 @@ namespace PluginStore
                 bool button = r.Waits || todo;
                 r.Get.Visible = button;
                 r.Done.Visible = !button;
-                r.Get.Enabled = !r.Waits && todo && (deck || alone);
+                r.Get.Enabled = !r.Waits && todo && (deck || alone || e.Plugin == null);
                 r.Get.BackColor = !r.Get.Enabled ? Style.Line : have && !e.HasUpdate ? Style.Grey : Style.Blue;
                 var size = e.Size > 0 ? $"{Math.Max(1, e.Size / 1000000)} MB" : "";
-                var old = e.Plugin.State == State.Old ? $"{Versions.Short(e.Plugin.Version)} → {Versions.Short(e.Plugin.Newest)}" : "New Chrome extension";
-                r.State.Text = r.Said ?? (!have ? size : e.HasUpdate ? old : e.Unfinished ? "One step left" : Versions.Short(e.Plugin.Version));
+                var old = e.Main.State == State.Old && Versions.IsOld(e.Main.Version, e.Main.Newest) ? $"{Versions.Short(e.Main.Version)} → {Versions.Short(e.Main.Newest)}" : "New Chrome extension";
+                r.State.Text = r.Said ?? (!have ? size : e.HasUpdate ? old : e.Unfinished ? "One step left" : Versions.Short(e.Main.Version));
                 r.State.ForeColor = r.Said != null ? Color.White : e.HasUpdate || e.Unfinished ? Style.Orange : Style.Soft;
                 _tip.SetToolTip(r.State, r.State.Text);
             }

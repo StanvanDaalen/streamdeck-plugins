@@ -36,5 +36,9 @@
         { "project": "DialStack", "file": "Hold-Dial-Stack", "about": "Puts several dials on one dial: hold to go to the next. Works with the dials of all your plugins.", "needs": "A Stream Deck with dials, and other plugins with dials" },
         { "project": "Pages", "file": "Pages", "about": "Keys that open a page of your profile, with a color that slides along. The other plugins use it to open a page too.", "needs": "A profile with more pages" }
       ] }
-  ]
+  ],
+  "chrome": { "name": "Chrome extensions", "about": "These work by themselves, without a Stream Deck. Extensions that belong to a plugin come along with that plugin",
+    "extensions": [
+      { "extension": "volume-booster", "name": "Volume Booster", "file": "Volume-Booster", "installer": "Install-VolumeBooster.exe", "about": "Makes the sound of any website louder, up to 600%, with settings for each website.", "needs": "Chrome" }
+    ] }
 }

@@ -82,6 +82,14 @@ Small tools that go with the plugins above. They do little on their own.
 | <img src="docs/icons/store/Hold-Dial-Stack.png" width="48" alt=""> | **[Hold Dial Stack](docs/plugins/hold-dial-stack.md)**<br><sub>Dials</sub> | Puts several dials on one dial: hold to go to the next. Works with the dials of all your plugins. | A Stream Deck with dials, and other plugins with dials | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Hold-Dial-Stack.streamDeckPlugin) |
 | <img src="docs/icons/store/Pages.png" width="48" alt=""> | **[Pages](docs/plugins/pages.md)**<br><sub>Keys</sub> | Keys that open a page of your profile, with a color that slides along. The other plugins use it to open a page too. | A profile with more pages | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Pages.streamDeckPlugin) |
 
+### Chrome extensions
+
+These work by themselves, without a Stream Deck. Extensions that belong to a plugin come along with that plugin.
+
+| | Extension | What it does | You need | |
+|---|---|---|---|---|
+| <img src="docs/icons/store/Volume-Booster.png" width="48" alt=""> | **[Volume Booster](https://github.com/StanvanDaalen/chrome-extensions/tree/main/volume-booster)** | Makes the sound of any website louder, up to 600%, with settings for each website. | Chrome | [Download](https://github.com/StanvanDaalen/chrome-extensions/releases/latest/download/Install-VolumeBooster.exe) |
+
 <!-- /plugins -->
 
 ## More

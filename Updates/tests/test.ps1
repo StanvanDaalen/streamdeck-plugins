@@ -50,6 +50,12 @@ try {
     Is 'its background file has the version' (@(Get-ChildItem "$pc\Local\Stream Deck VPN\background-*.js").Count) 1
     Is 'Video Snap: the keys and the extension from one file' "$($now.videosnap.State) $($now.videosnap.Extension)" 'Ok Load'
 
+    $now = Get-Plugins 'volume-booster'
+    Is 'an extension without a plugin: loading it in Chrome is left' "$($now.'volume-booster'.State) $($now.'volume-booster'.Todo)" 'Load unfinished'
+    Text "$pc\mine\manifest.json" '{ "name": "Mijn Volume Booster", "version": "1.0.0" }'
+    Text "$pc\Local\Google\Chrome\User Data\Default\Secure Preferences" (@{ extensions = @{ settings = @{ a = @{ location = 4; path = "$pc\mine" } } } } | ConvertTo-Json -Depth 6)
+    Is 'an old one has an update' (Check).'volume-booster'.Todo 'update'
+
     Remove-Item "$pc\confirm.txt"
     Is 'not confirmed in Stream Deck is said' (Get-Plugins 'com.stan.calendar').calendar.Note 'Not confirmed in Stream Deck yet. Click Install to ask again.'
 }

@@ -133,7 +133,7 @@ Copy-Item $snap "$stages\VideoSnapSetup.exe"
 New-Installer "$ext\Install-VideoSnap.exe" 'Video Snap' @((New-ExtensionPart 'video-snap' 'VideoSnapSetup.exe'), (New-Part 'VideoSnapKeys' 'VideoSnapSetup.exe' $true)) "$stages\VideoSnapSetup.exe"
 
 # The list for the app, and the tables in README.md.
-$with = foreach ($x in $chrome) { if ($x.Folder -ne 'volume-booster') { @{ id = $x.Folder; name = $x.Manifest.name; version = $x.Manifest.version; folder = $x.Home; zip = $(if ($x.Zip) { "$($x.Zip).zip" }) } } }
+$with = foreach ($x in $chrome) { @{ id = $x.Folder; name = $x.Manifest.name; version = $x.Manifest.version; folder = $x.Home; zip = $(if ($x.Zip) { "$($x.Zip).zip" }) } }
 & "$root\catalog.ps1" -Out $plug -Files $plug -Extensions $ext -ExtensionParts $with
 Move-Item "$plug\page.md" "$dist\page.md"
 

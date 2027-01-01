@@ -3,7 +3,7 @@
   "Name": "Plugin Updates",
   "Author": "Stan",
   "Description": "Shows on a key how many of these plugins have an update. Press it to see all plugins, install one or update them all.",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Plugin Updates",
