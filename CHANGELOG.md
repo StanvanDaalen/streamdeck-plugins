@@ -12,6 +12,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.155 (2027-01-02)
+
+### New
+- **Camera Control**: choose the **Order** of the setups on the Camera Setups dial
+
+### Improved
+- **Camera Control**: with Bold, the Camera Setups dial has the color of the setup keys, and both are silver instead of pink
+
+### Fixed
+- **Volume & Launcher**: with Bold, the Paramount+ logo is in the middle of its circle
+
 ## 1.1.154 (2027-01-02)
 
 ### Improved

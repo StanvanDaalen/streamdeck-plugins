@@ -22,8 +22,9 @@ internal sealed record Look(string Style, string Color)
 internal static class Art
 {
     public static readonly Color Accent = ColorTranslator.FromHtml("#1FB4CC"), On = ColorTranslator.FromHtml("#43C463"), Away = ColorTranslator.FromHtml("#FF4545");
-    /// <summary>The keys: every subject has its own color, and the camera is pink.</summary>
-    private static readonly Color Pink = ColorTranslator.FromHtml("#FF6FA3"), Red = ColorTranslator.FromHtml("#F23F43");
+    /// <summary>The keys: every subject has its own color, and the setups of the camera are silver.</summary>
+    internal static readonly Color Silver = ColorTranslator.FromHtml("#B4BFD0");
+    private static readonly Color Red = ColorTranslator.FromHtml("#F23F43");
     private static readonly Color Ink = Color.White, Dim = Color.FromArgb(150, 154, 164), Off = Color.FromArgb(90, 94, 104), Back = Color.FromArgb(16, 16, 20), Track = Color.FromArgb(60, 62, 70);
 
     public static string Url(Bitmap b)
@@ -136,12 +137,12 @@ internal static class Art
         if (name != null) Text(g, name, new RectangleF(12, 102, K - 24, 32), text, 23, StringAlignment.Center, 13);
     }
 
-    /// <summary>Only the icon: pink when chosen, red with a line through it while the camera looks away.</summary>
+    /// <summary>Only the icon: blue when chosen, red with a line through it while the camera looks away.</summary>
     private static string Bare(string? name, string icon, bool active, bool away, bool connected, bool dim)
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using var g = Open(b);
-        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Pink : dim ? Dim : Ink, !connected || dim ? Dim : active && !away ? Pink : Ink, away && connected);
+        Mark(g, name, icon, !connected ? Off : away ? Red : active ? Accent : dim ? Dim : Ink, !connected || dim ? Dim : active && !away ? Accent : Ink, away && connected);
         return Url(b);
     }
 
@@ -221,11 +222,11 @@ internal static class Art
         away &= connected;
         using (var tile = Block.Shape(new RectangleF(0, 0, K, K), 20)) g.SetClip(tile);
         g.Clear(Back);
-        if (Block.Wash(g, Pink, connected ? dim ? .7 : 1 : .4, active)) { }
+        if (Block.Wash(g, Silver, connected ? dim ? .7 : 1 : .4, active)) { }
         else if (connected)
         {
-            using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(dim ? 30 : 107, Pink), SurroundColors = new[] { Color.FromArgb(0, Pink) } }; g.FillPath(soft, glow); }
-            if (active) using (var fill = new SolidBrush(Color.FromArgb(140, Pink))) g.FillRectangle(fill, 0, 0, K, K);
+            using (var glow = new GraphicsPath()) { glow.AddEllipse(0, 0, K, K); using var soft = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(dim ? 30 : 107, Silver), SurroundColors = new[] { Color.FromArgb(0, Silver) } }; g.FillPath(soft, glow); }
+            if (active) using (var fill = new SolidBrush(Color.FromArgb(140, Silver))) g.FillRectangle(fill, 0, 0, K, K);
         }
         g.ResetClip();
         var picture = Photo(photo);
@@ -237,7 +238,7 @@ internal static class Art
             if (!connected || away) using (var grey = new SolidBrush(Color.FromArgb(170, Back))) g.FillRectangle(grey, 0, 0, K, K);
             g.ResetClip();
         }
-        Border(g, Block.Now.Joined ? Pink : !connected || picture != null && !active ? Track : dim ? Color.FromArgb(120, Pink) : Pink);
+        Border(g, Block.Now.Joined ? Silver : !connected || picture != null && !active ? Track : dim ? Color.FromArgb(120, Silver) : Silver);
         icon = Plain(icon);
         if (picture == null || away)
         {

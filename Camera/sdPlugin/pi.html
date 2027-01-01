@@ -59,6 +59,12 @@
   body:not([data-kind=move]) .forMove, body:not([data-kind=spot]) .forSpot, body:not([data-kind=setup]):not([data-kind=spot]) .forNamed, body[data-kind=move] .noNew, body[data-kind=spot] .noNew { display: none !important; }
   body:not([data-kind=setup]):not([data-kind=tracking]) .forHold { display: none !important; }
   input[type=color] { width: 44px; height: 24px; padding: 1px; background: #3d3d3d; border: 1px solid #4a4a4a; border-radius: 3px; cursor: pointer; }
+  #order { flex: 1; min-width: 0; border: 1px solid #4a4a4a; border-radius: 3px; overflow: hidden; }
+  #order div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: #3d3d3d; cursor: grab; }
+  #order div + div { border-top: 1px solid #4a4a4a; }
+  #order div:hover { background: #474747; }
+  #order .over { box-shadow: inset 0 2px #e6e6e6; }
+  #order i { width: 8px; height: 10px; opacity: .6; background: radial-gradient(circle, #d8d8d8 1px, transparent 1.3px) 0 0 / 4px 4px; }
   .confirmBox p { margin: 0 0 8px; }
   .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 </style>
@@ -78,7 +84,7 @@
   <div class="row forTracking"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Off</span><span>The camera stops following and keeps looking the same way</span></div><div><span>Look away</span><span>The camera looks down. Press once more and it follows you again</span></div><div><span>Off, then away</span><span>First it stops following, then it turns aside, then it follows you again</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Off</button><button value="away">Look away</button><button value="cycle">Off, then away</button></div></div>
   <div class="row forHold"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip">Hold the key to make the camera look down, and hold it again to go back. A press then reacts when you let go.</span></span></span><div class="seg" data-key="hold"><button value="none">Nothing</button><button value="away">Look away</button></div></div>
   <div class="muted forAway">Makes the camera look straight down, away from you. The camera itself stays on. Press again to go back to where it was.</div>
-  <div class="row forKeys"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div class="noNew"><span>Classic</span><span>The look of the first version. Filled when chosen</span></div><div><span>Border</span><span>Dark with a pink border. Filled when chosen</span></div><div><span>Icon</span><span>Only the icon. Pink when chosen</span></div><div><span>Color</span><span>Your own background. A ring when chosen</span></div></span></span></span><div class="seg" data-key="look"><button value="classic" class="noNew">Classic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row forKeys"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div class="noNew"><span>Classic</span><span>The look of the first version. Filled when chosen</span></div><div><span>Border</span><span>Dark with a silver border. Filled when chosen</span></div><div><span>Icon</span><span>Only the icon. Blue when chosen</span></div><div><span>Color</span><span>Your own background. A ring when chosen</span></div></span></span></span><div class="seg" data-key="look"><button value="classic" class="noNew">Classic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row forKeys" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
 
   <div class="forDials">
@@ -88,6 +94,7 @@
   <div class="row forDial"><label for="turn">Turn</label><select id="turn"><option value="both">Both directions</option><option value="pan">Left / right</option><option value="tilt">Up / down</option><option value="zoom">Zoom</option></select><select id="step" class="step"><option value="0.5">0.5°</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option><option value="5">5°</option><option value="10">10°</option></select></div>
   <div class="row forSetups"><span class="lbl">Turn</span><span class="fixed">Choose a setup</span></div>
   <div class="row sub forSetups"><span class="lbl">Go there<span class="info" tabindex="0">i<span class="tip"><div><span>By itself</span><span>The camera goes when you stop turning</span></div><div><span>With a press</span><span>The camera waits for the gesture Go to this setup</span></div></span></span></span><div class="seg" data-key="go"><button value="stop">By itself</button><button value="press">With a press</button></div></div>
+  <div class="row sub forSetups" id="orderRow" style="align-items:flex-start"><span class="lbl">Order<span class="info" tabindex="0">i<span class="tip">Drag the setups into the order you turn through them. Only for this dial.</span></span></span><div id="order"></div></div>
   <div class="row"><label for="pressTurn">Press and turn</label><select id="pressTurn"></select><select id="zoomStep" class="step"><option value="5">0.05×</option><option value="10">0.1×</option><option value="20">0.2×</option><option value="50">0.5×</option></select></div>
   <div class="row forDial"><span class="lbl">Direction</span><div class="seg" data-key="direction"><button value="normal">Normal</button><button value="reverse">Reversed</button></div></div>
   </div>
@@ -125,7 +132,7 @@ const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', 'icon', 'does
 // Keep in step with Look.Of in Art.cs and LooksAway, Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
 const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'off', look: 'classic', color: '#a8336b', info: 'full', does: 'up', spot: '1', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
 const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' }, setup: { hold: 'none' }, tracking: { hold: 'none' }, move: { look: 'border' }, spot: { look: 'border' } };
-const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', ...GESTURES], look: ['photo', 'info', 'ring', 'size', 'sizeAt'] };
+const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', 'order', ...GESTURES], look: ['photo', 'info', 'ring', 'size', 'sizeAt'] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null, filled = '';
 let state = { connected: true, stacked: false, setups: [] };
 
@@ -153,8 +160,32 @@ function fill() {
     : [['zoom', 'Zoom'], ...(value('turn') === 'both' ? [['other', 'The other direction']] : [['pan', 'Left / right'], ['tilt', 'Up / down']])]).map(([v, t]) => new Option(t, v)), new Option('Nothing', 'none'));
 }
 
+/** The setups in the order of this dial; one that is not in it yet comes last, as Ordered in Plugin.cs. */
+let orderShown = '', dragged = -1;
+function renderOrder() {
+  const order = (settings.order ?? '').split('|').filter(Boolean), at = s => { const i = order.indexOf(String(s.id)); return i < 0 ? 999 : i; };
+  const list = [...state.setups].sort((a, b) => at(a) - at(b)), key = JSON.stringify(list);
+  $('orderRow').classList.toggle('hide', list.length < 2);
+  if (key === orderShown) return;
+  orderShown = key;
+  $('order').replaceChildren(...list.map((s, i) => {
+    const row = document.createElement('div'); row.draggable = true; row.append(document.createElement('i'), s.name);
+    row.ondragstart = e => { dragged = i; e.dataTransfer.effectAllowed = 'move'; };
+    row.ondragover = e => { if (dragged >= 0) { e.preventDefault(); row.classList.add('over'); } };
+    row.ondragleave = () => row.classList.remove('over');
+    row.ondragend = () => { dragged = -1; };
+    row.ondrop = e => {
+      e.preventDefault(); row.classList.remove('over');
+      if (dragged < 0 || dragged === i) return;
+      const ids = list.map(x => String(x.id)); ids.splice(i, 0, ...ids.splice(dragged, 1)); dragged = -1;
+      settings.order = ids.join('|'); save();
+    };
+    return row;
+  }));
+}
+
 function render() {
-  fill();
+  fill(); renderOrder();
   for (const k of SELECTS) $(k).value = k === 'setup' ? setupNow() : value(k);
   // A choice that no longer fits this list, such as the other direction when there is only one.
   if ($('pressTurn').selectedIndex < 0) $('pressTurn').value = 'zoom';

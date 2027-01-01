@@ -68,7 +68,7 @@ internal sealed partial class Plugin
         if (id == "spotify") { white = true; return BoldDial.SpotifyMark; }
         if (id == null || !ServiceLogos.White(id) || BoldArt.Copy(ServiceLogos.Tile(id, SettingsStore.Current.EpisodeArt)) is not { } logo) return BoldDial.Mark(badge);
         white = true;
-        return BoldDial.WhiteMark(logo);
+        return BoldDial.WhiteMark(logo, id == "paramount" ? 9 / 108.0 : 0); // its ring of stars is open at the bottom
     }
 
     private BoldModel BoldMedia(Ctx c, MediaInfo m)

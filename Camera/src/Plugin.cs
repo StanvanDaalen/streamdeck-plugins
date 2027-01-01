@@ -442,6 +442,13 @@ internal sealed class Plugin
         return (mine, away);
     }
 
+    /// <summary>The setups in the order of this dial ("order": ids with | between); one that is not in it yet comes last.</summary>
+    private List<Setup> Ordered(Ctx c)
+    {
+        var order = Str(c.Settings, "order", "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+        return order.Length == 0 ? List : List.OrderBy(s => Array.IndexOf(order, s.Id) is >= 0 and var at ? at : int.MaxValue).ToList();
+    }
+
     private Setup? Find(string id) => id.Length == 0 ? List.FirstOrDefault() : List.FirstOrDefault(s => s.Id == id);
 
     private void Go(Setup s)
@@ -461,7 +468,7 @@ internal sealed class Plugin
     /// <summary>The setup on the Setups dial: the one you turned to, else where the camera is, else the last one shown.</summary>
     private Setup? Shown(Ctx c)
     {
-        var l = List;
+        var l = Ordered(c);
         var s = l.FirstOrDefault(x => x.Id == c.Chosen) ?? _camera.Active(l);
         if (s != null) c.LastShown = s.Id;
         return s ?? l.FirstOrDefault(x => x.Id == c.LastShown) ?? l.FirstOrDefault();
@@ -478,7 +485,7 @@ internal sealed class Plugin
             var what = pressed ? Str(c.Settings, "pressTurn", "zoom") : "setups";
             if (what == "setups")
             {
-                var l = List;
+                var l = Ordered(c);
                 if (l.Count == 0 || Shown(c) is not { } now) return;
                 c.Way = Math.Sign(ticks);
                 // From "Following" you turn to the first setup, or the last.
@@ -566,7 +573,7 @@ internal sealed class Plugin
         };
         // With this film the camera on the key that looks away also shows where the real one looks; green is for the other keys.
         bool follows = c.Kind == "away" && Str(c.Settings, "motion", "") == "c.awaymee";
-        if (!GameVolume.Movement.Show(c.Id, follows ? Looks(connected, away) is var looks && looks == "track" ? "off" : looks : c.Kind == "move" && MoveOf(c) == "page" ? Looks(connected, away) : chosen && turned ? "away" : on ? "on" : "off", "#ff6fa3", SendAsync, connected || c.Kind == "move" && MoveOf(c) == "page" ? 1 : .4)) return false; // the icon turns green, as on Discord's keys
+        if (!GameVolume.Movement.Show(c.Id, follows ? Looks(connected, away) is var looks && looks == "track" ? "off" : looks : c.Kind == "move" && MoveOf(c) == "page" ? Looks(connected, away) : chosen && turned ? "away" : on ? "on" : "off", "#b4bfd0", SendAsync, connected || c.Kind == "move" && MoveOf(c) == "page" ? 1 : .4)) return false; // the icon turns green, as on Discord's keys
         c.Sent.Remove("key");
         return true;
     }
@@ -576,7 +583,7 @@ internal sealed class Plugin
     private async Task RenderAsync(Ctx c)
     {
         bool asleep = _camera.Connected && _camera.Asleep, connected = _camera.Connected && !asleep, tracking = _camera.Tracking, away = _camera.Away;
-        var list = List;
+        var list = c.Kind == "setups" ? Ordered(c) : List;
         var active = _camera.Active(list);
         if (!c.Dial)
         {

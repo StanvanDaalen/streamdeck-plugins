@@ -172,7 +172,7 @@ internal static class Bold
     /// <param name="film">The picture of its icon at this moment.</param>
     public static BoldModel Setup(Setup s, int at, int count, bool active, bool away, bool tracking, string note, Func<string?> film, Glyph icon, Bitmap? photo, long until)
     {
-        var k = active ? Of(away, tracking) : BoldDial.Grey;
+        var k = !active ? BoldDial.Grey : away ? Art.Away : Art.Silver; // silver, as the keys of the setups
         return new()
         {
             Kind = BoldModel.Kinds.Media, Color = k, Off = !active, Title = s.Name, Below = note, Number = at, PictureKey = s.Id, Dots = (count, at), Until = until,
