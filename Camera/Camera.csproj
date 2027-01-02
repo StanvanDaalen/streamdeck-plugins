@@ -29,6 +29,7 @@
     <Compile Include="..\VolumeLauncher\src\BoldDial.cs" Link="Shared\BoldDial.cs" />
     <!-- Lets the Setup key make the camera look away. -->
     <Compile Include="..\Setup\shared\Remote.cs" Link="Shared\Remote.cs" />
+    <Compile Include="..\Setup\shared\Slot.cs" Link="Shared\Slot.cs" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>

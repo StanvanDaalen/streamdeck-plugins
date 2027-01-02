@@ -44,7 +44,8 @@ class Deck:
         self.server = await websockets.serve(serve, '127.0.0.1', 0, max_size=None)
         self.pipe = f'MonTest{os.getpid()}{self.name}'
         env = {**os.environ, 'STAN_MONITOR_TEST': str(self.dir), 'STAN_COVER_PIPE': self.pipe + 'Cover.', 'STAN_DIALSTACK_PIPE': self.pipe + 'Stack'}
-        self.p = subprocess.Popen([str(self.exe), '-port', str(self.server.sockets[0].getsockname()[1]), '-pluginUUID', 'x', '-registerEvent', 'reg', '-info', '{}'], env=env)
+        self.p = subprocess.Popen([str(self.exe), '-port', str(self.server.sockets[0].getsockname()[1]), '-pluginUUID', 'x', '-registerEvent', 'reg', '-info', json.dumps({'devices': [{'id': 'D', 'type': 13}]})]  # a + XL: the wide rim, as in --preview
+            , env=env)
         self.ws = await asyncio.wait_for(link, 15)
         await asyncio.sleep(.8)
         return self
@@ -106,6 +107,13 @@ async def side():
         d.check('one of two wants one block: both keep a whole border', d.pic('L') == look('border-pc-on') and d.pic('R') == look('border-ps5-off'))
         await d.send('didReceiveSettings', 'R', 'side', {'settings': {'block': 'on'}}, .3)
         d.check('both want it: one border around both', d.pic('L') == look('block-pc-on') and d.pic('R') == look('block-ps5-off'))
+        await d.send('didReceiveSettings', 'L', 'side', {'settings': {**SIDE, 'block': 'on', 'blockShows': 'switch'}}, .3)
+        d.check('one of two wants a switch: both stay filled', d.pic('L') == look('block-pc-on') and d.pic('R') == look('block-ps5-off'))
+        await d.send('didReceiveSettings', 'R', 'side', {'settings': {'block': 'on', 'blockShows': 'switch'}}, .3)
+        d.check('both want it: one switch over both', d.pic('L') == look('switch-pc-on') and d.pic('R') == look('switch-ps5-off'))
+        n = len(d.pics('R')); await d.press('R', 'side', wait=1.3)
+        d.check('the knob slides to the PS5', d.pic('L') == look('switch-pc-off') and d.pic('R') == look('switch-ps5-on') and len(d.pics('R')) - n > 5, len(d.pics('R')) - n)
+        await d.press('L', 'side', wait=1.3); d.check('and back', d.pic('L') == look('switch-pc-on') and d.pic('R') == look('switch-ps5-off'))
         await d.send('willDisappear', 'R', 'side', wait=.3)
         d.check('without the other key the border is whole', d.pic('L') == look('border-pc-on'))
         await d.appear('R2', 'side', {**SIDE, 'look': 'icon'}, 2, 2, .4)
@@ -298,7 +306,7 @@ async def same():
                 await d.press(f'k{i}', 'input', wait=.05); await d.press(f'k{i}', 'input', wait=.5); shown.append(d.pic(f'k{i}'))
                 await d.press(f'k{i}', 'input', .6, .2); shown.append(d.pic(f'k{i}'))
             panels = []
-            for i in range(len(old_keys)): await d.send('sendToPlugin', f'k{i}', 'input', {}, .1); panels.append({k: v for k, v in d.panel().items() if k not in ('side', 'look', 'color', 'block')})
+            for i in range(len(old_keys)): await d.send('sendToPlugin', f'k{i}', 'input', {}, .1); panels.append({k: v for k, v in d.panel().items() if k not in ('side', 'look', 'color', 'block', 'blockShows')})
             return shown, d.calls(), [d.saved(f'k{i}') for i in range(len(old_keys))], [d.alerts(f'k{i}') for i in range(len(old_keys))], panels, d
     (a, ac, asv, aa, ap, d), (b, bc, bs, ba, bp, _) = await asyncio.gather(run(EXE, 'same-new'), run(OLD, 'same-old'))
     d.check(f'Monitor Input: {len(a)} pictures equal to the old version', a == b and None not in a, [i for i, (x, y) in enumerate(zip(a, b)) if x != y])

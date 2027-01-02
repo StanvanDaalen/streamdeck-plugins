@@ -55,7 +55,8 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
     private const int K = 144;
     /// <summary>Pictures are this far apart: Elgato asks for at most 10 per second.</summary>
     public const int Step = 100;
-    private static readonly Color Red = Color.FromArgb(0xFF, 0x3B, 0x3B), Dark = Color.FromArgb(17, 17, 21), OrangeC = Color.FromArgb(0xFF, 0x83, 0x30);
+    private static readonly Color Red = Color.FromArgb(0xFF, 0x3B, 0x3B), Dark = Color.FromArgb(17, 17, 21), OrangeC = Color.FromArgb(0xFF, 0x83, 0x30),
+        OnKnob = Color.FromArgb(36, 40, 50); // on the knob of a switch, which is nearly as light as the color of its block
 
     private Phase _phase;
     private double _from;
@@ -69,7 +70,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
     /// <summary>Nothing moves any more: the key is at rest.</summary>
     public bool Over => _phase != Phase.Load && progress.Now - _from >= (_phase == Phase.Done ? .9 : 1.35);
 
-    public void Dispose() { foreach (var layer in _layers.Values) layer.Dispose(); _layers.Clear(); }
+    public void Dispose() { foreach (var layer in _layers.Values) layer.Dispose(); _layers.Clear(); _stars?.ForEach(s => s.Picture.Dispose()); _stars = null; }
 
     private static float Clamp(double v) => (float)Math.Clamp(v, 0, 1);
     private static float Ease(double v) { v = Clamp(v); return (float)(v * v * (3 - 2 * v)); }
@@ -144,7 +145,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         {
             // Red when something went wrong, also in a block with a color of its own.
             using var turns = Block.Use(Block.Now.Tint == null ? Block.Now : Block.Now with { Tint = Mix(accent, Red, reds) });
-            Art.Tile(g, Mix(accent, Red, reds), (int)Math.Clamp(glow, 0, 255), look.Orange);
+            if (look.Slot is { } slot) slot.Draw(g, Mix(accent, Red, reds)); else Art.Tile(g, Mix(accent, Red, reds), (int)Math.Clamp(glow, 0, 255), look.Orange);
         }
         else if (look.Style == "color") Art.Plate(g, back, _on && show < 1 ? Fade(ink, 1 - show) : null);
         else
@@ -159,10 +160,12 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         }
 
         // Where the icon is at rest, see Art.Draw; with the windows it makes room at the top.
+        if (look.Slot != null) style = "icon";
         bool small = style == "name" || style == "screens" && screens.Count > 0;
         if (screens.Count == 0) windows = false;
         float open = !windows ? 0 : loading ? Out(t / .4) : done ? 1 - Ease((t - .3) / .4) : 1 - Ease((t - .9) / .4);
         float cy = small ? 56 : 72, size = small ? 58f / 74 : 1;
+        if (look.Slot != null) size = Art.InSlot;
         cy += (39 - cy) * open; size += (.58f - size) * open;
         if (done && icons && !borders && !windows) Ring(g, line, t / .55);
         if (borders)
@@ -287,21 +290,22 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         bool loading = _phase == Phase.Load, done = _phase == Phase.Done, fail = _phase == Phase.Fail;
         if (icon is "telly" or "tv") { Telly(g, look, ink, line, bad, _phase, t, p, show, press, shake, icon == "telly", known); return; }
         float turn = 0, dy = 0, size = press;
-        if (icon == "ai")
-        {
-            // Sets off gently, turns on, and always finishes the round upright.
-            double run = Math.Max(0, load - .1), angle = 140 * run * Clamp(run / .4) % 360;
-            turn = (float)(loading ? angle : fail ? angle - (angle > 180 ? angle - 360 : angle) * Out(t / .5) : angle + (360 - angle) * Out(t / .5));
-            if (loading) size *= 1 + .06f * (float)Math.Sin(t * 2 * Math.PI / 1.2) * show;
-        }
-        else if (loading)
+        // A controller stands still; only its buttons and sticks move.
+        bool play = icon is "pad" or "game";
+        if (play) size = 1;
+        else if (loading && icon != "ai")
         {
             turn = 9 * (float)Math.Sin(t * 2 * Math.PI / .9) * show;
             dy = -3 * Math.Abs((float)Math.Sin(t * 2 * Math.PI / .9)) * show;
         }
-        if (reds > 0) { Icon(g, look, ink, 72 + shake, 72, size, turn, 1); Icon(g, look, ink, 72 + shake, 72, size, turn, .75f * reds, bad); return; }
+        void Body(float alpha, Color? tint = null)
+        {
+            if (icon == "ai") Stars(g, look, ink, t, load, shake, press, alpha, tint);
+            else Icon(g, look, ink, 72 + shake, 72 + dy, size, turn, alpha, tint);
+        }
+        if (reds > 0) { Body(1); Body(.75f * reds, bad); return; }
         fill &= loading;
-        Icon(g, look, ink, 72, 72 + dy, size, turn, 1 - .68f * (fill ? show : 0));
+        Body(1 - .68f * (fill ? show : 0));
         if (fill && p > 0)
         {
             var state = g.Save();
@@ -312,30 +316,88 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             pts.Add(new(124, 124));
             wave.AddPolygon(pts.ToArray());
             g.SetClip(wave, CombineMode.Intersect);
-            Icon(g, look, ink, 72, 72 + dy, size, turn, 1);
+            Body(1);
             g.Restore(state);
         }
-        if (icon is "pad" or "game" && show > 0 && !fail)
+        if (!play || show <= 0 || fail) return;
+        // As somebody plays: the left thumb steers with its stick, the right one presses the round buttons, around the clock. The cross and
+        // the other stick stay still, as there is no thumb left for them. The places in your own picture, in the drawn one and in that of Windows.
+        bool own = icon == "pad" && ink == Color.White && Icons.HasOwn("pad");
+        var at = own ? new PointF[] { new(92.2f, 56.2f), new(97.5f, 61.5f), new(92.2f, 67), new(86.8f, 61.5f) }
+            : icon == "pad" ? new PointF[] { new(58.6f, 66), new(80.9f, 70.1f), new(88.5f, 62.4f) } : new PointF[] { new(56, 72), new(82, 78), new(91, 66) };
+        var lamp = look.Slot != null ? OnKnob : line == ink ? Color.FromArgb(0xF0, 0x6A, 0x10) : Mix(line, Color.White, .25);
+        // Pressed: the button itself goes dark, as large as it is.
+        double beats = load / .25;
+        int beat = (int)beats;
+        float into = Ease((beats - beat) / .5);
+        void Press(PointF b, float part)
         {
-            // The buttons light up one after another, all of them when ready. Their places in your own picture, in the drawn one and in that of Windows.
-            bool own = icon == "pad" && ink == Color.White && Icons.HasOwn("pad");
-            var at = own ? new PointF[] { new(46, 52.5f), new(98, 52.5f), new(51.5f, 58), new(103.5f, 58), new(46, 63.5f), new(98, 63.5f), new(40.5f, 58), new(92.5f, 58) }
-                : icon == "pad" ? new PointF[] { new(58.6f, 66), new(80.9f, 70.1f), new(88.5f, 62.4f) } : new PointF[] { new(56, 72), new(82, 78), new(91, 66) };
-            var lamp = line == ink ? Color.FromArgb(0xF0, 0x6A, 0x10) : line;
-            var state = g.Save();
-            g.TranslateTransform(72, 72 + dy); g.RotateTransform(turn); g.ScaleTransform(size, size); g.TranslateTransform(-72, -72);
-            for (int i = 0; i < at.Length; i++)
-            {
-                double age = done ? 0 : (t / .13 - i) % at.Length;
-                if (age < 0) continue;
-                double a = done ? show : Math.Max(0, 1 - age / 3.2) * show;
-                Dot(g, lamp, at[i], own ? 11 : 14, a * .9);
-                using var b = new SolidBrush(Fade(line == ink ? lamp : Mix(line, Color.White, .25), a));
-                float r = own ? 3.4f : 5f;
-                g.FillEllipse(b, at[i].X - r, at[i].Y - r, 2 * r, 2 * r);
-            }
-            g.Restore(state);
+            using var dot = new SolidBrush(Fade(lamp, show * part));
+            float r = own ? 2.5f : 3.5f;
+            g.FillEllipse(dot, b.X - r, b.Y - r, 2 * r, 2 * r);
         }
+        Press(at[beat % at.Length], 1);
+        if (!own) return;
+        if (beat > 0 && into < 1) Press(at[(beat - 1) % at.Length], 1 - into);
+        // To the left and to the right, a little down in between, as a thumb goes.
+        double angle = load * 2 * Math.PI / 1.2;
+        float sx = 62.5f - 2.2f * (float)Math.Sin(angle) * show, sy = 72.2f + .5f * (1 + (float)Math.Cos(angle * 2)) * show;
+        using var white = new SolidBrush(Fade(ink, show)); g.FillEllipse(white, 62.5f - 5.4f, 72.2f - 5.4f, 10.8f, 10.8f);
+        using var stick = new SolidBrush(Fade(lamp, show)); g.FillEllipse(stick, sx - 4, sy - 4, 8, 8);
+    }
+
+    private List<(Bitmap Picture, PointF Middle)>? _stars;
+
+    /// <summary>Every star turns around its own middle, each at its own speed and not all the same way, and twinkles in its turn.</summary>
+    private void Stars(Graphics g, Look look, Color ink, double t, double load, float shake, float press, float alpha, Color? tint)
+    {
+        _stars ??= Pieces(Layer(look, ink));
+        bool loading = _phase == Phase.Load, done = _phase == Phase.Done;
+        double run = Math.Max(0, load - .1);
+        for (int i = 0; i < _stars.Count; i++)
+        {
+            var (picture, m) = _stars[i];
+            double angle = new[] { 130, 210, 170 }[i % 3] * run * Clamp(run / .4);
+            // Four points: upright again after every quarter.
+            double end = (Math.Floor(angle / 90) + 1) * 90;
+            if (!loading) angle += (end - angle) * Out((t - .06 * i) / .5);
+            if (i % 2 == 1) angle = -angle;
+            float size = press * (loading ? 1 + .16f * (float)Math.Sin((t / 1.1 - i / 3.0) * 2 * Math.PI) * Clamp(run / .4) : done ? 1 + .25f * Pop((t - .1 * i) / .35) : 1);
+            Put(g, picture, 72 + (m.X - 72) * press + shake, 72 + (m.Y - 72) * press, m, size, (float)angle, alpha, tint);
+        }
+    }
+
+    /// <summary>The parts of a picture that do not touch each other, the largest first.</summary>
+    private static List<(Bitmap, PointF)> Pieces(Bitmap whole)
+    {
+        int n = K * K;
+        var part = new int[n]; var sizes = new List<int>(); var todo = new Queue<int>();
+        IEnumerable<int> Near(int at)
+        {
+            for (int y = Math.Max(0, at / K - 1); y <= Math.Min(K - 1, at / K + 1); y++) for (int x = Math.Max(0, at % K - 1); x <= Math.Min(K - 1, at % K + 1); x++) yield return y * K + x;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (part[i] != 0 || whole.GetPixel(i % K, i / K).A < 60) continue;
+            sizes.Add(0); part[i] = sizes.Count; todo.Enqueue(i);
+            while (todo.TryDequeue(out int at)) { sizes[^1]++; foreach (int b in Near(at)) if (part[b] == 0 && whole.GetPixel(b % K, b / K).A >= 60) { part[b] = sizes.Count; todo.Enqueue(b); } }
+        }
+        var list = new List<(Bitmap, PointF, int Size)>();
+        for (int k = 1; k <= sizes.Count; k++)
+        {
+            if (sizes[k - 1] < 12) continue;
+            var b = new Bitmap(K, K, PixelFormat.Format32bppPArgb);
+            int l = K, r = 0, top = K, low = 0;
+            for (int i = 0; i < n; i++)
+            {
+                // With its soft edge, which belongs to no part yet.
+                if (part[i] != k && (part[i] != 0 || !Near(i).Any(x => part[x] == k))) continue;
+                b.SetPixel(i % K, i / K, whole.GetPixel(i % K, i / K));
+                if (part[i] == k) (l, r, top, low) = (Math.Min(l, i % K), Math.Max(r, i % K), Math.Min(top, i / K), Math.Max(low, i / K));
+            }
+            list.Add((b, new((l + r + 1) / 2f, (top + low + 1) / 2f), sizes[k - 1]));
+        }
+        return list.OrderByDescending(x => x.Size).Select(x => (x.Item1, x.Item2)).ToList();
     }
 
     private void Telly(Graphics g, Look look, Color ink, Color line, Color bad, Phase phase, double t, float p, float show, float press, float shake, bool drawn, bool bar)
@@ -353,7 +415,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             Dot(g, phase == Phase.Fail ? bad : line, new(72, r.Y + h / 2), 52, .4 * show);
             using var clip = new GraphicsPath(); clip.AddRectangle(r);
             g.SetClip(clip, CombineMode.Intersect);
-            var screen = phase == Phase.Fail ? bad : look.Style == "color" ? Mix(back(look, line), ink, .82) : line;
+            var screen = phase == Phase.Fail ? bad : look.Style == "color" ? Mix(back(look, line), ink, .82) : look.Slot != null ? OnKnob : line;
             var dark = look.Style == "color" ? Look.Ink(screen) : Color.White;
             using (var b = new LinearGradientBrush(new RectangleF(full.X - 1, full.Y - 1, full.Width + 2, full.Height + 2), Mix(screen, Color.White, .18), Mix(screen, Color.Black, .35), 60f)) g.FillRectangle(b, full);
             // Lines of the picture, rolling.
@@ -473,6 +535,11 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
     private void Icon(Graphics g, Look look, Color ink, float cx, float cy, float size, float turn, float alpha, Color? tint = null)
     {
         if (alpha <= .01f) return;
+        Put(g, Layer(look, ink), cx, cy, new(72, 72), size, turn, alpha, tint);
+    }
+
+    private Bitmap Layer(Look look, Color ink)
+    {
         var key = $"{look.Orange}|{ink.ToArgb()}";
         if (!_layers.TryGetValue(key, out var layer))
         {
@@ -483,13 +550,20 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             Icons.Draw(q, Icons.Of(setup, look.Orange), 72, 72, 74, ink, setup, look.Orange);
             _layers[key] = layer;
         }
+        return layer;
+    }
+
+    /// <summary>A picture of a key with <paramref name="middle"/> on that place, turned around it.</summary>
+    private static void Put(Graphics g, Bitmap picture, float cx, float cy, PointF middle, float size, float turn, float alpha, Color? tint)
+    {
         var state = g.Save();
         g.TranslateTransform(cx, cy); g.RotateTransform(turn); g.ScaleTransform(size, size);
         using var att = new ImageAttributes();
         var m = new ColorMatrix { Matrix33 = alpha };
         if (tint is { } c) { m.Matrix00 = m.Matrix11 = m.Matrix22 = 0; m.Matrix40 = c.R / 255f; m.Matrix41 = c.G / 255f; m.Matrix42 = c.B / 255f; }
         att.SetColorMatrix(m);
-        g.DrawImage(layer, new Rectangle(-72, -72, K, K), 0, 0, K, K, GraphicsUnit.Pixel, att);
+        g.TranslateTransform(-middle.X, -middle.Y);
+        g.DrawImage(picture, new Rectangle(0, 0, K, K), 0, 0, K, K, GraphicsUnit.Pixel, att);
         g.Restore(state);
     }
 

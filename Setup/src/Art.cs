@@ -9,6 +9,8 @@ namespace SetupKey;
 internal static class Art
 {
     private const int K = 144;
+    /// <summary>How large an icon is on a switch.</summary>
+    public const float InSlot = .76f;
 
     /// <summary>The monitors now, as rectangles; a saved monitor that is off is not drawn.</summary>
     public sealed record Screen(string Id, string Model, RectangleF Bounds);
@@ -40,6 +42,21 @@ internal static class Art
         if (orange) accent = Color.FromArgb(0xFF, 0x83, 0x30);
 
         var ink = Color.White;
+        if (look.Slot is { } slot)
+        {
+            slot.Draw(g, accent);
+            using var icon = new Bitmap(K, K, PixelFormat.Format32bppPArgb);
+            using (var q = Graphics.FromImage(icon))
+            {
+                q.SmoothingMode = SmoothingMode.AntiAlias;
+                q.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                Icons.Draw(q, setup == null ? "desk" : Icons.Of(setup, orange), K / 2f, K / 2f, 74 * InSlot, ink, setup, orange);
+            }
+            using var faded = new ImageAttributes();
+            faded.SetColorMatrix(new ColorMatrix { Matrix33 = slot.Ink });
+            g.DrawImage(icon, new Rectangle(0, 0, K, K), 0, 0, K, K, GraphicsUnit.Pixel, faded);
+            return bmp;
+        }
         if (look.Style == "border") Tile(g, accent, on || step >= 0 ? 190 : orange ? 107 : 100, orange);
         else if (look.Style == "color")
         {

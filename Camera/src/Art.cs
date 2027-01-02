@@ -250,6 +250,25 @@ internal static class Art
         return Url(b);
     }
 
+    /// <summary>One of a few setups of which one is chosen, as a switch. <paramref name="film"/>: the icon as it moves, a png in base64.</summary>
+    public static string SlotKey(Slot slot, string? film, string icon, string state, bool connected)
+    {
+        using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        using var g = Open(b);
+        slot.Draw(g, Silver, connected ? 1 : .4, 95);
+        using var picture = film != null ? new Bitmap(new MemoryStream(Convert.FromBase64String(film))) : new Bitmap(K, K, PixelFormat.Format32bppArgb);
+        if (film == null) using (var q = Open(picture)) Slashed(q, Plain(icon), new PointF(K / 2f, K / 2f), Size(Plain(icon)) * .9f, state == "away" ? Red : state == "on" ? On : Ink, state == "away");
+        const float side = K * .88f;
+        using var faded = new ImageAttributes();
+        // Green and red a little brighter than on the other keys, as the knob behind them is lighter. White stays white.
+        float more = state == "off" ? 1 : 1.33f, up = state == "off" ? 0 : .06f;
+        faded.SetColorMatrix(new ColorMatrix { Matrix00 = more, Matrix11 = more, Matrix22 = more, Matrix40 = up, Matrix41 = up, Matrix42 = up, Matrix33 = slot.Ink * (connected ? 1 : .45f) });
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        PointF[] to = [new((K - side) / 2, (K - side) / 2), new((K + side) / 2, (K - side) / 2), new((K - side) / 2, (K + side) / 2)];
+        g.DrawImage(picture, to, new RectangleF(0, 0, picture.Width, picture.Height), GraphicsUnit.Pixel, faded);
+        return Url(b);
+    }
+
     /// <summary>The icon, with a gap around the line so both stay clear.</summary>
     private static void Slashed(Graphics g, string icon, PointF at, float size, Color c, bool slash, int w = K, int h = K)
     {

@@ -41,7 +41,7 @@ Switch a monitor between PC and console, and set brightness, HDR and Night light
 - **Night Light**: Night light of Windows on or off. Windows has no official switch for it, so a Windows update can stop this key from working.
 - **Screen Dial**: turn for the brightness of all displays or of one. Together they keep the difference between them. Press and turn, or tap, to choose the display. Click: HDR. Double-click: your fixed brightness. Hold: the evening setting, dim and with Night light; hold again and everything goes back. Every gesture can be changed. **Lock to this display** keeps a dial on one display, and under **All displays** you choose which ones take part and give them a name. The monitors must support DDC/CI.
 
-These keys and the dial each have their own **Style**: **Border**, **Icon** (nothing behind it) or **Color** (a background of your own). The two PC / Console keys can also have one border around both.
+These keys and the dial each have their own **Style**: **Border**, **Icon** (nothing behind it) or **Color** (a background of your own). The two PC / Console keys can also have one border around both. Then **What is on** can be **Filled** (the whole key is lit) or **Switch**: a slot over both keys, with a knob that slides to what is on.
 
 For Monitor Input and PC / Console, tick only the inputs that have something connected (**Inputs in use**). A monitor does not report which inputs have a signal.
 

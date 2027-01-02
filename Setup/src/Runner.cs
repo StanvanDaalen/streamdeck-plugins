@@ -105,6 +105,24 @@ internal static class Runner
 
     public static void Forget(SavedSetup setup) => Before.Remove(setup.Id);
 
+    // ---------- which one is open ----------
+
+    /// <summary>The setups you opened, the last one at the end, with their windows as they were put.</summary>
+    private static readonly List<(string Id, List<Moved> Windows)> Opened = new();
+
+    /// <summary>The setup that is open: the last one you opened, for as long as its windows are where it put them. One in fullscreen
+    /// counts too, as an episode you watch. Closed, moved or minimized one of them: nothing is open.</summary>
+    public static string? Open
+    {
+        get { lock (Opened) return Opened.Count > 0 && Opened[^1].Windows.All(m => Still(m) || Win.IsWindow(m.H) && !Win.IsIconic(m.H) && Desk.Full(m.H)) ? Opened[^1].Id : null; }
+    }
+
+    private static void Opens(SavedSetup setup, IEnumerable<IntPtr> mine)
+    {
+        var list = mine.Distinct().Where(Win.IsWindow).Select(h => Win.Pixels(() => { Win.GetWindowRect(h, out var r); return new Moved(h, null, r, Win.IsZoomed(h), Win.IsIconic(h), true); })).ToList();
+        lock (Opened) { Opened.RemoveAll(o => o.Id == setup.Id); Opened.Add((setup.Id, list)); }
+    }
+
     private static bool Still(Moved m) => Win.Pixels(() => Win.IsWindow(m.H) && Win.IsIconic(m.H) == m.Min && (m.Min || Win.IsZoomed(m.H) == m.Max && Win.GetWindowRect(m.H, out var r) && r.Equals(m.Now)));
 
     /// <summary>The setup is on and in sight, and you moved none of its windows since: the next press puts everything back.</summary>
@@ -117,6 +135,7 @@ internal static class Runner
         Interlocked.Increment(ref _press);
         Round(setup);
         if (!Before.Remove(setup.Id, out var past)) return;
+        lock (Opened) Opened.RemoveAll(o => o.Id == setup.Id); // the one before it is open again, when its windows are back
         var back = past.Windows.Where(Still).ToList();
         progress?.Start(back.Select(m => ((object)m.H, (System.Drawing.RectangleF?)Desk.Of(m.Now))), true);
         await Task.WhenAll(back.Select(async m =>
@@ -255,6 +274,8 @@ internal static class Runner
             aside = await MakeRoom(placed.Values.ToHashSet(), w => w.Kind == "chrome" && unsure.ContainsKey(w.Profile) || setup.Windows.Any(s => !s.On && Desk.Belongs(s, w)));
         Desk.Stack(setup.Windows.Where(placed.ContainsKey).Select(s => placed[s]).ToList());
         Taskbar.Arrange(setup, placed);
+        // Nothing of it came: then it is not open.
+        if (!only && (placed.Count > 0 || problems.Count == 0)) Opens(setup, placed.Values);
         if (setup.Back && !only) Remember(setup, before, earlier, placed.Values.ToHashSet(), aside);
         problems.AddRange(await devices);
         _ = Task.Run(async () =>
@@ -332,8 +353,13 @@ internal static class Runner
         // The key knows this place too, or it would think that you moved the window.
         void Again(IntPtr was, IntPtr now)
         {
-            if (!Before.TryGetValue(setup.Id, out var past) || past.Windows.FindIndex(m => m.H == was) is not (>= 0 and var i)) return;
-            Win.Pixels(() => { Win.GetWindowRect(now, out var r); past.Windows[i] = past.Windows[i] with { H = now, Now = r, Max = Win.IsZoomed(now) }; return true; });
+            void In(List<Moved> windows)
+            {
+                if (windows.FindIndex(m => m.H == was) is not (>= 0 and var i)) return;
+                Win.Pixels(() => { Win.GetWindowRect(now, out var r); windows[i] = windows[i] with { H = now, Now = r, Max = Win.IsZoomed(now) }; return true; });
+            }
+            lock (Opened) foreach (var o in Opened.Where(o => o.Id == setup.Id)) In(o.Windows);
+            if (Before.TryGetValue(setup.Id, out var past)) In(past.Windows);
         }
     }
 

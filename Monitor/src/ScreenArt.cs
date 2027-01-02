@@ -10,7 +10,8 @@ namespace MonitorPlugin;
 /// The look of a key or dial, called the same in the settings of the other plugins: "border" (the default), "icon"
 /// (nothing behind it) or "color" (a background of your own).
 /// </summary>
-internal readonly record struct Look(string Kind, Color Back)
+/// <param name="Switch">PC / Console keys with one border: a knob in a slot over both keys is on what is on, instead of a filled key.</param>
+internal readonly record struct Look(string Kind, Color Back, bool Switch = false)
 {
     private const string DefaultColor = "#2b4a7a"; // keep in step with pi.html and screen.html
     public static Look Of(string kind, string color) => new(kind is "icon" or "color" ? kind : "border",
@@ -94,12 +95,15 @@ internal static class ScreenArt
         float there = right ? -(K + Gap) : K + Gap, from = on ? there : 0, to = on ? 0 : there;
         float front = from + (to - from) * (float)Ease(slide / .6), rear = from + (to - from) * (float)Ease((slide - .16) / .62) + (toRight ? 1 : -1) * 9 * (float)Bump((slide - .74) / .26);
         float left = toRight ? rear : front, end = (toRight ? front : rear) + K, slim = 6 * (float)Bump(slide / .8);
-        GraphicsPath Light() => Rounded(left, slim, Math.Max(41, end - left), K - 2 * slim, 20);
+        // The light fills a key; as a switch it is a knob with the slot around it.
+        bool knob = look.Switch && part >= 0 && look.Kind == "border";
+        float side = knob ? 25 : 0, top = (knob ? 31 : 0) + slim;
+        GraphicsPath Light() => Rounded(left + side, top, Math.Max(knob ? 46 : 41, end - left - 2 * side), K - 2 * top, knob ? 23 : 20);
         float lights = moves ? Math.Clamp((Math.Min(end, 112) - Math.Max(left, 32)) / 80, 0, 1) : on ? 1 : 0;
         void Shine(Graphics g)
         {
             // Brighter at its front while it moves.
-            float s = (float)Bump(slide / .75), x = toRight ? end - 60 : left;
+            float s = (float)Bump(slide / .75), x = toRight ? end - side - 60 : left + side;
             if (s <= 0) return;
             using var bright = new LinearGradientBrush(new RectangleF(x - 1, 0, 62, K), Color.FromArgb(toRight ? 0 : (int)(80 * s), Color.White), Color.FromArgb(toRight ? (int)(80 * s) : 0, Color.White), 0f);
             var kept = g.Save();
@@ -110,7 +114,30 @@ internal static class ScreenArt
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Open(b))
         {
-            if (look.Kind == "border" && GameVolume.Block.Now.Frame != null) // part of a larger block with one rim
+            if (knob)
+            {
+                var blue = ColorTranslator.FromHtml(Blue);
+                // One background over both keys, also when the rim has a color of its own.
+                using (GameVolume.Block.Use(GameVolume.Block.Now with { Frame = null })) GameVolume.Block.Wash(g, blue);
+                var kept = g.Save();
+                using (var key = GameVolume.Block.Shape(new RectangleF(0, 0, K, K), GameVolume.Block.Round)) g.SetClip(key);
+                float start = part == 1 ? -(K + Gap) : 0, wide = 2 * K + Gap;
+                using (var slot = Rounded(start + 18, 24, wide - 36, 96, 30)) using (var dark = new SolidBrush(Color.FromArgb(184, 12, 13, 16))) g.FillPath(dark, slot);
+                using (var edge = Rounded(start + 19.5f, 25.5f, wide - 39, 93, 28.5f)) using (var line = new Pen(Color.FromArgb(33, Color.White), 3)) g.DrawPath(line, edge);
+                if (on || moves)
+                {
+                    using var light = Light();
+                    using (var dark = new SolidBrush(Color.FromArgb(17, 18, 22))) g.FillPath(dark, light);
+                    using (var full = new SolidBrush(Color.FromArgb(166, GameVolume.Block.Tinted(blue)))) g.FillPath(full, light);
+                    Shine(g);
+                    g.SetClip(light, CombineMode.Intersect);
+                    using var line = new Pen(Color.FromArgb(71, Color.White), 6); // half of it is outside the knob
+                    g.DrawPath(line, light);
+                }
+                g.Restore(kept);
+                GameVolume.Block.Rim(g, blue);
+            }
+            else if (look.Kind == "border" && GameVolume.Block.Now.Frame != null) // part of a larger block with one rim
             {
                 GameVolume.Block.Wash(g, ColorTranslator.FromHtml(Blue), 1, on && !moves);
                 if (moves)
@@ -160,7 +187,7 @@ internal static class ScreenArt
                 float push = (toRight ? 7 : -7) * (float)Bump((slide - (on ? .25 : 0)) / .6), grow = on ? 1 + .1f * (float)Bump((slide - .5) / .5) : 1;
                 g.TranslateTransform(72 + push, 72); g.ScaleTransform(grow, grow); g.TranslateTransform(-72, -72);
             }
-            float strength = moves ? .5f + .5f * lights : on ? 1 : look.Kind == "icon" ? .38f : .5f, size = look.Kind == "icon" ? 3.6f : 2.65f;
+            float strength = moves ? .5f + .5f * lights : on ? 1 : look.Kind == "icon" ? .38f : .5f, size = knob ? device == "pc" ? 1.9f : 2.15f : look.Kind == "icon" ? 3.6f : 2.65f;
             if (Custom(iconPath, look.Ink, strength) is { } own) using (own) g.DrawImage(own, 72 - 13 * size, 72 - 13 * size, 26 * size, 26 * size);
             else if (device is "pc" or "ps5") Icon(g, device == "pc" ? Pc : Pad, 72 - 12 * (device == "pc" ? size * 1.45f : size), 72 - (device == "pc" ? 12.5f * size * 1.45f : 12 * size), device == "pc" ? size * 1.45f : size, look.Ink, strength);
             else using (var glyph = Art.DeviceGlyph(device, 288, look.Ink)) Faded(g, glyph, new RectangleF(72 - 15 * size, 72 - 15 * size, 30 * size, 30 * size), strength);
@@ -350,6 +377,10 @@ internal static class ScreenArt
                 Save($"{k}-hdr-{o}", Switch(false, on, true, "HDR", false, look));
                 Save($"{k}-night-{o}", Switch(true, on, true, "Night light", true, look));
                 foreach (var device in new[] { "pc", "ps5", "xbox", "laptop" }) Save($"{k}-{device}-{o}", Side(device, null, on, look, -1));
+                if (kind == "border")
+                    foreach (int part in new[] { 0, 1 })
+                        using (GameVolume.Block.Use(GameVolume.BlockPlace.Alone with { Left = part == 1, Right = part == 0, Column = part, Columns = 2 }))
+                            Save($"switch-{(part == 0 ? "pc" : "ps5")}-{o}", Side(part == 0 ? "pc" : "ps5", null, on, look with { Switch = true }, part));
                 if (kind == "border") { Save($"block-pc-{o}", Side("pc", null, on, look, 0)); Save($"block-ps5-{o}", Side("ps5", null, on, look, 1)); }
             }
             Save($"{k}-dial", Dial(70, "Brightness", false, false, false, look));

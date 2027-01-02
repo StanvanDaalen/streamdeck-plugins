@@ -82,6 +82,9 @@ internal sealed class Ctx
     public (string Device, int Column, int Row) At = ("", -1, -1);
     public GameVolume.Block.Key Cell => new(Settings, At.Device, At.Column, At.Row);
     public string? Image;
+    public readonly long Born = Environment.TickCount64;
+    /// <summary>Its place in a switch, as it was drawn last.</summary>
+    public GameVolume.Slot? Slot;
     /// <summary>Left: this press of a Be Right Back key has done its work, letting go does nothing more.</summary>
     public bool Pressed, HoldFired, Left;
     public int Count, Seq;
@@ -96,6 +99,10 @@ internal sealed class Plugin(int port, string uuid, string register)
     private readonly Dictionary<string, Ctx> _contexts = new();
     private List<Art.Screen> _screens = new();
     private string? _pi, _busy;
+    /// <summary>For keys that are a switch: the setup that is open, and the one that is opening now.</summary>
+    private string? _open, _opening;
+    private readonly GameVolume.Slots _slots = new();
+    private bool _sliding;
     private bool _awayBusy;
     /// <summary>What moves now, on the keys of its setup that want that. Stays a moment after the setup is ready, to finish.</summary>
     private Motion? _motion;
@@ -130,6 +137,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         await _ws.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), CancellationToken.None);
         await SendAsync(new JsonObject { ["event"] = register, ["uuid"] = uuid });
         _ = WatchScreens();
+        _ = WatchOpen();
 
         var buffer = new byte[1 << 16];
         using var ms = new MemoryStream();
@@ -181,6 +189,21 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (_pi != null && _contexts.TryGetValue(_pi, out var c) && SetupOf(c) != null)
                     await SendAsync(new JsonObject { ["event"] = "sendToPropertyInspector", ["context"] = _pi, ["payload"] = new JsonObject { ["open"] = OpenList() } });
             });
+        }
+    }
+
+    /// <summary>You closed or moved a window of the setup that is open: then it is not open any more. Seen twice, as an app may move its window itself and is put back.</summary>
+    private async Task WatchOpen()
+    {
+        string? last = null;
+        while (_ws.State == WebSocketState.Open)
+        {
+            await Task.Delay(1000);
+            if (_busy != null || !_contexts.Values.ToArray().Any(IsSlot)) continue;
+            var now = Runner.Open;
+            bool sure = now == last;
+            last = now;
+            if (sure && now != _open) await WithGate(async () => { if (_busy == null) { _open = now; await RenderAll(); } });
         }
     }
 
@@ -409,6 +432,8 @@ internal sealed class Plugin(int port, string uuid, string register)
     private void Start(Ctx? c, SavedSetup setup, string what)
     {
         _busy = setup.Id;
+        // The knob goes there at once; its light around the keys says that it is still busy.
+        if (what == "apply" && !Runner.IsOn(setup) || what == "try") _opening = setup.Id;
         StopMotion();
         var motion = _motion = new Motion(setup, _screens, new Progress(), Runner.IsOn(setup));
         _ = Task.Run(() => Work(c, setup, what, motion));
@@ -469,7 +494,8 @@ internal sealed class Plugin(int port, string uuid, string register)
         await light;
         await WithGate(async () =>
         {
-            _busy = null;
+            _busy = _opening = null;
+            _open = Runner.Open;
             bool moved = c != null && _motion == motion && MotionOf(c).Moves != Moves.None;
             motion.End(!warn, Runner.IsOn(setup));
             _messages[setup.Id] = said.Count > 0 ? $"{(what == "save" ? "Saved" : "Used")} at {DateTime.Now:HH:mm}\n" + string.Join("\n", said) : what == "save" ? $"Saved at {DateTime.Now:HH:mm}" : "";
@@ -552,7 +578,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             for (int done = 0; Mine() && progress.Now < all;)
             {
                 while (done < windows.Count && progress.Now > .4 + (all - .8) * (done + 1) / windows.Count) progress.Ready(windows[done++]);
-                await WithGate(() => Mine() ? RenderAsync(c) : Task.CompletedTask);
+                await WithGate(async () => { if (Mine()) foreach (var k in c.Slot == null ? [c] : _contexts.Values.Where(k => k == c || k.Slot != null && BlockOf(k) == BlockOf(c)).ToList()) await RenderAsync(k); });
                 await Task.Delay(Motion.Step);
             }
             await WithGate(() => { if (Mine()) motion.End(true, isOn); return Task.CompletedTask; });
@@ -568,7 +594,12 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private int _blockSeq;
 
-    private GameVolume.BlockPlace PlaceOf(Ctx c) => GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+    private GameVolume.BlockPlace PlaceOf(Ctx c)
+    {
+        var p = GameVolume.Block.Find(c.Cell, _contexts.Values.Select(k => k.Cell));
+        // A switch that is the whole block is one, also when every key was told to have a background of its own: the light goes around all of it.
+        return c.Slot is { } s && !p.Top && !p.Bottom && p.Left == (s.Index > 0) && p.Right == (s.Index < s.Count - 1) ? p with { Column = s.Index, Columns = s.Count } : p;
+    }
 
     /// <summary>A key came or went: the keys beside it may be drawn differently. Once, when all keys of a page are there.</summary>
     private void BlocksChanged(Ctx c)
@@ -592,18 +623,33 @@ internal sealed class Plugin(int port, string uuid, string register)
         return null;
     }
 
+    private static bool IsSlot(Ctx c) => !c.IsAway && c.Cell.Row >= 0 && GameVolume.Slots.Wants(c.Settings) && LookOf(c).Style == "border";
+
+    private GameVolume.Slot? SlotOf(Ctx c)
+    {
+        if (!IsSlot(c)) return null;
+        var slot = _slots.Of(c.Id, c.Cell, _contexts.Values.Where(IsSlot).Select(k => (k.Cell, Str(k, "setup", ""))), Environment.TickCount64 - c.Born < 150, _demo is { } demo && _contexts.TryGetValue(demo.Key, out var shown) ? SetupOf(shown)?.Id : _opening ?? _open, out bool moves);
+        if (moves && !_sliding)
+        {
+            _sliding = true;
+            _ = Task.Delay(45).ContinueWith(_ => WithGate(async () => { _sliding = false; foreach (var k in _contexts.Values.Where(IsSlot).ToList()) await RenderAsync(k); }));
+        }
+        return slot;
+    }
+
     private async Task RenderAsync(Ctx c)
     {
         if (c.IsAway) { await Show(c, AwayImage(c)); return; }
+        var look = LookOf(c) with { Slot = c.Slot = SlotOf(c) };
         var s = SetupOf(c);
         var choice = MotionOf(c);
         // With "off", or once you stopped the animation, the picture stands still.
         int step = s == null || s.Id != _busy ? -1 : choice.Off ? -1 : choice.Moves != Moves.None ? 1 : _step;
         string image;
         using (GameVolume.Block.Use(PlaceOf(c)))
-            image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), LookOf(c))
-            : Around(c) is { } near ? near.Motion.Beside(s, Str(c, "style", "icon"), s != null && Runner.IsOn(s), LookOf(c), near.Look)
-            : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, LookOf(c));
+            image = MotionFor(c, s) is { } motion ? motion.Key(choice.Moves, Str(c, "style", "icon"), look)
+            : Around(c) is { } near ? near.Motion.Beside(s, Str(c, "style", "icon"), s != null && Runner.IsOn(s), look, near.Look)
+            : Art.Key(s, _screens, Str(c, "style", "icon"), s != null && Runner.IsOn(s), step, look);
         await Show(c, image);
     }
 

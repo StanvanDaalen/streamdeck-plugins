@@ -67,6 +67,7 @@
   #order i { width: 8px; height: 10px; opacity: .6; background: radial-gradient(circle, #d8d8d8 1px, transparent 1.3px) 0 0 / 4px 4px; }
   .confirmBox p { margin: 0 0 8px; }
   .confirmBox .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; } .check input { margin: 0; flex: none; } .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
 </style>
 <script src="dial-look.js"></script>
 </head>
@@ -80,11 +81,13 @@
   <div class="row forSpot"><label for="spot">Spot<span class="info" tabindex="0">i<span class="tip"><div><span>Press</span><span>Goes to the spot</span></div><div><span>Hold</span><span>Saves where the camera looks now</span></div><div><span>Dimmed</span><span>Nothing saved yet</span></div></span></span></label><select id="spot"></select></div>
   <div class="row forSpot"><label for="label">Text</label><input type="text" id="label" maxlength="20"></div>
   <div class="row forNamed"><span class="lbl">Name</span><div class="seg" data-key="name"><button value="on">On</button><button value="off">Off</button></div></div>
-  <div class="row forKey" id="againRow"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Look away</span><span>Press the setup you are in and the camera looks down. Press once more to go back to it</span></div><div><span>Stay</span><span>The camera stays at the setup</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Stay</button><button value="away">Look away</button></div></div>
+  <div class="row forKey" id="againRow"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Look away</span><span>Press the setup you are in and the camera looks down. Press once more to go back to it</span></div><div><span>Tracking off</span><span>For a setup with AI tracking: the camera stops following you and keeps looking the same way. Press once more and it follows you again</span></div><div><span>Stay</span><span>The camera stays at the setup</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Stay</button><button value="stop">Tracking off</button><button value="away">Look away</button></div></div>
   <div class="row forTracking"><span class="lbl">Press again<span class="info" tabindex="0">i<span class="tip"><div><span>Off</span><span>The camera stops following and keeps looking the same way</span></div><div><span>Look away</span><span>The camera looks down. Press once more and it follows you again</span></div><div><span>Off, then away</span><span>First it stops following, then it turns aside, then it follows you again</span></div></span></span></span><div class="seg" data-key="again"><button value="off">Off</button><button value="away">Look away</button><button value="cycle">Off, then away</button></div></div>
   <div class="row forHold"><span class="lbl">Hold<span class="info" tabindex="0">i<span class="tip">Hold the key to make the camera look down, and hold it again to go back. A press then reacts when you let go.</span></span></span><div class="seg" data-key="hold"><button value="none">Nothing</button><button value="away">Look away</button></div></div>
   <div class="muted forAway">Makes the camera look straight down, away from you. The camera itself stays on. Press again to go back to where it was.</div>
   <div class="row forKeys"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div class="noNew"><span>Classic</span><span>The look of the first version. Filled when chosen</span></div><div><span>Border</span><span>Dark with a silver border. Filled when chosen</span></div><div><span>Icon</span><span>Only the icon. Blue when chosen</span></div><div><span>Color</span><span>Your own background. A ring when chosen</span></div></span></span></span><div class="seg" data-key="look"><button value="classic" class="noNew">Classic</button><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+  <div class="row forKey" id="blockRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="block">One border with the keys beside it</label><span class="info left" tabindex="0">i<span class="tip">Turn it on for every key that belongs to it. A key without such a neighbor keeps its own border.</span></span></div>
+  <div class="row sub forKey" id="showsRow"><span class="lbl">What is on<span class="info" tabindex="0">i<span class="tip"><div><span>Filled</span><span>The whole key is lit</span></div><div><span>Switch</span><span>A slot over all keys, with a knob that slides to the setup the camera is at. Nothing chosen: the slot is empty</span></div><div><span>All keys</span><span>Choose the same on every key</span></div></span></span></span><div class="seg" data-key="blockShows"><button value="fill">Filled</button><button value="switch">Switch</button></div></div>
   <div class="row forKeys" id="colorRow"><label for="color">Background</label><input type="color" id="color"></div>
 
   <div class="forDials">
@@ -130,7 +133,7 @@ let ACTION_UUID = 'com.stan.camera.dial', kind = 'dial';
 const GESTURES = ['press1', 'press2', 'hold', 'tap', 'touchHold'];
 const SELECTS = ['turn', 'step', 'pressTurn', 'zoomStep', 'setup', 'icon', 'does', 'spot', ...GESTURES];
 // Keep in step with Look.Of in Art.cs and LooksAway, Gesture, Axis, Turn, Move and RenderAsync in Plugin.cs.
-const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'off', look: 'classic', color: '#a8336b', info: 'full', does: 'up', spot: '1', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
+const DEFAULTS = { turn: 'both', step: '2', pressTurn: 'zoom', zoomStep: '10', direction: 'normal', go: 'stop', photo: 'off', icon: 'auto', name: 'on', again: 'off', look: 'classic', block: 'off', blockShows: 'fill', color: '#a8336b', info: 'full', does: 'up', spot: '1', ring: 'app', press2: 'none', hold: 'away', touchHold: 'away' };
 const OWN = { dial: { press1: 'axis', tap: 'tracking' }, setups: { press1: 'tracking', tap: 'go' }, setup: { hold: 'none' }, tracking: { hold: 'none' }, move: { look: 'border' }, spot: { look: 'border' } };
 const PARTS = { controls: ['turn', 'step', 'pressTurn', 'zoomStep', 'direction', 'go', 'order', ...GESTURES], look: ['photo', 'info', 'ring', 'size', 'sizeAt'] };
 let ws, uuid, settings = {}, dialSize = 'panel', confirmPart = null, filled = '';
@@ -197,6 +200,10 @@ function render() {
   $('photoRow').classList.toggle('hide', value('look') === 'icon');
   $('colorRow').classList.toggle('hide', value('look') !== 'color');
   $('color').value = value('color');
+  const blocked = value('look') === 'border' && setupNow() !== 'next';
+  $('block').checked = value('block') !== 'off';
+  $('blockRow').classList.toggle('hide', !blocked);
+  $('showsRow').classList.toggle('hide', !blocked || value('block') === 'off');
   $('againRow').classList.toggle('hide', setupNow() === 'next');
   $('step').classList.toggle('hide', value('turn') === 'zoom');
   $('zoomStep').classList.toggle('hide', value('pressTurn') !== 'zoom' && !(kind === 'dial' && value('turn') === 'zoom'));
@@ -213,6 +220,7 @@ function render() {
 function toPlugin(payload) { ws?.send(JSON.stringify({ event: 'sendToPlugin', action: ACTION_UUID, context: uuid, payload })); }
 function save() { ws?.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings })); render(); }
 
+$('block').addEventListener('change', () => { settings.block = $('block').checked ? 'on' : 'off'; save(); });
 $('page').addEventListener('change', () => { settings.page = $('page').value; save(); });
 for (const k of SELECTS) $(k).addEventListener('change', () => {
   settings[k] = $(k).value;

@@ -12,6 +12,17 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.162 (2027-01-02)
+
+### New
+- **Monitor**: two PC / Console keys with one border can look like one switch, with a knob that slides to what is on (**Look** > **What is on**)
+- **Setup**: keys beside each other can have one border, and can be a switch (**Name and look** > **What is on**): a slot over all of them with a knob on the setup that is open. It slides along when you open another one. Close, move or minimize one of its windows and the slot is empty, as nothing is open any more
+- **Camera Control**: the same for setup keys beside each other: the knob is on the setup the camera is at, and the slot is empty when you aim it somewhere else
+- **Camera Control**: a key for a setup with AI tracking can switch only the tracking off when you press it again (**Press again** > **Tracking off**)
+
+### Improved
+- **Setup**: better animations while a setup opens: every star turns by itself, and the controller stands still while the left stick steers and the buttons on the right are pressed
+
 ## 1.1.161 (2027-01-02)
 
 ### Improved

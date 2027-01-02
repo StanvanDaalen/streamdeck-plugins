@@ -11,7 +11,8 @@ namespace SetupKey;
 /// <param name="Orange">In the same orange as the other keys that have this, with icons to match, instead of the color and icon of the
 /// setup. The setting "theme" = "orange": a new key gets it, a key from before 1.10.0 has no "theme" and stays as it was.</param>
 /// <param name="Icon">What a Be Right Back key shows.</param>
-internal sealed record Look(string Style, Color? Color, bool Orange = false, string Icon = "")
+/// <param name="Slot">It is one of a few keys of which one is chosen, drawn as a switch.</param>
+internal sealed record Look(string Style, Color? Color, bool Orange = false, string Icon = "", GameVolume.Slot? Slot = null)
 {
     /// <summary>The grey of the first Be Right Back key, without a border: what keys made with 1.8.0 keep.</summary>
     public const string Plain = "plain";

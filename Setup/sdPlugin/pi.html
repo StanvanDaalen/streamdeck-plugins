@@ -82,6 +82,7 @@
   #icons button.on { background: #e6e6e6; color: #1e1e1e; } #icons button.wide { grid-column: span 2; font: inherit; }
   #icons svg { width: 17px; height: 17px; fill: currentColor; }
   ol { margin: 4px 0; padding-left: 18px; line-height: 1.5; }
+  .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; } .check input { margin: 0; flex: none; } .row.sub > .lbl { padding-left: 12px; box-sizing: border-box; }
 </style>
 </head>
 <body>
@@ -117,6 +118,8 @@
     <div class="row" id="colorRow"><label for="color">Color</label><div id="colors"></div><input type="color" id="color" title="Another color"></div>
     <div class="row top"><span class="lbl">Icon</span><div id="icons"></div></div>
     <div class="row"><span class="lbl">Style<span class="info" tabindex="0">i<span class="tip"><div><span>Border</span><span>Dark, with a border in the color of the setup. It glows while the setup is on</span></div><div><span>Icon</span><span>Only the icon. A line below it while the setup is on</span></div><div><span>Color</span><span>A background you choose. A ring while the setup is on</span></div></span></span></span><div class="seg" id="look"><button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
+    <div class="row" id="blockRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="block">One border with the keys beside it</label><span class="info left" tabindex="0">i<span class="tip">Turn it on for every key that belongs to it. A key without such a neighbor keeps its own border.</span></span></div>
+    <div class="row sub" id="showsRow"><span class="lbl">What is on<span class="info" tabindex="0">i<span class="tip"><div><span>Filled</span><span>The whole key is lit</span></div><div><span>Switch</span><span>A slot over all keys, with a knob that slides to the setup that is open. Nothing chosen: the slot is empty</span></div><div><span>All keys</span><span>Choose the same on every key</span></div></span></span></span><div class="seg" id="blockShows"><button value="fill">Filled</button><button value="switch">Switch</button></div></div>
     <div class="row" id="backRow"><label for="backColor">Background</label><input type="color" id="backColor" style="margin-left:0"></div>
     <div class="row"><span class="lbl">Key shows</span><div class="seg" id="style"><button value="icon">Icon</button><button value="name">+ name</button><button value="screens">+ screens</button></div></div>
     <div class="row"><span class="lbl">Animation<span class="info up" tabindex="0">i<span class="tip"><div><span>Dots</span><span>Three dots below the icon while the setup opens</span></div><div><span>Moving</span><span>Any mix of the three below. It shows how many windows are ready, and turns red when something went wrong</span></div><div><span>Off</span><span>Nothing moves</span></div></span></span></span><div class="seg" id="motion"><button value="dots">Dots</button><button value="moving">Moving</button><button value="off">Off</button></div></div>
@@ -254,6 +257,9 @@ function render() {
   value('name', s.name); value('color', s.color);
   seg('style', g('style')); seg('look', g('look')); seg('theme', g('theme'));
   $('colorRow').classList.toggle('hide', g('theme') === 'orange');
+  const block = (settings.block || 'off') !== 'off';
+  $('block').checked = block; $('blockRow').classList.toggle('hide', g('look') !== 'border');
+  $('showsRow').classList.toggle('hide', g('look') !== 'border' || !block); seg('blockShows', settings.blockShows === 'switch' ? 'switch' : 'fill');
   $('backRow').classList.toggle('hide', g('look') !== 'color'); value('backColor', settings.color || (g('theme') === 'orange' ? '#ff8330' : s.color));
   sum('sumLook', s.name);
   const moves = movesOf();
@@ -323,6 +329,8 @@ $('input').onchange = e => { e.target.blur(); const at = e.target.value.indexOf(
 for (const k of ['press1', 'press2', 'hold']) $(k).onchange = e => set(k, e.target.value);
 $('theme').onclick = e => e.target.value && set('theme', e.target.value);
 $('look').onclick = e => e.target.value && set('look', e.target.value);
+$('block').onchange = e => set('block', e.target.checked ? 'on' : 'off');
+$('blockShows').onclick = e => e.target.value && set('blockShows', e.target.value);
 $('motion').onclick = e => e.target.value && set('motion', e.target.value === 'moving' ? movesOf().join('+') || 'border+icon' : e.target.value);
 $('backColor').onchange = e => set('color', e.target.value);
 $('style').onclick = e => e.target.value && set('style', e.target.value);

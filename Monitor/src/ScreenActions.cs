@@ -146,6 +146,9 @@ internal static partial class Program
         string? icon = shown > 0 ? Mapped(from, "icons", shown) : null;
         var look = LookOf(c);
         int part = BlockPart(c);
+        // Only as a switch when both keys want it, as half a slot says nothing.
+        static bool Knob(Ctx x) => Str(x, "blockShows", "fill") == "switch";
+        look = look with { Switch = part >= 0 && Knob(c) && Beside(c, pc ? 1 : -1) is { } half && Knob(half) };
         if (c.Slides) return; // Slide draws it, and comes back here
         // Only when the monitor went to another input: a key also changes sides when the key beside it arrives, as a page opens.
         bool swapped = c.WasOn is { } was && was != on && now != c.WasInput && online && (pc ? nowSecond : nowPc) == !on;

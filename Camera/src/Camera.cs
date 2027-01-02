@@ -168,6 +168,17 @@ internal sealed class Camera
         }
     }
 
+    /// <summary>It stops following and keeps looking where it looks. False when it was not following.</summary>
+    public bool StopTracking()
+    {
+        lock (_lock)
+        {
+            if (!Connected || _away || Coming().Mode != Device.Tracking) return false;
+            ToggleTracking();
+            return true;
+        }
+    }
+
     /// <summary>Tracking by itself. When a setup already tracks, only the choice changes.</summary>
     public void Track()
     {

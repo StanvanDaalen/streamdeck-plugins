@@ -111,6 +111,7 @@
     <button value="border">Border</button><button value="icon">Icon</button><button value="color">Color</button></div></div>
   <div class="row" id="colorRow"><label class="lbl" for="color">Background</label><input type="color" id="color" class="pick"></div>
   <div class="row" id="blockRow"><span class="lbl"></span><label class="check"><input type="checkbox" id="block">One border around both keys</label><span class="info left" tabindex="0">i<span class="tip">Turn it on for both keys. Without the other key beside it the border stays whole.</span></span></div>
+  <div class="row sub" id="showsRow"><span class="lbl">What is on<span class="info" tabindex="0">i<span class="tip"><div><span>Filled</span><span>The whole key is lit</span></div><div><span>Switch</span><span>A slot over both keys, with a knob that slides to what is on</span></div><div><span>Both keys</span><span>Choose the same on the other key</span></div></span></span></span><div class="seg" id="blockShows"><button value="fill">Filled</button><button value="switch">Switch</button></div></div>
   </div>
   <div class="row" id="styleRow"><span class="lbl">Style</span><div class="seg" id="style">
     <button value="basic">Basic</button><button value="tile">Tile</button><button value="glow">Glow</button><button value="icon">Icon only</button></div></div>
@@ -202,6 +203,8 @@ function apply(p) {
     $('blockRow').classList.toggle('hide', look !== 'border');
     $('color').value = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#2b4a7a'; // keep in step with ScreenArt.cs
     $('block').checked = p.block === 'on';
+    $('showsRow').classList.toggle('hide', look !== 'border' || p.block !== 'on');
+    $('blockShows').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === (p.blockShows === 'switch' ? 'switch' : 'fill')));
   }
 
   $('inputs').innerHTML = p.inputs.map(i => `<div class="row"><label class="check">
@@ -262,6 +265,7 @@ $('style').querySelectorAll('button').forEach(b => b.addEventListener('click', (
 }));
 $('side').addEventListener('change', () => send({ side: $('side').value }));
 $('look').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ look: b.value })));
+$('blockShows').querySelectorAll('button').forEach(b => b.addEventListener('click', () => send({ blockShows: b.value })));
 $('color').addEventListener('change', () => send({ color: $('color').value }));
 $('block').addEventListener('change', () => send({ block: $('block').checked ? 'on' : 'off' }));
 $('showText').addEventListener('change', () => send({ showText: $('showText').checked }));

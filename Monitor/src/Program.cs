@@ -730,12 +730,12 @@ internal static partial class Program
         if (p["reset"]?.GetValue<string>() is { } part)
         {
             string[] controls = { "click", "doubleClick", "hold", "previous", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "detach", "pcInput", "side" };
-            string[] look = c.Kind == "side" ? new[] { "look", "color", "block" } : new[] { "style", "showText" };
+            string[] look = c.Kind == "side" ? new[] { "look", "color", "block", "blockShows" } : new[] { "style", "showText" };
             foreach (var key in part == "controls" ? controls : part == "look" ? look : part == "all" ? controls.Concat(look) : [])
                 changed |= c.Settings.Remove(key);
             c.Settings["defaults"] = PinDefaults;
         }
-        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "side", "look", "color", "block" })
+        foreach (var field in new[] { "monitor", "previous", "click", "doubleClick", "hold", "showText", "enabled", "detach", "pcInput", "style", "keepAwake", "primaryOnPs5", "moveWindows", "minimizeWindows", "side", "look", "color", "block", "blockShows" })
             if (p[field] is { } value) { c.Settings[field] = value.DeepClone(); changed = true; }
         if (p["monitor"] != null) c.Settings.Remove("enabled");
 
@@ -810,7 +810,7 @@ internal static partial class Program
                 ["moveWindows"] = Bool(c, "moveWindows", true), ["minimizeWindows"] = Bool(c, "minimizeWindows", false),
                 ["monitorName"] = MonitorName(c, key),
                 ["model"] = Ddc.Known.GetValueOrDefault(key)?.Model ?? "",
-                ["side"] = Str(c, "side", "auto"), ["look"] = Str(c, "look", "border"), ["color"] = Str(c, "color", ""), ["block"] = Str(c, "block", "off"),
+                ["side"] = Str(c, "side", "auto"), ["look"] = Str(c, "look", "border"), ["color"] = Str(c, "color", ""), ["block"] = Str(c, "block", "off"), ["blockShows"] = Str(c, "blockShows", "fill"),
             },
         });
     }

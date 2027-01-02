@@ -23,6 +23,7 @@
     <Compile Include="..\VolumeLauncher\src\WindowPlacement.cs" Link="Shared\WindowPlacement.cs" />
     <!-- Asks Monitor, Scarlett Switch and Hue Control to switch something. -->
     <Compile Include="shared\Remote.cs" Link="Shared\Remote.cs" />
+    <Compile Include="shared\Slot.cs" Link="Shared\Slot.cs" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>
 </Project>

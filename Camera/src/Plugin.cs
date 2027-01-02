@@ -29,6 +29,7 @@ internal sealed class Ctx
     public Setup? Now, Before;
     public int Way = 1;
     public bool Running;
+    public readonly long Born = Environment.TickCount64;
 }
 
 /// <summary>Aims an Insta360 Link, goes to its setups and switches AI tracking.</summary>
@@ -40,6 +41,7 @@ internal sealed class Plugin
     private readonly SemaphoreSlim _gate = new(1, 1), _sendLock = new(1, 1);
     private readonly Dictionary<string, Ctx> _contexts = new();
     private readonly Camera _camera = new();
+    private readonly Slots _slots = new();
     private readonly DialStack.StackLink _stack;
     private string? _pi;
     private bool _fine; // steps of 1 degree; not remembered, so a restart never leaves the dials slow
@@ -420,6 +422,7 @@ internal sealed class Plugin
             await RenderAllAsync();
         }
         else if (LooksAway(c) && KeyState(c).Chosen) { _camera.ToggleAway(List); await RenderAllAsync(); }
+        else if (Stops(c) && KeyState(c).Chosen && _camera.StopTracking()) await RenderAllAsync();
         else if (c.Kind == "tracking" && LooksAway(c)) { _camera.Track(); await RenderAllAsync(); }
         else await Do(c, c.Kind switch { "tracking" => "tracking", "away" => "away", _ => "setup:" + Str(c.Settings, "setup", "") });
     }
@@ -429,6 +432,12 @@ internal sealed class Plugin
 
     // Off unless chosen: a key without this setting can be from 1.0.1, where a second press did not look away.
     private static bool LooksAway(Ctx c) => c.Kind is "tracking" or "setup" && Str(c.Settings, "again", "off") == "away" && Str(c.Settings, "setup", "") != "next";
+
+    /// <summary>A setup key that only switches AI tracking off with the next press. A setup without tracking just stays.</summary>
+    private static bool Stops(Ctx c) => c.Kind == "setup" && Str(c.Settings, "again", "off") == "stop" && Str(c.Settings, "setup", "") != "next";
+
+    /// <summary>These keys also show that the camera looks away.</summary>
+    private static bool ShowsAway(Ctx c) => LooksAway(c) || Stops(c);
 
     /// <summary>
     /// Whether this key is what was chosen. A setup can track too: then the key of that setup lights up and the
@@ -562,11 +571,11 @@ internal sealed class Plugin
     private bool Moves(Ctx c, Setup? active, bool connected, bool tracking, bool away)
     {
         if (c.Kind == "spot") return false;
-        var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
+        var (chosen, turned) = ShowsAway(c) ? KeyState(c) : (false, false);
         var s = c.Kind == "setup" ? Find(Str(c.Settings, "setup", "")) : null;
         bool on = c.Kind switch
         {
-            "setup" => LooksAway(c) ? chosen && !turned : s != null && s == active,
+            "setup" => ShowsAway(c) ? chosen && !turned : s != null && s == active,
             "move" => MoveOf(c) == "fine" && _fine,
             "tracking" => LooksAway(c) ? chosen && !turned : tracking && !away,
             _ => away,
@@ -578,6 +587,24 @@ internal sealed class Plugin
         return true;
     }
 
+    /// <summary>A setup key that is a switch together with the ones beside it.</summary>
+    private static bool IsSlot(Ctx c) => c.Kind == "setup" && c.Cell.Row >= 0 && Str(c.Settings, "setup", "") != "next" && Slots.Wants(c.Settings) && Look.Of(Str(c.Settings, "look", ""), "").Style == "border";
+
+    /// <summary>The knob is on the setup that was chosen, also while the camera looks away from it. Aimed somewhere else: nothing is chosen.</summary>
+    private string SlotKey(Ctx c, bool connected)
+    {
+        Movement.Stop(c.Id); // it is drawn here
+        var (chosen, turned) = KeyState(c);
+        var s = Find(Str(c.Settings, "setup", ""));
+        var slot = _slots.Of(c.Id, c.Cell, _contexts.Values.Where(IsSlot).Select(k => (k.Cell, Find(Str(k.Settings, "setup", ""))?.Id ?? "")), Environment.TickCount64 - c.Born < 150,
+            connected ? _camera.Chosen(List).Setup?.Id : null, out bool moves);
+        string state = !connected || !chosen ? "off" : turned ? "away" : "on"; bool still = true;
+        if (c.IconState != state) (c.IconWas, c.IconSince, c.IconState) = (c.IconState, c.IconState == "" ? -99999 : Environment.TickCount64, state);
+        var film = Str(c.Settings, "motion", "") is { Length: > 0 } name ? Movement.Picture(name, state, c.IconWas, Environment.TickCount64 - c.IconSince, out still) : null;
+        if (moves || !still) Play(c);
+        using (Block.Use(PlaceOf(c))) return Art.SlotKey(slot, film, Art.IconOf(s?.Name ?? "", Str(c.Settings, "icon", "auto")), state, connected);
+    }
+
     private async Task RenderAllAsync() { foreach (var c in _contexts.Values.ToList()) await RenderAsync(c); }
 
     private async Task RenderAsync(Ctx c)
@@ -587,11 +614,13 @@ internal sealed class Plugin
         var active = _camera.Active(list);
         if (!c.Dial)
         {
-            if (Moves(c, active, connected, tracking, away)) return;
+            bool slot = IsSlot(c);
+            if (!slot && Moves(c, active, connected, tracking, away)) return;
             string image;
-            using (GameVolume.Block.Use(PlaceOf(c)))
+            if (slot) image = SlotKey(c, connected);
+            else using (GameVolume.Block.Use(PlaceOf(c)))
             {
-            var (chosen, turned) = LooksAway(c) ? KeyState(c) : (false, false);
+            var (chosen, turned) = ShowsAway(c) ? KeyState(c) : (false, false);
             bool slash = chosen && turned;
             var look = Look.Of(Str(c.Settings, "look", ""), Str(c.Settings, "color", ""));
             if (c.Kind == "setup")
@@ -600,7 +629,7 @@ internal sealed class Plugin
                 bool photo = Str(c.Settings, "photo", "off") == "on";
                 // The Next setup key shows where the camera is now.
                 var s = id == "next" ? active : Find(id);
-                bool lit = LooksAway(c) ? chosen && !turned : s != null && s == active;
+                bool lit = ShowsAway(c) ? chosen && !turned : s != null && s == active;
                 string? name = Str(c.Settings, "name", "on") == "off" && s != null ? null : id == "next" ? s?.Name ?? "Next setup" : s?.Name ?? "Removed";
                 var icon = Art.IconOf(s?.Name ?? "", id == "next" ? null : Str(c.Settings, "icon", "auto"));
                 if (icon == "typing" && DateTime.UtcNow - c.Typing is { TotalMilliseconds: < Art.TypingTime } since) icon = "typing:" + (int)since.TotalMilliseconds;
