@@ -963,7 +963,11 @@ internal sealed partial class Plugin
                 return;
             case "propertyInspectorDidAppear":
                 (_piContext, _piAt) = (context, DateTime.UtcNow);
-                if (_contexts.TryGetValue(context, out var shown)) await TakeNew(shown);
+                if (_contexts.TryGetValue(context, out var shown))
+                {
+                    await TakeNew(shown);
+                    await CopyRowLook(LyricsRow(shown)[0], shown); // the panel shows what you see on the dials
+                }
                 return;
             // The settings of a dial in a Hold Dial Stack: Stream Deck keeps the account settings for this plugin only,
             // so they are read and saved here. Nothing is sent before Stream Deck gave them.
@@ -1012,6 +1016,7 @@ internal sealed partial class Plugin
         {
             case "didReceiveSettings":
                 int size = CoverSize(ctx);
+                var was = ctx.Settings;
                 ctx.Settings = payload?["settings"] as JsonObject ?? new();
                 KeepSpot(ctx);
                 if (FixedList(ctx) != null) { ctx.BrowseUri = CollectionOf(ctx); ctx.BrowseIndex = -1; }
@@ -1021,7 +1026,11 @@ internal sealed partial class Plugin
                 ctx.Picture = "";
                 ctx.Motion?.Forget();
                 if (InBlock(ctx)) { await ShareWithBlock(ctx, size); await LayoutBlocks(); }
-                else await RenderAsync(ctx);
+                else
+                {
+                    await ShareWithRow(ctx, was);
+                    await RenderAsync(ctx);
+                }
                 if (context == _piContext) await SendSizeAsync(context);
                 break;
             case "keyDown": await KeyDown(ctx); break;

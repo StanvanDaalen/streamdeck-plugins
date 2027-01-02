@@ -427,6 +427,7 @@ internal sealed partial class Plugin
         if (Newest(c) is not { } fresh) return;
         foreach (var (name, value) in fresh) c.Settings[name] ??= value?.DeepClone();
         await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = c.Id, ["payload"] = c.Settings.DeepClone() });
+        if (LyricsRow(c).FirstOrDefault(o => o != c) is { } beside) await CopyRowLook(beside, c);
         c.Sent.Clear();
         await RenderAsync(c);
     }

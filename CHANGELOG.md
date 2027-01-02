@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.164 (2027-01-02)
+
+### Fixed
+- **Better Spotify**: with Lyrics dials next to each other, a change to how the lyrics look (such as **Light up as they are sung**) now counts for all of them. Before, only the settings of the first dial did something
+- **Better Spotify**: a lyrics line that lights up as a whole now stands there when it starts, instead of a moment after
+
 ## 1.1.163 (2027-01-02)
 
 ### Fixed

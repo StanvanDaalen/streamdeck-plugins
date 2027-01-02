@@ -293,6 +293,14 @@ internal sealed partial class Plugin
     private volatile bool _lyricsShown;
     /// <summary>The next line starts to glide in this much early, so it stands there when it is sung.</summary>
     private static readonly TimeSpan LyricsLead = TimeSpan.FromMilliseconds(150);
+    /// <summary>A line that lights up as a whole glides in before it is sung, so it stands there when it starts.</summary>
+    private static readonly TimeSpan WholeLead = TimeSpan.FromMilliseconds(500);
+
+    private TimeSpan LeadOf(Ctx c, Lyrics lyrics)
+    {
+        var first = LyricsRow(c)[0];
+        return c.IsKey || !Flag(first, "glide", true) || Flag(first, "words", true) && lyrics.Words != null ? LyricsLead : WholeLead;
+    }
     private static readonly TimeSpan GlideTime = TimeSpan.FromMilliseconds(450), FadeTime = TimeSpan.FromMilliseconds(300), Frame = TimeSpan.FromMilliseconds(50);
     /// <summary>A picture takes a moment to reach the dial: the words light up this much ahead.</summary>
     private static readonly TimeSpan WordsLead = TimeSpan.FromMilliseconds(100);
@@ -307,26 +315,27 @@ internal sealed partial class Plugin
     private async Task LyricsLoop()
     {
         Lyrics? drawn = null;
-        int drawnLine = -2, drawnDots = 0;
+        int drawnLine = -2, drawnNext = -2, drawnDots = 0;
         double drawnSung = 0;
         using var timer = new PeriodicTimer(Frame);
         while (_ws.State == System.Net.WebSockets.WebSocketState.Open && await timer.WaitForNextTickAsync())
         {
             if (!_lyricsShown) continue;
             var lyrics = _lyricsNow;
-            int line = -1, dots = 0;
+            int line = -1, next = -1, dots = 0;
             double sung = 0;
             if (lyrics != null)
             {
                 var now = _media.State.Now + LyricsLead;
                 line = lyrics.IndexAt(now);
+                next = lyrics.IndexAt(_media.State.Now + WholeLead);
                 dots = Dots(lyrics, line, now);
                 // The line before is still being finished while this one glides in.
                 now = _media.State.Now + WordsLead;
                 if (lyrics.Words != null && _lyricsWords) sung = Math.Round(lyrics.SungAt(line, now) + lyrics.SungAt(line - 1, now), 2);
             }
-            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && dots == drawnDots && sung == drawnSung))) continue;
-            (drawn, drawnLine, drawnDots, drawnSung) = (lyrics, line, dots, sung);
+            if (!_lyricsMoving && (lyrics == null || !_media.State.Playing || (ReferenceEquals(lyrics, drawn) && line == drawnLine && next == drawnNext && dots == drawnDots && sung == drawnSung))) continue;
+            (drawn, drawnLine, drawnNext, drawnDots, drawnSung) = (lyrics, line, next, dots, sung);
             await WithGate(() => InOneFrame(async () =>
             {
                 bool moving = false;
@@ -413,6 +422,27 @@ internal sealed partial class Plugin
         return Enumerable.Range(from, to - from + 1).Select(i => i == c.Column ? c : all[i]).ToList();
     }
 
+    /// <summary>What the first dial of a row decides for all of them.</summary>
+    private static readonly string[] RowLook = { "lines", "align", "textSize", "background", "words", "glide" };
+
+    /// <summary>Takes over how the lyrics look (or only <paramref name="names"/>); every dial keeps its own turning and pressing.</summary>
+    private async Task CopyRowLook(Ctx from, Ctx to, IEnumerable<string>? names = null)
+    {
+        var differ = (names ?? RowLook).Where(n => !JsonNode.DeepEquals(from.Settings[n], to.Settings[n])).ToList();
+        if (from == to || differ.Count == 0) return;
+        foreach (var n in differ)
+            if (from.Settings[n] is { } value) to.Settings[n] = value.DeepClone(); else to.Settings.Remove(n);
+        await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = to.Id, ["payload"] = to.Settings.DeepClone() });
+    }
+
+    /// <summary>What you change about the look of one Lyrics dial counts for the whole row. Only what changed: the rest of this dial may be from before they stood together.</summary>
+    private async Task ShareWithRow(Ctx c, JsonObject was)
+    {
+        var changed = RowLook.Where(n => !JsonNode.DeepEquals(was[n], c.Settings[n])).ToList();
+        if (changed.Count == 0) return;
+        foreach (var o in LyricsRow(c).Where(o => o != c)) { await CopyRowLook(c, o, changed); await RenderAsync(o); }
+    }
+
     /// <summary>Going through the song shows the time on the lyrics. Dials that only seek with press and turn never did, unless they have the three lines.</summary>
     private bool ShowsSeek(Ctx c) => c.Action == LyricsAction && !c.IsKey && (TurnOf(c) == "seek" || Str(c, "lines") is "three" or "two");
 
@@ -476,7 +506,7 @@ internal sealed partial class Plugin
         if (lyrics != null && three != null) lyrics = LyricsArt.Pieces(lyrics, three.Count, Str(three[0], "textSize"));
         _lyricsNow = lyrics;
         if (lyrics == null) return (null, 0, loading ? "" : "No lyrics for this song");
-        var now = s.Now + LyricsLead;
+        var now = s.Now + LeadOf(c, lyrics);
         _lyricsLine = lyrics.IndexAt(now);
         // Without the moments of the lines they would never be in step with the song: only shown while you turn through them.
         if (!lyrics.Synced && !(c.ScrollLine != null && DateTime.UtcNow < c.ScrollUntil)) return (null, 0, "No timing \u00b7 turn to read");

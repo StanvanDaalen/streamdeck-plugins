@@ -267,6 +267,25 @@ async def lines(d):
     for i, c in enumerate(('a', 'b')): await d.add(c, 'lyrics', i, 0, {'lines': 'two', 'align': 'center', 'turn': 'auto', 'background': 'none', 'ring': 'app'}, 'layouts/lyrics.json')
     await asyncio.sleep(2.5)
     for n in range(14): d.strip(f'lyrics-two{n}', ['a', 'b']); await asyncio.sleep(.7)
+    async def put(c, **more): d.info[c][2] = d.info[c][2] | more; await d.tell('didReceiveSettings', c); await asyncio.sleep(.6)
+    of = lambda c, n: d.info[c][2].get(n)
+    await put('b', words=False); check('words off on the right dial is off on both', of('a', 'words') is False)
+    await put('a', words=True); check('words on on the left dial is on on both', of('b', 'words') is True)
+    await put('b', turn='volume', press1='next'); check('turning and pressing stay per dial', of('a', 'turn') == 'auto' and of('a', 'press1') is None)
+    await d.clear()
+    await d.add('a', 'lyrics', 0, 0, {'lines': 'all', 'turn': 'auto'}, 'layouts/lyrics.json'); await d.add('b', 'lyrics', 1, 0, {'lines': 'two', 'words': False}, 'layouts/lyrics.json'); await d.add('c', 'lyrics', 3, 0, {}, 'layouts/lyrics.json')
+    await asyncio.sleep(1); await put('b', align='right'); check('only what you change is shared', of('a', 'align') == 'right' and of('a', 'lines') == 'all' and of('a', 'words') is None)
+    check('a dial that stands apart is left alone', of('c', 'align') is None, d.info['c'][2])
+    await d.tell('propertyInspectorDidAppear', 'b'); await asyncio.sleep(.6); check('the settings show what the dials show', of('b', 'lines') == 'all' and of('b', 'words') is None and of('b', 'align') == 'right', d.info['b'][2])
+    LRC[:0] = [(3, 'Three is sung now'), (6, 'Six is sung now')]  # the next song looks its lyrics up again
+    try:
+        await d.clear(); await d.add('a', 'lyrics', 0, 0, {'lines': 'two', 'words': False, 'background': 'none'}, 'layouts/lyrics.json'); await d.add('n', 'playback', 8, 1, {'command': 'next'}); await asyncio.sleep(1)
+        while True:
+            await d.press('n'); t = time.time(); await asyncio.sleep(.6)
+            if SONGS[song()][0] != NOTIME: break
+        await asyncio.sleep(7); moves = [m['t'] - t - 6 for m in d.sent if m['event'] == 'setFeedback' and m['context'] == 'a' and 'canvas' in m['payload'] and 5 < m['t'] - t < 7]
+        check('a whole line stands there when it starts', moves and -.7 < moves[0] and moves[-1] < .05, moves and (round(moves[0], 2), round(moves[-1], 2)))
+    finally: del LRC[:2]
 
 
 async def closed(d):
