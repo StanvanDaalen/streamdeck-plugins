@@ -22,16 +22,17 @@ Philips Hue lights: brightness, on and off, scenes, colors and a Sleep key.
 - Sleep: dims slowly to off, even with the PC off
 - Never switches a smart plug
 
-**Also install, if you want this**
+**Do you also use one of these?** Hue Control works without them, but together it can do more:
 
-- [Pages](pages.md): to let a light key open a page of your profile
+- [Pages](pages.md): a light key can open a page of your profile
+
+**What it adds to your other plugins**
+
+- [Setup](setup.md): a setup changes your lights too
 
 **Goes well with**
 
-- [Setup](setup.md): a setup can set a scene for you
 - [F1 Party Control](f1-party-control.md): the flags of the race on your lights
-
-Everything else works without other plugins.
 
 ## Everything it can do
 

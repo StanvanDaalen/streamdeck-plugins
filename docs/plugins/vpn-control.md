@@ -21,9 +21,12 @@ NordVPN for Chrome only: on, off and the country. Games and other apps keep thei
 - Pause it for a while; it comes back by itself
 - Leave out a site that does not work with a VPN
 
+**What it adds to your other plugins**
+
+- [Volume & Launcher](volume-and-launcher.md): the VPN goes on by itself before a service or series that needs it
+
 **Goes well with**
 
-- [Volume & Launcher](volume-and-launcher.md): its series and app keys can turn the VPN on by themselves
 - [Video Snap](video-snap.md): the video on one side of your screen
 
 ## Everything it can do

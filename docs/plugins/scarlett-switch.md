@@ -21,9 +21,12 @@ Switch a Focusrite Scarlett between speakers and headphones.
 - Your own names and pictures for both
 - Starts Focusrite Control 2 hidden when it is needed
 
+**What it adds to your other plugins**
+
+- [Setup](setup.md): a setup chooses your speakers or headphones too
+
 **Goes well with**
 
-- [Setup](setup.md): a setup can choose speakers or headphones for you
 - [Volume & Launcher](volume-and-launcher.md): the volume of each game and app, which the Scarlett does not know
 
 ## Everything it can do

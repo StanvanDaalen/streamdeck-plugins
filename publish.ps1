@@ -6,7 +6,7 @@
 #   the newest release   only Stream-Deck-Plugins.exe, with what is new. That app installs and updates everything.
 #   the release "plugins"   one file for each plugin, always the newest. Only plugins with a new version in their manifest are replaced.
 # The Chrome extensions go to their own repository, chrome-extensions, when one of them has a new version.
-param([string]$Message = 'Plugins updated')
+param([string]$Message = 'Plugins updated', [switch]$All)
 
 # Git writes harmless notices to stderr; failures are caught through exit codes below.
 $ErrorActionPreference = 'Continue'
@@ -39,6 +39,19 @@ function Move-Changelog([string]$path, [string]$version) {
     $text = $text.Substring(0, $start) + $released + $text.Substring($next).TrimStart("`n").Insert(0, "`n")
     [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))
     return $body
+}
+
+# The list of plugins that are on GitHub now, without those whose file is missing. Nothing when it cannot be read: then everything is built.
+function Get-Released {
+    $files = @(& $gh release view plugins -R $repo --json assets --jq '.assets[].name')
+    if ($LASTEXITCODE -ne 0 -or $files -notcontains 'plugins.json') { return '' }
+    $old = Join-Path $env:TEMP 'streamdeck-live'
+    & $gh release download plugins -R $repo -p plugins.json -D $old --clobber
+    if ($LASTEXITCODE -ne 0) { return '' }
+    $list = [IO.File]::ReadAllText("$old\plugins.json") | ConvertFrom-Json
+    foreach ($g in $list.groups) { $g.plugins = @($g.plugins | Where-Object { $_.file -in $files }) }
+    [IO.File]::WriteAllText("$old\released.json", ($list | ConvertTo-Json -Depth 8 -Compress), (New-Object Text.UTF8Encoding $false))
+    "$old\released.json"
 }
 
 # Puts the plugins with a new version in the release "plugins", and the list that the app reads last: it never names a file that is not there yet.
@@ -117,7 +130,10 @@ try {
     git push -q
     if ($LASTEXITCODE -ne 0) { throw 'push failed' }
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File "$root\package.ps1"
+    # Only what has a new version is built; -All builds everything.
+    $released = if ($All) { '' } else { Get-Released }
+    if ($released) { powershell -NoProfile -ExecutionPolicy Bypass -File "$root\package.ps1" -Released $released }
+    else { powershell -NoProfile -ExecutionPolicy Bypass -File "$root\package.ps1" }
     if ($LASTEXITCODE -ne 0) { throw 'building packages failed' }
 
     Publish-Plugins

@@ -21,11 +21,13 @@ Put Sonos rooms together with one key, start music, and set the volume of each r
 - Balance: speakers close to you play softer
 - Works over your own network, without a login
 
-**Also install, if you want this**
+**Do you also use one of these?** Sonos Control works without them, but together it can do more:
 
-- [Better Spotify](better-spotify.md): to bring the song that plays on your PC along to the speakers, and back
+- [Better Spotify](better-spotify.md): the song that plays on your PC goes along to your speakers, and back
 
-Everything else works without other plugins.
+**What it adds to your other plugins**
+
+- [Better Spotify](better-spotify.md): the Spotify dial sets the volume of your speakers while Spotify plays on them
 
 ## Everything it can do
 

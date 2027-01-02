@@ -21,10 +21,13 @@ Switch a monitor between PC and console, and set brightness, HDR and Night light
 - Brightness of one or all screens on a dial
 - Keys for HDR and Night light of Windows
 
+**What it adds to your other plugins**
+
+- [Setup](setup.md): a setup puts your monitor on the right input too
+
 **Goes well with**
 
 - [Console Audio Dial](console-audio-dial.md): the volume of that console, if you hear it through your PC
-- [Setup](setup.md): a setup can switch the monitor along
 
 ## Everything it can do
 

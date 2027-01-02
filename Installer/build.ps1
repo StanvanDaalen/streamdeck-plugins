@@ -9,7 +9,7 @@ New-Item -ItemType Directory "$work\files" | Out-Null
 try {
     Copy-Item $Files "$work\files"
     [IO.File]::WriteAllText("$work\files\info.json", ($Info | ConvertTo-Json -Depth 5))
-    dotnet build "$PSScriptRoot\Installer.csproj" -c Release -t:Rebuild -v q --nologo "-p:Installer=$name" "-p:Files=$work\files" -o "$work\out" | Where-Object { $_ -match '(error|warning) (CS|MSB|NETSDK)' }
+    dotnet build "$PSScriptRoot\Installer.csproj" -c Release -t:Rebuild -v q --nologo -clp:ErrorsOnly "-p:Installer=$name" "-p:Files=$work\files" -o "$work\out" | Where-Object { $_ -match '(error|warning) (CS|MSB|NETSDK)' }
     if ($LASTEXITCODE -ne 0) { throw "installer failed: $name" }
     Copy-Item "$work\out\$name.exe" $Out -Force
 }

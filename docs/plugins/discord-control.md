@@ -21,9 +21,12 @@ Mute, deafen, join and leave calls, the volume of each person, share your screen
 - Share your screen or turn on your camera
 - A soundboard with the sounds of your servers and your own
 
+**What it adds to your other plugins**
+
+- [Setup](setup.md): Be Right Back mutes you too, and can turn off your camera and stop sharing your screen
+
 **Goes well with**
 
-- [Setup](setup.md): Be Right Back mutes you, and can turn off your camera and stop sharing your screen
 - [Volume & Launcher](volume-and-launcher.md): the volume of your game next to that of your friends
 - [Pages](pages.md): a page of its own for your soundboard
 

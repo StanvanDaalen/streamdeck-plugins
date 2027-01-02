@@ -33,7 +33,7 @@ The app that installs these plugins, on a key. It shows how many of them have an
 - **The key**: a check mark when everything is up to date, or orange with the number of updates.
 - **Click**: opens the app with all plugins, at the updates when there are any. **Update all** gets them one after the other; Stream Deck asks to confirm each one.
 - **The app** looks like Stream Deck itself. **Where to start** tells what to install for what you do. Click a plugin to fold it open: what it is for, when you do not need it, what it does, what you need, your first step, what goes with it, its last changes and the full guide.
-- **Right after Install** a plugin shows what you need for it, your first step, and which plugins to install with it. Tick the ones you want, or take them all at once. Stream Deck asks to confirm each one.
+- **Right after Install** a plugin shows what you need for it, your first step, and which plugins can add something to it. Tick the ones you have a use for and install them together. Stream Deck asks to confirm each one.
 - **Hold**: checks GitHub again now. By itself it checks every six hours while the key is on your Stream Deck.
 - However often you check, GitHub is asked at most once a minute. When GitHub says it is too busy, the plugin waits as long as GitHub asks for.
 - An exclamation mark means GitHub could not be reached yet. It tries again every five minutes.

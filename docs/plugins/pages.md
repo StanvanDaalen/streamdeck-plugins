@@ -21,6 +21,13 @@ Keys that open a page of your profile, and keys for Windows itself, such as a sc
 - Keys for Windows: lock, screenshot, copy text from the screen and more
 - Keys of other plugins can open a page through it
 
+**What it adds to your other plugins**
+
+- [Volume & Launcher](volume-and-launcher.md): a game, app or series key can open a page of your profile
+- [Better Spotify](better-spotify.md): a music key can open a page of your profile
+- [Camera Control](camera-control.md): a camera key can open a page of your profile
+- [Hue Control](hue-control.md): a light key can open a page of your profile
+
 **Goes well with**
 
 - [Plugin Updates](plugin-updates.md): a key that tells when a plugin has an update

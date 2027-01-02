@@ -21,17 +21,18 @@ Aim an Insta360 Link, go to the setups you saved, and switch AI tracking on and 
 - Switch AI tracking on and off
 - Look away: the camera turns aside and comes back
 
-**Also install, if you want this**
+**Do you also use one of these?** Camera Control works without them, but together it can do more:
 
-- [Pages](pages.md): to let a camera key open a page of your profile
+- [Pages](pages.md): a camera key can open a page of your profile
+
+**What it adds to your other plugins**
+
+- [Setup](setup.md): Be Right Back turns your camera away too
 
 **Goes well with**
 
-- [Setup](setup.md): Be Right Back turns the camera away when you leave
 - [OBS Control](obs-control.md): scenes and going live, if you stream
 - [Hue Control](hue-control.md): Stream Light gives white light for in front of the camera
-
-Everything else works without other plugins.
 
 ## Everything it can do
 

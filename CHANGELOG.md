@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.160 (2027-01-02)
+
+### Improved
+- **Stream Deck Plugins**, **Plugin Updates**: clearer which plugins work together. Every plugin works by itself; the app and the guides now say what another plugin adds to it, such as Hue Control that lets a setup change your lights
+
 ## 1.1.159 (2027-01-02)
 
 ### Improved

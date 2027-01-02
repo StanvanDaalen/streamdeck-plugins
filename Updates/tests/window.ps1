@@ -70,7 +70,7 @@ try {
     $s = Spot 'p:com.stan.discord'; Is 'which is then at the top of the list' ([Math]::Abs($s.Box.Y - $type.GetProperty('ListBox', $all).GetValue($w).Y) -le 2) $true; Shot 'goto'
     Run 'ScrollTo' @([single]((Get-Of '_scroll') + 330), $false); Pump 200; Shot 'goes'
     Click 'also:com.stan.discord:com.stan.setup'; Is 'one ticked' (Spot 'with:com.stan.discord').Name 'Install Setup'
-    Click 'also:com.stan.discord:com.stan.setup'; Is 'none ticked: all of them' ((Spot 'with:com.stan.discord').Name -like 'Install all *') $true
+    Click 'also:com.stan.discord:com.stan.setup'; Is 'none ticked: choose them all' ((Spot 'with:com.stan.discord').Name -like 'Choose all *') $true; Click 'with:com.stan.discord'; Is 'then install them together' ((Spot 'with:com.stan.discord').Name -like 'Install these *') $true
     Is 'what goes with it can be clicked' (@(Spots | Where-Object Id -like 'to:com.stan.discord:*').Count -ge 2) $true
     Click 'fold'; Pump 500; Click 'fold'; Pump 500; Run 'ScrollTo' @([single]0, $false); Pump 100
 
@@ -108,12 +108,12 @@ try {
     (Get-Of '_find').Clear(); Pump; if (-not (Fold 'g:start')) { Click 'g:start' }; Pump 600; Click 'set:Gaming on your PC:Start with'
     Is 'a whole set at once' (Get-Of '_asked') 2; Until 'and it ends' { -not (Get-Of '_busy') } 30000
     Is 'nothing is left of that set' ([bool](Spot 'set:Gaming on your PC:Start with')) $false; Shot 'sets'
-    (Get-Of '_find').Text = 'whole desk'; Pump; Click 'get:com.stan.setup'; Until 'Setup is installed' { -not (Get-Of '_busy') } 30000; Pump 500; Is 'all that goes with Setup in one button' ((Spot 'with:com.stan.setup').Name -like 'Install all *') $true; Shot 'setup'; (Get-Of '_find').Clear()
+    (Get-Of '_find').Text = 'whole desk'; Pump; Click 'get:com.stan.setup'; Until 'Setup is installed' { -not (Get-Of '_busy') } 30000; Pump 500; Is 'Setup names every plugin that adds to it' (@(Spots | Where-Object Id -like 'to:com.stan.setup:*' | Select-Object -ExpandProperty Id -Unique).Count -ge 8) $true; Shot 'setup'; (Get-Of '_find').Clear()
     Remove-Item "$pc\confirm.txt"; Click 'tab:all'; (Get-Of '_find').Text = 'calendar'; Pump; Click 'get:com.stan.calendar'; Is 'installing starts' (Get-Of '_busy') $true; Until 'not confirmed: it goes on' { -not (Get-Of '_busy') } 10000
     Is 'and the plugin says so' (@(Get-Of '_rows' | Where-Object { $_.GetType().GetField('Entry').GetValue($_).Id -eq 'com.stan.calendar' -and $_.GetType().GetField('Bad').GetValue($_) }).Count) 1
     Shot 'wrong'; (Get-Of '_find').Clear()
     $w.ClientSize = $w.MinimumSize; Pump; Shot 'small'
-    foreach ($p in @($known.groups.plugins) + @($known.chrome.extensions)) { foreach ($n in 'short', 'more', 'news', 'use', 'skip', 'first', 'goes', 'project') { $p.PSObject.Properties.Remove($n) } }
+    foreach ($p in @($known.groups.plugins) + @($known.chrome.extensions)) { foreach ($n in 'short', 'more', 'news', 'use', 'skip', 'first', 'goes', 'adds', 'project') { $p.PSObject.Properties.Remove($n) } }
     Text "$pc\release\plugins.json" ($known | ConvertTo-Json -Depth 8 -Compress); Click 'foot'; Until 'a list from before the descriptions' { -not (Get-Of '_loading') } 5000
     Is 'the app knows them itself' (@($type.GetField('_rows', $all).GetValue($w) | ForEach-Object { $e = $_.GetType().GetField('Entry').GetValue($_); $e.GetType().GetField('More').GetValue($e).Length } | Where-Object { $_ -lt 3 }).Count) 0
     Shot 'end'

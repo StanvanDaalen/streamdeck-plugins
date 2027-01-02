@@ -16,8 +16,8 @@ namespace PluginStore
         public string Short;
         /// <summary>Use: what it is for. Skip: when you do not need it. First: the first step after installing.</summary>
         public string Use, Skip, First, Project;
-        /// <summary>The plugins that go with it: which one, why, and whether that only works with both.</summary>
-        public List<(string Project, string Why, bool Must)> Goes = new List<(string, string, bool)>();
+        /// <summary>Goes: the plugins that go well with it, and why. Adds: the plugins that can do more when this one is there too, and what.</summary>
+        public List<(string Project, string Why)> Goes = new List<(string, string)>(), Adds = new List<(string, string)>();
         public string[] More;
         public List<KeyValuePair<string, string>> News;
         public string Id, Name, About, Needs, For, Group, Guide, File, Sha256;
@@ -212,6 +212,9 @@ namespace PluginStore
             foreach (var s in Json.Items(o, "sets")) Sets.Add((Json.Text(s, "name"), Json.Text(s, "about"), Json.Items(s, "start").OfType<string>().ToArray(), Json.Items(s, "later").OfType<string>().ToArray()));
         }
 
+        /// <summary>The plugins that add something to this one.</summary>
+        public IEnumerable<(Entry Other, string Why)> Extras(Entry e) => Entries.SelectMany(o => o.Adds.Where(a => a.Project == e.Project).Select(a => (o, a.Why)));
+
         public Entry Of(string project) => Entries.FirstOrDefault(e => e.Project == project);
 
         private static readonly Lazy<Dictionary<string, object>> Own = new Lazy<Dictionary<string, object>>(() =>
@@ -231,7 +234,8 @@ namespace PluginStore
             e.Short = Json.Text(x, "short") ?? e.About;
             e.More = Json.Items(x, "more").OfType<string>().ToArray();
             e.Use = Json.Text(x, "use"); e.Skip = Json.Text(x, "skip"); e.First = Json.Text(x, "first"); e.Project = Json.Text(x, "project");
-            e.Goes = Json.Items(x, "goes").Select(g => (Json.Text(g, "project"), Json.Text(g, "why"), Json.Text(g, "kind") == "needed")).Where(g => g.Item1 != null && g.Item2 != null).ToList();
+            List<(string, string)> Others(string name) => Json.Items(x, name).Select(g => (Json.Text(g, "project"), Json.Text(g, "why"))).Where(g => g.Item1 != null && g.Item2 != null).ToList();
+            e.Goes = Others("goes"); e.Adds = Others("adds");
             e.News = Json.Items(known, "news").Select(n => new KeyValuePair<string, string>(Json.Text(n, "date"), Json.Text(n, "text"))).Where(n => n.Value != null).ToList();
         }
 

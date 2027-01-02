@@ -2,7 +2,7 @@
 
 # Setup
 
-Your whole desk on one key: which windows are open and where, Chrome tabs, lights, sound and monitor. With a Be Right Back key.
+Your whole desk on one key: your apps, websites and Chrome tabs, each in its own place. With a Be Right Back key for when you walk away.
 
 **[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
@@ -18,21 +18,19 @@ Your whole desk on one key: which windows are open and where, Chrome tabs, light
 
 - Opens your apps and websites, each in its own place
 - Drag them onto a map of your screens to make a layout
-- Lights, sound and monitor change along
+- Changes your lights, sound and monitor too, when you have the plugins for those
 - Be Right Back: one key for when you walk away
 
-**Also install, if you want this**
+**Do you also use one of these?** Setup works without them, but together it can do more:
 
-- [Hue Control](hue-control.md): to change your lights with a setup
-- [Scarlett Switch](scarlett-switch.md): to change between speakers and headphones with a setup
-- [Monitor](monitor.md): to change the input of your monitor with a setup
-- [Discord Control](discord-control.md): for Be Right Back to mute you, and for your camera and shared screen
-- [Better Spotify](better-spotify.md): for Be Right Back to pause your music
-- [Volume & Launcher](volume-and-launcher.md): for Be Right Back to pause a series or video
-- [Camera Control](camera-control.md): for Be Right Back to turn your camera away
-- [OBS Control](obs-control.md): for Be Right Back to show a break scene while you are live
-
-Everything else works without other plugins.
+- [Volume & Launcher](volume-and-launcher.md): Be Right Back pauses your series or video too
+- [Better Spotify](better-spotify.md): Be Right Back pauses your music too
+- [Scarlett Switch](scarlett-switch.md): a setup chooses your speakers or headphones too
+- [Discord Control](discord-control.md): Be Right Back mutes you too, and can turn off your camera and stop sharing your screen
+- [OBS Control](obs-control.md): while you are live, Be Right Back shows a break scene, with your stream microphone and camera off
+- [Camera Control](camera-control.md): Be Right Back turns your camera away too
+- [Monitor](monitor.md): a setup puts your monitor on the right input too
+- [Hue Control](hue-control.md): a setup changes your lights too
 
 ## Everything it can do
 
@@ -90,4 +88,4 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 
 **Chrome tabs** need the extension that comes with the plugin, once in every Chrome profile you use: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that **Open the folder** in the settings shows. The extension only talks to the plugin on your PC. Your setups, with the addresses of your tabs, stay in `%APPDATA%\StanSetup`. Incognito windows get no tabs saved.
 
-Lights, sound and monitor input go through [Hue Control](hue-control.md), [Scarlett Switch](scarlett-switch.md) and [Monitor](monitor.md), which have to be installed.
+Setup works without other plugins. With [Hue Control](hue-control.md), [Scarlett Switch](scarlett-switch.md) and [Monitor](monitor.md) it also changes your lights, sound and monitor input; you choose them in the settings of the key.

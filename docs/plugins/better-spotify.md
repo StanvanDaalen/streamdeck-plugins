@@ -22,16 +22,19 @@ Spotify on dials and keys: your own action for every click, lyrics, the queue an
 - The queue and your playlists on a dial
 - Album covers over 4, 9 or 16 keys
 
-**Also install, if you want this**
+**Do you also use one of these?** Better Spotify works without them, but together it can do more:
 
-- [Sonos Control](sonos-control.md): to change the volume of your Sonos speakers while Spotify plays on them
+- [Sonos Control](sonos-control.md): the Spotify dial sets the volume of your speakers while Spotify plays on them
+- [Pages](pages.md): a music key can open a page of your profile
+
+**What it adds to your other plugins**
+
+- [Setup](setup.md): Be Right Back pauses your music too
+- [Sonos Control](sonos-control.md): the song that plays on your PC goes along to your speakers, and back
 
 **Goes well with**
 
 - [Hold Dial Stack](hold-dial-stack.md): the player, the lyrics and the queue together on one dial
-- [Setup](setup.md): Be Right Back pauses your music when you walk away
-
-Everything else works without other plugins.
 
 ## Everything it can do
 

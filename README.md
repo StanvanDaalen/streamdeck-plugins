@@ -13,7 +13,7 @@ Every plugin stands on its own, so you only install what you want. Some do more 
 1. Download **[Stream-Deck-Plugins.exe](https://github.com/StanvanDaalen/streamdeck-plugins/releases/latest/download/Stream-Deck-Plugins.exe)** and open it.
 2. Click **Install** behind a plugin you want.
 3. Confirm it in Stream Deck, which asks for every plugin.
-4. The app then shows what else that plugin needs and what goes well with it. Tick what you want and install it together.
+4. The app then shows what you need for that plugin, and which others can add something to it. Tick what you have a use for and install it together.
 5. In the Stream Deck app, the plugin now has its own heading in the list at the right. Drag something from it onto a key or dial; its settings are below your Stream Deck.
 
 ![The app with all plugins](docs/app.png)
@@ -93,7 +93,7 @@ Your screens, lights, windows and work.
 
 | | Plugin | What it does | You need | |
 |---|---|---|---|---|
-| <img src="docs/icons/store/Setup.png" width="48" alt=""> | **[Setup](docs/plugins/setup.md)**<br><sub>Keys</sub> | Your whole desk on one key: which windows are open and where, Chrome tabs, lights, sound and monitor. With a Be Right Back key. | Nothing. Its Chrome extension is for the tabs | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Setup.streamDeckPlugin) |
+| <img src="docs/icons/store/Setup.png" width="48" alt=""> | **[Setup](docs/plugins/setup.md)**<br><sub>Keys</sub> | Your whole desk on one key: your apps, websites and Chrome tabs, each in its own place. With a Be Right Back key for when you walk away. | Nothing. Its Chrome extension is for the tabs | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Setup.streamDeckPlugin) |
 | <img src="docs/icons/store/Monitor.png" width="48" alt=""> | **[Monitor](docs/plugins/monitor.md)**<br><sub>Keys and dials</sub> | Switch a monitor between PC and console, and set brightness, HDR and Night light. | A monitor with DDC/CI, for switching and brightness | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Monitor.streamDeckPlugin) |
 | <img src="docs/icons/store/PC-Stats.png" width="48" alt=""> | **[PC Stats](docs/plugins/pc-stats.md)**<br><sub>Keys and dials</sub> | Temperature, load, FPS, memory, network, ping and disk, with a graph, and the heaviest programs. | Core Temp or MSI Afterburner for the CPU temperature, RivaTuner for FPS | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/PC-Stats.streamDeckPlugin) |
 | <img src="docs/icons/store/Hue-Control.png" width="48" alt=""> | **[Hue Control](docs/plugins/hue-control.md)**<br><sub>Keys and dials</sub> | Philips Hue lights: brightness, on and off, scenes, colors and a Sleep key. | A Philips Hue Bridge | [Download](https://github.com/StanvanDaalen/streamdeck-plugins/releases/download/plugins/Hue-Control.streamDeckPlugin) |
@@ -122,28 +122,55 @@ These work by themselves, without a Stream Deck. Extensions that belong to a plu
 
 ## Better together
 
-These only work when you have both plugins. Without the second one the first works as usual; only this part is missing.
+Every plugin works by itself. Some add something to another plugin: when you have both, that happens by itself or you can choose it in the settings.
 
 <!-- together: made by catalog.ps1 from catalog.json -->
 
-| Plugin | Also install | What you get |
-|---|---|---|
-| [Volume & Launcher](docs/plugins/volume-and-launcher.md) | [VPN Control](docs/plugins/vpn-control.md) | For VPN first: the VPN goes on before a service or series that needs it |
-| [Volume & Launcher](docs/plugins/volume-and-launcher.md) | [Video Snap](docs/plugins/video-snap.md) | For the action Video Snap on / off on a dial or key |
-| [Volume & Launcher](docs/plugins/volume-and-launcher.md) | [Pages](docs/plugins/pages.md) | To let a key open a page of your profile |
-| [Better Spotify](docs/plugins/better-spotify.md) | [Sonos Control](docs/plugins/sonos-control.md) | To change the volume of your Sonos speakers while Spotify plays on them |
-| [Sonos Control](docs/plugins/sonos-control.md) | [Better Spotify](docs/plugins/better-spotify.md) | To bring the song that plays on your PC along to the speakers, and back |
-| [OBS Control](docs/plugins/obs-control.md) | [Setup](docs/plugins/setup.md) | For Be Right Back: a break scene with your stream microphone and camera off |
-| [Camera Control](docs/plugins/camera-control.md) | [Pages](docs/plugins/pages.md) | To let a camera key open a page of your profile |
-| [Setup](docs/plugins/setup.md) | [Hue Control](docs/plugins/hue-control.md) | To change your lights with a setup |
-| [Setup](docs/plugins/setup.md) | [Scarlett Switch](docs/plugins/scarlett-switch.md) | To change between speakers and headphones with a setup |
-| [Setup](docs/plugins/setup.md) | [Monitor](docs/plugins/monitor.md) | To change the input of your monitor with a setup |
-| [Setup](docs/plugins/setup.md) | [Discord Control](docs/plugins/discord-control.md) | For Be Right Back to mute you, and for your camera and shared screen |
-| [Setup](docs/plugins/setup.md) | [Better Spotify](docs/plugins/better-spotify.md) | For Be Right Back to pause your music |
-| [Setup](docs/plugins/setup.md) | [Volume & Launcher](docs/plugins/volume-and-launcher.md) | For Be Right Back to pause a series or video |
-| [Setup](docs/plugins/setup.md) | [Camera Control](docs/plugins/camera-control.md) | For Be Right Back to turn your camera away |
-| [Setup](docs/plugins/setup.md) | [OBS Control](docs/plugins/obs-control.md) | For Be Right Back to show a break scene while you are live |
-| [Hue Control](docs/plugins/hue-control.md) | [Pages](docs/plugins/pages.md) | To let a light key open a page of your profile |
+### Setup
+
+[Setup](docs/plugins/setup.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Volume & Launcher](docs/plugins/volume-and-launcher.md)**: Be Right Back pauses your series or video too
+- **[Better Spotify](docs/plugins/better-spotify.md)**: Be Right Back pauses your music too
+- **[Scarlett Switch](docs/plugins/scarlett-switch.md)**: a setup chooses your speakers or headphones too
+- **[Discord Control](docs/plugins/discord-control.md)**: Be Right Back mutes you too, and can turn off your camera and stop sharing your screen
+- **[OBS Control](docs/plugins/obs-control.md)**: while you are live, Be Right Back shows a break scene, with your stream microphone and camera off
+- **[Camera Control](docs/plugins/camera-control.md)**: Be Right Back turns your camera away too
+- **[Monitor](docs/plugins/monitor.md)**: a setup puts your monitor on the right input too
+- **[Hue Control](docs/plugins/hue-control.md)**: a setup changes your lights too
+
+### Volume & Launcher
+
+[Volume & Launcher](docs/plugins/volume-and-launcher.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Video Snap](docs/plugins/video-snap.md)**: a volume dial or app key can put your video on one side of the screen
+- **[VPN Control](docs/plugins/vpn-control.md)**: the VPN goes on by itself before a service or series that needs it
+- **[Pages](docs/plugins/pages.md)**: a game, app or series key can open a page of your profile
+
+### Better Spotify
+
+[Better Spotify](docs/plugins/better-spotify.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Sonos Control](docs/plugins/sonos-control.md)**: the Spotify dial sets the volume of your speakers while Spotify plays on them
+- **[Pages](docs/plugins/pages.md)**: a music key can open a page of your profile
+
+### Hue Control
+
+[Hue Control](docs/plugins/hue-control.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Pages](docs/plugins/pages.md)**: a light key can open a page of your profile
+
+### Sonos Control
+
+[Sonos Control](docs/plugins/sonos-control.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Better Spotify](docs/plugins/better-spotify.md)**: the song that plays on your PC goes along to your speakers, and back
+
+### Camera Control
+
+[Camera Control](docs/plugins/camera-control.md) works by itself. Do you also use one of these? Then it can do this as well:
+
+- **[Pages](docs/plugins/pages.md)**: a camera key can open a page of your profile
 
 <!-- /together -->
 

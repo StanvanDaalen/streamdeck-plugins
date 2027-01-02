@@ -22,17 +22,15 @@ Scenes, sources, going live, recording and saving a clip in OBS Studio.
 - Record, and save the last moments as a clip
 - Reads the password from OBS, so there is nothing to type
 
-**Also install, if you want this**
+**What it adds to your other plugins**
 
-- [Setup](setup.md): for Be Right Back: a break scene with your stream microphone and camera off
+- [Setup](setup.md): while you are live, Be Right Back shows a break scene, with your stream microphone and camera off
 
 **Goes well with**
 
 - [Camera Control](camera-control.md): aim your camera while you are live
 - [Discord Control](discord-control.md): your voice in the call, apart from your stream microphone
 - [Hue Control](hue-control.md): Stream Light gives white light for in front of the camera
-
-Everything else works without other plugins.
 
 ## Everything it can do
 

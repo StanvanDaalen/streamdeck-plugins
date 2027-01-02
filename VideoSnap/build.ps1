@@ -5,7 +5,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ('videosnap-' + [Guid]::NewGuid().T
 New-Item -ItemType Directory $work | Out-Null
 try {
     Compress-Archive "$PSScriptRoot\extension\*" "$work\extension.zip"
-    dotnet publish "$PSScriptRoot\host\host.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none "-p:ExtensionZip=$work\extension.zip" -o "$work\out" -v q --nologo
+    dotnet publish "$PSScriptRoot\host\host.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none "-p:ExtensionZip=$work\extension.zip" -o "$work\out" -v q --nologo -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Video Snap installer failed' }
     # The keys go behind the end of the program, then their length and a mark: see Keys in Setup.cs.
     $plugin = [IO.File]::ReadAllBytes((Resolve-Path $Keys).Path)

@@ -3,9 +3,11 @@
 #   dist\plugins                   one file for each plugin, and plugins.json: the list that the app reads (see catalog.ps1)
 #   dist\extensions                the Chrome extensions, for chrome-extensions. What is both a plugin and an extension has an installer there.
 # -Only: the projects to build, such as Monitor,Hue. For a test; a release always has all of them.
+# -Released: the list of plugins that are on GitHub now (publish.ps1). A plugin with the same version there is not built again: its file stays.
+#   Always built: the app itself, and the plugins that are also inside an installer for chrome-extensions.
 # -Extensions: a checkout of chrome-extensions. Without it, a fresh one is downloaded to out\chrome-extensions.
 # The extensions that belong to a plugin have their source here; they are copied into that checkout (publish.ps1 pushes it).
-param([string]$Extensions, [string[]]$Only)
+param([string]$Extensions, [string[]]$Only, [string]$Released)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $dist = "$root\dist"
@@ -32,13 +34,19 @@ $plugins = @(foreach ($p in ([IO.File]::ReadAllText("$root\catalog.json") | Conv
     if (-not $Only -or $p.project -in $Only) { @{ Project = $p.project; Id = (Get-Content "$root\$($p.project)\sdPlugin\manifest.json" -Raw | ConvertFrom-Json).UUID; File = $p.file; Linux = $p.project -eq 'F1'; Small = $p.project -eq 'Updates' } }
 })
 
+if ($Released) {
+    $live = @{}; foreach ($p in ([IO.File]::ReadAllText($Released) | ConvertFrom-Json).groups.plugins) { $live[$p.id] = $p.version }
+    $same = @($plugins | Where-Object { $_.Project -notin 'Updates', 'Setup', 'VPN', 'VideoSnapKeys' -and $live[$_.Id] -eq (Get-Content "$root\$($_.Project)\sdPlugin\manifest.json" -Raw | ConvertFrom-Json).Version })
+    $plugins = @($plugins | Where-Object { $_ -notin $same })
+    Write-Host "Not changed, so not built: $($same.Project -join ', ')"
+}
 foreach ($p in $plugins) {
     $dir = "$root\$($p.Project)"
     $publish = "$dir\publish"
     if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
     # Plugin Updates runs on the .NET Framework that Windows has itself.
-    if ($p.Small) { dotnet build "$dir\$($p.Project).csproj" -c Release -o $publish -v q --nologo }
-    else { dotnet publish "$dir\$($p.Project).csproj" -c Release -r win-x64 --self-contained true -o $publish -v q --nologo }
+    if ($p.Small) { dotnet build "$dir\$($p.Project).csproj" -c Release -o $publish -v q --nologo -clp:ErrorsOnly }
+    else { dotnet publish "$dir\$($p.Project).csproj" -c Release -r win-x64 --self-contained true -o $publish -v q --nologo -clp:ErrorsOnly }
     if ($LASTEXITCODE -ne 0) { throw "publish failed: $($p.Project)" }
 
     $stage = "$stages\$($p.Id).sdPlugin"
@@ -49,7 +57,7 @@ foreach ($p in $plugins) {
     if ($p.Linux) {
         $publishLinux = "$dir\publish-linux"
         if (Test-Path $publishLinux) { Remove-Item $publishLinux -Recurse -Force }
-        dotnet publish "$dir\$($p.Project).csproj" -c Release -r linux-x64 --self-contained true -o $publishLinux -v q --nologo
+        dotnet publish "$dir\$($p.Project).csproj" -c Release -r linux-x64 --self-contained true -o $publishLinux -v q --nologo -clp:ErrorsOnly
         if ($LASTEXITCODE -ne 0) { throw "publish failed: $($p.Project) (linux-x64)" }
         # OpenDeck makes the program executable itself before starting it (a zip made here has no Unix modes).
         New-Item -ItemType Directory -Force "$stage\bin-linux" | Out-Null
@@ -134,7 +142,7 @@ New-Installer "$ext\Install-VideoSnap.exe" 'Video Snap' @((New-ExtensionPart 'vi
 
 # The list for the app, and the tables in README.md.
 $with = foreach ($x in $chrome) { @{ id = $x.Folder; name = $x.Manifest.name; version = $x.Manifest.version; folder = $x.Home; zip = $(if ($x.Zip) { "$($x.Zip).zip" }) } }
-& "$root\catalog.ps1" -Out $plug -Files $plug -Extensions $ext -ExtensionParts $with
+& "$root\catalog.ps1" -Out $plug -Files $plug -Extensions $ext -ExtensionParts $with -Released $Released
 Move-Item "$plug\page.md" "$dist\page.md"
 
 # What this release of the extensions has: publish.ps1 makes a new one when it changes.

@@ -4,7 +4,8 @@
 #   -Out <folder>         also plugins.json, which the app and the key Plugin Updates read, and page.md, the text of the release "plugins"
 #   -Files <folder>       the files of the plugins, for their size and fingerprint
 #   -Extensions <folder>  the zips of the Chrome extensions that come along with a plugin
-param([string]$Out, [string]$Files, [string]$Extensions, $ExtensionParts)
+#   -Released <file>      the list of what is on GitHub now: a plugin that was not built again has its size and fingerprint from there
+param([string]$Out, [string]$Files, [string]$Extensions, $ExtensionParts, [string]$Released)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -25,7 +26,7 @@ foreach ($p in $catalog.groups.plugins) {
     foreach ($k in 'about', 'short', 'more', 'needs', 'use', 'skip', 'first') { if (-not $p.$k) { throw "catalog.json: $($p.project) has no '$k'" } }
 }
 # A wrong name here would send people to nothing.
-foreach ($x in @($catalog.groups.plugins.goes.project) + @($catalog.sets.start) + @($catalog.sets.later)) { if ($x -and -not $names[$x]) { throw "catalog.json: no plugin '$x'" } }
+foreach ($x in @($catalog.groups.plugins.goes.project) + @($catalog.groups.plugins.adds.project) + @($catalog.sets.start) + @($catalog.sets.later)) { if ($x -and -not $names[$x]) { throw "catalog.json: no plugin '$x'" } }
 function Get-Links($projects, [string]$docs) { @($projects | ForEach-Object { "[$($names[$_])]($docs/$($pages[$_]))" }) -join ', ' }
 
 # Where to start: for what you do, the plugins to take first and what you can add.
@@ -34,10 +35,16 @@ function Get-Sets([string]$docs) {
     foreach ($s in $catalog.sets) { $text += "| **$($s.name)**<br>$($s.about) | $(Get-Links $s.start $docs) | $(Get-Links $s.later $docs) |`n" }
     $text
 }
-# What only works when you have both plugins.
+# The plugins that add something to this one: that is written down at the plugin that adds it.
+function Get-Extras([string]$project) { foreach ($p in $catalog.groups.plugins) { foreach ($x in $p.adds) { if ($x.project -eq $project) { [pscustomobject]@{ project = $p.project; why = $x.why } } } } }
+# What plugins add to each other, for each plugin that gets something; the one that gets most first.
 function Get-Together([string]$docs) {
-    $text = "| Plugin | Also install | What you get |`n|---|---|---|`n"
-    foreach ($p in $catalog.groups.plugins) { foreach ($x in $p.goes) { if ($x.kind -eq 'needed') { $text += "| $(Get-Links $p.project $docs) | $(Get-Links $x.project $docs) | $($x.why.Substring(0, 1).ToUpper() + $x.why.Substring(1)) |`n" } } }
+    $text = ''
+    $all = @($catalog.groups.plugins | ForEach-Object { [pscustomobject]@{ project = $_.project; extras = @(Get-Extras $_.project) } } | Where-Object { $_.extras.Count } | Sort-Object { -$_.extras.Count })
+    foreach ($p in $all) {
+        $text += "### $($names[$p.project])`n`n$(Get-Links $p.project $docs) works by itself. Do you also use one of these? Then it can do this as well:`n`n"
+        $text += (@($p.extras | ForEach-Object { "- **$(Get-Links $_.project $docs)**: $($_.why)" }) -join "`n") + "`n`n"
+    }
     $text
 }
 # The top of the page of a plugin.
@@ -46,11 +53,11 @@ function Get-Top($p) {
     $text = "# $($m.Name)`n`n$($p.about)`n`n**[Install it](../../README.md#install)** $([char]0xB7) [All plugins](../../README.md#which-plugin-does-what)`n`n"
     $text += "| | |`n|---|---|`n| **What it is for** | $($p.use) |`n| **You do not need it when** | $($p.skip) |`n| **You need** | $($p.needs) |`n| **Works on** | $(Get-For $m) |`n| **Your first step** | $($p.first) |`n`n"
     $text += "**What it does**`n`n" + (@($p.more | ForEach-Object { "- $_" }) -join "`n") + "`n`n"
-    $must = @($p.goes | Where-Object kind -eq 'needed'); $nice = @($p.goes | Where-Object kind -eq 'nice')
     $row = { "- " + (Get-Links $_.project '.').Replace('(./', '(') + ": $($_.why)" }
-    if ($must) { $text += "**Also install, if you want this**`n`n" + (@($must | ForEach-Object $row) -join "`n") + "`n`n" }
-    if ($nice) { $text += "**Goes well with**`n`n" + (@($nice | ForEach-Object $row) -join "`n") + "`n`n" }
-    if ($must) { $text += "Everything else works without other plugins.`n`n" }
+    $extras = @(Get-Extras $p.project)
+    if ($extras) { $text += "**Do you also use one of these?** $($m.Name) works without them, but together it can do more:`n`n" + (@($extras | ForEach-Object $row) -join "`n") + "`n`n" }
+    if ($p.adds) { $text += "**What it adds to your other plugins**`n`n" + (@($p.adds | ForEach-Object $row) -join "`n") + "`n`n" }
+    if ($p.goes) { $text += "**Goes well with**`n`n" + (@($p.goes | ForEach-Object $row) -join "`n") + "`n`n" }
     $text + "## Everything it can do`n`n"
 }
 
@@ -110,15 +117,19 @@ foreach ($line in [IO.File]::ReadAllLines("$root\CHANGELOG.md")) {
     }
 }
 
+$before = @{}; if ($Released) { foreach ($p in (Read-Json $Released).groups.plugins) { $before[$p.id] = $p } }
 $groups = foreach ($g in $catalog.groups) {
     [ordered]@{
         name = $g.name
         plugins = @(foreach ($p in $g.plugins) {
             $m = Read-Json "$root\$($p.project)\sdPlugin\manifest.json"
             $file = Get-File $p
+            if (Test-Path "$Files\$file") { $size = (Get-Item "$Files\$file").Length; $print = (Get-FileHash "$Files\$file" -Algorithm SHA256).Hash.ToLower() }
+            elseif ($before[$m.UUID].version -eq $m.Version -and $before[$m.UUID].file -eq $file) { $size = $before[$m.UUID].size; $print = $before[$m.UUID].sha256 }
+            else { throw "not built and not on GitHub: $file" }
             $one = [ordered]@{
-                id = $m.UUID; name = $m.Name; version = $m.Version; about = $p.about; short = $p.short; more = @($p.more); news = @($news[$m.Name] | Where-Object { $_ }); needs = $p.needs; use = $p.use; skip = $p.skip; first = $p.first; goes = @($p.goes | ForEach-Object { [ordered]@{ project = $_.project; name = $names[$_.project]; kind = $_.kind; why = $_.why } }); project = $p.project; for = Get-For $m; guide = "$($p.file.ToLower()).md"
-                file = $file; size = (Get-Item "$Files\$file").Length; sha256 = (Get-FileHash "$Files\$file" -Algorithm SHA256).Hash.ToLower()
+                id = $m.UUID; name = $m.Name; version = $m.Version; about = $p.about; short = $p.short; more = @($p.more); news = @($news[$m.Name] | Where-Object { $_ }); needs = $p.needs; use = $p.use; skip = $p.skip; first = $p.first; goes = @($p.goes | ForEach-Object { [ordered]@{ project = $_.project; name = $names[$_.project]; why = $_.why } }); adds = @($p.adds | ForEach-Object { [ordered]@{ project = $_.project; name = $names[$_.project]; why = $_.why } }); project = $p.project; for = Get-For $m; guide = "$($p.file.ToLower()).md"
+                file = $file; size = $size; sha256 = $print
                 icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\docs\icons\store\$($p.file).png"))
             }
             if ($p.extension) { $one.extension = $p.extension; $one.optional = [bool]$p.optional }

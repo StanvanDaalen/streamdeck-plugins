@@ -21,9 +21,12 @@ Put a video in Chrome on one side of the screen and keep the rest free. Also fil
 - Or a small window that stays on top
 - Also works without a Stream Deck
 
+**What it adds to your other plugins**
+
+- [Volume & Launcher](volume-and-launcher.md): a volume dial or app key can put your video on one side of the screen
+
 **Goes well with**
 
-- [Volume & Launcher](volume-and-launcher.md): the volume of the video, and a key that continues your series
 - [VPN Control](vpn-control.md): series that are only in another country
 
 ## Everything it can do

@@ -22,17 +22,19 @@ Volume of games, apps and Windows on dials. Keys that start, hide and close game
 - Large pictures over several keys, with facts about the game
 - Series keys that continue where you stopped
 
-**Also install, if you want this**
+**Do you also use one of these?** Volume & Launcher works without them, but together it can do more:
 
-- [VPN Control](vpn-control.md): for VPN first: the VPN goes on before a service or series that needs it
-- [Video Snap](video-snap.md): for the action Video Snap on / off on a dial or key
-- [Pages](pages.md): to let a key open a page of your profile
+- [Video Snap](video-snap.md): a volume dial or app key can put your video on one side of the screen
+- [VPN Control](vpn-control.md): the VPN goes on by itself before a service or series that needs it
+- [Pages](pages.md): a game, app or series key can open a page of your profile
+
+**What it adds to your other plugins**
+
+- [Setup](setup.md): Be Right Back pauses your series or video too
 
 **Goes well with**
 
 - [Discord Control](discord-control.md): the volume of each person in the call, next to the volume of your game
-
-Everything else works without other plugins.
 
 ## Everything it can do
 

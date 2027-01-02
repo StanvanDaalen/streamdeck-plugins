@@ -571,15 +571,23 @@ namespace PluginStore
         private void With(Row r, int x, int right, ref int y, bool draw)
         {
             var e = r.Entry;
-            var all = e.Goes.Select(g => (Other: _catalog.Of(g.Project), g.Why, g.Must)).Where(g => g.Other != null).ToList();
-            if (all.Count == 0) return;
-            var can = Missing(all.Select(g => g.Other));
-            int names = all.Max(g => Chip(null, g.Other, 0, 0, false)) + At(12);
-            foreach (bool must in new[] { true, false })
+            IEnumerable<(Entry Other, string Why)> Known(List<(string Project, string Why)> list) => list.Select(g => (_catalog.Of(g.Project), g.Why)).Where(g => g.Item1 != null);
+            var parts = new[]
             {
-                var with = all.Where(g => g.Must == must).ToList();
+                (Head: "Do you also use one of these?", Text: $"{e.Name} works without them, but together it can do more.", List: _catalog.Extras(e).ToList()),
+                (Head: "What it adds to your other plugins", Text: null, List: Known(e.Adds).ToList()),
+                (Head: "Goes well with", Text: (string)null, List: Known(e.Goes).ToList()),
+            };
+            var all = parts.SelectMany(p => p.List).ToList();
+            if (all.Count == 0) return;
+            var can = Missing(all.Select(g => g.Other).Distinct());
+            int names = all.Max(g => Chip(null, g.Other, 0, 0, false)) + At(12);
+            foreach (var part in parts)
+            {
+                var with = part.List;
                 if (with.Count == 0) continue;
-                Head(must ? "Also install, if you want this" : "Goes well with", x, ref y, draw);
+                Head(part.Head, x, ref y, draw);
+                if (part.Text != null) y += Lines(part.Text, Small, Text2, x, y - At(2), right - x, draw) + At(8);
                 foreach (var g in with)
                 {
                     var other = g.Other;
@@ -603,14 +611,14 @@ namespace PluginStore
             var chosen = can.Where(c => r.Also.Contains(c.Entry.Id)).ToList();
             bool some = chosen.Count > 0;
             var what = some ? chosen : can;
-            var text = what.Count == 1 ? "Install " + what[0].Entry.Name : some ? $"Install these {what.Count}" : $"Install all {what.Count}";
+            var text = what.Count == 1 ? "Install " + what[0].Entry.Name : some ? $"Install these {what.Count}" : $"Choose all {what.Count}";
             if (draw)
             {
                 var b = new Rectangle(x, y, Wide(text, Semi) + At(36), At(34));
-                bool over = Spot1("with:" + e.Id, text, b, () => { foreach (var c in what) Ask(c); r.Also.Clear(); }, true);
+                bool over = Spot1("with:" + e.Id, text, b, () => { if (!some && what.Count > 1) { foreach (var c in what) r.Also.Add(c.Entry.Id); Invalidate(); return; } foreach (var c in what) Ask(c); r.Also.Clear(); }, true);
                 Box(b, 17, some ? over ? BlueOver : Blue : over ? Over : Pill);
                 Say(text, Semi, Text1, b, Line | TextFormatFlags.HorizontalCenter);
-                if (can.Count > 1) Say(some ? "One after the other. Stream Deck asks you to confirm each one." : "Or tick only the ones you want.", Small, Text3, new Rectangle(b.Right + At(14), b.Y, right - b.Right - At(14), b.Height));
+                if (can.Count > 1) Say(some ? "One after the other. Stream Deck asks you to confirm each one." : "Or tick only the ones you have a use for.", Small, Text3, new Rectangle(b.Right + At(14), b.Y, right - b.Right - At(14), b.Height));
             }
             y += At(34 + 14);
         }
