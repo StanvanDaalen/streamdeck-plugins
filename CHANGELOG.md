@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.159 (2027-01-02)
+
+### Improved
+- **Stream Deck Plugins**, **Plugin Updates**: right after **Install** you see what the plugin needs, your first step, which plugins you also need for some parts and which go well with it. Tick the ones you want, or install them all at once. **Where to start** can install a whole set with one click
+
 ## 1.1.158 (2027-01-02)
 
 ### New

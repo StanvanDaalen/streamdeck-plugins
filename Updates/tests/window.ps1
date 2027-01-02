@@ -69,6 +69,8 @@ try {
     Click 'to:Gaming on your PC:com.stan.discord'; Until 'a name there goes to that plugin' { (Fold 'p:com.stan.discord') -eq 1 } 3000; Pump 900
     $s = Spot 'p:com.stan.discord'; Is 'which is then at the top of the list' ([Math]::Abs($s.Box.Y - $type.GetProperty('ListBox', $all).GetValue($w).Y) -le 2) $true; Shot 'goto'
     Run 'ScrollTo' @([single]((Get-Of '_scroll') + 330), $false); Pump 200; Shot 'goes'
+    Click 'also:com.stan.discord:com.stan.setup'; Is 'one ticked' (Spot 'with:com.stan.discord').Name 'Install Setup'
+    Click 'also:com.stan.discord:com.stan.setup'; Is 'none ticked: all of them' ((Spot 'with:com.stan.discord').Name -like 'Install all *') $true
     Is 'what goes with it can be clicked' (@(Spots | Where-Object Id -like 'to:com.stan.discord:*').Count -ge 2) $true
     Click 'fold'; Pump 500; Click 'fold'; Pump 500; Run 'ScrollTo' @([single]0, $false); Pump 100
 
@@ -98,8 +100,17 @@ try {
     Is 'the files are new' ((Get-Content "$pc\Roaming\Elgato\StreamDeck\Plugins\com.stan.hue.sdPlugin\manifest.json" | ConvertFrom-Json).Version) (@($known.groups.plugins) | Where-Object id -eq 'com.stan.hue').version
     Shot 'done'
 
+    Click 'tab:all'; (Get-Of '_find').Text = 'sonos speakers rooms'; Pump; Click 'get:com.stan.sonos'
+    Until 'something new folds open' { (Fold 'p:com.stan.sonos') -eq 1 } 3000; Shot 'next'
+    Is 'and offers what goes with it right away' (Spot 'with:com.stan.sonos').Name 'Install Better Spotify'
+    Click 'with:com.stan.sonos'; Until 'both get installed' { -not (Get-Of '_busy') } 30000
+    Is 'the one that goes with it is there' (Test-Path "$pc\Roaming\Elgato\StreamDeck\Plugins\com.stan.spotify.sdPlugin\manifest.json") $true
+    (Get-Of '_find').Clear(); Pump; if (-not (Fold 'g:start')) { Click 'g:start' }; Pump 600; Click 'set:Gaming on your PC:Start with'
+    Is 'a whole set at once' (Get-Of '_asked') 2; Until 'and it ends' { -not (Get-Of '_busy') } 30000
+    Is 'nothing is left of that set' ([bool](Spot 'set:Gaming on your PC:Start with')) $false; Shot 'sets'
+    (Get-Of '_find').Text = 'whole desk'; Pump; Click 'get:com.stan.setup'; Until 'Setup is installed' { -not (Get-Of '_busy') } 30000; Pump 500; Is 'all that goes with Setup in one button' ((Spot 'with:com.stan.setup').Name -like 'Install all *') $true; Shot 'setup'; (Get-Of '_find').Clear()
     Remove-Item "$pc\confirm.txt"; Click 'tab:all'; (Get-Of '_find').Text = 'calendar'; Pump; Click 'get:com.stan.calendar'; Is 'installing starts' (Get-Of '_busy') $true; Until 'not confirmed: it goes on' { -not (Get-Of '_busy') } 10000
-    Is 'and the plugin says so' (@($type.GetField('_rows', $all).GetValue($w) | Where-Object { $_.GetType().GetField('Bad').GetValue($_) }).Count) 1
+    Is 'and the plugin says so' (@(Get-Of '_rows' | Where-Object { $_.GetType().GetField('Entry').GetValue($_).Id -eq 'com.stan.calendar' -and $_.GetType().GetField('Bad').GetValue($_) }).Count) 1
     Shot 'wrong'; (Get-Of '_find').Clear()
     $w.ClientSize = $w.MinimumSize; Pump; Shot 'small'
     foreach ($p in @($known.groups.plugins) + @($known.chrome.extensions)) { foreach ($n in 'short', 'more', 'news', 'use', 'skip', 'first', 'goes', 'project') { $p.PSObject.Properties.Remove($n) } }

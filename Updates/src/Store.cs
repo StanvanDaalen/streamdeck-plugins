@@ -394,7 +394,7 @@ namespace PluginStore
             {
                 int bw = Math.Max(At(92), Wide(k.Button, Semi) + At(32));
                 var b = new Rectangle(right - bw, y + At(14), bw, At(34));
-                bool on = Spot1("get:" + e.Id, k.Button + " " + e.Name, b, () => Ask(r), true, !k.On);
+                bool on = Spot1("get:" + e.Id, k.Button + " " + e.Name, b, () => Want(r), true, !k.On);
                 if (seen)
                 {
                     Box(b, 17, !k.On ? Pill : k.Main ? on ? BlueOver : Blue : on ? Hex(0x5a5a5a) : Over);
@@ -444,6 +444,8 @@ namespace PluginStore
 
             var k = Look1(r);
             if (k.Bad) y += Lines(k.Said, Small, Red, x, y, right - x, draw) + At(10); // the whole message, when the line above is too short for it
+            bool next = r.Fresh && (!k.Bad || e.Installed);
+            if (next) Next(r, x, right, ref y, draw);
             y += Lines(e.About, Plain, Text1, x, y, right - x, draw) + At(14);
             void Part(string name, string text)
             {
@@ -479,21 +481,9 @@ namespace PluginStore
             Fact("Version", e.Installed && Versions.IsOld(e.Main.Version, e.Main.Newest) ? $"{Versions.Short(e.Main.Version)}, new is {Versions.Short(e.Main.Newest)}" : Versions.Short(e.Main.Version ?? e.Main.Newest));
             if (e.Size > 0) Fact("Download", $"{Math.Max(1, e.Size / 1000000)} MB");
             y = Math.Max(a, c) + At(8);
-            Part("Your first step", e.First);
+            if (!next) Part("Your first step", e.First);
 
-            foreach (bool must in new[] { true, false })
-            {
-                var with = e.Goes.Where(g => g.Must == must).Select(g => (Other: _catalog.Of(g.Project), g.Why)).Where(g => g.Other != null).ToList();
-                if (with.Count == 0) continue;
-                Head(must ? "Also install, if you want this" : "Goes well with", x, ref y, draw);
-                int names = with.Max(g => Chip(null, g.Other, x, y, false)) + At(12);
-                foreach (var g in with)
-                {
-                    Chip(e.Id, g.Other, x, y, draw);
-                    y += Math.Max(At(28), Lines(g.Why, Small, Text2, x + names, y + At(4), right - x - names, draw) + At(8)) + At(4);
-                }
-                y += At(8);
-            }
+            if (!next) With(r, x, right, ref y, draw);
 
             if (e.News.Count > 0)
             {
@@ -542,6 +532,87 @@ namespace PluginStore
                 Say("Full guide", Semi, Text1, new Rectangle(b.X + At(36), b.Y, wide, b.Height));
             }
             return y + At(6 + 32 + 18) - y0;
+        }
+
+        /// <summary>Right after Install: what you need for it, the first step and what to install with it.</summary>
+        private void Next(Row r, int x, int right, ref int y, bool draw)
+        {
+            var e = r.Entry;
+            int top = y, pad = At(16);
+            // First how high it is, then the frame, then what is in it.
+            for (int turn = draw ? 0 : 1; turn < 2; turn++)
+            {
+                bool now = draw && turn == 1;
+                y = top + pad;
+                int left = x + pad, end = right - pad;
+                if (now) Say(e.Installed ? e.Name + " is installed" : "While " + e.Name + " is being installed", Strong, Text1, new Rectangle(left, y, end - left, At(22)));
+                y += At(30);
+                if (Needs(e) is string needs)
+                {
+                    if (now) Icon1(Sign.Alert, left, y, At(18), Orange);
+                    y += Lines("You need: " + needs, Plain, Orange, left + At(26), y, end - left - At(26), now) + At(12);
+                }
+                if (!string.IsNullOrEmpty(e.First))
+                {
+                    Head("Your first step", left, ref y, now);
+                    y += Lines(e.First, Plain, Text2, left, y - At(2), end - left, now) + At(10);
+                }
+                With(r, left, end, ref y, now);
+                y += At(4);
+                if (draw && turn == 0) Box(new Rectangle(x, top, right - x, y - top), 10, Hex(0x2d2d2d), Blue);
+            }
+            y += At(18);
+        }
+
+        /// <summary>What a plugin needs, when that is something you must have.</summary>
+        private static string Needs(Entry e) => string.IsNullOrEmpty(e.Needs) || e.Needs.StartsWith("Nothing") ? null : e.Needs;
+
+        /// <summary>The plugins that go with it: tick the ones you want, and one button installs them together.</summary>
+        private void With(Row r, int x, int right, ref int y, bool draw)
+        {
+            var e = r.Entry;
+            var all = e.Goes.Select(g => (Other: _catalog.Of(g.Project), g.Why, g.Must)).Where(g => g.Other != null).ToList();
+            if (all.Count == 0) return;
+            var can = Missing(all.Select(g => g.Other));
+            int names = all.Max(g => Chip(null, g.Other, 0, 0, false)) + At(12);
+            foreach (bool must in new[] { true, false })
+            {
+                var with = all.Where(g => g.Must == must).ToList();
+                if (with.Count == 0) continue;
+                Head(must ? "Also install, if you want this" : "Goes well with", x, ref y, draw);
+                foreach (var g in with)
+                {
+                    var other = g.Other;
+                    bool may = can.Any(c => c.Entry == other), on = may && r.Also.Contains(other.Id);
+                    if (draw && may)
+                    {
+                        var box = new Rectangle(x, y + At(4), At(18), At(18));
+                        bool over = Spot1($"also:{e.Id}:{other.Id}", (on ? "Chosen: " : "Choose ") + other.Name, box, () => { if (!r.Also.Remove(other.Id)) r.Also.Add(other.Id); Invalidate(); }, true);
+                        Box(box, 4, on ? Blue : over ? Over : Field, on ? Blue : Rim);
+                        if (on) using (var pen = new Pen(Color.White, At(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) _g.DrawLines(pen, new[] { new Point(box.X + At(4), box.Y + At(9)), new Point(box.X + At(8), box.Y + At(13)), new Point(box.X + At(14), box.Y + At(5)) });
+                    }
+                    int cx = x + At(28), tx = cx + names;
+                    Chip(e.Id, other, cx, y, draw);
+                    int high = Lines(g.Why, Small, Text2, tx, y + At(4), right - tx, draw);
+                    if (!other.Installed && Needs(other) is string needs) high += Lines("You need: " + needs, Small, Text3, tx, y + At(4) + high, right - tx, draw);
+                    y += Math.Max(At(28), high + At(8)) + At(4);
+                }
+                y += At(8);
+            }
+            if (can.Count == 0) return;
+            var chosen = can.Where(c => r.Also.Contains(c.Entry.Id)).ToList();
+            bool some = chosen.Count > 0;
+            var what = some ? chosen : can;
+            var text = what.Count == 1 ? "Install " + what[0].Entry.Name : some ? $"Install these {what.Count}" : $"Install all {what.Count}";
+            if (draw)
+            {
+                var b = new Rectangle(x, y, Wide(text, Semi) + At(36), At(34));
+                bool over = Spot1("with:" + e.Id, text, b, () => { foreach (var c in what) Ask(c); r.Also.Clear(); }, true);
+                Box(b, 17, some ? over ? BlueOver : Blue : over ? Over : Pill);
+                Say(text, Semi, Text1, b, Line | TextFormatFlags.HorizontalCenter);
+                if (can.Count > 1) Say(some ? "One after the other. Stream Deck asks you to confirm each one." : "Or tick only the ones you want.", Small, Text3, new Rectangle(b.Right + At(14), b.Y, right - b.Right - At(14), b.Height));
+            }
+            y += At(34 + 14);
         }
 
         /// <summary>The name of another plugin to click, with a check mark when you have it. Returns how wide it is.</summary>
@@ -612,6 +683,17 @@ namespace PluginStore
                         if (cx + wide > right && cx > text + At(80)) { cx = text + At(80); y += At(32); }
                         Chip(s.Name, to, cx, y, true);
                         cx += wide + At(8);
+                    }
+                    var get = Missing(which.Select(_catalog.Of));
+                    if (get.Count > 0)
+                    {
+                        var say = get.Count == 1 ? "Install" : $"Install {get.Count}";
+                        int wide = Wide(say, Semi) + At(28);
+                        if (cx + wide > right) { cx = text + At(80); y += At(32); }
+                        var b = new Rectangle(right - wide, y, wide, At(26));
+                        bool main = which == s.Start, hot = Spot1($"set:{s.Name}:{word}", $"Install for {s.Name}: " + string.Join(", ", get.Select(g => g.Entry.Name)), b, () => { foreach (var g in get) Ask(g); }, true);
+                        Box(b, 13, main ? hot ? BlueOver : Blue : hot ? Over : Pill);
+                        Say(say, Semi, Text1, b, Line | TextFormatFlags.HorizontalCenter);
                     }
                     y += At(32);
                 }

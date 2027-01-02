@@ -13,7 +13,7 @@ namespace PluginStore
     /// <summary>What the window does: get the list, and install or update what you ask for.</summary>
     internal sealed partial class Store
     {
-        private sealed class Row { public Entry Entry; public string Said; public bool Waits, Bad; }
+        private sealed class Row { public Entry Entry; public string Said; public bool Waits, Bad, Fresh; public readonly HashSet<string> Also = new HashSet<string>(); }
 
         /// <summary>How a plugin looks in the list. Main: the blue button, for an update.</summary>
         private struct Looks { public string Button, Side, Said; public bool On, Main, Bad; public Color Color; }
@@ -153,6 +153,20 @@ namespace PluginStore
         }
 
         private static void Web(string page) { try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })?.Dispose(); } catch (Exception) { } }
+
+        /// <summary>A click on the button of a plugin. Something new folds open, with what else to install at the top.</summary>
+        private void Want(Row r)
+        {
+            bool isNew = !r.Entry.Installed;
+            Ask(r);
+            if (!isNew) return;
+            r.Fresh = true;
+            Fold("p:" + r.Entry.Id);
+            _open.Add("p:" + r.Entry.Id);
+        }
+
+        /// <summary>The plugins of these that can be installed now and are not there yet.</summary>
+        private List<Row> Missing(IEnumerable<Entry> which) => which.Select(e => _rows.FirstOrDefault(r => r.Entry == e)).Where(r => r != null && !r.Entry.Installed && Look1(r).On).ToList();
 
         private void Ask(Row r)
         {

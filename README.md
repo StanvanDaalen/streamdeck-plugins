@@ -13,7 +13,8 @@ Every plugin stands on its own, so you only install what you want. Some do more 
 1. Download **[Stream-Deck-Plugins.exe](https://github.com/StanvanDaalen/streamdeck-plugins/releases/latest/download/Stream-Deck-Plugins.exe)** and open it.
 2. Click **Install** behind a plugin you want.
 3. Confirm it in Stream Deck, which asks for every plugin.
-4. In the Stream Deck app, the plugin now has its own heading in the list at the right. Drag something from it onto a key or dial; its settings are below your Stream Deck.
+4. The app then shows what else that plugin needs and what goes well with it. Tick what you want and install it together.
+5. In the Stream Deck app, the plugin now has its own heading in the list at the right. Drag something from it onto a key or dial; its settings are below your Stream Deck.
 
 ![The app with all plugins](docs/app.png)
 
