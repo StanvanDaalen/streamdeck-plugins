@@ -25,8 +25,8 @@ internal static partial class BlockArt
 
     private static readonly ImageCodecInfo Jpeg = ImageCodecInfo.GetImageEncoders().First(e => e.FormatID == ImageFormat.Jpeg.Guid);
 
-    /// <summary>One key of the whole. <paramref name="mix"/>: how far it has come in over <paramref name="before"/>.</summary>
-    public static string Piece(Bitmap whole, Bitmap? before, double mix, int column, int row, bool photo, Bitmap? about = null, (Color Color, int Size)? rim = null, Bitmap? info = null)
+    /// <summary>One key of the whole. <paramref name="mix"/>: how far it has come in over <paramref name="before"/>; <paramref name="apart"/>: the lowest row has a rim of its own.</summary>
+    public static string Piece(Bitmap whole, Bitmap? before, double mix, int column, int row, bool photo, Bitmap? about = null, (Color Color, int Size)? rim = null, Bitmap? info = null, bool apart = false)
     {
         using var bmp = new Bitmap(Side, Side, photo ? PixelFormat.Format24bppRgb : PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
@@ -41,11 +41,16 @@ internal static partial class BlockArt
             if (info != null) WordShadow.Lay(bmp, info);
             if (rim is { } r && !GameVolume.Block.Now.Bare)
             {
-                // One rim around all of them.
+                // One rim around all of them, or one around the picture and one around what is told below it.
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TranslateTransform(-column * Step, -row * Step);
                 using var brush = new SolidBrush(r.Color);
-                GameVolume.Block.WideRim(g, brush, Wide(r.Size), Wide(r.Size));
+                GameVolume.Block.WideRim(g, brush, Wide(r.Size), Wide(apart ? r.Size - 1 : r.Size));
+                if (apart)
+                {
+                    g.TranslateTransform(0, (r.Size - 1) * Step);
+                    GameVolume.Block.WideRim(g, brush, Wide(r.Size));
+                }
             }
         }
         // A JPEG smears the color of a rim over the picture: only while it moves.
@@ -67,7 +72,7 @@ internal static partial class BlockArt
 
     /// <summary>The picture over all of it, with faces on the keys. When words in it would be cut through, and always for videos, it stands whole on the
     /// upper rows and the last one is calm.</summary>
-    private static void Back(Graphics g, Bitmap? art, (string Light, string Dark) colors, int keys, bool videos)
+    private static void Back(Graphics g, Bitmap? art, (string Light, string Dark) colors, int keys, bool videos, bool apart = false)
     {
         int whole = Wide(keys);
         if (art == null) { Plain(g, colors, whole, whole); return; }
@@ -78,9 +83,14 @@ internal static partial class BlockArt
             if (!(cuts || videos) || keys == 1 && art.Height >= art.Width) { Draw(g, art, new Rectangle(0, 0, whole, whole), part); return; }
             if (keys == 1) Blurred(g, art, new Rectangle(0, 0, whole, whole), new RectangleF(0, 0, art.Width, art.Height), 130);
             if (keys == 1) { int high = whole * art.Height / art.Width; Draw(g, art, new Rectangle(0, 9, whole, high), new RectangleF(0, 0, art.Width, art.Height)); return; }
-            // Below it the colors of its lowest part run on, so all of it is one picture.
             int high1 = Wide(keys - 1);
             var shown = Framing.Choose(art.Size, seen, keys, keys - 1).Part;
+            if (apart)
+            {
+                Draw(g, art, new Rectangle(0, 0, whole, high1), shown);
+                return;
+            }
+            // Below it the colors of its lowest part run on, so all of it is one picture.
             Blurred(g, art, new Rectangle(0, high1, whole, whole - high1), new RectangleF(shown.X, shown.Bottom - shown.Height * .3f, shown.Width, shown.Height * .3f), 150);
             Draw(g, art, new Rectangle(0, 0, whole, high1), shown);
             Shade(g, whole, high1 - 70, high1, 0, 150);
@@ -265,13 +275,14 @@ internal static partial class BlockArt
 
     /// <summary>The picture over <paramref name="size"/> × <paramref name="size"/> keys; darker with a play sign while it is not playing. Null: nothing watched yet.
     /// Without the logo or the sign when there is text on that key.</summary>
-    public static Bitmap Picture(Scene? s, Bitmap? art, int size, bool logo = true, bool sign = true)
+    public static Bitmap Picture(Scene? s, Bitmap? art, int size, bool logo = true, bool sign = true, bool apart = false)
     {
         int whole = Wide(size);
         var b = new Bitmap(whole, whole, PixelFormat.Format24bppRgb);
         using var g = Start(b);
         // In the middle; with an even number of keys that is between them, so on the last key then.
         float middle = size % 2 == 1 ? whole / 2f : (size - 1) * Step + Side / 2f, round = size == 1 ? 34 : 50;
+        float down = apart && size % 2 == 0 ? middle - Step : middle; // not on the row with text
         if (s == null)
         {
             g.Clear(Ground);
@@ -281,8 +292,16 @@ internal static partial class BlockArt
             g.DrawLine(line, middle - 18, middle + 36, middle + 18, middle + 36);
             return b;
         }
-        Back(g, art, s.Colors, size, s.Service is "youtube" or "tiktok");
+        Back(g, art, s.Colors, size, s.Service is "youtube" or "tiktok", apart);
         if (!s.Playing) using (var dim = new SolidBrush(Color.FromArgb(80, Color.Black))) g.FillRectangle(dim, 0, 0, whole, whole);
+        if (apart)
+        {
+            // The same calm glow as Series Title, which often stands beside it.
+            using var below = new GraphicsPath();
+            var row = new RectangleF(0, (size - 1) * Step, whole, Side);
+            below.AddRectangle(row);
+            GameVolume.Block.FillGlow(g, below, ColorTranslator.FromHtml(SeriesArt.ServiceColor(s.Service)), row);
+        }
         if (logo)
         {
             using var on = new Bitmap(Side, Side, PixelFormat.Format32bppArgb);
@@ -290,16 +309,16 @@ internal static partial class BlockArt
             WordShadow.Lay(b, on);
         }
         if (s.Playing || !sign) return b;
-        using (var disc = new SolidBrush(Color.FromArgb(150, Color.Black))) g.FillEllipse(disc, middle - round, middle - round, round * 2, round * 2);
-        if (s.Busy.Length > 0) for (int i = -1; i < 2; i++) g.FillEllipse(Brushes.White, middle + i * round * .46f - round * .11f, middle - round * .11f, round * .22f, round * .22f);
-        else Triangle(g, Color.White, middle - round * .29f, middle, round * .82f, round);
+        using (var disc = new SolidBrush(Color.FromArgb(150, Color.Black))) g.FillEllipse(disc, middle - round, down - round, round * 2, round * 2);
+        if (s.Busy.Length > 0) for (int i = -1; i < 2; i++) g.FillEllipse(Brushes.White, middle + i * round * .46f - round * .11f, down - round * .11f, round * .22f, round * .22f);
+        else Triangle(g, Color.White, middle - round * .29f, down, round * .82f, round);
         return b;
     }
 
     // ---------- about a video, on the row below its picture ----------
 
-    /// <summary>The channel, how often the video was watched and liked, and how old it is, each in the middle of its key. Without a ground of its own: it stands on the picture, which runs on there.</summary>
-    public static Bitmap About(VideoFacts.Facts f, string channel, int keys, bool rim = true)
+    /// <summary>The channel, how often the video was watched and liked, and how old it is, each in the middle of its key.</summary>
+    public static Bitmap About(VideoFacts.Facts f, string channel, int keys, Color accent, bool rim = true, bool liked = true)
     {
         int whole = Wide(keys);
         var b = new Bitmap(whole, Side, PixelFormat.Format32bppArgb);
@@ -316,10 +335,11 @@ internal static partial class BlockArt
         }
         void Tell(int key, string big, string under, string last)
         {
-            float down = f.Out != null && !f.Live || keys <= 3 && f.Likes.Length > 0 ? 0 : 12; // the same on every key
-            Line(big, true, 36, Color.White, key, 62 + down);
-            Line(under, false, 19, soft, key, 87 + down);
-            Line(last, false, 17, soft, key, 113);
+            if (under.Length == 0) (under, last) = (last, "");
+            float down = last.Length > 0 ? 0 : under.Length > 0 ? 12 : 24; // fewer lines stand in the middle too
+            Line(big, true, 38, Color.White, key, 61 + down);
+            Line(under, false, 19, soft, key, 88 + down);
+            Line(last, false, 17, soft, key, 114);
         }
         // A name too long for one row takes two, and the picture makes room for it.
         var name = Fit(g, channel, true, 20, 14, 1, room);
@@ -327,17 +347,17 @@ internal static partial class BlockArt
         float more = Math.Max(0, name.Rows.Length - 1) * name.Size * 1.14f, lower = f.Followers.Length > 0 ? 0 : 12;
         if (f.Channel != null)
         {
-            float round = 52 - more * .95f;
-            Circle(g, f.Channel, X(0, round), 14 + lower, round);
+            float round = 46 - more * .8f;
+            Circle(g, f.Channel, X(0, round), 21 - more * .2f + lower, round);
         }
         else lower -= 12;
         if (name.Rows.Length > 0)
         {
             using var font = FontOf(true, name.Size);
-            for (int i = 0; i < name.Rows.Length; i++) Write(g, name.Rows[i], font, Color.White, X(0, Width(g, name.Rows[i], font)), 87 + lower - more + i * more);
+            for (int i = 0; i < name.Rows.Length; i++) Write(g, name.Rows[i], font, Color.White, X(0, Width(g, name.Rows[i], font)), 88 + lower - more + i * more);
         }
-        if (f.Followers.Length > 0) Line(f.Followers + " subs", false, 17, soft, 0, 113);
-        var likes = f.Likes.Length > 0 ? f.Likes + " likes" : "";
+        if (f.Followers.Length > 0) Line(f.Followers + " subs", false, 17, soft, 0, 114);
+        var likes = liked && f.Likes.Length > 0 ? f.Likes + " likes" : "";
         Tell(1, f.Views, f.Live ? "watching" : "views", keys > 3 ? "" : likes);
         if (keys > 3 && f.Likes.Length > 0) Tell(2, f.Likes, "likes", "");
         var age = f.Age();
@@ -425,14 +445,105 @@ internal static partial class BlockArt
 
     // ---------- series and episode with the timeline ----------
 
-    public static Bitmap Title(Scene s, SeriesArt.Look look, int keys)
+    private static readonly Dictionary<string, Bitmap> Thumbs = new();
+
+    /// <summary>A thumb up with the likes and below it a thumb down with the dislikes, around the middle of a key. What is not known is left out.</summary>
+    private static void Votes(Graphics g, string likes, string dislikes, Color ink, float x, float middle)
+    {
+        const float icon = 26, gap = 8, line = 36;
+        var rows = new[] { (Text: likes, Up: true), (Text: dislikes, Up: false) }.Where(r => r.Text.Length > 0).ToArray();
+        if (rows.Length == 0) return;
+        using var font = FontOf(true, 27);
+        float left = x - (icon + gap + rows.Max(r => Width(g, r.Text, font))) / 2, y = middle - rows.Length * line / 2;
+        foreach (var (text, up) in rows)
+        {
+            g.DrawImage(Thumb(up, ink), left, y + (line - icon) / 2 + (up ? -1 : 2), icon, icon);
+            Write(g, text, font, ink, left + icon + gap, y + line / 2 + 9.5f);
+            y += line;
+        }
+    }
+
+    /// <summary>The scores with the mark of each site, beside each other. What is not known is left out.</summary>
+    private static void Marks(Graphics g, Scores.Found s, Color ink, float x, float baseline)
+    {
+        var all = new[] { (Text: s.Imdb, Site: "imdb", Wide: 28f, High: 14f), (Text: s.Audience, Site: "tomatoes", Wide: 18f, High: 17f) }.Where(r => r.Text.Length > 0).ToArray();
+        const float gap = 4, between = 12;
+        using var font = FontOf(false, 17);
+        float left = x - (all.Sum(r => r.Wide + gap + Width(g, r.Text, font)) + between * (all.Length - 1)) / 2;
+        foreach (var (text, site, wide, high) in all)
+        {
+            Mark(g, site, new RectangleF(left, baseline - 6 - high / 2, wide, high), ink);
+            Write(g, text, font, ink, left + wide + gap, baseline);
+            left += wide + gap + Width(g, text, font) + between;
+        }
+    }
+
+    /// <summary>Drawn here, in one color: a plate with letters, a tomato. Where two shapes lie over each other is a hole.</summary>
+    private static void Mark(Graphics g, string site, RectangleF at, Color ink)
+    {
+        using var p = new GraphicsPath(FillMode.Alternate);
+        float w = at.Width, h = at.Height;
+        if (site == "imdb")
+        {
+            using (var plate = PanelArt.Rounded(at, h * .2f)) p.AddPath(plate, false);
+            using var letters = new GraphicsPath();
+            using var family = new FontFamily("Arial Black");
+            letters.AddString("IMDb", family, 0, 20, PointF.Empty, StringFormat.GenericTypographic);
+            var box = letters.GetBounds();
+            using var fit = new Matrix(w * .82f / box.Width, 0, 0, h * .62f / box.Height, at.X + w * .09f - box.X * w * .82f / box.Width, at.Y + h * .19f - box.Y * h * .62f / box.Height);
+            letters.Transform(fit);
+            p.AddPath(letters, false);
+        }
+        else
+        {
+            PointF P(double x, double y) => new(at.X + (float)x * w, at.Y + (float)y * h);
+            p.AddEllipse(at.X, at.Y + h * .16f, w, h * .84f);
+            p.AddPolygon([P(.47, .2), P(.44, 0), P(.56, 0), P(.56, .2), P(.84, .24), P(.66, .36), P(.7, .54), P(.51, .4), P(.3, .54), P(.35, .36), P(.16, .24)]);
+        }
+        using var fill = new SolidBrush(ink);
+        g.FillPath(fill, p);
+    }
+
+    private static Bitmap Thumb(bool up, Color color)
+    {
+        var fill = ColorTranslator.ToHtml(Color.FromArgb(color.R, color.G, color.B));
+        lock (Thumbs)
+        {
+            if (Thumbs.TryGetValue(fill + up, out var known)) return known;
+            return Thumbs[fill + up] = Svg.SvgDocument.FromSvg<Svg.SvgDocument>($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72\" height=\"72\" viewBox=\"0 0 24 24\"><g fill=\"{fill}\"{(up ? "" : " transform=\"rotate(180 12 12)\"")}><rect x=\"1.500\" y=\"10\" width=\"4.500\" height=\"11.500\" rx=\"1.300\"/><path d=\"M7.500 10.300L12 2.300c1.900 0 3 1.400 2.600 3.200L13.800 9h6c1.700 0 2.800 1.500 2.300 3.100l-2.300 7.600c-.3 1.100-1.300 1.800-2.400 1.800H7.500z\"/></g></svg>").Draw(72, 72);
+        }
+    }
+
+    /// <summary>The likes and dislikes small below the bar. What is not known is left out.</summary>
+    private static void SmallVotes(Graphics g, string likes, string dislikes, Color ink, float x, float baseline)
+    {
+        const float icon = 17, gap = 4, between = 12;
+        var all = new[] { (Text: likes, Up: true), (Text: dislikes, Up: false) }.Where(r => r.Text.Length > 0).ToArray();
+        using var font = FontOf(false, 17);
+        float left = x - (all.Sum(r => icon + gap + Width(g, r.Text, font)) + between * (all.Length - 1)) / 2;
+        foreach (var (text, up) in all)
+        {
+            g.DrawImage(Thumb(up, ink), left, baseline - 6 - icon / 2 + (up ? -1 : 1), icon, icon);
+            Write(g, text, font, ink, left + icon + gap, baseline);
+            left += icon + gap + Width(g, text, font) + between;
+        }
+    }
+
+    /// <summary>What stands on the key in between for a video. Show: "chapter" (Count: "Chapter 4 / 7"; empty without chapters), "likes" or "none".</summary>
+    public sealed record Beside(string Show, string Likes = "", string Dislikes = "", string Count = "", string Chapter = "");
+
+    /// <param name="clock">The time that is left, to the second.</param>
+    /// <param name="told">A Series Picture tells whose video it is already, so something else stands there.</param>
+    /// <param name="scores">Below the bar, on a key between the first and the last.</param>
+    public static Bitmap Title(Scene s, SeriesArt.Look look, int keys, string clock = "", Beside? told = null, Scores.Found? scores = null)
     {
         int whole = Wide(keys);
         var b = new Bitmap(whole, Side, PixelFormat.Format32bppArgb);
         using var g = Start(b);
         var ink = ColorTranslator.FromHtml(look.Ink);
         var accent = ColorTranslator.FromHtml(SeriesArt.ServiceColor(s.Service));
-        var soft = look.Light ? ink : look.IsBorder ? GameVolume.Block.Soft(accent) : Soft;
+        // Above the bar everything is in full white, below it everything a little softer.
+        var soft = look.Light ? ink : Soft;
         using (var shape = PanelArt.Rounded(new RectangleF(0, 0, whole, Side), 20))
         {
             if (look.Own) { using var fill = new SolidBrush(ColorTranslator.FromHtml(look.Color)); g.FillPath(fill, shape); }
@@ -446,20 +557,37 @@ internal static partial class BlockArt
         float last = (keys - 1) * Step;
         var (code, title) = Parts(s.Episode);
         // The first key: the series and which episode. The one in between, or the last of two: what it is called. The last: the service.
-        var name = Name(g, s.Name, 34, room);
+        var name = Name(g, told != null ? PictureInfo.Say("title", s, null, 0, null) : s.Name, 34, room);
+        // Two rows with the episode below them stay above the bar.
+        for (float size = name.Size - 1; told == null && code.Length > 0 && name.Rows.Length * name.Size * 1.18f > 62 && size > 19; size--) name = Name(g, s.Name, size, room);
         float high = name.Rows.Length * name.Size * 1.18f + (code.Length > 0 ? 21 : 0), top = 13 + Math.Max(0, bar - 17 - high) / 2;
         top = Rows(g, name, true, ink, edge, top);
-        if (code.Length > 0) Rows(g, Fit(g, code, false, 19, 17, 1, room), false, soft, edge, top + 1);
+        if (code.Length > 0) Rows(g, Fit(g, code, false, 19, 17, 1, room), false, ink, edge, top + 1);
+        if (told is { } m)
+        {
+            title = "";
+            float x = (keys == 2 ? last : (keys - 1) / 2 * Step) + Side / 2f;
+            if (keys > 1 && m.Show == "chapter" && m.Count.Length > 0)
+            {
+                var words = Fit(g, m.Chapter, true, 21, 15, 2, Side - 16);
+                float row = words.Size * 1.18f, y = 12 + (bar - 20 - 24 - words.Rows.Length * row) / 2;
+                Rows(g, Fit(g, m.Count, false, 17, 14, 1, Side - 16), false, ink, x, y, centred: true);
+                Rows(g, words, true, ink, x, y + 24, centred: true);
+            }
+            if (keys > 2 && m.Show == "chapter") SmallVotes(g, m.Likes, m.Dislikes, soft, x, 125);
+            if (keys > 1 && m.Show == "likes") Votes(g, m.Likes, m.Dislikes, ink, x, (16 + bar) / 2);
+        }
         bool logo = keys != 2 && SeriesArt.LogoPicture(s.Service) != null;
         if (title.Length > 0 && keys > 1)
         {
             var words = Fit(g, title, true, 21, 16, 3, Side - 16);
             float x = (keys == 2 ? last : (keys - 1) / 2 * Step) + Side / 2f;
-            Rows(g, words, true, soft, x, 16 + (bar - 20 - words.Rows.Length * words.Size * 1.18f) / 2, centred: true);
+            Rows(g, words, true, ink, x, 16 + (bar - 20 - words.Rows.Length * words.Size * 1.18f) / 2, centred: true);
         }
         if (logo && keys > 1) Logo(g, s.Service, last + Side / 2f - 22, 32, 44, look.Light);
         if (s.Done is { } done) Bar(g, edge, bar, whole - 2 * edge, 7, done, Color.FromArgb(56, ink), look.Own ? ink : accent);
-        Ends(g, s.Busy.Length > 0 ? s.Busy : s.Left, s.Ends, 17, soft, 125, keys, edge);
+        Ends(g, s.Busy.Length > 0 ? s.Busy : clock.Length > 0 ? clock + " left" : s.Left, s.Ends, 17, soft, 125, keys, edge);
+        if (scores != null && keys > 2) Marks(g, scores, soft, (keys - 1) / 2 * Step + Side / 2f, 125);
         Rim(g, look, whole, accent);
         return b;
     }

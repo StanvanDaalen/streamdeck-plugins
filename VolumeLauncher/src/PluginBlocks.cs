@@ -202,7 +202,7 @@ internal sealed partial class Plugin
         public DateTime Since, Waiting;
     }
 
-    private readonly Dictionary<(int Size, bool Logo, bool Sign), Large> _large = new();
+    private readonly Dictionary<(int Size, bool Logo, bool Sign, bool Apart), Large> _large = new();
     private bool _flowing;
     private const double FlowMs = 320;
 
@@ -221,7 +221,14 @@ internal sealed partial class Plugin
         var artId = subject is { } b ? $"{BigArt.KeyOf(b.Item)}|{art != null}|{(art == null ? scene!.Colors.Light : "")}|{SeriesArt.LogoPicture(scene!.Service) != null}" : "";
         try
         {
-            await RenderPictures(keys.Where(k => k.Action == PictureKey).ToList(), scene, art, artId, loading, subject);
+            var about = subject is { } seen && art != null ? VideoFacts.Get(seen.Item) : null;
+            // The devices where a Series Picture tells whose video it is.
+            var told = keys.Where(k => k.Action == PictureKey && Apart(k, PictureSize(k), about)).Select(k => k.Device).ToHashSet();
+            // Where Series Title tells the likes, the picture beside it does not.
+            var liked = keys.Where(k => k.Action == TitleKey && told.Contains(k.Device) && MiddleOf(k) != "none" && BlockOf(k).Count > 1).Select(k => k.Device).ToHashSet();
+            double rest = subject is var (item, playing) && TimeOf(item, playing) is { } time ? Math.Max(0, time.Length - time.At) : -1;
+            bool runs = false;
+            await RenderPictures(keys.Where(k => k.Action == PictureKey).ToList(), scene, art, artId, loading, subject, liked);
             foreach (var k in keys.Where(k => k.Action != PictureKey))
             {
                 // Its place in the row; Continue Watching Wide takes two keys at a time.
@@ -231,16 +238,48 @@ internal sealed partial class Plugin
                 count = Math.Min(count, 9);
                 if (scene == null) { await SendKey(k, "none" + k.Look, () => SeriesArt.Nothing(k.Look)); continue; }
                 bool title = k.Action == TitleKey;
+                BlockArt.Beside? middle = null;
+                var clock = "";
+                if (title && told.Contains(k.Device))
+                {
+                    var show = MiddleOf(k);
+                    var chapter = show == "chapter" && rest >= 0 && TimeOf(subject!.Value.Item, subject.Value.Video) is { } moment ? about!.Playing(moment.At) : null;
+                    // On two keys "Ends at" stands where the likes would be.
+                    if (show == "chapter" && count < 3) show = "likes";
+                    middle = show == "none" ? new(show) : new(show, about!.Likes, VideoFacts.Dislikes(subject!.Value.Item), chapter is var (number, _) ? $"Chapter {number} / {about.Chapters!.Length}" : "", chapter?.Title ?? "");
+                }
+                var scores = title && count > 2 && middle == null ? Scores.Of(subject!.Value.Item) : null;
+                if (title && rest >= 0)
+                {
+                    // The seconds are no reason to draw the other keys.
+                    bool here = at == 0;
+                    clock = here ? BlockArt.Clock(TimeSpan.FromSeconds(Math.Floor(rest))) : "0:00";
+                    runs |= here && rest > 0 && scene.Playing;
+                }
                 var bar = scene.Done is { } done ? Math.Round(BlockArt.Wide(count) * done / 2) : -1;
-                var from = $"{at}/{count}|{k.Look}|{(title ? scene.Service + (SeriesArt.LogoPicture(scene.Service) != null) : artId)}|{scene with { Colors = default, Done = bar, Ends = title ? scene.Ends : "" }}";
+                var from = $"{at}/{count}|{middle}|{scores}|{clock}|{k.Look}|{(title ? scene.Service + (SeriesArt.LogoPicture(scene.Service) != null) : artId)}|{scene with { Colors = default, Done = bar, Ends = title ? scene.Ends : "" }}";
                 await SendKey(k, from, () =>
                 {
-                    using var whole = title ? BlockArt.Title(scene, k.Look, count) : BlockArt.Continue(scene, art, k.Look, count);
+                    using var whole = title ? BlockArt.Title(scene, k.Look, count, clock, middle, scores) : BlockArt.Continue(scene, art, k.Look, count);
                     return BlockArt.Piece(whole, null, 1, at, 0, false);
                 });
             }
+            if (runs) NextSecond(rest, subject!.Value.Video is { Rate: > 0 } v1 ? v1.Rate : 1);
         }
         catch (Exception e) { SettingsStore.Log("series block: " + e.Message); }
+    }
+
+    /// <summary>What stands on Series Title where the channel would be, beside a picture that tells it already. Keep in step with series.html.</summary>
+    private static string MiddleOf(SKey k) => k.Str("middle", "chapter") switch { "likes" => "likes", "none" => "none", _ => "chapter" };
+
+    private bool _ticking;
+
+    /// <summary>Draws again right when the clock goes to its next second; the loop of the plugin is slower than that.</summary>
+    private void NextSecond(double rest, double rate)
+    {
+        if (_ticking) return;
+        _ticking = true;
+        _ = Task.Delay(TimeSpan.FromSeconds(Math.Clamp((rest - Math.Floor(rest)) / rate + .02, .05, 1.1))).ContinueWith(_ => WithGate(() => { _ticking = false; return RenderBlocks(); }));
     }
 
     /// <summary>Only drawn when something changed, and only sent when that is on this key.</summary>
@@ -265,7 +304,10 @@ internal sealed partial class Plugin
         return Math.Clamp(Math.Min(wide, high), 1, 4);
     }
 
-    private async Task RenderPictures(List<SKey> keys, BlockArt.Scene? scene, Bitmap? art, string artId, bool loading, (Watched Item, BrowserVideo? Video)? subject)
+    /// <summary>What is told about a video stands apart from its picture, unless you chose what is on the keys.</summary>
+    private static bool Apart(SKey k, int size, VideoFacts.Facts? about) => size > 2 && about != null && PictureInfo.Of(k.Settings, true) == null;
+
+    private async Task RenderPictures(List<SKey> keys, BlockArt.Scene? scene, Bitmap? art, string artId, bool loading, (Watched Item, BrowserVideo? Video)? subject, HashSet<string> liked)
     {
         bool moving = false;
         var now = DateTime.UtcNow;
@@ -275,13 +317,13 @@ internal sealed partial class Plugin
         {
             int size = PictureSize(k), sign = size % 2 == 1 ? size / 2 : size - 1;
             var spots = scene == null ? null : PictureInfo.Of(k.Settings, video);
-            return (Size: size, Logo: PictureInfo.On(spots, 0, 0) == null, Sign: PictureInfo.On(spots, sign, sign) == null);
+            return (Size: size, Logo: PictureInfo.On(spots, 0, 0) == null, Sign: PictureInfo.On(spots, sign, sign) == null, Apart: art != null && Apart(k, size, about));
         }).ToList())
         {
             int size = same.Key.Size;
             var id = scene == null ? "none" : $"{artId}|{scene.Playing}|{scene.Busy.Length > 0}";
             var large = _large.GetValueOrDefault(same.Key);
-            if (large == null) _large[same.Key] = large = new Large { Id = id, Now = BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign) };
+            if (large == null) _large[same.Key] = large = new Large { Id = id, Now = BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign, same.Key.Apart) };
             else if (large.Id != id)
             {
                 // The picture of the next episode is on its way: the old one stays for a moment.
@@ -289,7 +331,7 @@ internal sealed partial class Plugin
                 if (!loading || now - large.Waiting > TimeSpan.FromSeconds(3))
                 {
                     large.Before?.Dispose();
-                    (large.Id, large.Before, large.Now, large.Since, large.Waiting) = (id, large.Now, BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign), now, default);
+                    (large.Id, large.Before, large.Now, large.Since, large.Waiting) = (id, large.Now, BlockArt.Picture(scene, art, size, same.Key.Logo, same.Key.Sign, same.Key.Apart), now, default);
                 }
             }
             double mix = large.Before == null ? 1 : Math.Clamp(.3 + (now - large.Since).TotalMilliseconds / FlowMs, 0, 1);
@@ -316,17 +358,18 @@ internal sealed partial class Plugin
                     });
                     continue;
                 }
-                // A video stands whole on the upper rows; the last one tells about it, unless you chose what is on the keys.
-                if (spots == null && art != null && about != null && size > 2 && row == size - 1)
+                bool apart = same.Key.Apart;
+                if (apart && row == size - 1)
                 {
-                    await SendKey(k, $"about|{scene!.Episode}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{about.Followers}|{about.Views}|{about.Likes}|{about.Live}|{about.Age()}|{about.Out}|{about.Channel?.Length}", () =>
+                    bool likes = size > 3 || !liked.Contains(k.Device);
+                    await SendKey(k, $"about|{likes}|{scene!.Episode}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{about!.Followers}|{about.Views}|{about.Likes}|{about.Live}|{about.Age()}|{about.Out}|{about.Channel?.Length}", () =>
                     {
-                        using var words = BlockArt.About(about, scene!.Episode, size, !Block.Now.Bare);
-                        return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, words, rim);
+                        using var words = BlockArt.About(about, scene!.Episode, size, ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), !Block.Now.Bare, likes);
+                        return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, words, rim, null, true);
                     });
                     continue;
                 }
-                await SendKey(k, $"{rim}|{size}|{column}|{row}|{large.Id}|{mix:0.00}", () => BlockArt.Piece(large.Now, large.Before, mix, column, row, true, null, rim));
+                await SendKey(k, $"{rim}|{size}|{column}|{row}|{large.Id}|{mix:0.00}|{apart}", () => BlockArt.Piece(large.Now, large.Before, mix, column, row, true, null, rim, null, apart));
             }
         }
         if (!moving || _flowing) return;

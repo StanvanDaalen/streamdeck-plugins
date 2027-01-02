@@ -19,6 +19,11 @@ internal sealed class Glyph(params (string Path, float Width, string? Color)[] p
     public static readonly Glyph Muted = new((Speaker, 0, null), ("M15 9l6 6M21 9l-6 6", 1.8f, null));
     public static readonly Glyph Play = new(("M7.5 1.75v12.5a.75.75 0 0 0 1.13.65l10.3-6.25a.75.75 0 0 0 0-1.3L8.63 1.1a.75.75 0 0 0-1.13.65Z", 0, null));
     public static readonly Glyph Pause = new(("M6.7 1h2.6a.7.7 0 0 1 .7.7v12.6a.7.7 0 0 1-.7.7H6.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7Zm8 0h2.6a.7.7 0 0 1 .7.7v12.6a.7.7 0 0 1-.7.7h-2.6a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7Z", 0, null));
+    public static readonly Glyph Playing = new(("M6.5 4.3v15.4a1 1 0 0 0 1.5.87l13-7.7a1 1 0 0 0 0-1.74l-13-7.7a1 1 0 0 0-1.5.87z", 0, null));
+    public static readonly Glyph Paused = new(("M6.5 3.5h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM14.5 3.5h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", 0, null));
+    public static readonly Glyph Bookmark = new(("M7 2.5h10a2 2 0 0 1 2 2v16.2a.9.9 0 0 1-1.42.73L12 17.4l-5.58 4.03A.9.9 0 0 1 5 20.7V4.5a2 2 0 0 1 2-2z", 0, null));
+    public static readonly Glyph Next = new(("M4 4.6v14.8a1 1 0 0 0 1.53.85l11.6-7.4a1 1 0 0 0 0-1.7L5.53 3.75A1 1 0 0 0 4 4.6zM18.6 3.5h1.4a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-1.4a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", 0, null));
+    public static readonly Glyph Start = new(("M20 4.6v14.8a1 1 0 0 1-1.53.85l-11.6-7.4a1 1 0 0 1 0-1.7l11.6-7.4A1 1 0 0 1 20 4.6zM5.4 3.5H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h1.4a1 1 0 0 0 1-1v-15a1 1 0 0 0-1-1z", 0, null));
     private const string Shuffling = "M4 2.75h.4c1.1 0 2.1.5 2.8 1.3l6 7.1c.7.8 1.7 1.3 2.8 1.3H19M4 13.25h.4c1.1 0 2.1-.5 2.8-1.3l1.1-1.3M11.7 5.4l1.1-1.3c.7-.8 1.7-1.3 2.8-1.3H19M16.7 1.45 19 3.75l-2.3 2.3M16.7 10.15 19 12.45l-2.3 2.3";
     private const string Green = "#1ED760";
     public static readonly Glyph Shuffle = new((Shuffling, 1.5f, null));

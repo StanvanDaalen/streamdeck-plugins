@@ -123,6 +123,7 @@
   <div class="row"><label for="hold">Hold</label><select id="hold"><option value="playpause">Play / pause</option><option value="fullscreen">Fullscreen on / off</option><option value="next">Skip intro / next episode</option><option value="restart">Start of the episode</option><option value="service">Open the service</option><option value="page">Open a page</option><option value="none">Nothing</option></select></div>
   <div class="row sub" id="holdPageRow"><label for="holdPage">Page</label><select id="holdPage"></select></div>
   </div>
+  <div class="row" data-for="seriestitle"><label for="middle">Middle key<span class="info" tabindex="0">i<span class="tip">For a YouTube video beside a Series Picture, which tells the channel already. A video without chapters leaves their place empty. The dislikes are an estimate of Return YouTube Dislike; only the number of the video is sent there, and not when this is off (Nothing). A series shows the title of the episode. Below the bar a series or film has what viewers give it at IMDb and Rotten Tomatoes (the audience, not the critics).</span></span></label><select id="middle"><option value="chapter">Chapter, likes below</option><option value="likes">Likes and dislikes, large</option><option value="none">Nothing</option></select></div>
   <div data-for="seriespicture">
   <div class="grp">On the picture<span class="info" tabindex="0">i<span class="tip">Choose a key, then what it tells. What is not known stays empty, like the length on a site that does not tell it.</span></span></div>
   <div class="row"><span class="lbl">While you watch</span><div class="seg" id="infoOf"><button value="info">Series, films</button><button value="infoVideo">YouTube</button></div></div>
@@ -208,6 +209,7 @@ function render() {
     $(id + 'PageRow').classList.toggle('hide', $(id).value !== 'page');
   }
   $('button').value = settings.button || 'play'; // keep the defaults in step with PluginSeries.cs
+  $('middle').value = settings.middle || 'chapter'; // keep in step with MiddleOf in PluginBlocks.cs
   $('seconds').value = settings.seconds || '10';
   $('seconds').classList.toggle('hide', !['back', 'forward'].includes($('button').value));
   const look = ['icon', 'color'].includes(settings.look) ? settings.look : 'border'; // keep in step with Look.Of in SeriesArt.cs
@@ -219,7 +221,7 @@ function render() {
   $('about').textContent = ABOUT[$('button').value] || '';
 }
 function set(key, value) { settings[key] = value; ws.send(JSON.stringify({ event: 'setSettings', context, payload: settings })); render(); }
-for (const id of ['button', 'seconds', ...GESTURES]) $(id).onchange = e => set(id, e.target.value);
+for (const id of ['button', 'seconds', 'middle', ...GESTURES]) $(id).onchange = e => set(id, e.target.value);
 for (const id of GESTURES) {
   $(id + 'Page').replaceChildren(...Array.from({ length: 20 }, (_, i) => new Option('Page ' + (i + 1), i + 1)));
   $(id + 'Page').onchange = e => set(id + 'Page', +e.target.value);

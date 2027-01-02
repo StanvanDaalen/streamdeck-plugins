@@ -8,8 +8,9 @@ internal sealed partial class Plugin
 {
     private static readonly Color SystemPurple = BoldArt.Hex("#7C6CF2"), MicGreen = BoldArt.Hex("#43C463");
 
-    /// <summary>A very dark color of an app says nothing on black.</summary>
-    private static Color Seen(string? html, Color or) => html is { Length: 7 } && !html.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) ? BoldArt.Bright(BoldArt.Hex(html)) : or;
+    /// <summary>A very dark color of an app says nothing on black, so it gets brighter. A streaming service keeps exactly its own, as on the keys.</summary>
+    internal static Color Seen(string? html, Color or) => html is not { Length: 7 } || html.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) ? or
+        : StreamingServices.All.Any(s => html.Equals(s.Color, StringComparison.OrdinalIgnoreCase)) ? BoldArt.Hex(html) : BoldArt.Bright(BoldArt.Hex(html));
 
     private string? OwnTitle(Ctx c) => Str(c, "titleMode", "app") == "custom" && Str(c, "customTitle", "").Trim() is { Length: > 0 } custom ? custom : null;
 
@@ -112,6 +113,22 @@ internal sealed partial class Plugin
         };
     }
 
+    /// <summary>The icon of a game over its whole tile; one with a shape of its own stands on the color of the game.</summary>
+    internal static void GameTile(BoldDial d, Bitmap? icon, Color k, double x, double y, double s, double r)
+    {
+        if (icon != null && FillsSquare(icon)) { d.A.Image(icon, x, y, s, s, r); return; }
+        d.A.Rect(x, y, s, s, r, BoldArt.Mix(k, BoldDial.Night, .45));
+        d.A.Logo(icon, x + s / 2, y + s / 2, s * .78, s * .78);
+    }
+
+    /// <summary>Whether a picture is solid up to its sides; its corners may be round.</summary>
+    internal static bool FillsSquare(Bitmap b)
+    {
+        lock (b)
+            return new[] { .15, .5, .85 }.All(p => new[] { .02, .98 }.All(side =>
+                b.GetPixel((int)(p * b.Width), (int)(side * b.Height)).A > 200 && b.GetPixel((int)(side * b.Width), (int)(p * b.Height)).A > 200));
+    }
+
     private BoldModel BoldShelf(Ctx c)
     {
         var games = ShelfGames(c); int at = ShelfAt(c, games);
@@ -119,11 +136,12 @@ internal sealed partial class Plugin
         (c.ShelfBandTop, c.ShelfBandBottom) = (0, 100); // next to each other now: a tap starts the chosen one
         // Only those near the chosen one are in view.
         var icons = games.Select((g, i) => Math.Abs(i - at) <= 6 ? BoldArt.Copy(ShelfArt(g).KeyIcon) : null).ToList();
+        var colors = games.Select((g, i) => icons[i] != null ? Seen(ShelfArt(g).Accent, BoldDial.Grey) : BoldDial.Grey).ToList();
         bool starting = c.ShelfStarting == games[at].Id;
         return new()
         {
             Kind = BoldModel.Kinds.Row, Color = Seen(ShelfArt(games[at]).Accent, BoldArt.Hex("#8B93A3")), Count = games.Count, At = at, Title = DisplayName(games[at]), Hint = c.Overlay ?? (starting ? "Opening…" : $"{at + 1} / {games.Count}"), Key = "shelf",
-            Tile = (d, n, x, y, s, r) => { d.A.Rect(x, y, s, s, r, BoldArt.Hex("#101115")); if (n < icons.Count) d.A.Logo(icons[n], x + s / 2, y + s / 2, s * .84, s * .84); },
+            Tile = (d, n, x, y, s, r) => GameTile(d, icons.ElementAtOrDefault(n), n < colors.Count ? colors[n] : BoldDial.Grey, x, y, s, r),
         };
     }
 
@@ -168,16 +186,53 @@ internal sealed partial class Plugin
         return v;
     }
 
+    /// <summary>What a press on the Seek dial did. Slide: the icon goes aside once; Stuck: it shakes, for there is nowhere to go.</summary>
+    internal sealed record SeekAct(Color Color, Glyph Icon, string Big, string Small = "", bool Slide = false, bool Stuck = false) { public long? Since; }
+    internal sealed class SeekPress { public long? Since; }
+
+    /// <summary>For a moment over the whole dial: a large icon, and what it did.</summary>
+    internal static BoldModel BoldAct(SeekAct act, double? fill) => new()
+    {
+        Kind = BoldModel.Kinds.Free, Key = "act" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(act), Color = act.Color, Fill = fill, Until = Environment.TickCount64 + 500,
+        Draw = d =>
+        {
+            double age = d.Time - (act.Since ??= d.Time), p = Math.Min(1, age / 320), q = 1 - Math.Pow(1 - p, 3), m = Math.Min(1, age / 420);
+            double aside = act.Slide ? Math.Sin(m * Math.PI) * 5 : act.Stuck ? Math.Sin(m * Math.PI * 4) * 2.5 * (1 - m) : 0;
+            d.A.Faded(Math.Min(1, q * 1.6), () => d.A.At(37, 50, .55 + .45 * q + Math.Sin(p * Math.PI) * .16, () => d.A.Icon(act.Icon, -18 + aside, -18, 36)));
+            const double x = 66, room = 118;
+            bool two = BoldArt.Shrink(act.Big, 21, 600, room) < 16 && act.Big.Contains(' ');
+            if (act.Small != "") d.A.Text(x, two ? 33 : 41, 14, act.Small, opacity: .9);
+            if (!two) { d.A.Fitted(x, act.Small != "" ? 64 : 58, act.Small != "" ? 21 : 24, act.Big, room); return; }
+            var words = act.Big.Split(' '); int n = 1;
+            while (n < words.Length - 1 && BoldArt.Width(string.Join(' ', words[..(n + 1)]), 16, 600) <= room) n++;
+            d.A.Fitted(x, act.Small != "" ? 54 : 46, 16, string.Join(' ', words[..n]), room); d.A.Fitted(x, act.Small != "" ? 73 : 65, 16, string.Join(' ', words[n..]), room);
+        },
+    };
+
+    /// <summary>While you hold the dial: a ring around the icon that is round when the hold counts.</summary>
+    internal static Action<BoldDial> HoldRing(SeekPress press) => d =>
+    {
+        double p = Math.Min(1, (d.Time - (press.Since ??= d.Time) - 150) / 430.0);
+        if (p <= 0) return;
+        using var ring = new System.Drawing.Drawing2D.GraphicsPath(); ring.AddArc(27.5f - 13.2f, 28.5f - 13.2f, 26.4f, 26.4f, -90, (float)(360 * p)); d.A.Line(ring, Color.White, 2.2);
+    };
+
     private BoldModel BoldSeek(SeekDial d)
     {
         bool say = DateTime.UtcNow < d.SayUntil;
         Color Of(string? color) => d.Str(PanelArt.RingKey, "app") is { Length: 7 } own ? BoldArt.Hex(own) : Seen(color, BoldArt.Hex(SeriesArt.Gold));
+        if (d.Act is { } act && DateTime.UtcNow < d.ActUntil) return BoldAct(act, Seekable() is var (x, y) && TimeOf(x, y) is { } t ? (d.JumpIn == y && DateTime.UtcNow < d.JumpUntil ? d.JumpTo : t.At) / t.Length : null);
         if (Seekable() is var (w, v))
         {
             var k = Of(WatchKeys.ServiceOf(w)?.Color); var (name, title) = WatchKeys.Names(w); var code = EpisodeCode(w);
-            if (TimeOf(w, v) is not { } time) return new() { Kind = BoldModel.Kinds.Media, Color = k, Title = name, Below = say ? d.Say : code.Length > 0 ? code : title, PictureKey = name, Picture = BoldDial.Tile(Glyph.Clock, k) };
+            if (TimeOf(w, v) is not { } time) return new() { Kind = BoldModel.Kinds.Media, Color = k, Title = name, Below = code.Length > 0 ? code : title, PictureKey = name, Picture = BoldDial.Tile(Glyph.Clock, k) };
             double at = d.JumpIn == v && DateTime.UtcNow < d.JumpUntil ? d.JumpTo : time.At, rest = Math.Max(0, time.Length - at);
-            return new() { Color = k, Key = "seek", Icon = Glyph.Clock, Label = say ? d.Say : "Ends at " + BlockArt.TimeOfDay(DateTime.Now.AddSeconds(rest / time.Rate)), Word = "−" + BlockArt.Clock(TimeSpan.FromSeconds(rest)), Fill = at / time.Length };
+            return new()
+            {
+                Color = k, Key = "seek", Icon = v.Playing ? Glyph.Clock : Glyph.Paused, IconKey = v.Playing ? "" : "paused", Label = v.Playing ? "Ends at " + BlockArt.TimeOfDay(DateTime.Now.AddSeconds(rest / time.Rate)) : "Paused",
+                Behind = d.Down && !d.Turned && SeekGesture(d, "hold") != "none" ? HoldRing(d.Press) : null, Until = d.Down && !d.Turned ? Environment.TickCount64 + 650 : 0,
+                Word = "−" + BlockArt.Clock(TimeSpan.FromSeconds(rest)), Fill = at / time.Length,
+            };
         }
         if (ComingFor(d) is ({ } c, var index, var count))
         {
@@ -199,7 +254,7 @@ internal sealed partial class WatchKeys
     {
         if (w == null) return new() { Kind = BoldModel.Kinds.Media, Color = BoldDial.Grey, Off = true, Title = "Nothing watched yet", PictureKey = "none", Picture = BoldDial.Tile(Glyph.Television, BoldDial.Grey) };
         var (top, below) = Names(w); var service = ServiceOf(w); var color = Str(c, PanelArt.RingKey) is { Length: 7 } own ? own : service?.Color;
-        var k = color is { Length: 7 } && !color.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) ? BoldArt.Bright(BoldArt.Hex(color)) : BoldArt.Hex("#8B93A3");
+        var k = Plugin.Seen(color, BoldArt.Hex("#8B93A3"));
         if (w is { Series.Length: > 0, Episode: { } e } && SettingsStore.Current.EpisodeNumber) below = (w.Season is { } s ? $"S{s} E{e}" : $"E{e}") + " · " + below;
         bool timeline = w.Duration > 1;
         var left = timeline ? KeyMedia.TimeLeft(new MediaInfo("", "", true, TimeSpan.FromSeconds(w.Position), TimeSpan.FromSeconds(w.Duration), null, null, null, false, false, false)) ?? "" : "";

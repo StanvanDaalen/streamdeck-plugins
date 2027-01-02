@@ -86,7 +86,7 @@ internal static class Program
                     var name = Path.Combine(framingDir, "_" + Path.GetFileNameWithoutExtension(png) + (plays ? "-plays" : ""));
                     using (var b = BlockArt.Picture(scene, art, 3)) b.Save(name + "-large.png");
                     using (var b = BlockArt.Picture(scene, art, 3))
-                    using (var words = Arg("--ids") is { } about && service == "youtube" && await VideoFacts.Load(about) is { } facts ? BlockArt.About(facts, scene.Episode, 3) : null)
+                    using (var words = Arg("--ids") is { } about && service == "youtube" && await VideoFacts.Load(about) is { } facts ? BlockArt.About(facts, scene.Episode, 3, System.Drawing.ColorTranslator.FromHtml(SeriesArt.ServiceColor(service))) : null)
                         for (int i = 0; i < 9; i++)
                             File.WriteAllBytes($"{name}-piece{i}.jpg", Convert.FromBase64String(BlockArt.Piece(b, null, 1, i % 3, i / 3, true, i > 5 ? words : null, (System.Drawing.ColorTranslator.FromHtml(SeriesArt.ServiceColor(service)), 3)).Split(',')[1]));
                     using (var b = BlockArt.Continue(scene, art, SeriesArt.Look.Border, 2)) b.Save(name + "-continue.png");
@@ -102,10 +102,10 @@ internal static class Program
             using var art = new System.Drawing.Bitmap(Arg("--art")!);
             await Framing.Look(art);
             var facts = Arg("--ids") is { } id ? await VideoFacts.Load(id) : null;
-            var scene = facts != null ? new BlockArt.Scene("How to build a steering wheel in Raft without losing your mind", "Medieval Marty", "youtube", ("#333333", "#111111"), .4, "23 min left", "Ends at 23:45", true, "")
+            var scene = facts != null ? new BlockArt.Scene(Arg("--title") ?? "How to build a steering wheel in Raft without losing your mind", Arg("--name") ?? "Medieval Marty", "youtube", ("#333333", "#111111"), .4, "23 min left", "Ends at 23:45", true, "")
                 : new BlockArt.Scene("Only Murders in the Building", "S5 E17  Imminent Threat \u2013 Part Two", "disney", ("#333333", "#111111"), .4, "23 min left", "Ends at 23:45", true, "");
             for (int i = 0; i < 40 && SeriesArt.LogoPicture(scene.Service) == null; i++) await Task.Delay(100);
-            InfoLook.Draw(infoDir, art, scene, facts);
+            InfoLook.Draw(infoDir, art, scene, facts, args.Contains("--likes") && Arg("--ids") is { } voted ? await VideoFacts.LoadDislikes(voted) : "");
             Console.WriteLine(await new Plugin(0, "", "").ShareTest());
             return 0;
         }
@@ -116,15 +116,53 @@ internal static class Program
             await SeriesArt.LookTest(seriesDir);
             return 0;
         }
+        if (Arg("--seek-acts") is { } actsDir)
+        {
+            // Diagnostic: what the Seek dial shows after a press and while you hold it, as the pictures of its movement in one PNG file.
+            var red = BoldArt.Hex("#FF0033"); var look = new System.Text.Json.Nodes.JsonObject { ["dialLook"] = "bold", ["rim"] = "on" };
+            BoldModel Time(bool plays, Plugin.SeekPress? held = null) => new() { Color = red, Key = "seek", Icon = plays ? Glyph.Clock : Glyph.Paused, IconKey = plays ? "" : "paused", Label = plays ? "Ends at 18:31" : "Paused", Word = "\u221214:36", Fill = .43, Behind = held == null ? null : Plugin.HoldRing(held) };
+            var acts = new (Plugin.SeekAct Act, bool After)[] { (new(red, Glyph.Paused, "Paused"), false), (new(red, Glyph.Playing, "Playing"), true), (new(red, Glyph.Bookmark, "Ddakji and prep", "Chapter 5 / 7", true), true), (new(red, Glyph.Bookmark, "Counting weights and biases", "Chapter 7 / 12", true), true),
+                (new(red, Glyph.Bookmark, "No chapters", Stuck: true), true), (new(red, Glyph.Next, "Next video", Slide: true), true), (new(red, Glyph.Next, "Skip / next", Slide: true), true), (new(red, Glyph.Start, "From the start"), true) };
+            using var sheet = new System.Drawing.Bitmap(8 * 210, (acts.Length + 1) * 105);
+            using (var g = System.Drawing.Graphics.FromImage(sheet))
+            {
+                void Line(int row, IEnumerable<(BoldModel, int)> steps) { int at = 0; foreach (var b in BoldDial.Steps(look, steps)) using (b) g.DrawImage(b, at++ * 210, row * 105, 200, 100); }
+                for (int i = 0; i < acts.Length; i++)
+                {
+                    BoldModel Now() => Plugin.BoldAct(acts[i].Act, .55);
+                    Line(i, [(Time(true), 0), (Now(), 60), (Now(), 60), (Now(), 100), (Now(), 200), (Now(), 900), (Time(acts[i].After), 90), (Time(acts[i].After), 400)]);
+                }
+                var held = new Plugin.SeekPress();
+                Line(acts.Length, [(Time(true, held), 0), (Time(true, held), 200), (Time(true, held), 100), (Time(true, held), 100), (Time(true, held), 100), (Time(true, held), 100)]);
+            }
+            Directory.CreateDirectory(actsDir); sheet.Save(Path.Combine(actsDir, "acts.png"));
+            return 0;
+        }
+        if (Arg("--scores") is { } scoresDir)
+        {
+            // Diagnostic: the scores of films (--films "Dune=155|…", with the minutes) and series (--series "FBI|…"), and Series Title with them as a PNG file.
+            Directory.CreateDirectory(scoresDir);
+            foreach (var (film, ask) in (Arg("--films") ?? "").Split('|').Select(a => (true, a)).Concat((Arg("--series") ?? "").Split('|').Select(a => (false, a))).Where(a => a.Item2.Length > 0))
+            {
+                var name = ask.Split('=')[0];
+                var found = await Scores.Load(name, film, film && ask.Contains('=') ? int.Parse(ask.Split('=')[1]) : 0);
+                Console.WriteLine($"{ask}: {found}");
+                var scene = new BlockArt.Scene(name, film ? "" : Arg("--title") ?? "S5 E17  Imminent Threat \u2013 Part Two", "netflix", ("#333333", "#111111"), .4, "", "Ends at 23:45", true, "");
+                SeriesArt.LogoPicture(scene.Service); await Task.Delay(300);
+                using var b = BlockArt.Title(scene, SeriesArt.Look.Border, 3, "14:37", null, found);
+                b.Save(Path.Combine(scoresDir, string.Concat(name.Where(char.IsLetterOrDigit)) + ".png"));
+            }
+            return 0;
+        }
         if (Arg("--video-facts") is { } factsDir)
         {
             // Diagnostic: what YouTube tells about these videos (--ids a|b), and the row for it as a PNG file.
             foreach (var id in (Arg("--ids") ?? "").Split('|'))
             {
                 var f = await VideoFacts.Load(id);
-                Console.WriteLine(f == null ? id + ": nothing" : $"{id}: {f.Followers} subs, {f.Views} views, {f.Likes} likes, live {f.Live}, {f.Out:yyyy-MM-dd} = {f.Age()}, picture {f.Channel?.Length}");
+                Console.WriteLine(f == null ? id + ": nothing" : $"{id}: {f.Followers} subs, {f.Views} views, {f.Likes} likes, live {f.Live}, {f.Out:yyyy-MM-dd} = {f.Age()}, picture {f.Channel?.Length}, chapters: {string.Join(" | ", f.Chapters?.Select(c => $"{c.At:0} {c.Title}") ?? [])}; after 0: {f.After(0)?.Title}, after the last: {f.After(f.Chapters?.LastOrDefault()?.At ?? 0)?.Title ?? "nothing"}");
                 if (f == null) continue;
-                foreach (int keys in new[] { 3, 4 }) using (var b = BlockArt.About(f, Arg("--name") ?? "Medieval Marty", keys)) b.Save(Path.Combine(factsDir, $"{id}-{keys}.png"));
+                foreach (int keys in new[] { 3, 4 }) using (var b = BlockArt.About(f, Arg("--name") ?? "Medieval Marty", keys, System.Drawing.ColorTranslator.FromHtml(SeriesArt.ServiceColor("youtube")))) b.Save(Path.Combine(factsDir, $"{id}-{keys}.png"));
             }
             return 0;
         }

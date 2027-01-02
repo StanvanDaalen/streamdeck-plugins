@@ -22,22 +22,24 @@ internal sealed partial class Plugin
 /// <summary>For --info-look: the keys of a Series Picture with text on them, side by side as on the device.</summary>
 internal static class InfoLook
 {
-    public static void Draw(string dir, Bitmap art, BlockArt.Scene scene, VideoFacts.Facts? facts)
+    public static void Draw(string dir, Bitmap art, BlockArt.Scene scene, VideoFacts.Facts? facts, string dislikes = "")
     {
         var fields = facts != null ? new[] { "title", "channel", "views", "likes", "age", "date", "left", "ends", "progress", "length", "followers" } : ["series", "episode", "code", "service", "left", "ends", "progress", "length"];
+        foreach (var show in facts != null ? new[] { "chapter", "likes", "none" } : [""])
+            using (var beside = BlockArt.Title(scene, SeriesArt.Look.Border, 3, "14:37", facts != null ? new(show, facts.Likes, dislikes, facts.Playing(700) is var (n, _) ? $"Chapter {n} / {facts.Chapters!.Length}" : "", facts.Playing(700)?.Title ?? "") : null)) beside.Save(Path.Combine(dir, $"title{show}.png"));
         if (facts != null)
             foreach (int size in new[] { 3, 4 })
             {
                 // What a video shows by itself.
-                using var whole = BlockArt.Picture(scene, art, size);
-                using var words = BlockArt.About(facts, scene.Episode, size);
+                using var whole = BlockArt.Picture(scene, art, size, apart: true);
+                using var words = BlockArt.About(facts, scene.Episode, size, ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), liked: dislikes.Length == 0);
                 using var all = new Bitmap(BlockArt.Wide(size), BlockArt.Wide(size));
                 using (var g = Graphics.FromImage(all))
                 {
                     g.Clear(Color.FromArgb(45, 45, 48));
                     for (int i = 0; i < size * size; i++)
                     {
-                        using var key = new Bitmap(new MemoryStream(Convert.FromBase64String(BlockArt.Piece(whole, null, 1, i % size, i / size, true, i / size == size - 1 ? words : null, (ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), size)).Split(',')[1])));
+                        using var key = new Bitmap(new MemoryStream(Convert.FromBase64String(BlockArt.Piece(whole, null, 1, i % size, i / size, true, i / size == size - 1 ? words : null, (ColorTranslator.FromHtml(SeriesArt.ServiceColor(scene.Service)), size), null, true).Split(',')[1])));
                         g.DrawImage(key, i % size * (BlockArt.Side + BlockArt.Gap), i / size * (BlockArt.Side + BlockArt.Gap), BlockArt.Side, BlockArt.Side);
                     }
                 }

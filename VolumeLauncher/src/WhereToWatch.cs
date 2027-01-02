@@ -26,7 +26,7 @@ internal static class WhereToWatch
     private static readonly SemaphoreSlim One = new(1);
     private static readonly ConcurrentDictionary<string, Task<Dictionary<string, string>?>> Known = new(StringComparer.OrdinalIgnoreCase);
 
-    private static HttpClient CreateClient()
+    internal static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 StreamDeck-VolumeLauncher");
@@ -34,7 +34,23 @@ internal static class WhereToWatch
     }
 
     /// <summary>As chosen in Windows; .NET does not tell it here, for this plugin runs without its list of countries.</summary>
-    private static readonly string Country = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo", "Name", null) is string { Length: 2 } c ? c.ToUpperInvariant() : "US";
+    internal static readonly string Country = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo", "Name", null) is string { Length: 2 } c ? c.ToUpperInvariant() : "US";
+
+    /// <summary>One question at a time to JustWatch, and not too fast.</summary>
+    internal static async Task<string> Ask(string query, JsonObject variables)
+    {
+        await One.WaitAsync();
+        try
+        {
+            var ask = new JsonObject { ["query"] = query, ["variables"] = variables };
+            using var response = await Http.PostAsync("https://apis.justwatch.com/graphql", new StringContent(ask.ToJsonString(), Encoding.UTF8, "application/json"));
+            response.EnsureSuccessStatusCode();
+            var text = await response.Content.ReadAsStringAsync();
+            await Task.Delay(300);
+            return text;
+        }
+        finally { One.Release(); }
+    }
 
     /// <summary>The service of a series that you did not watch in this browser yet; null when it is on none, or not known yet.</summary>
     public static StreamingService? Of(string series)
@@ -72,17 +88,7 @@ internal static class WhereToWatch
         {
             if (Kept.Read("where", key) is { } kept && kept.Age < TimeSpan.FromDays(7)) return JsonSerializer.Deserialize<Dictionary<string, string>>(kept.Text);
             var imdb = await EpisodeArt.Imdb(series);
-            await One.WaitAsync();
-            string text;
-            try
-            {
-                var ask = new JsonObject { ["query"] = Query, ["variables"] = new JsonObject { ["c"] = Country, ["l"] = "en", ["q"] = series } };
-                using var response = await Http.PostAsync("https://apis.justwatch.com/graphql", new StringContent(ask.ToJsonString(), Encoding.UTF8, "application/json"));
-                response.EnsureSuccessStatusCode();
-                text = await response.Content.ReadAsStringAsync();
-                await Task.Delay(300);
-            }
-            finally { One.Release(); }
+            var text = await Ask(Query, new JsonObject { ["c"] = Country, ["l"] = "en", ["q"] = series });
             var found = Read(text, series, imdb);
             Kept.Write("where", key, JsonSerializer.Serialize(found));
             return found;

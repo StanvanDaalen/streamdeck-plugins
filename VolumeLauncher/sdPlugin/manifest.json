@@ -3,7 +3,7 @@
   "Name": "Volume & Launcher",
   "Author": "Stan",
   "Description": "Volume dials for the game that is open, for any app (with a media screen) and for Windows itself, keys that start, minimize and close games and apps with their logo and playtime, keys for the Windows volume, output device and microphone, and keys and a dial for your series: continue them, control what plays and see which episodes come out soon. Games are found automatically via Steam, Epic, Xbox and Lunar Client.",
-  "Version": "3.45.7.0",
+  "Version": "3.45.21.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Volume & Launcher",
@@ -214,7 +214,7 @@
     {
       "UUID": "com.stan.gamevolume.seek",
       "Name": "Seek",
-      "Tooltip": "Dial with the timeline of what you watch and when it ends. Turn: back or forward. Click: skip the intro, or next episode. Hold: start of the episode. While nothing plays: the episodes that come out soon.",
+      "Tooltip": "Dial with the timeline of what you watch and when it ends. Turn: back or forward. Click: play / pause. Double-click: next chapter on YouTube. Hold: skip the intro, or next episode or video. While nothing plays: the episodes that come out soon.",
       "Icon": "images/action-seek",
       "PropertyInspectorPath": "seek.html",
       "Controllers": ["Encoder"],
@@ -222,7 +222,7 @@
       "Encoder": {
         "layout": "layouts/seek.json",
         "Icon": "images/dial/seek",
-        "TriggerDescription": { "Rotate": "Back / forward", "Push": "Skip intro / next episode", "Touch": "Play / pause", "LongTouch": "Start of the episode" }
+        "TriggerDescription": { "Rotate": "Back / forward", "Push": "Play / pause, hold: next", "Touch": "Play / pause", "LongTouch": "Start of the episode" }
       }
     },
     {

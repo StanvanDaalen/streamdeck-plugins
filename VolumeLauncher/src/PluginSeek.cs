@@ -1,11 +1,12 @@
+using System.Drawing;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace GameVolume;
 
 /// <summary>
-/// The Seek dial: the timeline of what you watch, with when it ends. Turn to go back or on, click to skip the intro or go to
-/// the next episode. While nothing plays you turn through the episodes that come out soon. Everything here runs inside the gate.
+/// The Seek dial: the timeline of what you watch, with when it ends. Turn to go back or on, click to pause, twice for the
+/// next chapter, hold for the next episode or video. While nothing plays you turn through the episodes that come out soon. Everything here runs inside the gate.
 /// </summary>
 internal sealed partial class Plugin
 {
@@ -28,6 +29,10 @@ internal sealed partial class Plugin
         public DateTime AtUntil;
         public string Say = "";
         public DateTime SayUntil;
+        /// <summary>What the last press did, for a moment (Bold look).</summary>
+        public SeekAct? Act;
+        public DateTime ActUntil;
+        public SeekPress Press = new();
         public readonly Dictionary<string, string> Sent = new();
         public string Str(string key, string fallback) => Settings[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : fallback;
         public int Seconds(string key, int fallback) => int.TryParse(Str(key, ""), out var s) && s is > 0 and <= 600 ? s : fallback;
@@ -38,7 +43,7 @@ internal sealed partial class Plugin
     private int _seekLooks;
 
     // Keep in step with DEFAULTS in seek.html.
-    private static string SeekGesture(SeekDial d, string gesture) => d.Str(gesture, gesture switch { "click" => "next", "double" => "none", "tap" => "playpause", _ => "restart" });
+    private static string SeekGesture(SeekDial d, string gesture) => d.Str(gesture, gesture switch { "click" or "tap" => "playpause", "double" => "chapter", "hold" => "next", _ => "restart" });
 
     private async Task OnSeek(string ev, string id, JsonObject m)
     {
@@ -65,37 +70,40 @@ internal sealed partial class Plugin
             case "dialRotate":
                 bool pressed = payload?["pressed"]?.GetValue<bool>() == true;
                 if (pressed) { d.Turned = true; d.Hold?.Cancel(); }
+                d.ActUntil = default;
                 await TurnSeek(d, payload?["ticks"]?.GetValue<int>() ?? 0, pressed);
                 break;
             case "dialDown":
-                (d.Down, d.Turned) = (true, false);
+                (d.Down, d.Turned, d.Press) = (true, false, new());
                 d.Hold?.Cancel();
                 var timer = d.Hold = new CancellationTokenSource();
                 _ = Task.Delay(600, timer.Token).ContinueWith(t => t.IsCanceled ? Task.CompletedTask : WithGate(async () =>
                 {
                     if (!d.Down || timer.IsCancellationRequested) return;
                     d.Down = false;
-                    await RunSeek(d, SeekGesture(d, "hold"));
+                    await RunSeek(d, "hold");
                 }));
+                await RenderSeek();
                 break;
             case "dialUp":
                 d.Hold?.Cancel();
                 if (!d.Down) break;
                 d.Down = false;
                 if (!d.Turned) await ClickSeek(d);
+                await RenderSeek();
                 break;
-            case "touchTap": await RunSeek(d, SeekGesture(d, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap")); break;
+            case "touchTap": await RunSeek(d, payload?["hold"]?.GetValue<bool>() == true ? "touchHold" : "tap"); break;
         }
     }
 
     private async Task ClickSeek(SeekDial d)
     {
-        if (SeekGesture(d, "double") == "none") { await RunSeek(d, SeekGesture(d, "click")); return; }
+        if (SeekGesture(d, "double") == "none") { await RunSeek(d, "click"); return; }
         if (d.Click != null)
         {
             d.Click.Cancel();
             d.Click = null;
-            await RunSeek(d, SeekGesture(d, "double"));
+            await RunSeek(d, "double");
             return;
         }
         var wait = d.Click = new CancellationTokenSource();
@@ -103,7 +111,7 @@ internal sealed partial class Plugin
         {
             if (d.Click != wait) return;
             d.Click = null;
-            await RunSeek(d, SeekGesture(d, "click"));
+            await RunSeek(d, "click");
         }));
     }
 
@@ -177,16 +185,17 @@ internal sealed partial class Plugin
         _ = Task.Delay(180).ContinueWith(_ => WithGate(() => { SendSeek(d); return Task.CompletedTask; }));
     }
 
-    private async Task RunSeek(SeekDial d, string what)
+    private async Task RunSeek(SeekDial d, string gesture)
     {
+        var what = SeekGesture(d, gesture);
         if (what == "none") return;
         LookAtVideos();
-        if (what is "next" or "restart" && Seekable() == null)
+        var now = Seekable();
+        if (now == null && gesture is "click" or "hold" or "touchHold" && ComingFor(d).Item is { } c)
         {
             // Nothing plays: these are for the episode that comes out.
-            if (ComingFor(d).Item is not { } c) { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = d.Id }); return; }
             if (d.At != null) d.AtUntil = DateTime.UtcNow.AddSeconds(20);
-            if (what == "restart") _ = Task.Run(() => _watch.Open(c.Url, SeriesBrowser()));
+            if (gesture != "click") _ = Task.Run(() => _watch.Open(c.Url, SeriesBrowser()));
             else
             {
                 Reminders.Toggle(c);
@@ -195,9 +204,55 @@ internal sealed partial class Plugin
             }
             return;
         }
+        if (what == "chapter") { await NextChapter(d, now); return; }
+        if (now == null && what is "next" or "restart") { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = d.Id }); return; }
+        if (now is var (w, v))
+        {
+            SeekAct? act = what switch
+            {
+                "playpause" => v.Playing ? new(SeekColor(d, w), Glyph.Paused, "Paused") : new(SeekColor(d, w), Glyph.Playing, "Playing"),
+                "next" => new(SeekColor(d, w), Glyph.Next, VideoSite(w) ? "Next video" : "Skip / next", Slide: true),
+                "restart" => new(SeekColor(d, w), Glyph.Start, "From the start"),
+                _ => null,
+            };
+            if (act != null) Tell(d, act);
+        }
         if (what == "next") (d.Say, d.SayUntil) = ("Skip / next", DateTime.UtcNow.AddSeconds(1.5));
         if (what == "restart") d.JumpUntil = default;
         await RunOnSubject(what, d.Id);
+        await RenderSeek();
+    }
+
+    private static Color SeekColor(SeekDial d, Watched w) => d.Str(PanelArt.RingKey, "app") is { Length: 7 } own ? BoldArt.Hex(own) : Seen(WatchKeys.ServiceOf(w)?.Color, BoldArt.Hex(SeriesArt.Gold));
+
+    /// <summary>A second and a half, and then back to the time.</summary>
+    private void Tell(SeekDial d, SeekAct act)
+    {
+        (d.Act, d.ActUntil) = (act, DateTime.UtcNow.AddSeconds(1.5));
+        _ = Task.Delay(1520).ContinueWith(_ => WithGate(RenderSeek));
+    }
+
+    /// <summary>On to the next chapter of a YouTube video, with its name for a moment.</summary>
+    private async Task NextChapter(SeekDial d, (Watched Item, BrowserVideo Video)? now)
+    {
+        if (now is not var (w, v) || TimeOf(w, v) is not { } time) { await SendAsync(new JsonObject { ["event"] = "showAlert", ["context"] = d.Id }); return; }
+        var facts = VideoFacts.Get(w);
+        // A second time soon after: on from the chapter it is on its way to.
+        bool jumping = d.JumpIn == v && DateTime.UtcNow < d.JumpUntil;
+        if (v.CanSeek && facts?.After(jumping ? d.JumpTo : time.At) is { } next)
+        {
+            (d.JumpTo, d.Jump, d.JumpIn, d.JumpUntil) = (next.At, 0, v, DateTime.UtcNow.AddSeconds(1.5));
+            _videos.Hold(v);
+            _videos.Seek(v, TimeSpan.FromSeconds(next.At));
+            (d.Say, d.SayUntil) = (next.Title, DateTime.UtcNow.AddSeconds(2.5));
+            Tell(d, new(SeekColor(d, w), Glyph.Bookmark, next.Title, facts.Playing(next.At) is var (number, _) ? $"Chapter {number} / {facts.Chapters!.Length}" : "", Slide: true));
+        }
+        else
+        {
+            (d.Say, d.SayUntil) = (facts == null && VideoSite(w) ? "Chapters not loaded" : facts?.Chapters is { Length: > 0 } ? "Last chapter" : "No chapters", DateTime.UtcNow.AddSeconds(1.5));
+            Tell(d, new(SeekColor(d, w), Glyph.Bookmark, d.Say, Stuck: true));
+        }
+        await RenderKeys();
     }
 
     // ---------- drawing ----------
@@ -209,6 +264,7 @@ internal sealed partial class Plugin
         bool looks = _seekLooks != DialSize.Version;
         _seekLooks = DialSize.Version;
         var now = Seekable();
+        if (now is var (watched, _) && _seeks.Values.Any(d => SeekGesture(d, "double") == "chapter")) VideoFacts.Get(watched); // its chapters, ready for a double-click
         foreach (var d in _seeks.Values.ToList())
         {
             if (looks) await AdoptSeek(d);

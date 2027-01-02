@@ -12,6 +12,24 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.166 (2027-01-02)
+
+### New
+- **Volume & Launcher**: **Series Title** shows below its bar what viewers give a series or film at IMDb and Rotten Tomatoes (the audience, not the critics)
+
+### Improved
+- **Volume & Launcher**: in the list of games on the **Bold** look the icon fills its whole tile, without a black edge around it
+- **Volume & Launcher**: on **Series Picture** the picture of a YouTube video and what is told about it each have their own rim. The lowest row has the same background as **Series Title**, with everything in the middle of its key
+- **Volume & Launcher**: **Series Title** beside such a **Series Picture** no longer repeats the channel. Instead it shows the chapter that plays ("Chapter 4 / 7") when the video has chapters, with the likes and dislikes below the bar. **Middle key** changes that. The dislikes are an estimate of Return YouTube Dislike, which gets only the number of the video
+- **Volume & Launcher**: **Series Title** counts down the time that is left to the second
+- **Volume & Launcher**: on **Series Title** everything above the bar is in full white and everything below it in one softer white, no longer in a tint of the service. The same softer white is on the lowest row of **Series Picture**
+- **Volume & Launcher**: **Seek**: a click is now play / pause, a double-click goes to the next chapter of a YouTube video, and hold skips the intro or goes to the next episode or video. What you chose yourself stays. On the Bold look the dial shows for a moment what you did, with the name of the chapter, and a ring fills while you hold
+
+### Fixed
+- **Volume & Launcher**: the rim of **Series Picture** and other keys with a picture was a pixel wider at the left and the top than at the right and the bottom. It is equally wide on every side now, the same as on the keys beside it
+- **Volume & Launcher**: dials in the Bold look show a streaming service in exactly its own color, the same as the keys. YouTube red was a little pink
+- **Volume & Launcher**: **Series Title**: with a short name on two rows, season and episode no longer run into the bar
+
 ## 1.1.165 (2027-01-02)
 
 ### Improved

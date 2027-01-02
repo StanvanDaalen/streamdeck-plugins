@@ -66,6 +66,12 @@ internal static partial class Block
     {
         if (Now.Bare) return;
         using var brush = new SolidBrush(Now.Frame ?? (Now.Joined || Now.Tint != null ? Tinted(own) : own));
+        var offset = g.PixelOffsetMode;
+        g.PixelOffsetMode = PixelOffsetMode.Half; // else the rim is a pixel wider at the left and the top
+        try { Rim(g, brush, width); } finally { g.PixelOffsetMode = offset; }
+    }
+    private static void Rim(Graphics g, Brush brush, float width)
+    {
         if (Now.Thin) { ThinLine(g, brush, Side, Side); return; }
         float inner = Edge + width / 2;
         using var path = Shape(new RectangleF(inner, inner, Side - 2 * inner, Side - 2 * inner), Round - 3 - width / 2);
@@ -78,13 +84,19 @@ internal static partial class Block
     {
         if (Now.Bare) return;
         float inner = Edge + width / 2;
+        var offset = g.PixelOffsetMode;
+        g.PixelOffsetMode = PixelOffsetMode.Half; // as in Rim
         using (Use(BlockPlace.Alone with { Thin = Now.Thin }))
         {
-            if (Now.Thin) { ThinLine(g, brush, wide, high); return; }
-            using var path = Shape(new RectangleF(inner, inner, wide - 2 * inner, high - 2 * inner), Round - 3 - width / 2);
-            Around(path, inner);
-            g.FillPath(brush, path);
+            if (Now.Thin) ThinLine(g, brush, wide, high);
+            else
+            {
+                using var path = Shape(new RectangleF(inner, inner, wide - 2 * inner, high - 2 * inner), Round - 3 - width / 2);
+                Around(path, inner);
+                g.FillPath(brush, path);
+            }
         }
+        g.PixelOffsetMode = offset;
     }
 
     private static void ThinLine(Graphics g, Brush brush, float wide, float high)
