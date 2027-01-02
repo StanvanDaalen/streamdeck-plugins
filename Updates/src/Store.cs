@@ -444,84 +444,54 @@ namespace PluginStore
 
             var k = Look1(r);
             if (k.Bad) y += Lines(k.Said, Small, Red, x, y, right - x, draw) + At(10); // the whole message, when the line above is too short for it
+            // Only what you need to know. The rest is behind a line of its own, to click open.
             bool next = r.Fresh && (!k.Bad || e.Installed);
             if (next) Next(r, x, right, ref y, draw);
-            y += Lines(e.About, Plain, Text1, x, y, right - x, draw) + At(14);
-            void Part(string name, string text)
-            {
-                if (string.IsNullOrEmpty(text)) return;
-                Head(name, x, ref y, draw);
-                y += Lines(text, Plain, Text2, x, y - At(2), right - x, draw) + At(10);
-            }
-            Part("What it is for", e.Use);
-            Part("You do not need it when", e.Skip);
+            y += Lines(e.Use ?? e.About, Plain, Text1, x, y, right - x, draw) + At(12);
+            if (!next && Needs(e) is string needs) y += Lines("You need: " + needs, Plain, e.Installed ? Text2 : Orange, x, y, right - x, draw) + At(12);
 
-            int a = y;
-            if (e.More.Length > 0)
+            int inside = x + At(18);
+            int does = Part(draw, "d:" + e.Id, "What it does", "", e.Name, x, right, y, (top, d) =>
             {
-                Head("What it does", x, ref a, draw);
+                int p = top + Lines(e.About, Plain, Text2, inside, top, right - inside, d) + At(10), a = p, c = p;
+                int facts = At(230), gap = At(28), fx = right - facts;
+                bool beside = right - inside > At(520);
+                int left = beside ? fx - gap - inside : right - inside;
                 foreach (var m in e.More)
                 {
-                    if (draw) using (var b = new SolidBrush(BlueOver)) _g.FillEllipse(b, x + At(2), a + At(7), At(5), At(5));
-                    a += Lines(m, Plain, Text2, x + At(18), a, left - At(18), draw) + At(5);
+                    if (d) using (var dot = new SolidBrush(BlueOver)) _g.FillEllipse(dot, inside + At(2), a + At(7), At(5), At(5));
+                    a += Lines(m, Plain, Text2, inside + At(18), a, left - At(18), d) + At(5);
                 }
-            }
-
-            int fx = beside ? right - facts : x, c = beside ? y : a + At(10), fw = beside ? facts : left;
-            Head("Good to know", fx, ref c, draw);
-            void Fact(string name, string text)
-            {
-                if (string.IsNullOrEmpty(text)) return;
-                if (draw) Say(name, Small, Text3, new Rectangle(fx, c, At(78), At(18)));
-                c += Math.Max(At(18), Lines(text, Small, Text1, fx + At(80), c, fw - At(80), draw)) + At(6);
-            }
-            Fact("You need", e.Needs);
-            Fact("Works on", e.For);
-            if (e.Plugin != null && e.Extension != null) Fact("With it", "A Chrome extension" + (e.Optional ? ", if you want" : ""));
-            Fact("Version", e.Installed && Versions.IsOld(e.Main.Version, e.Main.Newest) ? $"{Versions.Short(e.Main.Version)}, new is {Versions.Short(e.Main.Newest)}" : Versions.Short(e.Main.Version ?? e.Main.Newest));
-            if (e.Size > 0) Fact("Download", $"{Math.Max(1, e.Size / 1000000)} MB");
-            y = Math.Max(a, c) + At(8);
-            if (!next) Part("Your first step", e.First);
-
-            if (!next) With(r, x, right, ref y, draw);
-
-            if (e.News.Count > 0)
-            {
-                var id = "n:" + e.Id;
-                float f = Fold(id);
-                var line = new Rectangle(x - At(6), y, right - x + At(6), At(30));
-                if (draw)
+                if (!beside) { fx = inside; c = a + At(8); facts = right - inside; }
+                void Fact(string name, string text)
                 {
-                    if (Spot1(id, "Last changes of " + e.Name, line, () => Flip(id), true, open: _open.Contains(id))) Box(line, 8, Hex(0x313131));
-                    Icon1(Sign.Right, x - At(3), y + At(7), At(16), Text2, f * 90, 2);
-                    Say("Last changes", Semi, Text1, new Rectangle(x + At(18), y, At(200), line.Height));
+                    if (string.IsNullOrEmpty(text)) return;
+                    if (d) Say(name, Small, Text3, new Rectangle(fx, c, At(78), At(18)));
+                    c += Math.Max(At(18), Lines(text, Small, Text1, fx + At(80), c, facts - At(80), d)) + At(6);
                 }
-                y += line.Height;
-                if (f > 0)
+                Fact("You need", e.Needs);
+                Fact("Works on", e.For);
+                if (e.Plugin != null && e.Extension != null) Fact("With it", "A Chrome extension" + (e.Optional ? ", if you want" : ""));
+                Fact("Version", e.Installed && Versions.IsOld(e.Main.Version, e.Main.Newest) ? $"{Versions.Short(e.Main.Version)}, new is {Versions.Short(e.Main.Newest)}" : Versions.Short(e.Main.Version ?? e.Main.Newest));
+                if (e.Size > 0) Fact("Download", $"{Math.Max(1, e.Size / 1000000)} MB");
+                return Math.Max(a, c) - top;
+            });
+            y += does;
+            if (!next && e.First != null) y += Part(draw, "f:" + e.Id, "How to start", "", e.Name, x, right, y, (top, d) => Lines(e.First, Plain, Text2, inside, top, right - inside, d));
+            if (e.Skip != null) y += Part(draw, "k:" + e.Id, "When you do not need it", "", e.Name, x, right, y, (top, d) => Lines(e.Skip, Plain, Text2, inside, top, right - inside, d));
+            if (!next) y += Together(r, x, right, y, draw);
+            if (e.News.Count > 0) y += Part(draw, "n:" + e.Id, "Last changes", "", e.Name, x, right, y, (top, d) =>
+            {
+                int n = top;
+                string last = null;
+                foreach (var one in e.News)
                 {
-                    int News(bool d)
-                    {
-                        int n = y + At(4);
-                        string last = null;
-                        foreach (var one in e.News)
-                        {
-                            if (d && one.Key != last && DateTime.TryParseExact(one.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) Say(day.ToString("d MMM", CultureInfo.InvariantCulture), Small, Text3, new Rectangle(x + At(18), n, At(60), At(18)));
-                            last = one.Key;
-                            n += Lines(one.Value, Small, Text2, x + At(80), n, right - x - At(80), d) + At(6);
-                        }
-                        return n + At(2) - y;
-                    }
-                    int part = (int)(News(false) * f);
-                    if (draw)
-                    {
-                        var clip = _g.Clip;
-                        _g.SetClip(new Rectangle(0, y, ClientSize.Width, part), CombineMode.Intersect);
-                        News(true);
-                        _g.Clip = clip;
-                    }
-                    y += part;
+                    if (d && one.Key != last && DateTime.TryParseExact(one.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) Say(day.ToString("d MMM", CultureInfo.InvariantCulture), Small, Text3, new Rectangle(inside, n, At(60), At(18)));
+                    last = one.Key;
+                    n += Lines(one.Value, Small, Text2, x + At(80), n, right - x - At(80), d) + At(6);
                 }
-            }
+                return n - top;
+            });
 
             if (draw)
             {
@@ -557,11 +527,46 @@ namespace PluginStore
                     Head("Your first step", left, ref y, now);
                     y += Lines(e.First, Plain, Text2, left, y - At(2), end - left, now) + At(10);
                 }
-                With(r, left, end, ref y, now);
-                y += At(4);
+                y += Together(r, left, end, y, now) + At(6);
                 if (draw && turn == 0) Box(new Rectangle(x, top, right - x, y - top), 10, Hex(0x2d2d2d), Blue);
             }
             y += At(18);
+        }
+
+        /// <summary>A line that folds open, with what is under it. Inside: draws from that height, or only measures; gives how high it is. Returns how high it all is.</summary>
+        private int Part(bool draw, string id, string title, string side, string of, int x, int right, int y, Func<int, bool, int> inside)
+        {
+            float f = Fold(id);
+            var line = new Rectangle(x - At(6), y, right - x + At(6), At(30));
+            if (draw)
+            {
+                if (Spot1(id, $"{title}, {of}" + (side.Length > 0 ? ", " + side : ""), line, () => Flip(id), true, open: _open.Contains(id))) Box(line, 8, Hex(0x383838));
+                Icon1(Sign.Right, x - At(3), y + At(7), At(16), Text2, f * 90, 2);
+                Say(title, Semi, Text1, new Rectangle(x + At(18), y, right - x - At(18), line.Height));
+                int after = x + At(28) + Wide(title, Semi);
+                if (side.Length > 0) Say(side, Small, Text3, new Rectangle(after, y + At(1), right - after, line.Height));
+            }
+            if (f <= 0) return line.Height;
+            int top = line.Bottom + At(4), high = (int)((inside(top, false) + At(12)) * f);
+            if (draw)
+            {
+                var clip = _g.Clip;
+                _g.SetClip(new Rectangle(0, line.Bottom, ClientSize.Width, high + At(4)), CombineMode.Intersect);
+                inside(top, true);
+                _g.Clip = clip;
+            }
+            return line.Height + high + (int)(At(4) * f);
+        }
+
+        /// <summary>The line with the plugins that go with this one: closed, it only tells how many there are.</summary>
+        private int Together(Row r, int x, int right, int y, bool draw)
+        {
+            var e = r.Entry;
+            var all = _catalog.Extras(e).Select(g => g.Other).Concat(e.Adds.Concat(e.Goes).Select(g => _catalog.Of(g.Project)).Where(o => o != null)).Distinct().ToList();
+            if (all.Count == 0) return 0;
+            int have = all.Count(o => o.Installed), more = all.Count - have;
+            var side = more == 0 ? "you have them all" : have == 0 ? $"{more} to choose from" : $"{have} installed, {more} to choose from";
+            return Part(draw, "t:" + e.Id, "Works together with", side, e.Name, x, right, y, (top, d) => { int to = top; With(r, x + At(18), right, ref to, d); return to - top; });
         }
 
         /// <summary>What a plugin needs, when that is something you must have.</summary>

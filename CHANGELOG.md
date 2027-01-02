@@ -12,6 +12,12 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.161 (2027-01-02)
+
+### Improved
+- **Stream Deck Plugins**, **Plugin Updates**: a plugin that you fold open only says what it is for and what you need. The rest, such as what it does and what it works together with, is behind a line of its own
+- **Plugin Updates**: after it updated itself, the open window offers to open the new version
+
 ## 1.1.160 (2027-01-02)
 
 ### Improved

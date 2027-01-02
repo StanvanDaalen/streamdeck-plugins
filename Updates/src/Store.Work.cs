@@ -31,6 +31,8 @@ namespace PluginStore
         private Row _now;
         private int _asked, _done, _wrong;
         private bool _busy, _loading;
+        /// <summary>The key this app came from was updated, so this window is the old one.</summary>
+        private bool _old;
 
         /// <param name="still">For a picture: everything at once, nothing moves.</param>
         /// <param name="open">Also for a picture: what is folded open.</param>
@@ -136,6 +138,7 @@ namespace PluginStore
                 f.Text = "Confirm it when Stream Deck asks. Your keys, dials and settings stay.";
                 f.Turns = true; f.Color = BlueOver; f.Part = (float)_done / Math.Max(1, _asked);
             }
+            else if (_old) { f.Head = "This app has a new version"; f.Text = "Open it again to use it."; f.Color = BlueOver; f.Button = "Open again"; f.Click = () => { if (Start.Renew()) Close(); }; }
             else if (_loading) { f.Head = "Checking for updates"; f.Text = "Reading the list on GitHub"; f.Turns = true; }
             else if (_problem != null) { f.Head = "No connection with the list"; f.Text = _problem; f.Sign = Sign.Alert; f.Color = Orange; f.Button = "Try again"; f.Click = Load2; }
             else if (_catalog == null) { f.Head = ""; f.Text = ""; }
@@ -202,7 +205,7 @@ namespace PluginStore
                     return;
                 }
                 Tell(() => { _now = r; Invalidate(); });
-                string wrong = null;
+                string wrong = null, was = r.Entry.Main.Version;
                 foreach (var p in r.Entry.Todo(_deck.State == State.Ok).ToList())
                 {
                     p.Get(text => Tell(() => { r.Said = text; Invalidate(); }), Steps);
@@ -210,7 +213,7 @@ namespace PluginStore
                     wrong = p.Note ?? p.Name + " was not installed.";
                     if (p != r.Entry.Extension) break; // without the programs there is no point in the rest
                 }
-                Tell(() => { r.Waits = false; r.Said = wrong; r.Bad = wrong != null; _done++; if (wrong != null) _wrong++; r.Entry.Look(); Invalidate(); });
+                Tell(() => { r.Waits = false; r.Said = wrong; r.Bad = wrong != null; _done++; if (wrong != null) _wrong++; r.Entry.Look(); _old |= wrong == null && was != null && was != r.Entry.Main.Version && r.Entry.Id == Start.Id; Invalidate(); });
             }
         }
 
