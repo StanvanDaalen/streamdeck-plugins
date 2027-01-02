@@ -87,7 +87,9 @@ internal static partial class Block
         if ((string?)message["context"] is not { } id) return;
         var what = (string?)message["event"];
         if (what is "willDisappear" or "willAppear") DialGone(id);
-        if (what == "willDisappear") { LastPicture.Save(id); Moment.Gone(id); }
+        if (what == "willDisappear") Left[id] = Environment.TickCount64;
+        if (what == "willAppear") { Left.TryRemove(id, out _); await Together(message, id, send); if (await Stays(message, id, send)) return; }
+        if (what == "willDisappear") { LastPicture.Save(id); LastPicture.Flatten(id); Moment.Gone(id); }
         if (what != "willAppear") return;
         if ((string?)message["payload"]?["controller"] == "Encoder")
         {
@@ -98,6 +100,75 @@ internal static partial class Block
         else if (LastPicture.First(id) is { } picture)
             await send(new JsonObject { ["event"] = "setImage", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["image"] = picture, ["target"] = 0 } });
     }
+
+    // ---------- a whole page at once ----------
+
+    private sealed class Page { public readonly HashSet<string> Ids = new(); public long Last; }
+    private static readonly Dictionary<string, Page> PageOf = new(), Opening = new();
+
+    /// <summary>
+    /// Stream Deck knows the pictures of the last hundred keys only, so a page that was open a few pages ago comes back black, and it takes no
+    /// picture for a key that is not in sight. The keys of a page come one after another, each after the one before was drawn. So at the first one
+    /// all keys that came together with it the last time get the picture they had.
+    /// </summary>
+    private static async Task Together(JsonObject message, string id, Func<JsonObject, Task> send)
+    {
+        if ((string?)message["payload"]?["controller"] == "Encoder") return;
+        var device = (string?)message["device"] ?? "";
+        List<string>? others = null;
+        lock (PageOf)
+        {
+            long now = Environment.TickCount64;
+            if (!Opening.TryGetValue(device, out var page) || now - page.Last > 150 || !page.Ids.Contains(id) && PageOf.ContainsKey(id))
+            {
+                if (PageOf.TryGetValue(id, out var before)) others = before.Ids.Where(x => x != id && !Keys.ContainsKey(x)).ToList();
+                page = Opening[device] = new();
+                if (others != null) foreach (var x in others) page.Ids.Add(x); // the same page, until it shows otherwise
+            }
+            page.Ids.Add(id); page.Last = now;
+            PageOf[id] = page;
+        }
+        if (others == null) return;
+        foreach (var x in others.Prepend(id))
+            if (LastPicture.Quick(x) is { } picture)
+                await send(new JsonObject { ["event"] = "setImage", ["context"] = x, ["moment"] = true, ["payload"] = new JsonObject { ["image"] = picture, ["target"] = 0 } });
+    }
+
+    // ---------- what stays when another page opens ----------
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> Left = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Spots = new();
+
+    /// <summary>
+    /// The same key or dial in the same place on the page that was open just before: it gets that picture at once, so nothing is seen of the
+    /// other page. Stream Deck itself shows an empty dial until the plugin has drawn it, and on a key what was there the last time.
+    /// </summary>
+    private static async Task<bool> Stays(JsonObject message, string id, Func<JsonObject, Task> send)
+    {
+        if (!Keys.TryGetValue(id, out var key) || (message["payload"] as JsonObject)?["coordinates"] is not JsonObject place) return false;
+        bool dial = (string?)message["payload"]?["controller"] == "Encoder";
+        if (dial && Text(key.Settings, "dialLook") != "bold") return false;
+        var own = string.Join("|", (key.Settings ?? new()).Where(s => s.Key != "dialId").OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value?.ToJsonString()));
+        string spot = $"{key.Device}|{dial}|{place["column"]},{place["row"]}|{(string?)message["action"]}|{own}", was = "";
+        Spots.AddOrUpdate(spot, id, (_, before) => { was = before; return id; });
+        if (was == "" || was == id || !Keys.ContainsKey(was) && !(Left.TryGetValue(was, out var at) && Environment.TickCount64 - at < 3000)) return false;
+        if (dial)
+        {
+            if (LastPicture.Canvas(was) is not { } canvas || !DialStays(id, canvas.Layout, canvas.Picture)) return false;
+            await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["payload"] = new JsonObject { ["layout"] = canvas.Layout } });
+            await send(new JsonObject { ["event"] = "setFeedback", ["context"] = id, ["payload"] = new JsonObject { ["canvas"] = canvas.Picture } });
+            return true;
+        }
+        if (LastPicture.Of(was) is not { } picture) return false;
+        LastPicture.First(id); // Stream Deck knows this key from now on
+        LastPicture.Keep(id, picture);
+        await send(new JsonObject { ["event"] = "setImage", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["image"] = picture, ["target"] = 0 } });
+        return true;
+    }
+
+    /// <summary>In BoldDial.cs: it goes on with this picture, and needs no layout any more.</summary>
+    static partial void DialGoesOn(string id, string layout, string picture, ref bool done);
+    private static bool DialStays(string id, string layout, string picture) { bool done = false; DialGoesOn(id, layout, picture, ref done); return done; }
 
     private static async Task Earlier(string id, Func<JsonObject, Task> send)
     {
@@ -245,7 +316,9 @@ internal static partial class Block
     {
         var what = (string?)message["event"];
         if (message.Remove("moment")) return false; // a part of that
-        if (what is not ("setImage" or "setFeedback" or "setFeedbackLayout") || (string?)message["context"] is not { } id || !Keys.TryGetValue(id, out var key)) return false;
+        if (what is not ("setImage" or "setFeedback" or "setFeedbackLayout") || (string?)message["context"] is not { } id) return false;
+        // A picture for a key of a page that just closed: Stream Deck would forget what was on it, and show it black the next time.
+        if (!Keys.TryGetValue(id, out var key)) return what == "setImage" && Left.ContainsKey(id);
         if (Shots != null && message.ContainsKey("again")) try { File.WriteAllText(Path.Combine(Shots, $"{(what == "setImage" ? "" : "dial")}{key.Column},{key.Row}.again"), ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // to see how fast it was
         if (message.Remove("again")) return false; // from the last time, with everything on it, or of a plugin that borrowed the dial
         if (what != "setImage")

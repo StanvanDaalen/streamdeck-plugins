@@ -587,7 +587,20 @@ internal sealed partial class Plugin
     // ---------- volume: Windows mixer or Spotify's own slider ----------
 
     // Spotify's own slider, through the account; Windows' mixer for Spotify can then stay at 100%.
-    private int? _appVolume;
+    private int? _appVolume { get => _appVolumeNow; set { _appVolumeNow = value; if (value is { } v && !_api.Restricted) KeepVolume(v); } }
+    private int? _appVolumeNow;
+    // Without a device that plays Spotify names no volume, as after a pause or a start of this plugin: then the last one, which it goes on with.
+    private static string VolumeFile => Path.Combine(Log.Dir, "volume.txt");
+    private int? _volumeKept = ReadVolume();
+    private int _volumeSaves;
+    private static int? ReadVolume() { try { return int.TryParse(File.ReadAllText(VolumeFile), out var v) && v is >= 0 and <= 100 ? v : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } }
+    private void KeepVolume(int v)
+    {
+        if (v == _volumeKept) return;
+        _volumeKept = v;
+        int turn = ++_volumeSaves;
+        _ = Task.Delay(2000).ContinueWith(_ => { if (turn == _volumeSaves) try { File.WriteAllText(VolumeFile, v.ToString()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } });
+    }
     private DateTime _appVolumeAt = DateTime.MinValue;
     private int _appVolumeBeforeMute = 50;
     private int? _appVolumeWanted;
@@ -693,7 +706,13 @@ internal sealed partial class Plugin
             try
             {
                 var v = await _api.PlayerVolume();
-                if (v != null && !_appVolumeSending) { _appVolume = v; _appVolumeAt = DateTime.UtcNow; }
+                _volumeTries = v == null ? _volumeTries + 1 : 0;
+                if (v != null && !_appVolumeSending)
+                {
+                    bool news = v != _appVolume;
+                    _appVolume = v; _appVolumeAt = DateTime.UtcNow;
+                    if (news) await WithGate(async () => { foreach (var c in _contexts.Values.Where(IsVolumeDial).ToList()) await RenderAsync(c); });
+                }
             }
             finally { _appVolumeLoading = false; }
         });
@@ -913,7 +932,15 @@ internal sealed partial class Plugin
     // ---------- events ----------
 
     /// <summary>Settings a dial needs before it is used; true when they changed and must be saved.</summary>
-    private static bool Prepare(Ctx c) => !c.IsKey && ((c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings));
+    /// <summary>Until 2.8.2 "showNext" was on or off; off had the song.</summary>
+    private static bool AboveVolume(JsonObject s)
+    {
+        if (s["showNext"] is not JsonValue v || !v.TryGetValue<bool>(out var on)) return false;
+        s["showNext"] = on ? "next" : "song";
+        return true;
+    }
+
+    private static bool Prepare(Ctx c) => !c.IsKey && ((c.Action == VolumeAction && AboveVolume(c.Settings)) | (c.Action == PlayerAction && PinDefaults(c.Settings)) | DialSize.EnsureId(c.Settings));
 
     private async Task HandleAsync(JsonObject msg)
     {

@@ -1,10 +1,42 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Volume & Launcher
 
 Volume of games, apps and Windows on dials. Keys that start, hide and close games and apps, and that continue your series.
 
-**Needs:** Nothing. Optional: its Chrome extension, to show what a streaming site plays.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You want the volume of your game, your browser and Windows under your fingers while you play, and start games and apps without looking for them. Also for who watches series: a key continues each series at the episode where you stopped. |
+| **You do not need it when** | You only want the volume of Spotify or Discord: Better Spotify and Discord Control do that better. |
+| **You need** | Nothing. Optional: its Chrome extension, to show what a streaming site plays |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Game Volume on a dial and start a game. The dial finds the game by itself. On a Stream Deck without dials, start with a Game Key or App Key. |
+
+**What it does**
+
+- Dials for the volume of your game, of any app and of Windows
+- The game dial finds the game you play by itself
+- Keys that start, hide and close games and apps
+- Large pictures over several keys, with facts about the game
+- Series keys that continue where you stopped
+
+**Also install, if you want this**
+
+- [VPN Control](vpn-control.md): for VPN first: the VPN goes on before a service or series that needs it
+- [Video Snap](video-snap.md): for the action Video Snap on / off on a dial or key
+- [Pages](pages.md): to let a key open a page of your profile
+
+**Goes well with**
+
+- [Discord Control](discord-control.md): the volume of each person in the call, next to the volume of your game
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 Volume dials for the game you are playing, for any app and for Windows itself, keys to start, hide and close games and apps, and keys for the Windows volume, output device and microphone. Everything shares one game library: a custom name or logo for a game shows up right away on every dial and key of that game.
 

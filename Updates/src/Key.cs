@@ -26,6 +26,7 @@ namespace PluginStore
         private readonly ClientWebSocket _ws = new ClientWebSocket();
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1), _look = new SemaphoreSlim(1, 1);
         private readonly Dictionary<string, string> _shown = new Dictionary<string, string>();
+        private readonly Dictionary<string, Place> _places = new Dictionary<string, Place>();
         private Catalog _list;
         private DateTime _next = DateTime.MinValue;
         private bool _offline, _checking;
@@ -64,10 +65,11 @@ namespace PluginStore
             switch (Json.Text(m, "event"))
             {
                 case "willAppear":
-                    lock (_shown) _shown[id] = null;
+                case "didReceiveSettings":
+                    lock (_shown) { _shown[id] = null; _places[id] = Place.Of(m); }
                     await Draw();
                     break;
-                case "willDisappear": lock (_shown) _shown.Remove(id); break;
+                case "willDisappear": lock (_shown) { _shown.Remove(id); _places.Remove(id); } break;
                 case "keyDown":
                     _pressed = true;
                     var down = _down = DateTime.UtcNow;
@@ -112,11 +114,9 @@ namespace PluginStore
         {
             int? count = _list?.Updates;
             var looks = _checking ? "checking" : count is int n ? n.ToString() : _offline ? "offline" : "checking";
-            var todo = new List<string>();
-            lock (_shown) foreach (var id in new List<string>(_shown.Keys)) if (_shown[id] != looks) { _shown[id] = looks; todo.Add(id); }
-            if (todo.Count == 0) return;
-            var image = KeyArt.Url(looks);
-            foreach (var id in todo) await Send(new Dictionary<string, object> { ["event"] = "setImage", ["context"] = id, ["payload"] = new Dictionary<string, object> { ["image"] = image, ["target"] = 0 } });
+            var todo = new List<KeyValuePair<string, Place>>();
+            lock (_shown) foreach (var id in new List<string>(_shown.Keys)) if (_shown[id] != looks) { _shown[id] = looks; todo.Add(new KeyValuePair<string, Place>(id, _places[id])); }
+            foreach (var key in todo) await Send(new Dictionary<string, object> { ["event"] = "setImage", ["context"] = key.Key, ["payload"] = new Dictionary<string, object> { ["image"] = KeyArt.Url(looks, key.Value), ["target"] = 0 } });
         }
 
         private async Task Send(object m)
@@ -128,14 +128,111 @@ namespace PluginStore
         }
     }
 
+    /// <summary>
+    /// Where the key is in a block of keys that share one rim and glow, as in Block.cs of the other plugins (that file needs a newer .NET):
+    /// "blockAt" is column,row,columns,rows@column,row, "blockColor" the color and "rim": "off" leaves the rim out.
+    /// </summary>
+    internal sealed class Place
+    {
+        public int Column, Row, Columns = 1, Rows = 1;
+        public Color Tint = Color.FromArgb(0x9a, 0xa3, 0xb2);
+        public bool Bare;
+
+        /// <summary>Null: a key by itself.</summary>
+        public static Place Of(object message)
+        {
+            var payload = Json.Get(message, "payload");
+            var s = Json.Get(payload, "settings");
+            string block = Json.Text(s, "block"), color = Json.Text(s, "blockColor"), at = Json.Text(s, "blockAt") ?? "";
+            bool bare = Json.Text(s, "rim") == "off";
+            if (!bare && (string.IsNullOrEmpty(block) || block == "off")) return null;
+            var p = new Place { Bare = bare };
+            if (color?.Length == 7 && color[0] == '#' && int.TryParse(color.Substring(1), System.Globalization.NumberStyles.HexNumber, null, out var c)) p.Tint = Color.FromArgb(255, c >> 16, c >> 8 & 255, c & 255);
+            var where = Json.Get(payload, "coordinates");
+            var parts = at.Split('@');
+            var n = parts[0].Split(',');
+            // Only while the key is where that was written for.
+            if (parts.Length == 2 && n.Length == 4 && parts[1] == Json.Get(where, "column") + "," + Json.Get(where, "row")
+                && int.TryParse(n[0], out var x) && int.TryParse(n[1], out var y) && int.TryParse(n[2], out var w) && int.TryParse(n[3], out var h) && x >= 0 && y >= 0 && x < w && y < h)
+            { p.Column = x; p.Row = y; p.Columns = w; p.Rows = h; }
+            return p;
+        }
+    }
+
     /// <summary>An arrow into a tray. Bright with a number when there is something to get, calm with a check mark when there is not.</summary>
     internal static class KeyArt
     {
         private static readonly Color Orange = Color.FromArgb(255, 159, 28), Green = Color.FromArgb(76, 194, 108), Calm = Color.FromArgb(150, 154, 163);
 
-        public static string Url(string looks)
+        public static string Url(string looks, Place place = null)
         {
-            using (var b = Draw(looks, 144)) using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return "data:image/png;base64," + Convert.ToBase64String(s.ToArray()); }
+            using (var b = place == null ? Draw(looks, 144) : InBlock(looks, place)) using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return "data:image/png;base64," + Convert.ToBase64String(s.ToArray()); }
+        }
+
+        /// <summary>In the look of the keys around it: their glow and rim, a white icon and a word. Dim while it does not know.</summary>
+        public static Bitmap InBlock(string looks, Place at)
+        {
+            const int side = 144, step = 184, gap = 40, past = 60;
+            GraphicsPath Shape(float inset, float radius)
+            {
+                float l = at.Column > 0 ? -past : inset, t = at.Row > 0 ? -past : inset, r = at.Column < at.Columns - 1 ? side + past : side - inset, d = at.Row < at.Rows - 1 ? side + past : side - inset;
+                return Round(l, t, r - l, d - t, radius);
+            }
+            var b = new Bitmap(side, side, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float x = -at.Column * step, y = -at.Row * step, w = at.Columns * step - gap, h = at.Rows * step - gap;
+                using (var shape = Shape(0, 20))
+                using (var dark = new SolidBrush(Color.FromArgb(0x11, 0x12, 0x16)))
+                using (var glow = new LinearGradientBrush(new PointF(x - 1, y - 1), new PointF(x + w + 1, y + h + 1), Color.FromArgb(128, at.Tint), Color.FromArgb(34, at.Tint)) { WrapMode = WrapMode.TileFlipXY })
+                { g.FillPath(dark, shape); g.FillPath(glow, shape); }
+                if (!at.Bare)
+                    using (var rim = Shape(9.5f, 14.5f)) using (var brush = new SolidBrush(at.Tint))
+                    {
+                        var all = rim.GetBounds();
+                        all.Inflate(10.5f, 10.5f);
+                        rim.FillMode = FillMode.Alternate;
+                        rim.AddRectangle(all);
+                        g.FillPath(brush, rim);
+                    }
+                int count = int.TryParse(looks, out var n) ? n : 0;
+                var ink = Color.FromArgb(looks == "checking" || looks == "offline" ? 128 : 255, Color.White);
+                var before = g.Save();
+                g.TranslateTransform(72 - 12 * 2.35f, 26);
+                g.ScaleTransform(2.35f, 2.35f);
+                using (var pen = new Pen(ink, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var turn = new GraphicsPath()) // round and round: an arrow down is Downloads
+                {
+                    turn.AddArc(3, 3, 18, 18, 180, 135); turn.AddLine(18.36f, 5.64f, 21, 8);
+                    turn.StartFigure(); turn.AddLines(new[] { new PointF(21, 3), new PointF(21, 8), new PointF(16, 8) });
+                    turn.StartFigure(); turn.AddArc(3, 3, 18, 18, 0, 135); turn.AddLine(5.64f, 18.36f, 3, 16);
+                    turn.StartFigure(); turn.AddLines(new[] { new PointF(3, 21), new PointF(3, 16), new PointF(8, 16) });
+                    g.DrawPath(pen, turn);
+                }
+                g.Restore(before);
+                Word(g, "Updates", "Segoe UI Semibold", 21, 72, 118, ink);
+                if (count > 0)
+                {
+                    using (var full = new SolidBrush(Orange)) g.FillEllipse(full, 86, 17, 34, 34);
+                    Word(g, count > 99 ? "99" : looks, "Segoe UI", count > 9 ? 19 : 23, 103, count > 9 ? 40.8f : 42.2f, Color.Black, FontStyle.Bold);
+                }
+            }
+            return b;
+        }
+
+        /// <summary>Drawn as shapes, standing on y: letters of Windows itself come out thinner on a picture.</summary>
+        private static void Word(Graphics g, string text, string font, float size, float x, float y, Color color, FontStyle style = FontStyle.Regular)
+        {
+            using (var family = new FontFamily(font)) using (var path = new GraphicsPath()) using (var brush = new SolidBrush(color))
+            {
+                path.AddString(text, family, (int)style, size, PointF.Empty, StringFormat.GenericTypographic);
+                var box = path.GetBounds();
+                float ascent = size * family.GetCellAscent(style) / family.GetEmHeight(style);
+                using (var move = new Matrix()) { move.Translate(x - box.X - box.Width / 2, y - ascent); path.Transform(move); }
+                g.FillPath(brush, path);
+            }
         }
 
         private static Bitmap Draw(string looks, int size, Color? only = null, bool tile = true)
@@ -196,6 +293,8 @@ namespace PluginStore
             Save("key", 72, "key", null, true);
             Save("action", 20, "key", Color.White, false);
             foreach (var looks in new[] { "0", "3", "12", "offline", "checking" }) using (var b = Draw(looks, 144)) { Directory.CreateDirectory(Path.Combine(folder, "..", "..", "out", "shots")); b.Save(Path.Combine(folder, "..", "..", "out", "shots", looks + ".png")); }
+            foreach (var bare in new[] { false, true }) foreach (var looks in new[] { "0", "3", "12", "checking" })
+                using (var b = InBlock(looks, new Place { Column = 1, Columns = 3, Bare = bare })) b.Save(Path.Combine(folder, "..", "..", "out", "shots", (bare ? "bare-" : "block-") + looks + ".png"));
         }
     }
 

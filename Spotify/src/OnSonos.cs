@@ -32,8 +32,8 @@ internal sealed partial class Plugin
         int step = n == null ? 2 : n.TryGetValue(out double d) ? (int)Math.Clamp(d, 1, 25) : n.TryGetValue(out string? s) && int.TryParse(s, out var i) ? i : 2;
         return Math.Clamp(step, 1, 25);
     }
-    private int? VolumeNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Level : UsesAppVolume(c) ? _appVolume : SpotifyAudio.Volume();
-    private bool MutedNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Muted : UsesAppVolume(c) ? _appVolume == 0 : SpotifyAudio.Muted();
+    private int? VolumeNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Level : UsesAppVolume(c) ? _appVolume ?? _volumeKept : SpotifyAudio.Volume();
+    private bool MutedNow(Ctx c) => Direct(c) && _sonos is { } s ? s.Muted : UsesAppVolume(c) ? (_appVolume ?? _volumeKept) == 0 : SpotifyAudio.Muted();
 
     /// <summary>
     /// Looks in the list of pipes: File.Exists would open it, and take the turn of a real question. Between two questions it is

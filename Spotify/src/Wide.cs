@@ -488,6 +488,8 @@ internal sealed partial class Plugin
     }
 
     private DateTime _appVolumeTried = DateTime.MinValue;
+    private int _volumeTries; // without an answer
+    private bool _volumePlayed;
 
     private async Task RenderVolumeDial(Ctx c)
     {
@@ -496,7 +498,9 @@ internal sealed partial class Plugin
         if (running && app && !(Direct(c) && _sonos != null) && !_api.RateLimited)
         {
             // Turned here it is known at once. For the slider in the Spotify app itself: soon after that was in front, else now and then.
-            var age = _appVolume == null ? TimeSpan.FromMinutes(1) : DateTime.UtcNow - _spotifyFrontAt < SpotifyFrontRecent ? LikedRecheck : TimeSpan.FromMinutes(5);
+            if (s.Playing && !_volumePlayed) _volumeTries = 0;
+            _volumePlayed = s.Playing;
+            var age = _appVolume == null ? TimeSpan.FromSeconds(Math.Min(60, 5 << Math.Min(_volumeTries, 4))) : DateTime.UtcNow - _spotifyFrontAt < SpotifyFrontRecent ? LikedRecheck : TimeSpan.FromMinutes(5);
             var last = _appVolumeAt > _appVolumeTried ? _appVolumeAt : _appVolumeTried;
             if ((s.Playing || _appVolume == null) && DateTime.UtcNow - last > age) { _appVolumeTried = DateTime.UtcNow; RefreshAppVolume(); }
         }
@@ -506,7 +510,8 @@ internal sealed partial class Plugin
         if (!running) below = "Spotify is closed";
         else if (DateTime.UtcNow < c.SeekUntil) below = Clock(c.SeekTarget) + " / " + Clock(s.Duration);
         else if (DateTime.UtcNow < c.VolumeUntil && Direct(c) && _sonos != null) below = "On Sonos";
-        else if (!Flag(c, "showNext", true) || !ApiOn || !track) below = track ? BlockArt.Short(s.Title) : "";
+        else if (Str(c, "showNext") == "none") below = "";
+        else if (Str(c, "showNext") == "song" || !ApiOn || !track) below = track ? BlockArt.Short(s.Title) : "";
         else below = QueueList().Items is { Count: > 1 } next ? "Up next: " + BlockArt.Short(next[1].Name) : "";
 
         if (BoldDial.On(c.Id, c.Settings))

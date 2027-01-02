@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Scarlett Switch
 
 Switch a Focusrite Scarlett between speakers and headphones.
 
-**Needs:** Focusrite Scarlett (4th generation) and Windows 11 25H2. The app installs the two programs it needs.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | Your speakers and your headphones are both on a Focusrite Scarlett, and you are tired of changing the output in Focusrite Control 2. |
+| **You do not need it when** | You have no Focusrite Scarlett of the 4th generation. To switch between devices of Windows, use Output Device of Volume & Launcher. |
+| **You need** | Focusrite Scarlett (4th generation) and Windows 11 25H2, with two free programs |
+| **Works on** | Keys and dials |
+| **Your first step** | Install it with the app, which also gets the two programs it needs. Then put Scarlett Switch on a key, press it, and choose the MIDI port FC2 MIDI Control in Focusrite Control 2. |
+
+**What it does**
+
+- One key or dial switches, and shows what is on
+- Separate keys for speakers and headphones
+- Your own names and pictures for both
+- Starts Focusrite Control 2 hidden when it is needed
+
+**Goes well with**
+
+- [Setup](setup.md): a setup can choose speakers or headphones for you
+- [Volume & Launcher](volume-and-launcher.md): the volume of each game and app, which the Scarlett does not know
+
+## Everything it can do
+
+<!-- /top -->
 
 Switches a Focusrite Scarlett between speakers and headphones, from a key or a Stream Deck + dial. Requires a Focusrite Scarlett of the 4th generation, Focusrite Control 2, Microsoft's Windows MIDI Services Tools and Windows 11 25H2 or newer. The plugin sends the switch command to Focusrite Control 2 through a MIDI port that it makes with those tools.
 

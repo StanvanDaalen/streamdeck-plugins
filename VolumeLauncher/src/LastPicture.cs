@@ -10,7 +10,7 @@ namespace GameVolume;
 /// </summary>
 internal static class LastPicture
 {
-    private sealed class Entry { public string? Now, Saved, Layout; public JsonObject? Shown; public bool Soon; }
+    private sealed class Entry { public string? Now, Saved, Layout, Flat, FlatOf; public JsonObject? Shown; public bool Soon; }
 
     private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StanMotion", "last",
         System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "plugin");
@@ -55,6 +55,21 @@ internal static class LastPicture
 
     /// <summary>What is on the key now.</summary>
     public static string? Of(string id) => All.TryGetValue(id, out var entry) ? entry.Now ?? (entry.Saved?.StartsWith("data:image/", StringComparison.Ordinal) == true ? entry.Saved : null) : null;
+
+    /// <summary>The same, in the form that Stream Deck shows the soonest.</summary>
+    public static string? Quick(string id) => Of(id) is not { } now ? null : All.TryGetValue(id, out var entry) && entry.FlatOf == now && entry.Flat != null ? entry.Flat : now;
+
+    /// <summary>The page closed: time to make that form.</summary>
+    public static void Flatten(string id)
+    {
+#if !SKIA
+        if (Of(id) is not { } now || !All.TryGetValue(id, out var entry) || entry.FlatOf == now) return;
+        _ = Task.Run(() => { lock (Turn) { var flat = Flat.Of(now); (entry.Flat, entry.FlatOf) = (flat, now); } });
+#endif
+    }
+#if !SKIA
+    private static readonly Lock Turn = new(); // one at a time: it may take a moment, and the PC has better things to do
+#endif
 
     public static void Keep(string id, string? picture)
     {
@@ -106,6 +121,13 @@ internal static class LastPicture
             return ((string?)o["layout"], shown);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return default; }
+    }
+
+    /// <summary>The picture of a dial that is one picture, as in the Bold look.</summary>
+    public static (string Layout, string Picture)? Canvas(string id)
+    {
+        if (!All.TryGetValue(id, out var entry)) return null;
+        lock (entry) return entry is { Layout: { } layout, Shown: { Count: 1 } shown } && shown["canvas"] is JsonObject c && c["value"] is JsonValue v && v.TryGetValue<string>(out var picture) ? (layout, picture) : null;
     }
 
     /// <summary>Whether the plugin drew something on this dial since it started.</summary>

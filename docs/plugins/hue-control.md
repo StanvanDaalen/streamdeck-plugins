@@ -1,10 +1,41 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Hue Control
 
 Philips Hue lights: brightness, on and off, scenes, colors and a Sleep key.
 
-**Needs:** A Philips Hue Bridge.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You have Philips Hue lights at your desk or in the room and want to dim them, choose a scene or let them go out slowly when you go to bed, without your phone. |
+| **You do not need it when** | You have lights of another brand, or Hue lights without a Hue Bridge (over Bluetooth only). |
+| **You need** | A Philips Hue Bridge |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Hue Dial on a dial or Hue Lights on a key. Press the round button on the bridge and click Connect in the settings within 30 seconds. |
+
+**What it does**
+
+- A dial for brightness, on and off, and scenes
+- Keys in the color your lights have now
+- Stream Light: white light for in front of the camera
+- Sleep: dims slowly to off, even with the PC off
+- Never switches a smart plug
+
+**Also install, if you want this**
+
+- [Pages](pages.md): to let a light key open a page of your profile
+
+**Goes well with**
+
+- [Setup](setup.md): a setup can set a scene for you
+- [F1 Party Control](f1-party-control.md): the flags of the race on your lights
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 Philips Hue lights on a Stream Deck + dial, in the same Player style as the Spotify dial, and on keys.
 

@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # VPN Control
 
 NordVPN for Chrome only: on, off and the country. Games and other apps keep their normal connection.
 
-**Needs:** NordVPN and Chrome. Installs its own Chrome extension.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You want to watch something in Chrome that is only in another country, while your game and your calls keep their fast normal connection. |
+| **You do not need it when** | You want your whole PC behind the VPN: use the NordVPN app for that. It only works with a NordVPN subscription. |
+| **You need** | NordVPN and Chrome. Installs its own Chrome extension |
+| **Works on** | Keys and dials |
+| **Your first step** | Install it with the app, which also shows the steps for its Chrome extension. Then put VPN Key on your Stream Deck and press it to log in, once. |
+
+**What it does**
+
+- Choose the country on a dial or key, with its flag
+- Games and other apps keep their normal connection
+- Pause it for a while; it comes back by itself
+- Leave out a site that does not work with a VPN
+
+**Goes well with**
+
+- [Volume & Launcher](volume-and-launcher.md): its series and app keys can turn the VPN on by themselves
+- [Video Snap](video-snap.md): the video on one side of your screen
+
+## Everything it can do
+
+<!-- /top -->
 
 NordVPN for Chrome. Only Chrome goes through the VPN: games, other apps and your own network keep their normal connection.
 

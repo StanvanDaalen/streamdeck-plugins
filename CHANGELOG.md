@@ -12,6 +12,25 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.158 (2027-01-02)
+
+### New
+- **Better Spotify**: what a Volume dial shows above the volume can be the next song, the song or nothing (Look > Above it)
+
+### Improved
+- **Stream Deck Plugins**, **Plugin Updates**: the window looks like the Stream Deck app, with its icon. Groups and plugins fold open and closed, and a plugin tells what it is for, when you do not need it, your first step, which other plugins go with it and what changed last. Updates have a bar of their own at the bottom, which also shows how far it is. The window can be made larger, and works with the keyboard and a screen reader
+- **Stream Deck Plugins**: new under **Where to start**: what to install for gaming, a console, streaming, series, Formula 1, work or music
+- **All plugins**: the guides start with what the plugin is for, when you do not need it, your first step and what goes well with it
+- **Plugin Updates**: the key can take the look of a block of keys around it: their glow and rim, a white icon and the word Updates
+
+### Fixed
+- **All plugins**: what is on both pages stays as it is when you go to another page, instead of turning black or empty for a moment
+- **All plugins**: a page that you opened a few pages ago comes back sooner. Stream Deck remembers a hundred keys; now all keys of a page are sent at once instead of one by one
+- **Pages**: the row with the pages is never black any more, and the color is at the page you chose at once
+- **Setup**: a key in a block with a color of its own keeps that color while the setup opens, instead of turning orange
+- **Better Spotify**: a Volume dial shows the last known volume while Spotify names none, and asks again sooner
+- **All plugins with dials**: a message in the Bold look, such as "Nothing playing", stands in the middle
+
 ## 1.1.157 (2027-01-02)
 
 ### Fixed

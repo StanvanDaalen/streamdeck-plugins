@@ -22,6 +22,8 @@
     <Compile Include="src\**\*.cs" />
     <!-- Finding, downloading and installing is the same as in the installers. -->
     <Compile Include="..\Installer\src\*.cs" Link="Installer\%(Filename)%(Extension)" />
+    <!-- What the plugins do, for a list on GitHub from before it had that. -->
+    <EmbeddedResource Include="..\catalog.json" LogicalName="catalog" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Web.Extensions" />

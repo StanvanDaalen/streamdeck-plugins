@@ -1,10 +1,42 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # OBS Control
 
 Scenes, sources, going live, recording and saving a clip in OBS Studio.
 
-**Needs:** OBS Studio with its WebSocket server on.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You stream or record with OBS Studio and want to change scenes, mute your stream microphone, go live and save a clip without leaving your game. |
+| **You do not need it when** | You do not use OBS. To only save clips of your games, look at Clipper Control. |
+| **You need** | OBS Studio with its WebSocket server on |
+| **Works on** | Keys |
+| **Your first step** | In OBS, open Tools, WebSocket Server Settings and tick Enable WebSocket server. Then put a Scene Key on your Stream Deck for every scene. |
+
+**What it does**
+
+- Scene keys light up while their scene is on
+- Switch your microphone, camera and other sources
+- Hold to go live, so it never happens by accident
+- Record, and save the last moments as a clip
+- Reads the password from OBS, so there is nothing to type
+
+**Also install, if you want this**
+
+- [Setup](setup.md): for Be Right Back: a break scene with your stream microphone and camera off
+
+**Goes well with**
+
+- [Camera Control](camera-control.md): aim your camera while you are live
+- [Discord Control](discord-control.md): your voice in the call, apart from your stream microphone
+- [Hue Control](hue-control.md): Stream Light gives white light for in front of the camera
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 Keys for **OBS Studio** on this PC. In OBS, open **Tools → WebSocket Server Settings** once and check **Enable WebSocket server**. The plugin reads the password from OBS itself, so there is nothing to fill in.
 

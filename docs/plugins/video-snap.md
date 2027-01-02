@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Video Snap
 
 Put a video in Chrome on one side of the screen and keep the rest free. Also fills a wide screen, or puts the video in a small window.
 
-**Needs:** Chrome. Installs its own extension; also works without a Stream Deck.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You watch a series, a stream or YouTube on a wide or second screen and want the video on one side, without black bars, and your work or game beside it. |
+| **You do not need it when** | You only watch in full screen, or in another browser than Chrome. |
+| **You need** | Chrome. Installs its own extension; also works without a Stream Deck |
+| **Works on** | Keys |
+| **Your first step** | Download it and follow the steps for Chrome. Then open a video and press the new button in the player, or put the key Video Snap on your Stream Deck. |
+
+**What it does**
+
+- Puts the video on one side and keeps the rest free
+- Fills a wide screen with the video
+- Or a small window that stays on top
+- Also works without a Stream Deck
+
+**Goes well with**
+
+- [Volume & Launcher](volume-and-launcher.md): the volume of the video, and a key that continues your series
+- [VPN Control](vpn-control.md): series that are only in another country
+
+## Everything it can do
+
+<!-- /top -->
 
 A Chrome extension for Windows that snaps a video to one side of the screen, without black bars, and leaves the rest free for another app or a second video. On a wide monitor the video goes left or right, on a vertical one to the top or bottom, with up to three videos above each other. It adds its own button to the video player, and works on its own or from the **Video Snap on / off** gesture of App Volume and App Key in Volume & Launcher. Its own texts are in Dutch.
 

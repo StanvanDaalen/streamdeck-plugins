@@ -10,6 +10,7 @@ internal static class Program
     {
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Arg("--keys") is { } keys) { Console.WriteLine(Keys.Read(keys) is { } codes ? string.Join(' ', codes.Select(k => k.ToString("X2"))) : "unknown"); return 0; } // only says what it would press
+        if (Arg("--row") is { } row) { Art.WriteRow(row); return 0; } // with the icons in %APPDATA%\StanPages
         if (Arg("--assets") is { } dir) { Art.Write(dir); return 0; }
         // Stream Deck starts this inside the plugin folder; working from there would keep that folder locked.
         try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
@@ -25,6 +26,8 @@ internal sealed class Key
     public int Column = -1, Row = -1;
     public JsonObject Settings = new();
     public string? Shown;
+    /// <summary>The picture of images/row that Stream Deck shows by itself; empty for a key without one.</summary>
+    public string Own = "";
 
     private string Text(string name) => Settings[name]?.ToString() ?? "";
     /// <summary>The page this key opens, from 1 like Stream Deck shows them.</summary>
@@ -55,20 +58,18 @@ internal sealed class Key
 }
 
 /// <summary>
-/// Keys that open a page of the profile. The color behind the key of the open page slides to the one you choose. Stream Deck
+/// Keys that open a page of the profile, with a color behind the key of the open page. Stream Deck
 /// only lets a plugin do that in a profile that came with it: see README.
 /// </summary>
 internal sealed class Plugin(int port, string uuid, string register)
 {
-    private const int Time = 300, Frame = 25;
-
     private readonly ClientWebSocket _ws = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Key> _keys = [];
     private readonly Dictionary<string, Row> _rows = [];
 
-    /// <summary>The color behind the keys of one row: where it is, where it goes, and since when.</summary>
-    private sealed class Row { public float From, To; public System.Drawing.Color Was, Is; public long Since = -Time; public bool Moving, Known; }
+    /// <summary>Which key of a row has the color of the open page behind it.</summary>
+    private sealed class Row { public int Column; public System.Drawing.Color Color; }
 
     /// <summary>The full color behind keys with a film that each open a page where the same keys are (Series, Upcoming, Services).</summary>
     private sealed class Tabs
@@ -125,7 +126,7 @@ internal sealed class Plugin(int port, string uuid, string register)
             } while (!r.EndOfMessage);
             var m = JsonNode.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length))!.AsObject();
             PcKey.Name(m);
-            await GameVolume.Block.Heard(m, Send);
+            if (InRow(m)) GameVolume.Block.Heard(m); else await GameVolume.Block.Heard(m, Send);
             await WithGate(() => Handle(m));
         }
     }
@@ -138,6 +139,11 @@ internal sealed class Plugin(int port, string uuid, string register)
         await WithGate(() => Go(key, page, (string?)ask["profile"]));
         return new JsonObject { ["ok"] = true };
     }
+
+    /// <summary>A key of the row with the pages: Stream Deck has its picture itself (images/row), so nothing has to be put back.</summary>
+    private static bool InRow(JsonObject m) => ((string?)m["action"])?.StartsWith("com.stan.pages.page.", StringComparison.Ordinal) == true;
+    /// <summary>Keys of that row that got a picture of their own: only those need the plain one back.</summary>
+    private readonly HashSet<string> _drawn = [];
 
     private async Task WithGate(Func<Task> f)
     {
@@ -214,7 +220,7 @@ internal sealed class Plugin(int port, string uuid, string register)
         {
             case "willAppear":
                 var (device, column, row) = GameVolume.Block.Where(m);
-                var key = _keys[id] = new Key { Id = id, Device = device, Column = column, Row = row, Settings = m["payload"]?["settings"]?.DeepClone() as JsonObject ?? new() };
+                var key = _keys[id] = new Key { Id = id, Own = InRow(m) ? ((string)m["action"]!)["com.stan.pages.page.".Length..] : "", Device = device, Column = column, Row = row, Settings = m["payload"]?["settings"]?.DeepClone() as JsonObject ?? new() };
                 if (key is { Lit: true, Moves: false, Here: > 0 }) _from = (key.Here, key.Column, key.Color);
                 if (IsLit(key) && !key.Moves) Light(key);
                 key.Light = Arrive(key);
@@ -228,7 +234,7 @@ internal sealed class Plugin(int port, string uuid, string register)
                 if (IsLit(changed) && !changed.Moves) Light(changed);
                 foreach (var k in _keys.Values.ToList()) await Draw(k);
                 break;
-            case "willDisappear": _keys.Remove(id); break;
+            case "willDisappear": if (_keys.Remove(id, out var gone)) _rows.Remove(RowOf(gone)); break; // the next page says itself which one is lit
             case "keyUp":
                 bool shortly = _held?.Id == id; _held = null;
                 if (shortly && _keys.TryGetValue(id, out var let) && let.OnHold != null) { (_asked, _askedAt) = (Target(let), Environment.TickCount64); await Go(let, _asked); }
@@ -246,54 +252,25 @@ internal sealed class Plugin(int port, string uuid, string register)
 
     private static string RowOf(Key k) => $"{k.Device}|{k.Row}";
 
-    /// <summary>The page you see now has its color behind this key: it goes there from where it was.</summary>
-    private void Light(Key key)
-    {
-        if (!_rows.TryGetValue(RowOf(key), out var row)) _rows[RowOf(key)] = row = new();
-        var color = System.Drawing.ColorTranslator.FromHtml(ColorOf(key));
-        if (!row.Known) { (row.From, row.To, row.Was, row.Is, row.Known) = (key.Column, key.Column, color, color, true); return; }
-        if (row.To == key.Column && row.Is == color) return;
-        var (at, now) = Now(row);
-        (row.From, row.Was, row.To, row.Is, row.Since) = (at, now, key.Column, color, Environment.TickCount64);
-        if (row.Moving) return;
-        row.Moving = true;
-        _ = Move(RowOf(key), row);
-    }
-
-    private static (float At, System.Drawing.Color Color) Now(Row row)
-    {
-        float t = Math.Clamp((Environment.TickCount64 - row.Since) / (float)Time, 0, 1), e = 1 - MathF.Pow(1 - t, 3);
-        int Mix(int a, int b) => (int)(a + (b - a) * e);
-        return (row.From + (row.To - row.From) * e, System.Drawing.Color.FromArgb(Mix(row.Was.R, row.Is.R), Mix(row.Was.G, row.Is.G), Mix(row.Was.B, row.Is.B)));
-    }
-
-    private async Task Move(string name, Row row)
-    {
-        bool last = false;
-        while (!last)
-        {
-            await Task.Delay(Frame);
-            await WithGate(async () =>
-            {
-                last = Environment.TickCount64 - row.Since >= Time;
-                if (last) row.Moving = false;
-                foreach (var k in _keys.Values.Where(k => RowOf(k) == name).ToList()) await Draw(k);
-            });
-        }
-    }
+    /// <summary>The page you see now has its color behind this key. It is there at once: Stream Deck shows the row of the new page before the plugin can draw, so a color that still came from the key before would jump back first.</summary>
+    private void Light(Key key) => _rows[RowOf(key)] = new() { Column = key.Column, Color = System.Drawing.ColorTranslator.FromHtml(ColorOf(key)) };
 
     private async Task Draw(Key k)
     {
         if (GameVolume.Movement.Show(k.Id, k.Lit ? "on" : "off", k.Color, Send, 1, k.Lit, light: k.Light)) return;
-        float at = -99;
-        var color = System.Drawing.Color.Empty;
-        if (_rows.TryGetValue(RowOf(k), out var row)) (at, color) = Now(row);
-        float away = Math.Clamp(at - k.Column, -1.2f, 1.2f); // further than that nothing of it is on this key
+        bool lit = _rows.TryGetValue(RowOf(k), out var row) && row.Column == k.Column;
         var name = k is { Lit: true, Moves: false } && k.Looks.Length > 1 && Environment.TickCount64 - _lookAt < Told ? k.Profile.Split(" - ")[^1] : "";
-        var looks = $"{name}|{away:0.000}|{(Math.Abs(away) < 1.2f ? color.ToArgb() : 0)}|{k.Icon}|{k.Page}";
+        var looks = $"{name}|{(lit ? row!.Color.ToArgb() : 0)}|{k.Icon}|{k.Page}";
         if (looks == k.Shown) return;
         k.Shown = looks;
-        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, away, color, name), ["target"] = 0 } });
+        // Stream Deck remembers the pictures of a hundred keys. One that it has itself takes none of those places.
+        if (k.Own.Length > 0 && name.Length == 0 && k.Own == k.Icon.Replace("n.", "") + (lit ? "-lit" : "") && (!lit || Art.Row.Any(r => "n." + r.Icon == k.Icon && System.Drawing.ColorTranslator.FromHtml(r.Color).ToArgb() == row!.Color.ToArgb())))
+        {
+            if (_drawn.Remove(k.Id)) await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["target"] = 0 } });
+            return;
+        }
+        if (k.Own.Length > 0) _drawn.Add(k.Id);
+        await Send(new JsonObject { ["event"] = "setImage", ["context"] = k.Id, ["payload"] = new JsonObject { ["image"] = Art.Page(k.Icon, k.Page, lit ? row!.Color : null, name), ["target"] = 0 } });
     }
 }
 

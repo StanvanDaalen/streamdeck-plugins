@@ -31,4 +31,6 @@ What is both a plugin and an extension has its extension here; `package.ps1` cop
 
 ## Keeping track of what's new
 
+What people read about a plugin is in `catalog.json`: what it does (`about`, `short`, `more`), what it is for (`use`), when to skip it (`skip`), what it needs (`needs`), the first step (`first`) and what goes with it (`goes`: `needed` when something only works with both, otherwise `nice`). `sets` is **Where to start**. `catalog.ps1` puts it in the README, at the top of each page in `docs/plugins` and in the app; do not change those parts by hand.
+
 For every change, add a line to [CHANGELOG.md](../CHANGELOG.md) under **Unreleased**, in the group **New**, **Improved** or **Fixed**, with the plugin name first. `publish.ps1` uses those lines as the release notes of the new release and moves them in CHANGELOG.md under the new version number.

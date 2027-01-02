@@ -1,10 +1,41 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Camera Control
 
 Aim an Insta360 Link, go to the setups you saved, and switch AI tracking on and off.
 
-**Needs:** Insta360 Link, Link 2 or Link 2 Pro.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You call or stream with an Insta360 Link and want to aim it, zoom or go to a fixed shot without opening Link Controller. |
+| **You do not need it when** | You have another webcam. The Link 2C does not work either: it has no motor. |
+| **You need** | Insta360 Link, Link 2 or Link 2 Pro |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Camera Dial on a dial to aim, or a Camera Setup Key on a key for a setup that you saved in Link Controller. |
+
+**What it does**
+
+- A dial to aim and zoom, with a map of where it looks
+- Keys for the setups you saved in Link Controller
+- Switch AI tracking on and off
+- Look away: the camera turns aside and comes back
+
+**Also install, if you want this**
+
+- [Pages](pages.md): to let a camera key open a page of your profile
+
+**Goes well with**
+
+- [Setup](setup.md): Be Right Back turns the camera away when you leave
+- [OBS Control](obs-control.md): scenes and going live, if you stream
+- [Hue Control](hue-control.md): Stream Light gives white light for in front of the camera
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 For an **Insta360 Link**, **Link 2** or **Link 2 Pro** on USB. (The Link 2C models have no motor and do not work.) The plugin talks to the camera itself, beside the app that shows the picture; Insta360 Link Controller does not have to run.
 

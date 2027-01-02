@@ -1,10 +1,41 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Better Spotify
 
 Spotify on dials and keys: your own action for every click, lyrics, the queue and playlists.
 
-**Needs:** Spotify. Playlists, likes and the queue need Premium and a login.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You listen to Spotify on your PC and want more than play and pause: see what plays, add a song to your Liked Songs, start a playlist or read the lyrics, without opening Spotify. |
+| **You do not need it when** | You listen to another music app. Only the volume of Spotify also works with App Volume of Volume & Launcher. |
+| **You need** | Spotify. Playlists, likes and the queue need Premium and a login |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Player on a dial, or Now Playing on a key, and play a song. That works without logging in. Turn on Spotify account in the settings only when you want playlists, likes and the queue. |
+
+**What it does**
+
+- Cover, title and progress on the dial
+- Choose what click, double-click, hold, turn and tap do
+- Lyrics that move along with the song
+- The queue and your playlists on a dial
+- Album covers over 4, 9 or 16 keys
+
+**Also install, if you want this**
+
+- [Sonos Control](sonos-control.md): to change the volume of your Sonos speakers while Spotify plays on them
+
+**Goes well with**
+
+- [Hold Dial Stack](hold-dial-stack.md): the player, the lyrics and the queue together on one dial
+- [Setup](setup.md): Be Right Back pauses your music when you walk away
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 Spotify on a Stream Deck + dial, with the same screen as the official Spotify plugin: cover, title, artist, time, progress, shuffle, play and repeat. The difference: you choose what the dial does.
 
@@ -23,7 +54,7 @@ Spotify on a Stream Deck + dial, with the same screen as the official Spotify pl
 - **Title and Artist** (key): keys next to each other form one wide display with the song, the artist and the timeline.
 - **Style** (every key): **Border**, a green border around the key; **Icon**, only the icon or the picture; or **Color**, a background in your own color, with the icon in black or white, whichever reads best. What is on is green with Border and Icon, and has a ring with Color. **Movement** lets a key move for a moment when you press it. New keys start with Border and Movement; keys from before version 2.2 stay as they were.
 - **Play on Device** as a key brings the music back to this PC, or to the device you choose; a double-click can go to another device. The dial lists the devices Spotify names and those it finds on your home network, such as TVs, consoles and speakers. Some take the music only after you open Spotify on them; the dial then says so. **Google TV** (also Android TV): click **Connect** in the settings and type the code the TV shows, once. From then on, choosing the TV turns it on, opens Spotify on it and moves the music there. The key for it is kept in Windows Credential Manager; **Disconnect** removes it.
-- **Volume** (dial): turn for Spotify's volume, press to mute. **Press and turn** goes through the next songs and plays the one you let go on (needs the Spotify account), or seeks, or goes to the previous / next song.
+- **Volume** (dial): turn for Spotify's volume, press to mute. **Press and turn** goes through the next songs and plays the one you let go on (needs the Spotify account), or seeks, or goes to the previous / next song. **Above it** shows the next song, the song that plays, or nothing: then only the speaker and the volume.
 - **Playlists** (dial): Liked Songs and all your playlists. Turn to choose, press to play; it starts at the one that plays. Without the account it has the playlists you added yourself.
 - **Lyrics** (dial) → **Lines**: *Three* (the line now large, the one before and after small) or *As in Spotify* (as many lines as fit). New dials start with Three and **Turn: Automatic**, which scrolls, and with Lyrics dials next to each other the last one goes through the song.
 - If Spotify is closed, every action starts Spotify, on the screen you chose under **Window** of one of them.

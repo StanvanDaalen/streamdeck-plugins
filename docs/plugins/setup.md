@@ -1,10 +1,42 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Setup
 
 Your whole desk on one key: which windows are open and where, Chrome tabs, lights, sound and monitor. With a Be Right Back key.
 
-**Needs:** Nothing. Its Chrome extension is for the tabs.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You do different things at the same desk, such as gaming, work and series, and want the right apps and websites in the right place with one press. Also for who often walks away during a call: that is what Be Right Back is for. |
+| **You do not need it when** | You use one screen with one app at a time. To only start an app, an App Key of Volume & Launcher is enough. |
+| **You need** | Nothing. Its Chrome extension is for the tabs |
+| **Works on** | Keys |
+| **Your first step** | Put your windows the way you like them, put Setup on a key and choose Save what is open now. |
+
+**What it does**
+
+- Opens your apps and websites, each in its own place
+- Drag them onto a map of your screens to make a layout
+- Lights, sound and monitor change along
+- Be Right Back: one key for when you walk away
+
+**Also install, if you want this**
+
+- [Hue Control](hue-control.md): to change your lights with a setup
+- [Scarlett Switch](scarlett-switch.md): to change between speakers and headphones with a setup
+- [Monitor](monitor.md): to change the input of your monitor with a setup
+- [Discord Control](discord-control.md): for Be Right Back to mute you, and for your camera and shared screen
+- [Better Spotify](better-spotify.md): for Be Right Back to pause your music
+- [Volume & Launcher](volume-and-launcher.md): for Be Right Back to pause a series or video
+- [Camera Control](camera-control.md): for Be Right Back to turn your camera away
+- [OBS Control](obs-control.md): for Be Right Back to show a break scene while you are live
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 One key for a whole setup, such as Gaming, Series or Work, or for one app or a few that each get their own place.
 
@@ -29,7 +61,7 @@ One key for a whole setup, such as Gaming, Series or Work, or for one app or a f
 - **Place**: a window goes back to where it was when you saved it. Or click it under **Opens** and choose a monitor and a part of it: full screen, a half, a third, two thirds or a quarter.
 - **Chrome window**: when the tabs are not open yet and Chrome is already open on that monitor, they are added to that window. The tabs of the setup go first, in their order; the page with extensions goes last.
 - **Chrome profile**: under **Chrome tabs**, choose the profile a setup opens in. **Automatic** uses the profile you chose last, with a separate one for setups that have Work in their name. Your choice stays on your PC.
-- **Size**: the plugin asks each app how small and large its window may be. An app that needs more than its part gets it, and the windows beside it make room. One that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is; the settings show **too small** at that monitor. MultiViewer and Ultimate F1 Viewer windows are left alone, because F1 Race Control places those.
+- **Size**: the plugin asks each app how small and large its window may be. An app that needs more than its part gets it, and the windows beside it make room. One that cannot get that large stands in the middle. An app that does not fit on a monitor stays where it is; the settings show **too small** at that monitor. MultiViewer and Ultimate F1 Viewer windows are left alone, because F1 Party Control places those.
 - **Pages**: click a Chrome window under **Opens** to add a page or take one out. A tab saved as the front page of a site, such as `netflix.com`, counts as open on every page of that site, also in another Chrome window: an episode you are watching stays where it is.
 - **Other windows**: what happens to windows that are not in the setup. **Leave**, **Make room** (windows in the way move beside it and get smaller if they must; without room they stay behind it) or **Minimize**. On a monitor with a game in fullscreen nothing moves aside.
 - **Press again**: **Same again**, or **Put back**: every window goes back to where it was before, and apps that were started are minimized. If you moved a window of the setup yourself, the press places it again instead. New layouts start with **Make room** and **Put back**.

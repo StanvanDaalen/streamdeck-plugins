@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Clipper Control
 
 Save clips with Clipper and see that it worked. Copy, play and shorten them.
 
-**Needs:** The clip recorder Clipper.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You record your games with Clipper and want to be sure that a clip was really saved, and paste it in Discord right away. |
+| **You do not need it when** | You do not use Clipper. With OBS, use the Clip Key of OBS Control. |
+| **You need** | The clip recorder Clipper |
+| **Works on** | Keys and dials |
+| **Your first step** | Set your shortcuts in Clipper first (Settings, Shortcuts). Then put Clip Key on your Stream Deck. |
+
+**What it does**
+
+- The rim of the key fills until a whole clip is ready
+- The newest clip on a key: copy, play or delete it
+- Look through your clips on a dial, and shorten them
+- Warns when a game runs and clipping is off
+
+**Goes well with**
+
+- [Volume & Launcher](volume-and-launcher.md): start the game and set its volume from the same page
+- [Discord Control](discord-control.md): see who is in the call you paste your clip for
+
+## Everything it can do
+
+<!-- /top -->
 
 For the clip recorder **Clipper** on Windows. The plugin reads what Clipper is doing and presses the shortcuts you set in Clipper, so set those first (Settings, Shortcuts). It never changes Clipper's own settings.
 

@@ -47,6 +47,9 @@ async def main():
             publish(a='2.0.0.0', b='1.1.0.0'); two = await hold(); check('two updates look different', two not in (None, one, fine))
             have('com.stan.a', '2.0.0.0'); have('com.stan.b', '3.0.0.0'); check('installed: the check mark is back', await hold() == fine)
             (PC / 'release/plugins.json').write_text('{ broken', 'utf8'); await hold(); check('a broken list: it goes on with the last one', p.poll() is None and images and images[-1] == fine)
+            images.clear(); place = {'settings': {'block': 'x', 'blockAt': '1,0,3,1@7,0', 'blockColor': '#9aa3b2'}, 'coordinates': {'column': 7, 'row': 0}}
+            await say('didReceiveSettings', payload=place); await asyncio.sleep(.7); check('in a block it has the look of the block', images and images[-1] != fine)
+            middle = images[-1]; place['coordinates']['column'] = 6; await say('didReceiveSettings', payload=place); await asyncio.sleep(.7); check('moved: a rim of its own', images[-1] != middle)
             await say('willDisappear'); await say('titleParametersDidChange'); await asyncio.sleep(.3); check('still running', p.poll() is None)
             await ws.close(); await asyncio.sleep(1); check('it stops with Stream Deck', p.poll() is not None)
         finally: p.kill()

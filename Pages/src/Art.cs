@@ -12,8 +12,8 @@ internal static class Art
     private static readonly Color Tile = ColorTranslator.FromHtml("#34373e");
     private static readonly Dictionary<string, (DateTime Of, Bitmap? Picture)> Icons = new();
 
-    /// <summary>A grey key with its icon. <paramref name="away"/>: how many keys further the color is; 0 is right behind this one.</summary>
-    public static string Page(string icon, int page, float away, Color color, string name = "")
+    /// <summary>A grey key with its icon, or one in the color of its page.</summary>
+    public static string Page(string icon, int page, Color? lit, string name = "")
     {
         using var b = new Bitmap(K, K, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(b))
@@ -24,15 +24,8 @@ internal static class Art
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             using (var tile = Block.Shape(new RectangleF(0, 0, K, K), Block.Round))
             {
-                using (var fill = new SolidBrush(Tile)) g.FillPath(fill, tile);
-                if (Math.Abs(away) < 1)
-                {
-                    g.SetClip(tile);
-                    using var lit = new SolidBrush(color);
-                    using var block = Block.Shape(new RectangleF(away * Block.Step, 0, K, K), Block.Round);
-                    g.FillPath(lit, block);
-                    g.ResetClip();
-                }
+                using var fill = new SolidBrush(lit ?? Tile);
+                g.FillPath(fill, tile);
             }
             if (name.Length > 0)
             {
@@ -72,6 +65,23 @@ internal static class Art
             return picture;
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { Log.Write("icon: " + e.Message); return null; }
+    }
+
+    /// <summary>The keys of the row with the pages, as Stream Deck itself shows them until the plugin has drawn: with their icon instead of black.</summary>
+    public static readonly (string Icon, string Color)[] Row = { ("main", "#7b8495"), ("games", "#e06a12"), ("series", "#b98a1f"), ("music", "#169c45"), ("f1", "#d10a00"), ("stream", "#8a35d6"), ("pc", "#2f6fdc") };
+
+    public static void WriteRow(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        foreach (var (icon, color) in Row)
+            foreach (bool lit in new[] { false, true })
+            {
+                var png = Convert.FromBase64String(Page("n." + icon, 1, lit ? ColorTranslator.FromHtml(color) : null).Split(',')[1]);
+                File.WriteAllBytes(Path.Combine(dir, icon + (lit ? "-lit" : "") + "@2x.png"), png);
+                using var big = new Bitmap(new MemoryStream(png)); using var small = new Bitmap(72, 72, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(small)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(big, 0, 0, 72, 72); }
+                small.Save(Path.Combine(dir, icon + (lit ? "-lit" : "") + ".png"), ImageFormat.Png);
+            }
     }
 
     public static void Write(string dir)

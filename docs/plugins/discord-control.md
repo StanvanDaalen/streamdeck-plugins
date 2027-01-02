@@ -1,10 +1,35 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Discord Control
 
 Mute, deafen, join and leave calls, the volume of each person, share your screen, and a soundboard.
 
-**Needs:** Discord. The settings explain the one-time login.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You are often in a voice call while you play or work, and want to mute, see who talks and make one loud friend softer without going to Discord. |
+| **You do not need it when** | You only type in Discord, or call with another app. |
+| **You need** | Discord. The settings explain the one-time login |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Discord Mute on a key and Discord Dial on a dial. The settings take you through the login, which you do once. |
+
+**What it does**
+
+- Keys to mute, deafen, and join or leave a call
+- The volume of each person on a dial, with who is talking
+- Share your screen or turn on your camera
+- A soundboard with the sounds of your servers and your own
+
+**Goes well with**
+
+- [Setup](setup.md): Be Right Back mutes you, and can turn off your camera and stop sharing your screen
+- [Volume & Launcher](volume-and-launcher.md): the volume of your game next to that of your friends
+- [Pages](pages.md): a page of its own for your soundboard
+
+## Everything it can do
+
+<!-- /top -->
 
 Controls Discord itself, through Discord's own link (the one Discord's official Stream Deck plugin uses): a Discord dial and nine keys. One login for all of them, set in the **Discord login** block at the bottom of the settings of any Discord dial or key (folded away once you are set up).
 

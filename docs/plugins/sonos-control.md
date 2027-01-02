@@ -1,14 +1,39 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Sonos Control
 
 Put Sonos rooms together with one key, start music, and set the volume of each room on a dial.
 
-**Needs:** Sonos speakers on your network.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You have Sonos speakers in the room or the house and want to put rooms together, start music and set the volume of each room, without the Sonos app on your phone. |
+| **You do not need it when** | You have speakers of another brand. |
+| **You need** | Sonos speakers on your network |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Sonos Setup on a key and tick the rooms that go together. It finds the speakers by itself. |
+
+**What it does**
+
+- One key puts rooms together and starts music
+- A dial for the volume of each room
+- Balance: speakers close to you play softer
+- Works over your own network, without a login
+
+**Also install, if you want this**
+
+- [Better Spotify](better-spotify.md): to bring the song that plays on your PC along to the speakers, and back
+
+Everything else works without other plugins.
+
+## Everything it can do
+
+<!-- /top -->
 
 Sonos speakers, straight over your home network: no login and no cloud. It finds the speakers by itself, also with a VPN on; when it does not, type the IP address of one of them under **Speakers**.
 
-- **Sonos Speakers** (key): turns the dials into your speakers, on the page you are on; press again for your own dials. Hold it to bring the music back to this PC, at the same place in the song (needs Better Spotify Dial, connected to Spotify); **Back to this PC** is also the last choice of the Setup dial. It borrows dials of plugins from this list that can lend them.
+- **Sonos Speakers** (key): turns the dials into your speakers, on the page you are on; press again for your own dials. Hold it to bring the music back to this PC, at the same place in the song (needs Better Spotify, connected to Spotify); **Back to this PC** is also the last choice of the Setup dial. It borrows dials of plugins from this list that can lend them.
   - **All**: turn for the volume of the rooms that take part, press to pause, press and turn for the next or previous song. **A room**: turn for its volume, press to let it take part or not; the last room cannot leave, it pauses. **Setup**: turn to choose (all together, TV only, the others), press to set. **What plays**: turn for the next or previous song, press to pause.
   - With three rooms that is six dials. With fewer, Setup and then What plays are left out: four dials are All and the three rooms. With more rooms than dials, turning the last one goes through the rest.
   - The TV cannot be paused and has no next song: there a press mutes. **Logo**: a picture from your PC on the key instead of the speakers.

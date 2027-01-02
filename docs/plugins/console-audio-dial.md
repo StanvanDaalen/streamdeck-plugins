@@ -1,10 +1,36 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Console Audio Dial
 
 Volume of a PlayStation, Xbox or Switch that you hear through a capture card.
 
-**Needs:** A capture card. OBS is optional.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You play on a PlayStation, Xbox or Switch, hear it on your PC through a capture card, and want to make the game softer or louder than Discord. |
+| **You do not need it when** | Your console only goes to your TV or monitor and not through your PC. For games on your PC, use Volume & Launcher. |
+| **You need** | A capture card. OBS is optional |
+| **Works on** | Dials |
+| **Your first step** | Put Console Volume on a dial, choose your console, and choose whether you hear it through OBS or through Windows. |
+
+**What it does**
+
+- For PlayStation, Xbox, Switch or another console
+- Shows whether the console is on
+- Press and turn for the volume of Discord
+- With OBS, or with Windows alone
+- Changes what you hear, not your stream
+
+**Goes well with**
+
+- [Monitor](monitor.md): one key switches your monitor between your PC and the console
+- [Discord Control](discord-control.md): the volume of each friend by themselves
+- [OBS Control](obs-control.md): if you stream the console with OBS
+
+## Everything it can do
+
+<!-- /top -->
 
 Was called PlayStation 5 for OBS. For anyone who hears a console (PlayStation 5, Xbox, Nintendo Switch or another one) through a capture card with pass-through, in OBS or with Windows alone.
 

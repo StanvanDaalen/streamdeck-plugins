@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Calendar
 
 Your next appointment, counting down. Changes color when it is almost time; press to join the call.
 
-**Needs:** Google Calendar, Outlook or another calendar with an iCal link.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You work at your PC and do not want to miss a meeting: you see how many minutes are left and join the call with one press. |
+| **You do not need it when** | Your calendar has no iCal link, or your employer does not allow you to share it. |
+| **You need** | Google Calendar, Outlook or another calendar with an iCal link |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Calendar Key on your Stream Deck and paste the iCal link of your calendar. The settings show where to find it for Google and Outlook. |
+
+**What it does**
+
+- Google Calendar, Outlook and others, without logging in
+- Orange and red when it is almost time
+- Press to join Meet, Teams, Zoom or Webex
+- Several calendars, each with its own color
+
+**Goes well with**
+
+- [Setup](setup.md): your work apps in place, and Be Right Back for a break
+- [Pull Requests](pull-requests.md): the other thing to keep an eye on, if you write code
+
+## Everything it can do
+
+<!-- /top -->
 
 Your next appointment on a key or a Stream Deck + dial, counting down in minutes. Works with Google Calendar, Outlook and every other calendar with an iCal link, without logging in.
 

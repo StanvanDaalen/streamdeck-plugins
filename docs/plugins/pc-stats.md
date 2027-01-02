@@ -1,10 +1,33 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # PC Stats
 
 Temperature, load, FPS, memory, network, ping and disk, with a graph, and the heaviest programs.
 
-**Needs:** Core Temp or MSI Afterburner for the CPU temperature, RivaTuner for FPS.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You want to see while you play how warm your PC gets, how many FPS you have and whether your connection is the problem, without a picture over your game. |
+| **You do not need it when** | You only want to look once in a while: Task Manager is enough. The numbers of the graphics card need an NVIDIA card. |
+| **You need** | Core Temp or MSI Afterburner for the CPU temperature, RivaTuner for FPS |
+| **Works on** | Keys and dials |
+| **Your first step** | Put PC Stats Key on your Stream Deck. Load, memory, network and ping work right away; the settings show what you need for the CPU temperature and FPS. |
+
+**What it does**
+
+- CPU, graphics card, memory, FPS, network, ping and disk
+- As a graph, a gauge, a list or one large number
+- Turns orange and red when it gets too hot
+- A dial with the heaviest programs, to close them
+
+**Goes well with**
+
+- [Volume & Launcher](volume-and-launcher.md): start your game and set its volume from the same page
+
+## Everything it can do
+
+<!-- /top -->
 
 How your PC is doing, on keys and Stream Deck + dials.
 

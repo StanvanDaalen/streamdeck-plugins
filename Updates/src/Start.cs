@@ -27,9 +27,9 @@ namespace PluginStore
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            // For the tests. --assets draws the pictures of the plugin; --check and --install write the state of every plugin; --picture draws the window.
+            // For the tests. --assets draws the pictures of the plugin; --check and --install write the state of every plugin; --picture draws the window, with --tab and --open (ids of plugins).
             if (Arg("--assets") is string images) { KeyArt.Write(images); return 0; }
-            if (Arg("--picture") is string picture) { using (var w = new Store(Arg("--tab"), true)) w.Picture(picture); return 0; }
+            if (Arg("--picture") is string picture) { using (var w = new Store(Arg("--tab"), true, Arg("--open"))) w.Picture(picture); return 0; }
             if (Arg("--check") is string check) { Say(Catalog.Load(), check); return 0; }
             if (Places.Test != null && Arg("--install") is string ids)
             {

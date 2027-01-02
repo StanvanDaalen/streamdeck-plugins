@@ -182,7 +182,7 @@ const SCHEMA = {
     { key: 'seekStep', label: 'Step', type: 'select', number: true, only: 'dial', options: SEEK, when: s => s.pressTurn === 'seek' },
     { key: 'press1', label: 'Click', type: 'select', only: 'dial', options: PLAYER_ACTIONS }, { key: 'pressHold', label: 'Hold', type: 'select', only: 'dial', options: PLAYER_ACTIONS },
     { key: 'touch', label: 'Tap', type: 'select', only: 'dial', options: PLAYER_ACTIONS }, { key: 'touch2', label: 'Double tap', type: 'select', only: 'dial', options: PLAYER_ACTIONS, tip: 'Set to Nothing and a tap acts at once; otherwise a tap waits a moment for a second one.' }, { key: 'touchHold', label: 'Long touch', type: 'select', only: 'dial', options: PLAYER_ACTIONS }]],
-    ['Look', [{ key: 'showNext', label: 'Up next', type: 'check', text: 'Show the next song', when: () => apiOn() }, ...LOOK], 'dial'], KEYLOOK] },
+    ['Look', [{ key: 'showNext', label: 'Above it', type: 'seg', options: [['next', 'Up next'], ['song', 'Song'], ['none', 'Nothing']], tip: 'Nothing: only the speaker and the volume. Up next needs the Spotify login; without it this is the song.' }, ...LOOK], 'dial'], KEYLOOK] },
   sleep: { groups: [['Press', [{ key: 'minutes', label: 'Time', type: 'select', number: true, options: MINUTES },
     { key: 'whileRunning', label: 'While it runs', type: 'select', options: [['stop', 'Stop the timer'], ['restart', 'Start again'], ['add', 'Add this time']], tip: 'What a click does while the timer runs. Hold always stops it. All Sleep Timer keys share one timer.' }]], KEYLOOK] },
   device: { login: true, groups: [['Press', [{ key: 'deviceId', label: 'Device', type: 'device', tip: 'This PC: brings the music back here, for example from your Sonos speakers. The others are the devices Spotify names, and those on your home network. Some take the music only after you open Spotify on them.' },
@@ -193,7 +193,7 @@ const SCHEMA = {
 // Keep in step with ActionDefaults and Defaults in the plugin. These are for keys and dials from before 2.2;
 // what a new one starts with is written in its settings (Newest in Wide.cs).
 const DEFAULTS = {
-  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', sonosVolume: 'direct', sonosStep: 2, ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, below: 'artist', look: 'icon', color: '#14623A', moves: false, facts: false, frame: false, logo: true, showNext: true },
+  common: { volumeStep: 5, seekStep: 5, volumeOf: 'spotify', sonosVolume: 'direct', sonosStep: 2, ring: 'app', showName: true, showTimeline: true, showLiked: true, textSize: 'normal', background: 'color', words: true, glide: true, below: 'artist', look: 'icon', color: '#14623A', moves: false, facts: false, frame: false, logo: true, showNext: 'next' },
   lyrics: { press1: 'playPause', press2: 'next', press3: 'previous', pressHold: 'none', touch: 'playPause', touch2: 'none', touchHold: 'like', turn: 'scroll', align: 'left', lines: 'all' },
   cover: { coverSize: '3', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },
   title: { look: 'border', press1: 'playPause', press2: 'none', press3: 'none', pressHold: 'none' },

@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Monitor
 
 Switch a monitor between PC and console, and set brightness, HDR and Night light.
 
-**Needs:** A monitor with DDC/CI, for switching and brightness.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | Your PC and a console or laptop share one monitor and you are tired of its buttons. Also to make your screens darker in the evening, or switch HDR on for a game. |
+| **You do not need it when** | Each of your devices has its own screen and you never change the brightness. |
+| **You need** | A monitor with DDC/CI, for switching and brightness |
+| **Works on** | Keys and dials |
+| **Your first step** | Put PC / Console on two keys next to each other, and choose your monitor and its inputs on one of them. Or put Screen Dial on a dial for the brightness. |
+
+**What it does**
+
+- Switch the input of a monitor with one key
+- Two keys for PC and console that show what is on
+- Brightness of one or all screens on a dial
+- Keys for HDR and Night light of Windows
+
+**Goes well with**
+
+- [Console Audio Dial](console-audio-dial.md): the volume of that console, if you hear it through your PC
+- [Setup](setup.md): a setup can switch the monitor along
+
+## Everything it can do
+
+<!-- /top -->
 
 - **Monitor Input**: switch between the inputs of a monitor with a key. The monitor must support DDC/CI. Click, double-click and hold each do what you choose: next input, previous input, straight to this PC, straight to a second device, or nothing. Default: click = next, double-click = previous.
 - **Look** of a dial: **Classic**, or **Bold** with a large picture and large text on a filled tile, the same on the dials of all these plugins. Bold comes with full color, less color or none, and with or without a rim.

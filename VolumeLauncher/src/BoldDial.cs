@@ -112,6 +112,8 @@ internal sealed class BoldDial
         return false;
     }
     /// <summary>The dial went away, or comes back: it starts again with its layout and without movement.</summary>
+    /// <summary>The dial shows this already, as it did on the page before.</summary>
+    public static bool GoesOn(string id, string layout, string picture) => layout == Layout && Dials.TryAdd(id, new BoldDial { _laid = true, _last = picture });
     public static void Gone(string id) { if (Dials.TryRemove(id, out var d)) d._gone = true; }
 
     /// <summary>Shows this on a dial, and moves to it when something else was there.</summary>
@@ -318,7 +320,7 @@ internal sealed class BoldDial
                 const double s = 64, y = 18, tx = x0 + s + 9, room = x1 - tx;
                 var key = m.Title + "|" + m.PictureKey;
                 if (m.OwnPicture) m.Picture?.Invoke(this, x0, y, s, 8); else Swap("picture", m.PictureKey, () => m.Picture?.Invoke(this, x0, y, s, 8), number: m.Number, w: 16);
-                TwoLines(tx, y + 14, m.Title, m.Below, room, m.Number, key, m.BelowMark, m.BelowColor);
+                TwoLines(tx, y + 14, m.Title, m.Below, room, m.Number, key, m.BelowMark, m.BelowColor, m.Left == "" && m.Playing == null && m.Second == null && m.Third == null && m.Dots == null ? y + s / 2 : null);
                 // The time and the icons beside it have their middle at 75.
                 if (m.Left != "") Swap("left", m.Playing != null ? "" : key, () =>
                 {
@@ -367,7 +369,8 @@ internal sealed class BoldDial
     }
 
     /// <summary>A title with a line below it; a title that is too long gets two lines.</summary>
-    public void TwoLines(double x, double y, string a, string b, double room, int? number, string key, Action<BoldArt, double, double, double>? mark = null, Color? color = null)
+    /// <param name="middle">Nothing stands below it: then the text has its middle there.</param>
+    public void TwoLines(double x, double y, string a, string b, double room, int? number, string key, Action<BoldArt, double, double, double>? mark = null, Color? color = null, double? middle = null)
     {
         string[]? two = null;
         if (BoldArt.Shrink(a, 17, 600, room) <= 13.5 && a.Contains(' '))
@@ -376,6 +379,7 @@ internal sealed class BoldDial
             while (n < w.Length - 1 && BoldArt.Width(string.Join(' ', w[..(n + 1)]), 14.5, 600) <= room) n++;
             two = [string.Join(' ', w[..n]), string.Join(' ', w[n..])];
         }
+        if (middle is { } at) y = at + (two != null ? b == "" ? 4 : -3.5 : b == "" ? 6 : -3);
         Swap("title", key, () => { if (two != null) { A.Fitted(x, y - 6, 14.5, two[0], room); A.Fitted(x, y + 8, 14.5, two[1], room); } else A.Fitted(x, y, 17, a, room); }, number: number, w: 22);
         double line = y + (two != null ? 21.5 : 17.5), aside = mark != null ? 15 : 0;
         Swap("below", key + b + aside + color, () => { mark?.Invoke(A, x + 5.5, line - 4.6, 5.5); A.Text(x + aside, line, 13.5, BoldArt.Fit(b, 13.5, color != null ? 600 : 400, room - aside), color != null ? 600 : 400, opacity: color != null ? 1 : .85, color: color); }, number: number, w: 22);
@@ -569,5 +573,9 @@ internal sealed class BoldDial
 }
 
 #if !NOBLOCK
-internal static partial class Block { static partial void DialGone(string id) => BoldDial.Gone(id); }
+internal static partial class Block
+{
+    static partial void DialGone(string id) => BoldDial.Gone(id);
+    static partial void DialGoesOn(string id, string layout, string picture, ref bool done) => done = BoldDial.GoesOn(id, layout, picture);
+}
 #endif

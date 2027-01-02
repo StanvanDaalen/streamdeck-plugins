@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # F1 Party Control
 
 Watch F1 with MultiViewer: open race and quali layouts, flags on your Hue lights, latency and volume. Comes with its own profiles.
 
-**Needs:** MultiViewer. Also works on Linux with OpenDeck.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You watch Formula 1 with MultiViewer and want the whole race layout open with one press, and the flags, weather and standings next to your screen. Also for watching together with friends. |
+| **You do not need it when** | You watch F1 on your TV or in a normal browser tab: almost everything here needs MultiViewer. |
+| **You need** | MultiViewer. Also works on Linux with OpenDeck |
+| **Works on** | Keys and dials |
+| **Your first step** | Put the key F1 profile on your page and press it. It installs a ready-made profile for your Stream Deck, so you do not have to place keys yourself. |
+
+**What it does**
+
+- One press opens your race or quali layout
+- Track status on the key, and as flags on your Hue lights
+- Dials for delay and volume, so you stay in sync
+- Weather, top 3, standings and time left
+- Comes with ready-made profiles
+
+**Goes well with**
+
+- [Hue Control](hue-control.md): your own lights the rest of the week; the flags on your lights also work without it
+
+## Everything it can do
+
+<!-- /top -->
 
 For watching F1 with [MultiViewer](https://multiviewer.app/download) (required) and [Ultimate F1 Viewer](https://github.com/MRAJEKO/UF1-Viewer-with-F1MV/releases/latest) (optional). If either is missing, the plugin says so and offers the download page.
 

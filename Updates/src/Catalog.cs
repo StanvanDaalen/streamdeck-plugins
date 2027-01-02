@@ -12,6 +12,14 @@ namespace PluginStore
     /// <summary>One plugin in the list, with what comes along with it.</summary>
     internal sealed class Entry
     {
+        /// <summary>Short: one line. More: what it does, point by point. News: its last changes, each with a date.</summary>
+        public string Short;
+        /// <summary>Use: what it is for. Skip: when you do not need it. First: the first step after installing.</summary>
+        public string Use, Skip, First, Project;
+        /// <summary>The plugins that go with it: which one, why, and whether that only works with both.</summary>
+        public List<(string Project, string Why, bool Must)> Goes = new List<(string, string, bool)>();
+        public string[] More;
+        public List<KeyValuePair<string, string>> News;
         public string Id, Name, About, Needs, For, Group, Guide, File, Sha256;
         public long Size;
         public Image Icon;
@@ -65,10 +73,67 @@ namespace PluginStore
         /// <summary>The last list, so the key knows something right after a start without internet.</summary>
         private static string Kept => Path.Combine(Places.Local, "Stream Deck Plugins", "plugins.json");
 
+        /// <summary>Until when GitHub wants to be left alone.</summary>
+        private static string Wait => Path.Combine(Places.Local, "Stream Deck Plugins", "wait.txt");
+
+        /// <summary>When GitHub was last asked for the list, in local time.</summary>
+        public DateTime Asked = DateTime.Now;
+
+        /// <summary>
+        /// The list, from GitHub at most once a minute, however often you click: the app and the key share the last one. When GitHub says
+        /// it is too busy nobody asks again before the time it gives.
+        /// </summary>
         public static Catalog Load()
         {
+            var now = DateTime.UtcNow;
+            int rest = Places.Test == null ? 60 : int.TryParse(Given("rest.txt"), out var s) ? s : 0;
+            if (System.IO.File.Exists(Kept) && now - System.IO.File.GetLastWriteTimeUtc(Kept) is TimeSpan age && age >= TimeSpan.Zero && age.TotalSeconds < rest && Last() is Catalog same) return same;
+            var until = System.IO.File.Exists(Wait) ? System.IO.File.GetLastWriteTimeUtc(Wait) : DateTime.MinValue;
+            if (until > now && until < now.AddHours(1.1)) throw Busy(until);
             string text;
-            if (Places.Test != null) text = System.IO.File.ReadAllText(Path.Combine(Places.Test, "release", "plugins.json"), Encoding.UTF8);
+            try { text = Ask(); }
+            catch (WebException e) when (e.Response is HttpWebResponse r)
+            {
+                bool much = (int)r.StatusCode == 429 || r.StatusCode == HttpStatusCode.Forbidden || r.StatusCode == HttpStatusCode.ServiceUnavailable;
+                throw Later(much ? int.TryParse(r.Headers["Retry-After"], out var n) ? n : 600 : 60);
+            }
+            var list = new Catalog(Json.Parse(text));
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Kept));
+                System.IO.File.WriteAllText(Kept, text, new UTF8Encoding(false));
+                System.IO.File.Delete(Wait);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            return list;
+        }
+
+        private static Exception Busy(DateTime until) => new Exception($"GitHub is busy. You can check again at {until.ToLocalTime():HH:mm}.");
+
+        private static Exception Later(int seconds)
+        {
+            var until = DateTime.UtcNow.AddSeconds(Math.Max(60, Math.Min(3600, seconds)));
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Wait));
+                System.IO.File.WriteAllText(Wait, "");
+                System.IO.File.SetLastWriteTimeUtc(Wait, until);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            return Busy(until);
+        }
+
+        private static string Given(string file) => System.IO.File.Exists(Path.Combine(Places.Test, file)) ? System.IO.File.ReadAllText(Path.Combine(Places.Test, file)) : null;
+
+        private static string Ask()
+        {
+            string text;
+            if (Places.Test != null)
+            {
+                System.IO.File.AppendAllText(Path.Combine(Places.Test, "asked.txt"), ".");
+                if (int.TryParse(Given("busy.txt"), out var s)) throw Later(s);
+                text = System.IO.File.ReadAllText(Path.Combine(Places.Test, "release", "plugins.json"), Encoding.UTF8);
+            }
             else
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -77,19 +142,12 @@ namespace PluginStore
                 ask.Timeout = ask.ReadWriteTimeout = 20000;
                 using (var answer = ask.GetResponse()) using (var r = new StreamReader(answer.GetResponseStream(), Encoding.UTF8)) text = r.ReadToEnd();
             }
-            var list = new Catalog(Json.Parse(text));
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Kept));
-                System.IO.File.WriteAllText(Kept, text, new UTF8Encoding(false));
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
-            return list;
+            return text;
         }
 
         public static Catalog Last()
         {
-            try { return Json.Read(Kept) is object o ? new Catalog(o) : null; }
+            try { return Json.Read(Kept) is object o ? new Catalog(o) { Asked = System.IO.File.GetLastWriteTime(Kept) } : null; }
             catch (Exception) { return null; }
         }
 
@@ -108,6 +166,7 @@ namespace PluginStore
                         Id = Json.Text(x, "id"), Name = Json.Text(x, "name"), About = Json.Text(x, "about"), Needs = Json.Text(x, "needs"), For = Json.Text(x, "for"), Group = Json.Text(g, "name"),
                         Guide = Site + "/blob/main/docs/plugins/" + Json.Text(x, "guide"), File = Json.Text(x, "file"), Sha256 = Json.Text(x, "sha256"), Size = Convert.ToInt64(Json.Get(x, "size") ?? 0), Optional = Json.Get(x, "optional") is true,
                     };
+                    Tell(e, x);
                     // These become names of files and folders.
                     if (!Plain(e.Id) || !Plain(e.File)) throw new Exception("The list of plugins is damaged.");
                     if (Json.Text(x, "icon") is string icon) e.Icon = Image.FromStream(new MemoryStream(Convert.FromBase64String(icon)));
@@ -128,15 +187,52 @@ namespace PluginStore
                     var id = Json.Text(x, "extension");
                     if (!_small.ContainsKey(id + ".zip")) continue;
                     var ext = Json.Items(o, "extensions").First(y => Json.Text(y, "id") == id);
-                    Entries.Add(new Entry
+                    var alone = new Entry
                     {
                         Id = id, Name = Json.Text(x, "name"), About = Json.Text(x, "about"), Needs = Json.Text(x, "needs"), For = "Chrome extension", Group = group, Guide = Json.Text(x, "guide"), File = id + ".zip",
                         Icon = Image.FromStream(new MemoryStream(Convert.FromBase64String(Json.Text(x, "icon")))), Tools = new List<Tool>(),
                         Extension = new Extension(Json.Text(ext, "folder")) { Name = Json.Text(ext, "name"), Newest = Json.Text(ext, "version"), File = id + ".zip" },
-                    });
+                    };
+                    Tell(alone, x);
+                    Entries.Add(alone);
                 }
             }
+            Starts(o);
+            if (Sets.Count == 0 && Own.Value != null) Starts(_own);
             Look();
+        }
+
+        private static object _own;
+
+        /// <summary>Where to start: for what you do, the plugins to take first and what you can add later.</summary>
+        public readonly List<(string Name, string About, string[] Start, string[] Add)> Sets = new List<(string, string, string[], string[])>();
+
+        private void Starts(object o)
+        {
+            foreach (var s in Json.Items(o, "sets")) Sets.Add((Json.Text(s, "name"), Json.Text(s, "about"), Json.Items(s, "start").OfType<string>().ToArray(), Json.Items(s, "later").OfType<string>().ToArray()));
+        }
+
+        public Entry Of(string project) => Entries.FirstOrDefault(e => e.Project == project);
+
+        private static readonly Lazy<Dictionary<string, object>> Own = new Lazy<Dictionary<string, object>>(() =>
+        {
+            using (var r = new StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("catalog"), Encoding.UTF8))
+            {
+                var all = Json.Parse(r.ReadToEnd());
+                _own = all;
+                return Json.Items(all, "groups").SelectMany(g => Json.Items(g, "plugins")).Concat(Json.Items(Json.Get(all, "chrome"), "extensions")).ToDictionary(x => Json.Text(x, "extension") is string id && Json.Text(x, "project") == null ? id : Json.Text(x, "file"));
+            }
+        });
+
+        private static void Tell(Entry e, object x)
+        {
+            var known = x;
+            if (Json.Text(x, "use") == null) x = Own.Value.TryGetValue(e.Id, out var own) || Own.Value.TryGetValue(Path.GetFileNameWithoutExtension(e.File), out own) ? own : x;
+            e.Short = Json.Text(x, "short") ?? e.About;
+            e.More = Json.Items(x, "more").OfType<string>().ToArray();
+            e.Use = Json.Text(x, "use"); e.Skip = Json.Text(x, "skip"); e.First = Json.Text(x, "first"); e.Project = Json.Text(x, "project");
+            e.Goes = Json.Items(x, "goes").Select(g => (Json.Text(g, "project"), Json.Text(g, "why"), Json.Text(g, "kind") == "needed")).Where(g => g.Item1 != null && g.Item2 != null).ToList();
+            e.News = Json.Items(known, "news").Select(n => new KeyValuePair<string, string>(Json.Text(n, "date"), Json.Text(n, "text"))).Where(n => n.Value != null).ToList();
         }
 
         private static bool Plain(string s) => !string.IsNullOrEmpty(s) && s.All(c => c < 128 && char.IsLetterOrDigit(c) || c == '.' || c == '-') && !s.Contains("..");

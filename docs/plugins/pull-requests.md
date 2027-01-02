@@ -1,10 +1,34 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Pull Requests
 
 The open pull requests of your GitHub repositories, and who approved them.
 
-**Needs:** GitHub.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You write code with others on GitHub and want to see what waits for a review, without keeping GitHub open. |
+| **You do not need it when** | You do not work with pull requests on GitHub. |
+| **You need** | GitHub |
+| **Works on** | Keys and dials |
+| **Your first step** | Put Pull Requests Key on your Stream Deck. The settings show how to make a GitHub token that can only read, and where your repositories go. |
+
+**What it does**
+
+- How many are open, on one key
+- A list for each repository on a dial
+- Sees approvals and requested changes
+- Looks every minute, only while you can see it
+
+**Goes well with**
+
+- [Calendar](calendar.md): your next meeting beside it
+- [Setup](setup.md): your editor, browser and folders open with one press
+
+## Everything it can do
+
+<!-- /top -->
 
 The open pull requests of your GitHub repositories, on a key or a Stream Deck + dial.
 

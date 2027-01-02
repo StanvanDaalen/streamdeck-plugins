@@ -453,6 +453,9 @@ async def bold(d):
     await asyncio.sleep(3); save('bold-wide', ['ly0', 'ly1']); im = Image.open(SHOTS / 'bold-wide.png')
     check('two lyrics dials are one panel', all(sum(abs(p - q) for p, q in zip(im.getpixel((399, y)), im.getpixel((400, y)))) < 24 and max(im.getpixel((399, y))) > 25 for y in range(20, 181, 20))); await d.clear()
     for i, (c, a, st) in enumerate(all_): await d.add(c, a, i, 0, st | b, 'layouts/volume.json')
+    for i, n in enumerate((True, False, 'next', 'song', 'none')): await d.add(f'n{i}', 'volume', i, 1, {'volumeOf': 'spotify', 'showNext': n} | b, 'layouts/volume.json')
+    await asyncio.sleep(1.5); save('bold-above', [f'n{i}' for i in range(5)]); pic = lambda i: d.dials[f'n{i}']['items']['canvas']['value']
+    check('above the volume: next song, song or nothing', pic(0) == pic(2) and pic(1) == pic(3) and len({pic(2), pic(3), pic(4)}) == 3 and d.info['n1'][2]['showNext'] == 'song')
     OFF.touch(); await asyncio.sleep(2.5)
     try: save('bold-3', cs)
     finally: OFF.unlink()

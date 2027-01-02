@@ -98,6 +98,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
             var (t, _, p, show, reds) = Moment(progress.Panes());
             Color line;
             try { line = mine.Orange ? OrangeC : ColorTranslator.FromHtml(setup.Color); } catch { line = Color.DodgerBlue; }
+            if (mine.Style == "border") line = Block.Tinted(line);
             Border(g, mine, line, Red, _phase, t, p, show, reds);
         }
         using var ms = new MemoryStream();
@@ -123,6 +124,7 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         Color accent;
         try { accent = look.Orange ? OrangeC : ColorTranslator.FromHtml(setup.Color); } catch { accent = Color.DodgerBlue; }
+        if (look.Style == "border") accent = Block.Tinted(accent); // the color of its block, as the key at rest
         var back = look.Color ?? accent;
         var ink = look.Style == "color" ? Look.Ink(back) : Color.White;
         var line = look.Style == "color" ? ink : accent;
@@ -138,7 +140,12 @@ internal sealed class Motion(SavedSetup setup, List<Art.Screen> screens, Progres
         // Shakes its head when something went wrong.
         float shake = fail ? 7f * (float)(Math.Sin(t * 2 * Math.PI / .4 + .9) * Math.Pow(1 - Clamp(t / .75), 1.2)) : 0;
 
-        if (look.Style == "border") Art.Tile(g, Mix(accent, Red, reds), (int)Math.Clamp(glow, 0, 255), look.Orange);
+        if (look.Style == "border")
+        {
+            // Red when something went wrong, also in a block with a color of its own.
+            using var turns = Block.Use(Block.Now.Tint == null ? Block.Now : Block.Now with { Tint = Mix(accent, Red, reds) });
+            Art.Tile(g, Mix(accent, Red, reds), (int)Math.Clamp(glow, 0, 255), look.Orange);
+        }
         else if (look.Style == "color") Art.Plate(g, back, _on && show < 1 ? Fade(ink, 1 - show) : null);
         else
         {

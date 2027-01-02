@@ -1,10 +1,35 @@
+<!-- top: made by catalog.ps1 from catalog.json -->
+
 # Hold Dial Stack
 
 Puts several dials on one dial: hold to go to the next. Works with the dials of all your plugins.
 
-**Needs:** A Stream Deck with dials, and other plugins with dials.
+**[Install it](../../README.md#install)** · [All plugins](../../README.md#which-plugin-does-what)
 
-[Install it](../../README.md#install) · [All plugins](../../README.md#which-plugin-does-what)
+| | |
+|---|---|
+| **What it is for** | You have a Stream Deck with dials, and more dials you want than you have. Put the volume of your game, Discord and Spotify on one dial and hold it to go to the next. |
+| **You do not need it when** | Your Stream Deck has no dials, or you only use the built-in dials of Stream Deck itself: those cannot be in it. |
+| **You need** | A Stream Deck with dials, and other plugins with dials |
+| **Works on** | Dials |
+| **Your first step** | Put Hold Dial Stack on a dial, open Content in its settings and drag in the dials you want. Install the plugins of those dials first. |
+
+**What it does**
+
+- Hold to go to the next dial
+- Click, double-click and turn still work in each of them
+- Works with plugins of other makers too
+- Copies a normal Dial Stack with its settings
+
+**Goes well with**
+
+- [Volume & Launcher](volume-and-launcher.md): the volume of your game, your apps and Windows
+- [Better Spotify](better-spotify.md): the player, the lyrics and the queue
+- [Discord Control](discord-control.md): the people in your call
+
+## Everything it can do
+
+<!-- /top -->
 
 Several dials on one dial of a Stream Deck +. Stream Deck's own Dial Stack uses every press to go to the next dial; here only a **hold** (half a second) does, so click, double-click, triple-click, turning, press and turn, tap, double tap and long touch all keep working on the dial that is shown.
 

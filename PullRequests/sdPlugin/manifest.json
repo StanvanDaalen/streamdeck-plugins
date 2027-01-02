@@ -3,7 +3,7 @@
   "Name": "Pull Requests",
   "Author": "Stan",
   "Description": "The open pull requests of your GitHub repositories on a Stream Deck key or a Stream Deck + dial, with who approved them and who still has to.",
-  "Version": "1.3.2.0",
+  "Version": "1.3.3.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Pull Requests",
