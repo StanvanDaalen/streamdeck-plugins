@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.163 (2027-01-02)
+
+### Fixed
+- **Volume & Launcher**: the **Now Open Key** also shows a YouTube video, and keeps a series or video that you paused, so you can switch between it and your AI
+
 ## 1.1.162 (2027-01-02)
 
 ### New

@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace GameVolume;
 
 /// <summary>
-/// The key Now Open: only what you are really busy with, a game, a series that plays, or AI you worked in during the last
-/// hours (as long as its window is open: after an episode you still go back to it). One thing: a press brings it to the front. More: a press goes to the next one.
+/// The key Now Open: only what you are really busy with, a game, a series or video you watch (also while it is paused), or AI you worked in,
+/// during the last hours and as long as it is open: after an episode you still go back to your AI. One thing: a press brings it to the front. More: a press goes to the next one.
 /// </summary>
 internal sealed partial class Plugin
 {
@@ -15,7 +15,7 @@ internal sealed partial class Plugin
     private static readonly string[] AiApps = { "claude", "chatgpt", "codex", "herdr-app", "herdr" };
     /// <summary>An AI chat in the browser, by the title of its tab.</summary>
     private static readonly Regex AiPage = new(@"(^|[-–|] )(Claude|ChatGPT|Google Gemini|Gemini|Codex)( [-–] (Google Chrome|.*Edge|Opera).*)?$");
-    private static readonly TimeSpan AiStays = TimeSpan.FromHours(4);
+    private static readonly TimeSpan Stays = TimeSpan.FromHours(4);
 
     private (IntPtr Window, string? Exe, DateTime At) _ai;
     /// <summary>What was in front last, of the things that count.</summary>
@@ -38,7 +38,9 @@ internal sealed partial class Plugin
         else if (SeriesNow() is { } v && v.App.Equals(app, StringComparison.OrdinalIgnoreCase) && v.Page.Length > 1 && title.Contains(StreamingServices.WithoutCount(v.Page), StringComparison.OrdinalIgnoreCase)) _inFront = "series";
     }
 
-    private BrowserVideo? SeriesNow() => _open.FirstOrDefault(x => x.Video is { Playing: true, Muted: false } && x.Item.Service != "youtube").Video;
+    /// <summary>What plays, else what you paused last: you pause it to go on in your AI, and then want to go back.</summary>
+    private BrowserVideo? SeriesNow() => _open.Select(x => x.Video).Where(v => !v.Muted && (v.Playing || v.Stopped > 0 && StoppedFor(v) < Stays))
+        .OrderByDescending(v => v.Playing).ThenByDescending(v => v.Playing ? v.Used : v.Stopped).FirstOrDefault();
 
     private List<OpenThing> OpenThings()
     {
@@ -56,7 +58,7 @@ internal sealed partial class Plugin
                 else if (WindowControl.FindWindow(v.App, info.WindowText) is var window && window != IntPtr.Zero) WindowControl.Activate(window);
             })));
         }
-        if (_ai.Window != IntPtr.Zero && DateTime.UtcNow - _ai.At < AiStays && Native.IsWindow(_ai.Window))
+        if (_ai.Window != IntPtr.Zero && DateTime.UtcNow - _ai.At < Stays && Native.IsWindow(_ai.Window))
         {
             var window = _ai.Window;
             var icon = _ai.Exe is { } exe ? _art.ForExe("ai:" + Path.GetFileName(exe), exe) : null;

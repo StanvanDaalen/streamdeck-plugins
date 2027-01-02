@@ -177,6 +177,6 @@ They use the same list, trackers and **VPN first** as Continue Watching.
 - **Seek** (dial): when it ends, where you are and how long it still takes. Turn: 10 seconds back or forward; press and turn: a minute. Click: skip the intro, or the next episode. Hold: the start of the episode. Tap: play / pause. While nothing plays: the episodes that come out soon (needs Trakt); click for a notification, hold to open it on Trakt. **Skip intro** presses the button the service shows. When it shows none, or one the extension does not know, the click goes to the next episode.
 - **Upcoming Key**: the next episode of each series you follow on Trakt, for a month ahead. Press: a Windows notification when it comes out, also later when the PC was off. Hold: open it on Trakt.
 - **Trakt Key**: opens Trakt in the browser window you used last, or goes to its tab.
-- **Now Open Key**: a game, a series that plays, or AI you worked in during the last five minutes (Claude, ChatGPT or Codex, as an app or in the browser, and Gemini in the browser). Large is what is in front, small is what a press goes to.
+- **Now Open Key**: a game, a series or video you watch (also on YouTube, and while it is paused), or AI you worked in during the last four hours (Claude, ChatGPT or Codex, as an app or in the browser, and Gemini in the browser). Large is what is in front, small is what a press goes to.
 
 **Style** of these keys: **Border** (the look above), **Icon** (only what is on it, without a background or border), or **Color** (your own background).
