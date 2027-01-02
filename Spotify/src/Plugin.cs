@@ -53,6 +53,10 @@ internal sealed class Ctx
     public double GlideFrom;
     public int GlideTo;
     public DateTime GlideStart, FadeStart;
+    /// <summary>When it came on the page, and whether it waits for its list (Bold look).</summary>
+    public readonly DateTime Came = DateTime.UtcNow;
+    public bool JustCame => DateTime.UtcNow - Came < TimeSpan.FromSeconds(.8);
+    public bool Waits;
     public string LyricsOf = "";
 
     public string? Layout;
@@ -957,8 +961,10 @@ internal sealed partial class Plugin
                     await SendAsync(new JsonObject { ["event"] = "setSettings", ["context"] = context, ["payload"] = c.Settings.DeepClone() });
                 await SendDialIcon(c);
                 if (InBlock(c)) { LayoutSoon(); return; } // drawn when the others of its block are there too
-                await _media.RefreshAsync();
-                await RenderAsync(c);
+                // Once for a whole page: it takes some 10 ms, and the last of 30 keys would wait for all before it.
+                if (DateTime.UtcNow - _freshAt > TimeSpan.FromSeconds(.4)) { await _media.RefreshAsync(); _freshAt = DateTime.UtcNow; }
+                if (c.Action == LyricsAction && !key && BoldDial.On(c.Id, c.Settings)) LyricsSoon(); // together with the one beside it, as the words run on
+                else await RenderAsync(c);
                 BlocksChanged(c);
                 await TakeNew(c);
                 return;
@@ -1375,6 +1381,8 @@ internal sealed partial class Plugin
         return opaque ? PanelArt.Flatten(image, item, PluginDir, System.Drawing.Color.Black) : image;
     }
 
+    private DateTime _freshAt;
+
     /// <summary>What a dial shows: Spotify now, or made up for a preview in the Look window.</summary>
     private sealed record View(bool Running, MediaState S, TimeSpan Position, bool ShowVolume, int? Volume, bool Muted, bool Liked);
 
@@ -1385,6 +1393,12 @@ internal sealed partial class Plugin
         if (BoldDial.On(c.Id, c.Settings))
         {
             c.Layout = null; c.Sent.Clear(); // for when it gets its own look back
+            if (c.Browse && c.JustCame && !SaysClosed(c) && ListOf(c) is { Item1.Count: 0, Item2: "Loading…" })
+            {
+                // Most often it is there in a moment: what the dial showed stays until then.
+                if (!c.Waits) { c.Waits = true; _ = Task.Delay(850).ContinueWith(_ => WithGate(() => RenderAsync(c))); }
+                return;
+            }
             if (SaysClosed(c)) BoldDial.Show(c.Id, c.Settings, SendAsync, BoldClosed);
             else if (c.Browse) BoldDial.Show(c.Id, c.Settings, SendAsync, c.BrowseKind == "library" ? BoldLibrary(c) : BoldList(c));
             else if (IsVolumeDial(c)) await RenderVolumeDial(c);

@@ -12,6 +12,13 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.157 (2027-01-02)
+
+### Fixed
+- **All plugins with dials**: a dial in the Bold look no longer shows something old or empty for a moment when you open a page
+- **Volume & Launcher**: a Continue Watching dial keeps the Bold look while something plays
+- **Better Spotify**: the lyrics are there at once when you come back to their page, the playlists dial no longer says "Loading…" first, and a page with many keys is drawn faster
+
 ## 1.1.156 (2027-01-02)
 
 ### Fixed

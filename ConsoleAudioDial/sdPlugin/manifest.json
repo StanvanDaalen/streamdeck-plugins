@@ -3,7 +3,7 @@
   "Name": "Console Audio Dial",
   "Author": "Stan",
   "Description": "Hear your console (PlayStation, Xbox, Switch or another one) through a capture card, with OBS or with Windows alone: control the volume from a dial and see whether the console is on.",
-  "Version": "1.8.1.0",
+  "Version": "1.8.2.0",
   "SDKVersion": 2,
   "Icon": "images/plugin",
   "Category": "Console Audio Dial",

@@ -108,6 +108,9 @@ internal static class LastPicture
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return default; }
     }
 
+    /// <summary>Whether the plugin drew something on this dial since it started.</summary>
+    public static bool Drew(string id) => All.TryGetValue(id, out var entry) && entry.Shown != null;
+
     private static string? Text(Entry entry) =>
         entry.Shown is { Count: > 0 } shown ? new JsonObject { ["layout"] = entry.Layout, ["shown"] = shown.DeepClone() }.ToJsonString() : null;
 

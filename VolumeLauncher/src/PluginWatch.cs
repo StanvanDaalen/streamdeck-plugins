@@ -35,7 +35,7 @@ internal sealed partial class Plugin
             ["holdAction"] = Own("nowHold", "series"), ["tapAction"] = Own("nowTap", "series"),
             ["doubleTapAction"] = Own("nowDoubleTap", "none"), ["touchHoldAction"] = Own("nowTouchHold", "series"),
         };
-        foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey, "accentPlay", "accentTimeline", "accentLogo" })
+        foreach (var key in new[] { PanelArt.RingKey, DialSize.Key, DialSize.AtKey, DialSize.IdKey, BoldDial.LookKey, BoldDial.ColorKey, "rim", "rimColor", "accentPlay", "accentTimeline", "accentLogo" })
             if (own[key] is { } v) settings[key] = v.DeepClone();
         return settings;
     }

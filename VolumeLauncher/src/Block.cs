@@ -91,12 +91,19 @@ internal static partial class Block
         if (what != "willAppear") return;
         if ((string?)message["payload"]?["controller"] == "Encoder")
         {
-            var (layout, shown) = LastPicture.FirstDial(id);
-            if (layout != null) await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["layout"] = layout } });
-            if (shown != null) await send(new JsonObject { ["event"] = "setFeedback", ["context"] = id, ["again"] = true, ["payload"] = shown });
+            // One in the Bold look is drawn at once, so what was on it earlier would only flash by; that is for a plugin that still waits for something.
+            if (Text((message["payload"] as JsonObject)?["settings"] as JsonObject, "dialLook") == "bold") { _ = Task.Run(async () => { await Task.Delay(300); if (Keys.ContainsKey(id) && !LastPicture.Drew(id)) await Earlier(id, send); }); return; }
+            await Earlier(id, send);
         }
         else if (LastPicture.First(id) is { } picture)
             await send(new JsonObject { ["event"] = "setImage", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["image"] = picture, ["target"] = 0 } });
+    }
+
+    private static async Task Earlier(string id, Func<JsonObject, Task> send)
+    {
+        var (layout, shown) = LastPicture.FirstDial(id);
+        if (layout != null) await send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = id, ["again"] = true, ["payload"] = new JsonObject { ["layout"] = layout } });
+        if (shown != null) await send(new JsonObject { ["event"] = "setFeedback", ["context"] = id, ["again"] = true, ["payload"] = shown });
     }
 
     public static BlockPlace Of(string id) => Keys.TryGetValue(id, out var key) ? Find(key, Keys.Values) : BlockPlace.Alone;

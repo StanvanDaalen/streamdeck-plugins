@@ -170,7 +170,6 @@ internal sealed class BoldDial
     {
         try
         {
-            if (!_laid) { _laid = true; await _send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = _id, ["payload"] = new JsonObject { ["layout"] = Layout } }); }
             while (!_gone)
             {
                 string png; BoldModel model;
@@ -178,6 +177,8 @@ internal sealed class BoldDial
                 lock (_turn) model = _next;
                 lock (Pens) { try { Draw(model); png = A.Png(); } finally { A?.Dispose(); } }
                 if (_gone) return;
+                // A layout empties the dial, so only once its picture is ready.
+                if (!_laid) { _laid = true; await _send(new JsonObject { ["event"] = "setFeedbackLayout", ["context"] = _id, ["payload"] = new JsonObject { ["layout"] = Layout } }); }
                 if (png != _last) { _last = png; await _send(new JsonObject { ["event"] = "setFeedback", ["context"] = _id, ["payload"] = new JsonObject { ["canvas"] = png } }); }
                 lock (_turn) if (!_busy && !Now(model).Moving && Environment.TickCount64 >= model.Until && model == _next) { _running = false; return; }
                 await Task.Delay((int)Math.Clamp(42 - (Environment.TickCount64 - began), 8, 42));

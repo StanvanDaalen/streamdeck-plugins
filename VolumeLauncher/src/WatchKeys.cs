@@ -78,7 +78,7 @@ internal sealed partial class WatchKeys(Func<JsonObject, Task> send, Func<Func<T
         {
             var added = _all[id] = new Ctx { Id = id, Dial = action == DialAction, Settings = payload?["settings"]?.DeepClone() as JsonObject ?? new() };
             if (added.Dial && Adopt(added)) await Save(added);
-            await Render(added);
+            if (!added.Dial) await Render(added); // a dial first hears whether something plays: Appeared
             return;
         }
         if (!_all.TryGetValue(id, out var c)) return;
@@ -281,6 +281,9 @@ internal sealed partial class WatchKeys(Func<JsonObject, Task> send, Func<Func<T
             yield return (c.Id, c.Settings, c.BrowseUntil > DateTime.UtcNow ? null : found?.App);
         }
     }
+
+    /// <summary>A dial that came, once it is known what plays: your series, unless the Plugin took it over.</summary>
+    public async Task Appeared(string id) { if (_all.TryGetValue(id, out var c) && c.Dial) await Render(c); }
 
     /// <summary>The Plugin takes the dial over.</summary>
     public void Hand(string id)

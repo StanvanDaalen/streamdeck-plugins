@@ -1657,6 +1657,7 @@ internal sealed partial class Plugin
                 if (ev is "willAppear" or "willDisappear") _contexts.Remove(id);
                 await _watch.Handle(ev, id, action!, payload);
                 await FollowWatch();
+                if (ev == "willAppear") await _watch.Appeared(id);
                 return;
             }
         }

@@ -390,6 +390,17 @@ internal sealed partial class Plugin
         return Math.Round(c.GlideFrom + (c.GlideTo - c.GlideFrom) * Ease(c.GlideStart, GlideTime), 3);
     }
 
+    /// <summary>All Lyrics dials that just came at once.</summary>
+    private int _lyricsSeq;
+    private void LyricsSoon()
+    {
+        int seq = ++_lyricsSeq;
+        _ = Task.Delay(20).ContinueWith(_ => WithGate(() => InOneFrame(async () =>
+        {
+            if (seq == _lyricsSeq) foreach (var o in _contexts.Values.Where(o => o.Action == LyricsAction && !o.IsKey).ToList()) await RenderAsync(o);
+        })));
+    }
+
     /// <summary>The Lyrics dials next to each other that make one wide display, from left to right.</summary>
     private List<Ctx> LyricsRow(Ctx c)
     {
@@ -496,7 +507,7 @@ internal sealed partial class Plugin
             c.LyricsOf = showing;
             c.GlideFrom = c.GlideTo = line;
             c.GlideStart = DateTime.MinValue;
-            c.FadeStart = FrameNow;
+            c.FadeStart = c.JustCame ? DateTime.MinValue : FrameNow; // not on a page you just opened: it would start empty
             _lyricsMoving = true;
         }
         // Side by side the first dial decides how the text looks and where it stands, so the dials move as one.
