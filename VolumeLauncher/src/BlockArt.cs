@@ -298,18 +298,18 @@ internal static partial class BlockArt
 
     // ---------- about a video, on the row below its picture ----------
 
-    /// <summary>The channel, how often the video was watched and liked, and how old it is. Without a ground of its own: it stands on the picture, which runs on there.</summary>
-    public static Bitmap About(VideoFacts.Facts f, int keys, bool rim = true)
+    /// <summary>The channel, how often the video was watched and liked, and how old it is, each in the middle of its key. Without a ground of its own: it stands on the picture, which runs on there.</summary>
+    public static Bitmap About(VideoFacts.Facts f, string channel, int keys, bool rim = true)
     {
         int whole = Wide(keys);
         var b = new Bitmap(whole, Side, PixelFormat.Format32bppArgb);
         using var g = Start(b);
         var soft = Soft;
-        // Along the outside on the first and the last key, in the middle on those between.
-        float X(int key, float wide) => PictureInfo.EdgesOf("auto", key, keys, rim) is var e && e.Side == "left" ? key * Step + e.Left : e.Side == "right" ? key * Step + Side - e.Right - wide : key * Step + (Side - wide) / 2;
+        float room = Side - 2 * (rim ? 21 : 12);
+        static float X(int key, float wide) => key * Step + (Side - wide) / 2;
         void Line(string text, bool bold, float most, Color color, int key, float baseline)
         {
-            var fit = Fit(g, text, bold, most, 14, 1, Side - 42);
+            var fit = Fit(g, text, bold, most, 14, 1, room);
             if (fit.Rows.Length == 0) return;
             using var font = FontOf(bold, fit.Size);
             Write(g, fit.Rows[0], font, color, X(key, Width(g, fit.Rows[0], font)), baseline);
@@ -319,14 +319,24 @@ internal static partial class BlockArt
             float down = f.Out != null && !f.Live || keys <= 3 && f.Likes.Length > 0 ? 0 : 12; // the same on every key
             Line(big, true, 36, Color.White, key, 62 + down);
             Line(under, false, 19, soft, key, 87 + down);
-            Line(last, false, 17, soft, key, 117);
+            Line(last, false, 17, soft, key, 113);
         }
+        // A name too long for one row takes two, and the picture makes room for it.
+        var name = Fit(g, channel, true, 20, 14, 1, room);
+        if (string.Concat(name.Rows).EndsWith('\u2026')) name = Fit(g, channel, true, 17, 13, 2, room);
+        float more = Math.Max(0, name.Rows.Length - 1) * name.Size * 1.14f, lower = f.Followers.Length > 0 ? 0 : 12;
         if (f.Channel != null)
         {
-            const float round = 74;
-            Circle(g, f.Channel, X(0, round), f.Followers.Length > 0 ? 20 : (Side - round) / 2, round);
+            float round = 52 - more * .95f;
+            Circle(g, f.Channel, X(0, round), 14 + lower, round);
         }
-        if (f.Followers.Length > 0) Line(f.Followers + " subs", false, 17, soft, 0, 117);
+        else lower -= 12;
+        if (name.Rows.Length > 0)
+        {
+            using var font = FontOf(true, name.Size);
+            for (int i = 0; i < name.Rows.Length; i++) Write(g, name.Rows[i], font, Color.White, X(0, Width(g, name.Rows[i], font)), 87 + lower - more + i * more);
+        }
+        if (f.Followers.Length > 0) Line(f.Followers + " subs", false, 17, soft, 0, 113);
         var likes = f.Likes.Length > 0 ? f.Likes + " likes" : "";
         Tell(1, f.Views, f.Live ? "watching" : "views", keys > 3 ? "" : likes);
         if (keys > 3 && f.Likes.Length > 0) Tell(2, f.Likes, "likes", "");

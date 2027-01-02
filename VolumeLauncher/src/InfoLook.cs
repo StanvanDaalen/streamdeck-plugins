@@ -30,7 +30,7 @@ internal static class InfoLook
             {
                 // What a video shows by itself.
                 using var whole = BlockArt.Picture(scene, art, size);
-                using var words = BlockArt.About(facts, size);
+                using var words = BlockArt.About(facts, scene.Episode, size);
                 using var all = new Bitmap(BlockArt.Wide(size), BlockArt.Wide(size));
                 using (var g = Graphics.FromImage(all))
                 {

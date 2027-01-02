@@ -86,7 +86,7 @@ internal static class Program
                     var name = Path.Combine(framingDir, "_" + Path.GetFileNameWithoutExtension(png) + (plays ? "-plays" : ""));
                     using (var b = BlockArt.Picture(scene, art, 3)) b.Save(name + "-large.png");
                     using (var b = BlockArt.Picture(scene, art, 3))
-                    using (var words = Arg("--ids") is { } about && service == "youtube" && await VideoFacts.Load(about) is { } facts ? BlockArt.About(facts, 3) : null)
+                    using (var words = Arg("--ids") is { } about && service == "youtube" && await VideoFacts.Load(about) is { } facts ? BlockArt.About(facts, scene.Episode, 3) : null)
                         for (int i = 0; i < 9; i++)
                             File.WriteAllBytes($"{name}-piece{i}.jpg", Convert.FromBase64String(BlockArt.Piece(b, null, 1, i % 3, i / 3, true, i > 5 ? words : null, (System.Drawing.ColorTranslator.FromHtml(SeriesArt.ServiceColor(service)), 3)).Split(',')[1]));
                     using (var b = BlockArt.Continue(scene, art, SeriesArt.Look.Border, 2)) b.Save(name + "-continue.png");
@@ -124,7 +124,7 @@ internal static class Program
                 var f = await VideoFacts.Load(id);
                 Console.WriteLine(f == null ? id + ": nothing" : $"{id}: {f.Followers} subs, {f.Views} views, {f.Likes} likes, live {f.Live}, {f.Out:yyyy-MM-dd} = {f.Age()}, picture {f.Channel?.Length}");
                 if (f == null) continue;
-                foreach (int keys in new[] { 3, 4 }) using (var b = BlockArt.About(f, keys)) b.Save(Path.Combine(factsDir, $"{id}-{keys}.png"));
+                foreach (int keys in new[] { 3, 4 }) using (var b = BlockArt.About(f, Arg("--name") ?? "Medieval Marty", keys)) b.Save(Path.Combine(factsDir, $"{id}-{keys}.png"));
             }
             return 0;
         }

@@ -169,8 +169,8 @@ const FIELDS = {
 // What it shows by itself, to go on from when you change one key.
 function standard(of, size) {
   if (of !== 'infoVideo' || size < 3) return {};
-  const y = ',' + (size - 1), at = 'bottom', map = { ['0' + y]: { big: 'channelpicture', small: 'followers', at }, ['1' + y]: { big: 'views', small: size > 3 ? 'none' : 'likes', at }, [size - 1 + y]: { big: 'age', small: 'date', at } };
-  if (size > 3) map['2' + y] = { big: 'likes', small: 'none', at };
+  const y = ',' + (size - 1), at = 'bottom', side = 'center', map = { ['0' + y]: { big: 'channelpicture', small: 'channel', at, side }, ['1' + y]: { big: 'views', small: size > 3 ? 'none' : 'likes', at, side }, [size - 1 + y]: { big: 'age', small: 'date', at, side } };
+  if (size > 3) map['2' + y] = { big: 'likes', small: 'none', at, side };
   return map;
 }
 const infoMap = () => settings[infoOf] || standard(infoOf, block.size);

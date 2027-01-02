@@ -12,6 +12,11 @@ Add a change under **Unreleased**, with the plugin name first. At the next relea
 
 ### Fixed
 
+## 1.1.165 (2027-01-02)
+
+### Improved
+- **Volume & Launcher**: **Series Picture** now shows the name of the YouTube channel, under a smaller picture of it. Everything on the lowest row stands in the middle of its key
+
 ## 1.1.164 (2027-01-02)
 
 ### Fixed

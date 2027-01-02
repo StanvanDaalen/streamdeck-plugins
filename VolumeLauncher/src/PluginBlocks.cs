@@ -319,9 +319,9 @@ internal sealed partial class Plugin
                 // A video stands whole on the upper rows; the last one tells about it, unless you chose what is on the keys.
                 if (spots == null && art != null && about != null && size > 2 && row == size - 1)
                 {
-                    await SendKey(k, $"about|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{about.Followers}|{about.Views}|{about.Likes}|{about.Live}|{about.Age()}|{about.Out}|{about.Channel?.Length}", () =>
+                    await SendKey(k, $"about|{scene!.Episode}|{rim}|{large.Id}|{mix:0.00}|{size}|{column}|{about.Followers}|{about.Views}|{about.Likes}|{about.Live}|{about.Age()}|{about.Out}|{about.Channel?.Length}", () =>
                     {
-                        using var words = BlockArt.About(about, size, !Block.Now.Bare);
+                        using var words = BlockArt.About(about, scene!.Episode, size, !Block.Now.Bare);
                         return BlockArt.Piece(large.Now, large.Before, mix, column, row, true, words, rim);
                     });
                     continue;
